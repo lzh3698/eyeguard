@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>轻舟小店 · 结算</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="inner">
+    <a id="brand" class="brand" href="/">轻舟小店</a>
+    <nav class="nav">
+      <a id="nav-home" href="/">首页</a>
+      <a id="nav-cart" href="/cart.html">购物车（<span data-cart-count>0</span>）</a>
+    </nav>
+  </div>
+</header>
+<main>
+  <h1>结算</h1>
+  <p class="muted">请填写收件信息，提交后我们会尽快安排发货。</p>
+  <div id="checkout-form" class="card">
+    <div class="form-field">
+      <label for="input-name">收件人</label>
+      <input id="input-name" name="receiver" type="text" autocomplete="name">
+    </div>
+    <div class="form-field">
+      <label for="input-phone">电话</label>
+      <input id="input-phone" name="phone" type="tel" autocomplete="tel">
+    </div>
+    <p id="form-error" class="form-error"></p>
+    <div class="actions">
+      <button id="btn-submit" class="btn primary" type="button">提交订单</button>
+      <a id="nav-cart-back" class="btn" href="/cart.html">返回购物车</a>
+    </div>
+  </div>
+  <div id="checkout-done" class="card" hidden>
+    <h2>订单已提交</h2>
+    <p class="muted">演示站点不会真的扣款，感谢体验。</p>
+  </div>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>

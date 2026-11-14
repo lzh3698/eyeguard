@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>轻舟小店 · 商品列表</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="inner">
+    <a id="brand" class="brand" href="/">轻舟小店</a>
+    <nav class="nav">
+      <a id="nav-home" href="/">首页</a>
+      <a id="nav-cart" href="/cart.html">购物车（<span data-cart-count>0</span>）</a>
+    </nav>
+  </div>
+</header>
+<main>
+  <h1>商品列表</h1>
+  <p class="muted">两件现货，适合日常使用，也适合作为小礼物。</p>
+  <div class="grid">
+    <article class="card">
+      <div class="thumb">青瓷茶杯</div>
+      <h2>青瓷茶杯</h2>
+      <p class="muted">手工拉坯，釉色温润。</p>
+      <p class="price">¥100</p>
+      <div class="card-actions">
+        <a id="detail-a" class="btn" href="/product.html?id=cup">查看详情</a>
+        <button id="add-a" class="btn primary" type="button" data-add="cup" data-name="青瓷茶杯" data-price="100">加入购物车</button>
+      </div>
+    </article>
+    <article class="card">
+      <div class="thumb">竹编托盘</div>
+      <h2>竹编托盘</h2>
+      <p class="muted">天然竹材，轻巧耐用。</p>
+      <p class="price">¥80</p>
+      <div class="card-actions">
+        <a id="detail-b" class="btn" href="/product.html?id=tray">查看详情</a>
+        <button id="add-b" class="btn primary" type="button" data-add="tray" data-name="竹编托盘" data-price="80">加入购物车</button>
+      </div>
+    </article>
+  </div>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>

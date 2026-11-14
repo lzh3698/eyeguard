@@ -7,6 +7,8 @@ import type {
   CheckResult,
   Config,
   DiffResult,
+  ExploreResult,
+  ExplorerBudgetConfig,
   RunResult,
   SceneConfig,
   SceneResult,
@@ -29,6 +31,7 @@ import { combineVerdicts, evaluateSceneVerdict } from './verdict/engine.js';
 import { judgeSceneVision } from './vision/judge.js';
 import { evaluateCoverage } from './coverage/engine.js';
 import { evaluateRiskBudget } from './risk/engine.js';
+import { runExplorer } from './explore/loop.js';
 import { renderMarkdown } from './report/markdown.js';
 import { renderHtml } from './report/html.js';
 import {
@@ -45,6 +48,8 @@ import {
 
 export interface RunProjectOptions {
   sceneName?: string;
+  exploreOnly?: boolean;
+  explorerBudget?: Partial<ExplorerBudgetConfig>;
   onProgress?: (message: string) => void;
 }
 
@@ -55,6 +60,47 @@ export interface RunProjectOutput {
 
 function emptyCapture(): CaptureResult {
   return { consoleErrors: [], pageErrors: [], networkFailures: [], warnings: [] };
+}
+
+function fallbackExplore(config: Config, error: unknown): ExploreResult {
+  const message = truncate((error as Error)?.message ?? String(error), 1000);
+  const required = config.gate.coverage;
+  return {
+    enabled: true,
+    status: 'failed',
+    reason: message,
+    startedAt: nowIso(),
+    finishedAt: nowIso(),
+    durationMs: 0,
+    goal: config.explorer.goal,
+    budget: config.explorer.budget,
+    usage: { steps: 0, minutes: 0, tokens: 0 },
+    states: [],
+    edges: [],
+    steps: [],
+    findings: [],
+    bugs: [],
+    plannerCalls: 0,
+    plannerErrors: 1,
+    plannerTokens: 0,
+    coverage: {
+      passed: required.requiredScenes.length === 0
+        && required.requiredCheckTypes.length === 0
+        && required.requiredStates.length === 0,
+      requiredScenes: required.requiredScenes,
+      missingScenes: required.requiredScenes,
+      requiredCheckTypes: required.requiredCheckTypes,
+      missingCheckTypes: required.requiredCheckTypes,
+      requiredStates: required.requiredStates,
+      missingStates: required.requiredStates,
+      notes: ['探索启动失败，无法计算状态覆盖'],
+      coveredScenes: [],
+      coveredCheckTypes: [],
+      coveredStates: [],
+    },
+    verdict: 'needs_review',
+    reasons: [`探索启动失败：${message}`],
+  };
 }
 
 function emptyDiff(threshold: number, message: string): DiffResult {
@@ -456,16 +502,25 @@ export async function runProject(
   const sceneConfigs = options.sceneName
     ? config.scenes.filter((scene) => scene.name === options.sceneName)
     : config.scenes;
-  if (sceneConfigs.length === 0) {
-    fatalReasons.push(`找不到场景：${options.sceneName ?? '(未指定)'}`);
+  const runScenes = options.exploreOnly ? [] : sceneConfigs;
+  const shouldExplore = options.exploreOnly === true && !options.sceneName;
+  if (options.sceneName && sceneConfigs.length === 0) {
+    fatalReasons.push(`找不到场景：${options.sceneName}`);
+  }
+  if (options.exploreOnly && !config.explorer.enabled) {
+    fatalReasons.push('explorer 未启用：请先在配置中设置 explorer.enabled=true');
+  }
+  if (runScenes.length === 0 && !shouldExplore) {
+    fatalReasons.push('没有可运行的场景（自主探索请使用 eyeguard explore）');
   }
 
   const sceneResults: SceneResult[] = [];
+  let explore: ExploreResult | undefined;
   let server: ServerHandle | null = null;
   let browser: Browser | null = null;
 
   try {
-    if (sceneConfigs.length > 0) {
+    if (runScenes.length > 0 || shouldExplore) {
       if (config.startCommand) {
         options.onProgress?.(`启动项目：${config.startCommand}`);
         server = await startProjectServer(config, runDir);
@@ -482,7 +537,7 @@ export async function runProject(
         locale: 'zh-CN',
       });
 
-      for (const scene of sceneConfigs) {
+      for (const scene of runScenes) {
         options.onProgress?.(`运行场景：${scene.name}`);
         try {
           const outcome = await runScene(config, context, scene, runDir, runId);
@@ -494,6 +549,24 @@ export async function runProject(
           options.onProgress?.(`场景 ${scene.name}：阻断（内部错误）`);
         }
       }
+
+      if (shouldExplore) {
+        options.onProgress?.('开始自主探索');
+        try {
+          explore = await runExplorer(config, context, runDir, {
+            runId,
+            budgetOverride: options.explorerBudget,
+            onProgress: options.onProgress,
+          });
+          options.onProgress?.(
+            `自主探索：${verdictLabel(explore.verdict)}（${explore.steps.length} 步 / ${explore.findings.length} 个问题）`,
+          );
+        } catch (error) {
+          explore = fallbackExplore(config, error);
+          options.onProgress?.('自主探索：内部错误');
+        }
+      }
+
       await context.close();
     }
   } catch (error) {
@@ -512,13 +585,13 @@ export async function runProject(
   }
 
   const visionSummary = summarizeVision(config, sceneResults);
-  const coverage = evaluateCoverage(config, sceneResults);
-  const risk = evaluateRiskBudget(config, sceneResults, visionSummary);
+  const coverage = evaluateCoverage(config, sceneResults, explore);
+  const risk = evaluateRiskBudget(config, sceneResults, visionSummary, explore);
+  if (explore) explore.coverage = coverage;
 
-  let overallVerdict: Verdict = combineVerdicts(
-    sceneResults.map((scene) => scene.verdict),
-    fatalReasons,
-  );
+  const verdictInputs = sceneResults.map((scene) => scene.verdict);
+  if (explore) verdictInputs.push(explore.verdict);
+  let overallVerdict: Verdict = combineVerdicts(verdictInputs, fatalReasons);
   const gateReasons: string[] = [];
   if (!coverage.passed) {
     const parts: string[] = [];
@@ -541,7 +614,9 @@ export async function runProject(
     deterministicFailures: sceneResults.reduce(
       (sum, scene) => sum + scene.checks.filter((check) => check.status === 'fail').length,
       0,
-    ),
+    ) + (explore
+      ? explore.findings.filter((finding) => finding.source !== 'autonomous').length
+      : 0),
     consoleErrors: sceneResults.reduce(
       (sum, scene) => sum + scene.capture.consoleErrors.length + scene.capture.pageErrors.length,
       0,
@@ -584,15 +659,29 @@ export async function runProject(
     ),
     providerErrors: visionSummary.providerErrors,
     cachedCalls: visionSummary.cachedCalls,
+    exploreSteps: explore?.steps.length ?? 0,
+    exploreStates: explore?.states.length ?? 0,
+    exploreBugs: explore?.bugs.length ?? 0,
+    autonomousFindings: explore
+      ? explore.findings.filter((finding) => finding.source === 'autonomous').length
+      : 0,
+    invariantFailures: explore
+      ? explore.findings.filter(
+        (finding) => finding.type === 'horizontal_overflow' || finding.type === 'invariant_failed',
+      ).length
+      : 0,
   };
 
   const reasons: string[] = [...fatalReasons, ...gateReasons];
   for (const scene of sceneResults) {
     for (const reason of scene.reasons) reasons.push(`[${scene.name}] ${reason}`);
   }
+  if (explore) {
+    for (const reason of explore.reasons) reasons.push(`[探索] ${reason}`);
+  }
 
   const result: RunResult = {
-    schemaVersion: 'eyeguard.p1/1',
+    schemaVersion: 'eyeguard.p2a/1',
     runId,
     project: config.project,
     createdAt,
@@ -605,6 +694,7 @@ export async function runProject(
     vision: visionSummary,
     coverage,
     risk,
+    explore,
     environment: {
       node: process.version,
       platform: `${process.platform}-${process.arch}`,
@@ -619,6 +709,15 @@ export async function runProject(
       configSnapshot: 'config.snapshot.yaml',
       coverageJson: 'coverage.json',
       riskJson: 'risk.json',
+      ...(explore
+        ? {
+          exploreDir: 'explore',
+          stateGraphJson: 'explore/state-graph.json',
+          actionTracesJson: 'explore/action-traces.json',
+          findingsJson: 'explore/findings.json',
+          bugsDir: 'bugs',
+        }
+        : {}),
     },
   };
 

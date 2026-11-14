@@ -1,0 +1,70 @@
+# 火眼 EyeGuard · 自主探索演示项目（P2-A）
+# 启动演示站点：node examples/explorer-site/server.mjs
+# 启动 mock 决策服务：node scripts/mock-explorer-server.mjs
+# 运行探索：node dist/cli/index.js explore explorer-site --config examples/explorer-site/eyeguard.yaml
+
+project: explorer-site
+type: web
+base_url: http://127.0.0.1:5183
+start_command: node server.mjs
+ready_wait_ms: 60000
+browser: msedge
+headless: true
+viewport:
+  width: 1280
+  height: 720
+
+baseline:
+  dir: .eyeguard/baselines
+  require_approval: true
+  drift_alert_runs: 3
+
+diff:
+  pixel_threshold: 0.001
+  pixelmatch_threshold: 0.1
+  ignore_regions: []
+
+capture:
+  console_errors: true
+  network_failures: true
+  ignore_network_patterns: []
+  full_page: false
+  stabilize: true
+  timeout_ms: 45000
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage:
+    required_states:
+      - 首页
+      - 商品列表
+      - 商品详情
+      - 购物车
+      - 结算页
+
+explorer:
+  enabled: true
+  goal: 探索购物流程，发现死按钮、控制台错误、布局溢出与视觉缺陷
+  strategy: state-machine
+  allow_combinations: false
+  record_video: false
+  settle_ms: 300
+  max_elements: 40
+  verify_repro: true
+  invariant_checks:
+    - no_horizontal_overflow
+  budget:
+    max_steps: 12
+    max_minutes: 5
+    max_tokens: 100000
+  provider:
+    name: explorer-mock
+    kind: openai-compatible
+    model: mock-explorer
+    base_url: http://127.0.0.1:5201
+    timeout_ms: 30000
+    max_tokens: 800
+    temperature: 0
+
+scenes: []

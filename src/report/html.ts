@@ -1,4 +1,12 @@
-import type { CheckStatus, RunResult, SceneResult, Verdict, VisionVerdict } from '../types.js';
+import type {
+  CheckStatus,
+  ExplorerStepChange,
+  IssueSeverity,
+  RunResult,
+  SceneResult,
+  Verdict,
+  VisionVerdict,
+} from '../types.js';
 import { escapeHtml, formatPercent, truncate, verdictLabel } from '../util.js';
 
 const STATUS_LABEL: Record<CheckStatus, string> = {
@@ -192,6 +200,158 @@ function renderGates(result: RunResult): string {
     </section>`;
 }
 
+const SEVERITY_LABEL: Record<IssueSeverity, string> = {
+  low: '低',
+  medium: '中',
+  high: '高',
+};
+
+const SEVERITY_CLASS: Record<IssueSeverity, string> = {
+  low: 'note',
+  medium: 'warn',
+  high: 'bad',
+};
+
+const SOURCE_LABEL: Record<string, string> = {
+  autonomous: '自主发现',
+  deterministic: '确定性',
+  invariant: '不变式',
+};
+
+const EXPLORE_STATUS_LABEL: Record<string, string> = {
+  explored: '已完成',
+  budget_exhausted: '预算耗尽',
+  failed: '失败',
+  disabled: '未启用',
+};
+
+function renderExploreChange(change: ExplorerStepChange): string {
+  const parts: string[] = [];
+  if (change.urlChanged) parts.push('URL');
+  if (change.domChanged) parts.push('DOM');
+  if (change.visualChanged) parts.push('视觉');
+  if (change.networkDelta > 0) parts.push(`网络 ${change.networkDelta}`);
+  if (change.consoleDelta > 0) parts.push(`控制台 ${change.consoleDelta}`);
+  if (change.dialog) parts.push('弹窗');
+  if (change.newPage) parts.push('新页面');
+  return parts.length > 0 ? parts.join(' / ') : '无变化';
+}
+
+function renderExplore(result: RunResult): string {
+  const explore = result.explore;
+  if (!explore) return '';
+  const statusClass = explore.status === 'explored' ? 'ok' : explore.status === 'failed' ? 'bad' : 'warn';
+  const reproducible = explore.bugs.filter((bug) => bug.reproducible).length;
+
+  const bugCards = explore.bugs.length > 0
+    ? `<div class="bugs">${explore.bugs.map((bug) => `
+      <article class="bug ${SEVERITY_CLASS[bug.severity]}">
+        <header class="bug-head">
+          <div><span class="mono">${escapeHtml(bug.id)}</span> <b>${escapeHtml(bug.title)}</b></div>
+          <span class="chip ${SEVERITY_CLASS[bug.severity]}">${SEVERITY_LABEL[bug.severity]}</span>
+        </header>
+        <p class="bug-desc">${escapeHtml(bug.description)}</p>
+        <div class="bug-meta">
+          <span>复现：${bug.reproducible ? '<b class="ok-text">是</b>' : '否'}（${escapeHtml(bug.verification)}，${bug.attempts} 次重放）</span>
+          <span>状态：${escapeHtml(bug.stateLabel)}</span>
+          <span>证据：<a href="${escapeHtml(bug.artifact)}">${escapeHtml(bug.artifact)}</a></span>
+        </div>
+        ${bug.minimizedSteps && bug.minimizedSteps.length > 0
+          ? `<details class="actions-wrap"><summary>最小复现步骤（${bug.minimizedSteps.length} 步）</summary><ol class="actions">${bug.minimizedSteps.map((step) => `<li>${escapeHtml(step)}</li>`).join('')}</ol></details>`
+          : ''}
+        ${bug.screenshot ? `<a class="bug-shot" href="${escapeHtml(bug.screenshot)}" target="_blank"><img src="${escapeHtml(bug.screenshot)}" alt="${escapeHtml(bug.id)} 截图"></a>` : ''}
+      </article>`).join('')}</div>`
+    : '<p class="muted">没有生成 bug 单。</p>';
+
+  const findingRows = explore.findings.length > 0
+    ? explore.findings.map((finding) => `
+      <tr>
+        <td class="mono">${escapeHtml(finding.id)}</td>
+        <td>${escapeHtml(SOURCE_LABEL[finding.source] ?? finding.source)}</td>
+        <td>${escapeHtml(finding.type)}</td>
+        <td><span class="chip ${SEVERITY_CLASS[finding.severity]}">${SEVERITY_LABEL[finding.severity]}</span></td>
+        <td>${escapeHtml(finding.description)}${finding.suggestion ? `<div class="detail">建议：${escapeHtml(finding.suggestion)}</div>` : ''}</td>
+      </tr>`).join('')
+    : '<tr><td colspan="5" class="muted">没有发现问题。</td></tr>';
+
+  const stateRows = explore.states.length > 0
+    ? explore.states.map((state) => `
+      <tr>
+        <td class="mono">${escapeHtml(state.id)}</td>
+        <td>${escapeHtml(state.label || '未命名')}</td>
+        <td class="mono">${escapeHtml(truncate(state.url, 70))}</td>
+        <td>${state.firstStep}</td>
+        <td>${state.visits}</td>
+        <td>${state.elements}</td>
+        <td>${state.screenshot ? `<a href="${escapeHtml(state.screenshot)}" target="_blank">查看</a>` : '-'}</td>
+      </tr>`).join('')
+    : '<tr><td colspan="7" class="muted">没有记录到状态节点。</td></tr>';
+
+  const edges = explore.edges.length > 0
+    ? `<ul class="issues">${explore.edges.map((edge) => `<li><span class="mono">${escapeHtml(edge.from)} → ${escapeHtml(edge.to)}</span> ${escapeHtml(edge.action)} <span class="muted">第 ${edge.stepIndex} 步</span></li>`).join('')}</ul>`
+    : '<p class="muted">没有状态迁移。</p>';
+
+  const stepRows = explore.steps.length > 0
+    ? explore.steps.map((step) => `
+      <tr class="${step.ok ? '' : 'failed'}">
+        <td>${step.index}</td>
+        <td class="mono">${escapeHtml(step.stateId)}</td>
+        <td>${escapeHtml(step.stateLabel)}</td>
+        <td>${escapeHtml(step.action)}</td>
+        <td><span class="chip ${step.ok ? 'ok' : 'bad'}">${step.ok ? '成功' : '失败'}</span>${step.error ? `<div class="detail">${escapeHtml(truncate(step.error, 160))}</div>` : ''}</td>
+        <td>${escapeHtml(renderExploreChange(step.change))}</td>
+        <td>${escapeHtml(truncate(step.thought, 120))}</td>
+        <td>${step.screenshot ? `<a href="${escapeHtml(step.screenshot)}" target="_blank">截图</a>` : '-'}</td>
+      </tr>`).join('')
+    : '<tr><td colspan="8" class="muted">没有执行任何动作。</td></tr>';
+
+  const shotLinks = explore.steps
+    .filter((step) => step.screenshot)
+    .slice(0, 12)
+    .map((step) => `<a href="${escapeHtml(step.screenshot!)}" target="_blank">第 ${step.index} 步</a>`)
+    .join(' · ');
+
+  return `
+  <section class="explore">
+    <header class="explore-head">
+      <div>
+        <h2>自主探索 <span class="chip ${statusClass}">${EXPLORE_STATUS_LABEL[explore.status] ?? escapeHtml(explore.status)}</span></h2>
+        <p class="muted">${escapeHtml(explore.goal)}${explore.reason ? ` · ${escapeHtml(explore.reason)}` : ''}</p>
+      </div>
+      <span class="badge ${verdictClass(explore.verdict)}">${verdictLabel(explore.verdict)}</span>
+    </header>
+    <div class="explore-facts">
+      <div><span class="label">预算</span><span>${explore.usage.steps} / ${explore.budget.maxSteps} 步 · ${explore.usage.minutes} / ${explore.budget.maxMinutes} 分钟 · ${explore.usage.tokens} / ${explore.budget.maxTokens} tokens</span></div>
+      <div><span class="label">状态图</span><span>${explore.states.length} 节点 · ${explore.edges.length} 迁移 · ${explore.steps.length} 步动作</span></div>
+      <div><span class="label">决策</span><span>${explore.plannerCalls} 次调用（失败 ${explore.plannerErrors}） · ${formatCost(explore.plannerCostUsd)}</span></div>
+      <div><span class="label">发现</span><span>${explore.findings.length} 项问题 · ${explore.bugs.length} 个 bug 单（可复现 ${reproducible}）</span></div>
+      <div><span class="label">产物</span><span><code>explore/state-graph.json</code> · <code>explore/action-traces.json</code> · <code>bugs/</code></span></div>
+    </div>
+    ${explore.reasons.length > 0 ? `<ul class="reasons">${explore.reasons.map((reason) => `<li>${escapeHtml(reason)}</li>`).join('')}</ul>` : ''}
+    <h3>Bug 单</h3>
+    ${bugCards}
+    <h3>探索发现</h3>
+    <table class="checks">
+      <thead><tr><th>ID</th><th>来源</th><th>类型</th><th>严重度</th><th>描述</th></tr></thead>
+      <tbody>${findingRows}</tbody>
+    </table>
+    <h3>状态图</h3>
+    <table class="checks">
+      <thead><tr><th>ID</th><th>标签</th><th>URL</th><th>首次步</th><th>访问</th><th>元素</th><th>截图</th></tr></thead>
+      <tbody>${stateRows}</tbody>
+    </table>
+    ${edges}
+    <details class="actions-wrap">
+      <summary>动作轨迹（${explore.steps.length} 步）</summary>
+      <table class="checks">
+        <thead><tr><th>步</th><th>状态</th><th>标签</th><th>动作</th><th>结果</th><th>变化</th><th>思考</th><th>证据</th></tr></thead>
+        <tbody>${stepRows}</tbody>
+      </table>
+      ${shotLinks ? `<p class="muted">截图：${shotLinks}</p>` : ''}
+    </details>
+  </section>`;
+}
+
 function renderScene(scene: SceneResult): string {
   const reasons = scene.reasons.length > 0
     ? `<ul class="reasons">${scene.reasons.map((reason) => `<li>${escapeHtml(reason)}</li>`).join('')}</ul>`
@@ -249,6 +409,14 @@ export function renderHtml(result: RunResult): string {
     { label: '未编译 / unknown', value: `${result.summary.uncompiled} / ${result.summary.unknown}` },
     { label: '待人工主观项', value: String(result.summary.manualChecks) },
   ];
+  if (result.explore) {
+    stats.push(
+      { label: '探索步数', value: `${result.explore.usage.steps} / ${result.explore.budget.maxSteps}`, hint: '已用 / 预算' },
+      { label: '探索状态 / 迁移', value: `${result.explore.states.length} / ${result.explore.edges.length}` },
+      { label: '探索 Bug', value: `${result.explore.bugs.length}（可复现 ${result.explore.bugs.filter((bug) => bug.reproducible).length}）` },
+      { label: '自主发现', value: String(result.explore.findings.length) },
+    );
+  }
   const statCards = stats.map((stat) => `
     <div class="stat">
       <div class="stat-value">${escapeHtml(stat.value)}</div>
@@ -258,14 +426,16 @@ export function renderHtml(result: RunResult): string {
 
   const sceneHtml = result.scenes.length > 0
     ? result.scenes.map(renderScene).join('')
-    : '<section class="scene"><p class="muted">本次运行没有完成任何场景。</p></section>';
+    : result.explore
+      ? ''
+      : '<section class="scene"><p class="muted">本次运行没有完成任何场景。</p></section>';
 
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>火眼 P1 报告 · ${escapeHtml(result.project)} · ${result.verdictLabel}</title>
+<title>火眼 P2-A 报告 · ${escapeHtml(result.project)} · ${result.verdictLabel}</title>
 <style>
 :root{
   --bg:#f5f6f7;--card:#ffffff;--ink:#1f2933;--muted:#6b7280;--line:#e4e7eb;
@@ -358,6 +528,23 @@ table.checks tr:last-child td{border-bottom:0}
 .actions{margin:10px 0 0;padding-left:20px}
 .actions li{margin:6px 0}
 .actions li.failed{color:var(--blocked)}
+.explore{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 24px;margin-bottom:20px}
+.explore-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:12px}
+.explore-head h2{font-size:19px;margin:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.explore-head p{margin:4px 0 0;font-size:12px}
+.explore h3{font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:22px 0 10px}
+.explore-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px 24px;padding:12px 0;border-top:1px dashed var(--line);border-bottom:1px dashed var(--line);font-size:13px}
+.explore-facts>div{display:flex;gap:8px;word-break:break-word}
+.bugs{display:grid;gap:12px}
+.bug{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:#fafbfc}
+.bug.bad{border-left:4px solid var(--blocked)}
+.bug.warn{border-left:4px solid var(--review)}
+.bug.note{border-left:4px solid #4338ca}
+.bug-head{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:14px}
+.bug-desc{margin:6px 0;font-size:13px;word-break:break-word}
+.bug-meta{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12px;color:var(--muted)}
+.bug-shot img{display:block;max-width:320px;width:100%;height:auto;border:1px solid var(--line);border-radius:8px;margin-top:10px;background:#fff}
+.ok-text{color:var(--pass)}
 footer{border-top:1px solid var(--line);color:var(--muted);font-size:12px;padding:22px 0 40px}
 footer p{margin:6px 0}
 .muted{color:var(--muted)}
@@ -366,19 +553,21 @@ footer p{margin:6px 0}
   .hero{padding:20px}
   .scene{padding:18px 16px}
   .scene-head{flex-direction:column}
+  .explore{padding:18px 16px}
+  .explore-head{flex-direction:column}
 }
 </style>
 </head>
 <body>
 <header class="top">
   <div class="wrap">
-    <div class="brand">火眼 <span>EyeGuard · P1</span></div>
+    <div class="brand">火眼 <span>EyeGuard · P2-A</span></div>
     <div class="run" title="${escapeHtml(result.runId)}">${escapeHtml(result.runId)}</div>
   </div>
 </header>
 <main class="wrap">
   <section class="hero ${verdictClass(result.verdict)}">
-    <div class="kicker">确定性基线 + 视觉交叉投票验收报告</div>
+    <div class="kicker">确定性基线 + 视觉交叉投票 + 自主探索验收报告</div>
     <h1>${escapeHtml(result.project)}</h1>
     <div class="verdict ${verdictClass(result.verdict)}">${result.verdictLabel}</div>
     <p class="meta">
@@ -391,13 +580,14 @@ footer p{margin:6px 0}
   <section class="stats">${statCards}</section>
   ${renderGates(result)}
   ${reasons}
+  ${renderExplore(result)}
   ${sceneHtml}
 </main>
 <footer>
   <div class="wrap">
-    <p>可发布 = 确定性检查全过 + 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 覆盖率达标 + 风险预算内。</p>
-    <p>需复核 = 候选基线、差异超阈值、视觉冲突/unknown、比对异常；阻断 = 断言失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、覆盖率不达标、风险预算熔断、运行失败。</p>
-    <p>P1 未包含 AI 自主探索、混沌探索、Critic 审美评分与游戏探针。视觉模型只做筛查，不参与主观审美终审；报告中的「人工」项需人工终审。</p>
+    <p>可发布 = 确定性检查全过 + 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 覆盖率达标 + 风险预算内 + 自主探索无确定性/不变式问题且未超预算。</p>
+    <p>需复核 = 候选基线、差异超阈值、视觉冲突/unknown、比对异常、自主发现、探索预算耗尽/失败；阻断 = 断言失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、探索确定性/不变式问题、覆盖率不达标、风险预算熔断、运行失败。</p>
+    <p>P2-A 已包含 AI 自主探索（状态机策略、状态图、异常复现）；未包含混沌探索、Critic 审美评分与桌面/游戏/视频/2D/3D 探针。视觉模型只做筛查，不参与主观审美终审；报告中的「人工」项需人工终审。</p>
   </div>
 </footer>
 </body>

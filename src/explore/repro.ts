@@ -1,0 +1,361 @@
+import type { BrowserContext } from 'playwright';
+import path from 'node:path';
+import type {
+  Config,
+  ExploreBug,
+  ExplorerAction,
+  ExplorerFinding,
+  ExplorerStep,
+  IssueSeverity,
+} from '../types.js';
+import { ensureDir, nowIso, truncate, writeJson } from '../util.js';
+import { attachActivity } from './activity.js';
+import { describeExplorerAction, executeExplorerAction } from './actions.js';
+import { evaluateInvariants } from './invariants.js';
+import { prepareExplorerPage, screenshotBuffer, settle } from './page.js';
+import { bufferHash, snapshotPage } from './snapshot.js';
+
+export type FindingSignal =
+  | 'dead_button'
+  | 'console_error'
+  | 'page_error'
+  | 'network_failure'
+  | 'invariant'
+  | 'action_failed'
+  | 'dialog'
+  | 'visual';
+
+export interface FindingTrigger {
+  signal: FindingSignal;
+  actionDepth: number;
+  selector?: string;
+  check?: string;
+  matchText?: string;
+}
+
+export interface InternalFinding {
+  finding: ExplorerFinding;
+  trigger?: FindingTrigger;
+}
+
+export interface BuildBugsInput {
+  config: Config;
+  context: BrowserContext;
+  runDir: string;
+  runId: string;
+  steps: ExplorerStep[];
+  findings: InternalFinding[];
+  onProgress?: (message: string) => void;
+}
+
+interface ReproBudget {
+  remaining: number;
+}
+
+type ReproResult = 'reproduced' | 'not_reproduced' | 'budget';
+
+const MAX_PATH = 12;
+const MAX_VERIFIED_BUGS = 8;
+const REPLAY_BUDGET = 24;
+
+function severityRank(severity: IssueSeverity): number {
+  return severity === 'high' ? 3 : severity === 'medium' ? 2 : 1;
+}
+
+function clusterFindings(items: InternalFinding[]): InternalFinding[] {
+  const map = new Map<string, InternalFinding>();
+  for (const item of items) {
+    const key = `${item.finding.type}|${item.finding.stateId ?? ''}|${item.finding.description}`;
+    const existing = map.get(key);
+    if (!existing) {
+      map.set(key, { ...item });
+      continue;
+    }
+    if (severityRank(item.finding.severity) > severityRank(existing.finding.severity)) {
+      map.set(key, {
+        finding: { ...item.finding },
+        trigger: item.trigger ?? existing.trigger,
+      });
+    } else if (!existing.trigger && item.trigger) {
+      existing.trigger = item.trigger;
+    }
+  }
+  return [...map.values()];
+}
+
+function bugTitle(finding: ExplorerFinding): string {
+  const labels: Record<string, string> = {
+    dead_button: '死按钮',
+    console_error: '控制台错误',
+    page_error: '页面异常',
+    network_failure: '网络失败',
+    horizontal_overflow: '横向溢出',
+    invariant_failed: '不变式失败',
+    action_failed: '动作失败',
+    unexpected_dialog: '意外弹窗',
+    visual_issue: '视觉问题',
+  };
+  const label = labels[finding.type] ?? finding.type;
+  const description = finding.description.startsWith(`${label}：`)
+    || finding.description.startsWith(`${label}:`)
+    ? finding.description
+    : `${label}：${finding.description}`;
+  return truncate(description, 90);
+}
+
+async function attemptReplay(input: {
+  config: Config;
+  context: BrowserContext;
+  prefix: ExplorerAction[];
+  probe?: ExplorerAction;
+  trigger: FindingTrigger;
+  budget: ReproBudget;
+}): Promise<ReproResult> {
+  if (input.budget.remaining <= 0) return 'budget';
+  input.budget.remaining -= 1;
+
+  const { config, context, trigger } = input;
+  const replaySettle = Math.min(config.explorer.settleMs, 300);
+  const page = await context.newPage();
+  const pagesBefore = new Set(context.pages());
+  const pageCountBefore = pagesBefore.size;
+  page.setDefaultTimeout(config.capture.timeoutMs);
+  await prepareExplorerPage(page);
+  const monitor = attachActivity(page, config.capture);
+
+  try {
+    await page.goto(config.baseUrl, { waitUntil: 'load', timeout: config.capture.timeoutMs });
+    await settle(page, 150);
+
+    for (const action of input.prefix) {
+      if (action.kind === 'finish') continue;
+      try {
+        await executeExplorerAction(page, action, config.capture.timeoutMs);
+      } catch {
+        return 'not_reproduced';
+      }
+      await settle(page, replaySettle);
+    }
+
+    if (input.probe && trigger.signal === 'dead_button' && input.probe.selector) {
+      const target = page.locator(input.probe.selector).first();
+      await target.focus({ timeout: 1000 }).catch(() => undefined);
+      const box = await target.boundingBox().catch(() => null);
+      if (box) {
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await settle(page, 50);
+      }
+    }
+
+    const beforeMark = monitor.mark();
+    const beforeUrl = page.url();
+    const beforeShot = await screenshotBuffer(page);
+    const beforeSnapshot = await snapshotPage(page, config.explorer.maxElements);
+
+    if (input.probe) {
+      let probeError: string | undefined;
+      try {
+        await executeExplorerAction(page, input.probe, config.capture.timeoutMs);
+      } catch (error) {
+        probeError = (error as Error).message;
+      }
+      await settle(page, replaySettle);
+      if (trigger.signal === 'action_failed') {
+        return probeError ? 'reproduced' : 'not_reproduced';
+      }
+      if (probeError) return 'not_reproduced';
+    }
+
+    if (trigger.signal === 'dead_button') {
+      const afterShot = await screenshotBuffer(page);
+      const afterSnapshot = await snapshotPage(page, config.explorer.maxElements);
+      const delta = monitor.since(beforeMark);
+      const newPage = context.pages().filter((item) => !item.isClosed()).length > pageCountBefore;
+      const changed = page.url() !== beforeUrl
+        || afterSnapshot.fingerprint !== beforeSnapshot.fingerprint
+        || bufferHash(afterShot) !== bufferHash(beforeShot)
+        || delta.requests > 0
+        || delta.networkFailures.length > 0
+        || delta.consoleErrors.length > 0
+        || delta.pageErrors.length > 0
+        || delta.dialogs.length > 0
+        || newPage;
+      return changed ? 'not_reproduced' : 'reproduced';
+    }
+
+    if (trigger.signal === 'console_error') {
+      const match = trigger.matchText ?? '';
+      const found = monitor.result().consoleErrors.some((item) => item.text.includes(match));
+      return found ? 'reproduced' : 'not_reproduced';
+    }
+
+    if (trigger.signal === 'page_error') {
+      const match = trigger.matchText ?? '';
+      const found = monitor.result().pageErrors.some((item) => item.text.includes(match));
+      return found ? 'reproduced' : 'not_reproduced';
+    }
+
+    if (trigger.signal === 'network_failure') {
+      const match = trigger.matchText ?? '';
+      const found = monitor.result().networkFailures.some((item) => item.url.includes(match));
+      return found ? 'reproduced' : 'not_reproduced';
+    }
+
+    if (trigger.signal === 'dialog') {
+      const match = trigger.matchText ?? '';
+      const found = monitor.dialogs().some((item) => item.message.includes(match));
+      return found ? 'reproduced' : 'not_reproduced';
+    }
+
+    if (trigger.signal === 'invariant' && trigger.check) {
+      const violations = await evaluateInvariants(page, [trigger.check]);
+      return violations.length > 0 ? 'reproduced' : 'not_reproduced';
+    }
+
+    return 'not_reproduced';
+  } catch {
+    return 'not_reproduced';
+  } finally {
+    monitor.dispose();
+    for (const item of context.pages()) {
+      if (!pagesBefore.has(item)) await item.close().catch(() => undefined);
+    }
+    await page.close().catch(() => undefined);
+  }
+}
+
+function stepDescription(step: ExplorerStep | undefined, action: ExplorerAction): string {
+  return step ? `${step.action}` : describeExplorerAction(action);
+}
+
+export async function buildBugs(input: BuildBugsInput): Promise<ExploreBug[]> {
+  const bugDir = path.join(input.runDir, 'bugs');
+  await ensureDir(bugDir);
+  const clusters = clusterFindings(input.findings);
+  const executedSteps = input.steps.filter((step) => step.actionJson.kind !== 'finish');
+  const budget: ReproBudget = { remaining: REPLAY_BUDGET };
+  const bugs: ExploreBug[] = [];
+  let verifiedCount = 0;
+
+  for (const [index, cluster] of clusters.entries()) {
+    const { finding, trigger } = cluster;
+    const id = `BUG-${String(index + 1).padStart(3, '0')}`;
+    const sourceStep = input.steps.find((step) => step.index === finding.stepIndex);
+    const originalSteps: string[] = [];
+    let minimizedSteps: string[] | undefined;
+    let reproducible = false;
+    let verification = 'no_trigger';
+    let attempts = 0;
+
+    if (trigger) {
+      const probe = trigger.signal === 'dead_button' || trigger.signal === 'action_failed'
+        ? executedSteps[trigger.actionDepth]?.actionJson
+        : undefined;
+      const prefix = executedSteps
+        .slice(0, trigger.actionDepth)
+        .map((step) => step.actionJson);
+      for (const [position, action] of prefix.entries()) {
+        originalSteps.push(stepDescription(executedSteps[position], action));
+      }
+      if (probe) originalSteps.push(describeExplorerAction(probe));
+
+      if (!input.config.explorer.verifyRepro) {
+        verification = 'disabled';
+      } else if (trigger.signal === 'visual') {
+        verification = 'visual_only';
+      } else if (prefix.length > MAX_PATH) {
+        verification = 'path_truncated';
+      } else if (verifiedCount >= MAX_VERIFIED_BUGS) {
+        verification = 'verification_capped';
+      } else {
+        verifiedCount += 1;
+        const first = await attemptReplay({
+          config: input.config,
+          context: input.context,
+          prefix,
+          probe,
+          trigger,
+          budget,
+        });
+        attempts += 1;
+        if (first === 'budget') {
+          verification = 'budget_exhausted';
+        } else if (first === 'not_reproduced') {
+          verification = 'not_reproduced';
+        } else {
+          reproducible = true;
+          verification = 'reproduced';
+          let current = [...prefix];
+          let changed = true;
+          while (changed) {
+            changed = false;
+            for (let position = 0; position < current.length; position += 1) {
+              const candidate = [...current.slice(0, position), ...current.slice(position + 1)];
+              const result = await attemptReplay({
+                config: input.config,
+                context: input.context,
+                prefix: candidate,
+                probe,
+                trigger,
+                budget,
+              });
+              attempts += 1;
+              if (result === 'reproduced') {
+                current = candidate;
+                changed = true;
+                break;
+              }
+              if (result === 'budget') break;
+            }
+            if (budget.remaining <= 0) break;
+          }
+          minimizedSteps = current.map((action) => describeExplorerAction(action));
+          if (probe) minimizedSteps.push(describeExplorerAction(probe));
+        }
+        input.onProgress?.(`复现验证 ${id}：${verification}（${attempts} 次重放）`);
+      }
+    }
+
+    const bug: ExploreBug = {
+      id,
+      title: bugTitle(finding),
+      severity: finding.severity,
+      source: finding.source,
+      type: finding.type,
+      description: finding.description,
+      stateLabel: sourceStep?.stateLabel ?? '未知状态',
+      originalSteps,
+      minimizedSteps,
+      reproducible,
+      verification,
+      attempts,
+      screenshot: sourceStep?.screenshot ?? sourceStep?.beforeScreenshot,
+      artifact: `bugs/${id}.json`,
+      createdAt: nowIso(),
+    };
+    bugs.push(bug);
+    await writeJson(path.join(bugDir, `${id}.json`), {
+      schema_version: 'eyeguard.bug/1',
+      id: bug.id,
+      title: bug.title,
+      severity: bug.severity,
+      source: bug.source,
+      type: bug.type,
+      description: bug.description,
+      state: bug.stateLabel,
+      reproducible: bug.reproducible,
+      verification: bug.verification,
+      attempts: bug.attempts,
+      original_steps: bug.originalSteps,
+      minimized_steps: bug.minimizedSteps ?? [],
+      evidence: {
+        run_id: input.runId,
+        screenshot: bug.screenshot ?? null,
+        finding_id: finding.id,
+      },
+      created_at: bug.createdAt,
+    });
+  }
+
+  return bugs;
+}

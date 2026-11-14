@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>轻舟小店 · 购物车</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="inner">
+    <a id="brand" class="brand" href="/">轻舟小店</a>
+    <nav class="nav">
+      <a id="nav-home" href="/">首页</a>
+      <a id="nav-products" href="/products.html">商品列表</a>
+    </nav>
+  </div>
+</header>
+<main>
+  <h1>购物车</h1>
+  <div id="cart-items"></div>
+  <div class="actions">
+    <a id="btn-checkout" class="btn primary" href="/checkout.html">去结算</a>
+    <a id="nav-products-back" class="btn" href="/products.html">继续挑选</a>
+    <button id="btn-clear" class="btn" type="button">清空购物车</button>
+  </div>
+  <div id="overflow-strip" hidden aria-hidden="true"></div>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>

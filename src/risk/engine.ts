@@ -1,5 +1,6 @@
 import type {
   Config,
+  ExploreResult,
   RiskBudgetReport,
   SceneResult,
   VisionRunSummary,
@@ -9,21 +10,29 @@ export function evaluateRiskBudget(
   config: Config,
   scenes: SceneResult[],
   vision: VisionRunSummary,
+  explore?: ExploreResult,
 ): RiskBudgetReport {
   const limits = config.gate.riskBudget;
+  const deterministicFindings = explore
+    ? explore.findings.filter((finding) => finding.source !== 'autonomous').length
+    : 0;
   const usage = {
     deterministicFailures: scenes.reduce(
       (sum, scene) => sum + scene.checks.filter(
         (check) => check.type === 'deterministic' && check.status === 'fail',
       ).length,
       0,
-    ),
+    ) + deterministicFindings,
     unknown: scenes.reduce(
       (sum, scene) => sum + scene.checks.filter((check) => check.status === 'unknown').length,
       0,
     ),
     visualConflicts: vision.conflicts,
-    autonomousHighIssues: 0,
+    autonomousHighIssues: explore
+      ? explore.findings.filter(
+        (finding) => finding.source === 'autonomous' && finding.severity === 'high',
+      ).length
+      : 0,
     chaosHighIssues: 0,
   };
 

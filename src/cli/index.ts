@@ -6,10 +6,11 @@ import { CONFIG_TEMPLATE, ConfigError, loadConfig } from '../config/load.js';
 import { runProject } from '../run.js';
 import { approveSceneBaseline } from '../baseline/approve.js';
 import { renderConsoleSummary } from '../report/summary.js';
-import type { RunResult } from '../types.js';
+import { parseBudgetDuration } from '../explore/budget.js';
+import type { ExplorerBudgetConfig, RunResult } from '../types.js';
 import { ensureDir, fileExists, readJson } from '../util.js';
 
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 
 async function guard(action: () => Promise<void>): Promise<void> {
   try {
@@ -36,7 +37,7 @@ async function main(): Promise<void> {
   const program = new Command();
   program
     .name('eyeguard')
-    .description('火眼 EyeGuard · P1 确定性基线 + 视觉交叉投票')
+    .description('火眼 EyeGuard · P2-A 确定性基线 + 视觉交叉投票 + 自主探索')
     .version(VERSION);
 
   program
@@ -61,7 +62,8 @@ async function main(): Promise<void> {
         console.log('1. 修改 base_url、start_command 与 scenes');
         console.log('2. 运行：eyeguard run <project> --config <配置文件>');
         console.log('3. 首次运行后人工确认截图，再执行：eyeguard approve <run_id> <scene>');
-        console.log('4. 查看报告：eyeguard report <run_id>');
+        console.log('4. 自主探索：配置 explorer.enabled=true 与 provider 后执行 eyeguard explore <project>');
+        console.log('5. 查看报告：eyeguard report <run_id>');
       });
     });
 
@@ -78,6 +80,53 @@ async function main(): Promise<void> {
         }
         const { result, runDir } = await runProject(config, {
           sceneName: options.scene,
+          onProgress: (message) => console.log(`· ${message}`),
+        });
+        console.log(renderConsoleSummary(result, runDir));
+        process.exitCode = result.verdict === 'pass' ? 0 : result.verdict === 'needs_review' ? 1 : 2;
+      });
+    });
+
+  program
+    .command('explore <project>')
+    .description('自主探索 Web 页面：看-想-做-评，输出状态图、动作轨迹、finding 与 bug 单')
+    .option('-c, --config <path>', '配置文件路径', 'eyeguard.yaml')
+    .option('--budget <duration>', '时间预算，如 10m、90s、0.5h')
+    .option('--max-steps <n>', '最大探索步数（1~1000）')
+    .option('--max-tokens <n>', '决策模型 token 上限')
+    .action(async (project: string, options: {
+      config: string;
+      budget?: string;
+      maxSteps?: string;
+      maxTokens?: string;
+    }) => {
+      await guard(async () => {
+        const config = await loadConfig(options.config);
+        if (project !== config.project) {
+          throw new Error(`配置中的 project 是「${config.project}」，与命令参数「${project}」不一致`);
+        }
+        if (!config.explorer.enabled) {
+          throw new Error('配置中 explorer.enabled 未开启');
+        }
+        const explorerBudget: Partial<ExplorerBudgetConfig> = {};
+        if (options.budget) explorerBudget.maxMinutes = parseBudgetDuration(options.budget);
+        if (options.maxSteps !== undefined) {
+          const value = Number(options.maxSteps);
+          if (!Number.isInteger(value) || value < 1 || value > 1000) {
+            throw new Error('--max-steps 必须是 1~1000 的整数');
+          }
+          explorerBudget.maxSteps = value;
+        }
+        if (options.maxTokens !== undefined) {
+          const value = Number(options.maxTokens);
+          if (!Number.isInteger(value) || value < 1000 || value > 10000000) {
+            throw new Error('--max-tokens 必须是 1000~10000000 的整数');
+          }
+          explorerBudget.maxTokens = value;
+        }
+        const { result, runDir } = await runProject(config, {
+          exploreOnly: true,
+          explorerBudget,
           onProgress: (message) => console.log(`· ${message}`),
         });
         console.log(renderConsoleSummary(result, runDir));
@@ -162,7 +211,7 @@ async function main(): Promise<void> {
 
   program
     .command('mcp')
-    .description('以 MCP Server（stdio）运行，供 Agent 调用 run_check/get_report/approve_baseline/list_projects')
+    .description('以 MCP Server（stdio）运行，供 Agent 调用 run_check/run_explore/get_report/approve_baseline/list_projects')
     .option('-c, --config <path>', '配置文件路径', 'eyeguard.yaml')
     .action(async (options: { config: string }) => {
       await guard(async () => {

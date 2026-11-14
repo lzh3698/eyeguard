@@ -1,4 +1,10 @@
-import type { CheckStatus, RunResult, SceneResult, VisionVerdict } from '../types.js';
+import type {
+  CheckStatus,
+  ExplorerStepChange,
+  RunResult,
+  SceneResult,
+  VisionVerdict,
+} from '../types.js';
 import { formatPercent, truncate, verdictLabel } from '../util.js';
 
 const CHECK_STATUS_LABEL: Record<CheckStatus, string> = {
@@ -160,9 +166,151 @@ function renderGates(result: RunResult): string {
   return lines.join('\n');
 }
 
+const EXPLORE_STATUS_LABEL: Record<string, string> = {
+  explored: '已完成',
+  budget_exhausted: '预算耗尽',
+  failed: '失败',
+  disabled: '未启用',
+};
+
+const FINDING_SOURCE_LABEL: Record<string, string> = {
+  autonomous: '自主发现',
+  deterministic: '确定性',
+  invariant: '不变式',
+};
+
+const VERIFICATION_LABEL: Record<string, string> = {
+  reproduced: '重放通过',
+  not_reproduced: '重放未复现',
+  visual_only: '仅视觉证据',
+  disabled: '未开启验证',
+  no_trigger: '无可重放路径',
+  path_truncated: '路径过长未验证',
+  verification_capped: '超出验证上限',
+  budget_exhausted: '重放预算耗尽',
+};
+
+function markdownCell(value: string): string {
+  return value.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+}
+
+function changeSummary(change: ExplorerStepChange): string {
+  const parts: string[] = [];
+  if (change.urlChanged) parts.push('URL');
+  if (change.domChanged) parts.push('DOM');
+  if (change.visualChanged) parts.push('视觉');
+  if (change.networkDelta > 0) parts.push(`网络 ${change.networkDelta}`);
+  if (change.consoleDelta > 0) parts.push(`控制台 ${change.consoleDelta}`);
+  if (change.dialog) parts.push('弹窗');
+  if (change.newPage) parts.push('新页面');
+  return parts.length > 0 ? parts.join(' / ') : '无变化';
+}
+
+function renderExplore(result: RunResult): string {
+  const explore = result.explore;
+  if (!explore) return '';
+
+  const lines: string[] = [];
+  lines.push('## 自主探索');
+  lines.push('');
+  lines.push(`- 目标：${explore.goal}`);
+  lines.push(`- 状态：${EXPLORE_STATUS_LABEL[explore.status] ?? explore.status}${explore.reason ? `（${explore.reason}）` : ''}`);
+  lines.push(`- 预算用量：${explore.usage.steps} / ${explore.budget.maxSteps} 步 · ${explore.usage.minutes} / ${explore.budget.maxMinutes} 分钟 · ${explore.usage.tokens} / ${explore.budget.maxTokens} tokens`);
+  lines.push(`- 决策模型：${explore.plannerCalls} 次调用（失败 ${explore.plannerErrors}）· ${explore.plannerTokens} tokens · 成本 ${formatCost(explore.plannerCostUsd)}`);
+  lines.push(`- 状态图：${explore.states.length} 个节点 / ${explore.edges.length} 条迁移 · 动作轨迹 ${explore.steps.length} 步`);
+  const autonomous = explore.findings.filter((finding) => finding.source === 'autonomous').length;
+  const deterministic = explore.findings.filter((finding) => finding.source === 'deterministic').length;
+  const invariant = explore.findings.filter((finding) => finding.source === 'invariant').length;
+  const reproducible = explore.bugs.filter((bug) => bug.reproducible).length;
+  lines.push(`- 发现：${explore.findings.length} 个（自主 ${autonomous} / 确定性 ${deterministic} / 不变式 ${invariant}）· bug 单 ${explore.bugs.length} 个（可复现 ${reproducible}）`);
+  lines.push(`- 产物：\`explore/state-graph.json\` · \`explore/action-traces.json\` · \`explore/findings.json\` · \`bugs/\``);
+  if (explore.reasons.length > 0) {
+    lines.push('- 探索结论原因：');
+    for (const reason of explore.reasons) lines.push(`  - ${reason}`);
+  }
+  lines.push('');
+
+  lines.push('### 状态图');
+  lines.push('');
+  if (explore.states.length === 0) {
+    lines.push('（没有记录到状态节点）');
+  } else {
+    lines.push('| ID | 标签 | URL | 首次步 | 访问 | 元素 | 截图 |');
+    lines.push('| --- | --- | --- | --- | --- | --- | --- |');
+    for (const state of explore.states) {
+      lines.push(
+        `| ${state.id} | ${markdownCell(state.label || '未命名')} | ${markdownCell(truncate(state.url, 80))} | ${state.firstStep} | ${state.visits} | ${state.elements} | ${state.screenshot ? `[截图](${state.screenshot})` : '-'} |`,
+      );
+    }
+    if (explore.edges.length > 0) {
+      lines.push('');
+      for (const edge of explore.edges) {
+        lines.push(`- ${edge.from} → ${edge.to}：${markdownCell(edge.action)}（第 ${edge.stepIndex} 步）`);
+      }
+    }
+  }
+  lines.push('');
+
+  lines.push('### 动作轨迹');
+  lines.push('');
+  if (explore.steps.length === 0) {
+    lines.push('（没有执行任何动作）');
+  } else {
+    lines.push('| 步 | 状态 | 动作 | 结果 | 变化 | 思考 |');
+    lines.push('| --- | --- | --- | --- | --- | --- |');
+    for (const step of explore.steps) {
+      const resultText = step.ok ? '成功' : `失败：${markdownCell(truncate(step.error ?? '', 120))}`;
+      lines.push(
+        `| ${step.index} | ${step.stateId} ${markdownCell(step.stateLabel)} | ${markdownCell(step.action)} | ${resultText} | ${changeSummary(step.change)} | ${markdownCell(truncate(step.thought, 100))} |`,
+      );
+    }
+    const screenshots = explore.steps.filter((step) => step.screenshot);
+    if (screenshots.length > 0) {
+      lines.push('');
+      lines.push(`截图证据：${screenshots.slice(0, 12).map((step) => `[第 ${step.index} 步](${step.screenshot})`).join(' · ')}`);
+    }
+  }
+  lines.push('');
+
+  lines.push('### 探索发现');
+  lines.push('');
+  if (explore.findings.length === 0) {
+    lines.push('（没有发现问题）');
+  } else {
+    lines.push('| ID | 来源 | 类型 | 严重度 | 描述 | 建议 |');
+    lines.push('| --- | --- | --- | --- | --- | --- |');
+    for (const finding of explore.findings) {
+      lines.push(
+        `| ${finding.id} | ${FINDING_SOURCE_LABEL[finding.source] ?? finding.source} | ${markdownCell(finding.type)} | ${finding.severity} | ${markdownCell(finding.description)} | ${markdownCell(finding.suggestion ?? '-')} |`,
+      );
+    }
+  }
+  lines.push('');
+
+  lines.push('### Bug 单');
+  lines.push('');
+  if (explore.bugs.length === 0) {
+    lines.push('（没有生成 bug 单）');
+  } else {
+    lines.push('| ID | 标题 | 严重度 | 复现 | 最小步骤 | 证据 |');
+    lines.push('| --- | --- | --- | --- | --- | --- |');
+    for (const bug of explore.bugs) {
+      const minimized = bug.minimizedSteps && bug.minimizedSteps.length > 0
+        ? bug.minimizedSteps.map(markdownCell).join(' → ')
+        : '-';
+      lines.push(
+        `| ${bug.id} | ${markdownCell(bug.title)} | ${bug.severity} | ${bug.reproducible ? '是' : '否'}（${VERIFICATION_LABEL[bug.verification] ?? bug.verification}，${bug.attempts} 次） | ${minimized} | \`${bug.artifact}\` |`,
+      );
+    }
+  }
+  lines.push('');
+
+  return `${lines.join('\n')}\n`;
+}
+
 export function renderMarkdown(result: RunResult): string {
   const lines: string[] = [];
-  lines.push(`# 火眼 P1 报告：${result.project}`);
+  lines.push(`# 火眼 P2-A 报告：${result.project}`);
   lines.push('');
   lines.push(`**结论：${result.verdictLabel}**`);
   lines.push('');
@@ -185,6 +333,9 @@ export function renderMarkdown(result: RunResult): string {
   lines.push(`- 视觉提供方调用：${result.vision.providerCalls}（错误 ${result.vision.providerErrors} / 缓存命中 ${result.vision.cachedCalls}）`);
   lines.push(`- 视觉成本：${formatCost(result.vision.costUsd)}（tokens ${result.vision.inputTokens}/${result.vision.outputTokens}）`);
   lines.push(`- 待人工主观项：${result.summary.manualChecks}`);
+  if (result.explore) {
+    lines.push(`- 自主探索：${result.summary.exploreSteps} 步 / ${result.summary.exploreStates} 个状态 / ${result.summary.exploreBugs} 个 bug 单 / 自主发现 ${result.summary.autonomousFindings} 项`);
+  }
   lines.push('');
 
   if (result.reasons.length > 0) {
@@ -195,6 +346,8 @@ export function renderMarkdown(result: RunResult): string {
   }
 
   lines.push(renderGates(result));
+  const exploreSection = renderExplore(result);
+  if (exploreSection) lines.push(exploreSection);
   lines.push('## 场景详情');
   lines.push('');
   for (const scene of result.scenes) {
@@ -243,9 +396,9 @@ export function renderMarkdown(result: RunResult): string {
 
   lines.push('---');
   lines.push('');
-  lines.push('P1 范围：确定性断言、控制台/网络采集、基线人工批准、像素差异、多视觉模型交叉投票、覆盖率门禁、风险预算、MCP。AI 自主探索、混沌探索、Critic、游戏探针尚未实现。');
+  lines.push('P2-A 范围：在 P1 基础上增加 Web Explorer 自主探索（看-想-做-评）、DOM 状态图、动作轨迹、死按钮/控制台/网络/不变式检测、异常聚类、重放验证与贪心最小化、bug 单、CLI explore 与 MCP run_explore。组合动作、Critic、混沌探索、桌面/游戏探针、录屏、2D/3D 遍历尚未实现。');
   lines.push('');
-  lines.push('可发布 = 确定性检查全过 + 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 覆盖率达标 + 风险预算内；需复核 = 基线候选、差异超阈值、视觉冲突/unknown、比对异常；阻断 = 断言失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、覆盖率不达标、风险预算熔断、运行失败。');
+  lines.push('可发布 = 确定性检查全过 + 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 覆盖率达标 + 风险预算内 + 探索无确定性异常、无自主发现；需复核 = 基线候选、差异超阈值、视觉冲突/unknown、比对异常、自主发现异常、探索预算耗尽或未完成；阻断 = 断言失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、探索确定性异常/不变式失败、覆盖率不达标、风险预算熔断、运行失败。');
   lines.push('');
   return lines.join('\n');
 }

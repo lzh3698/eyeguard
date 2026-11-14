@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>轻舟小店 · 首页</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="inner">
+    <a id="brand" class="brand" href="/">轻舟小店</a>
+    <nav class="nav">
+      <a id="nav-products" href="/products.html">商品列表</a>
+      <a id="nav-cart" href="/cart.html">购物车（<span data-cart-count>0</span>）</a>
+    </nav>
+  </div>
+</header>
+<main>
+  <section class="hero">
+    <h1>慢下来，选一件趁手的器物</h1>
+    <p class="muted">手作茶器与竹木小物，少量现货，工作日当天发出。</p>
+    <div class="actions">
+      <a id="cta-start" class="btn primary" href="/products.html">开始选购</a>
+      <button id="btn-share" class="btn" type="button">分享小店</button>
+      <button id="btn-help" class="btn" type="button">帮助</button>
+    </div>
+    <div id="help-panel" class="help-panel" hidden>
+      <h2>购物指引</h2>
+      <p>选择商品 → 加入购物车 → 去结算。提交订单前请填写收件人和电话。</p>
+      <button id="btn-help-close" class="btn" type="button">知道了</button>
+    </div>
+  </section>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>

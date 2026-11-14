@@ -5,11 +5,12 @@ import path from 'node:path';
 import { z } from 'zod';
 import { loadConfig } from '../config/load.js';
 import { runProject } from '../run.js';
+import { parseBudgetDuration } from '../explore/budget.js';
 import { approveSceneBaseline, readRunResult } from '../baseline/approve.js';
-import type { Config, RunResult } from '../types.js';
+import type { Config, ExplorerBudgetConfig, RunResult } from '../types.js';
 import { fileExists, truncate } from '../util.js';
 
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 
 function toolText(payload: unknown): { content: Array<{ type: 'text'; text: string }> } {
   return { content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }] };
@@ -80,6 +81,52 @@ function summarizeRun(result: RunResult, runDir: string): Record<string, unknown
       cached_calls: result.vision.cachedCalls,
       cost_usd: result.vision.costUsd ?? null,
     },
+    explore: result.explore
+      ? {
+          status: result.explore.status,
+          verdict: result.explore.verdict,
+          goal: result.explore.goal,
+          reason: result.explore.reason ?? null,
+          steps: result.explore.usage.steps,
+          states: result.explore.states.length,
+          edges: result.explore.edges.length,
+          findings: result.explore.findings.length,
+          bugs: result.explore.bugs.length,
+          reproducible_bugs: result.explore.bugs.filter((bug) => bug.reproducible).length,
+          planner_calls: result.explore.plannerCalls,
+          planner_errors: result.explore.plannerErrors,
+          planner_tokens: result.explore.plannerTokens,
+          planner_cost_usd: result.explore.plannerCostUsd ?? null,
+          top_findings: result.explore.findings.slice(0, 10).map((finding) => ({
+            id: finding.id,
+            source: finding.source,
+            type: finding.type,
+            severity: finding.severity,
+            description: truncate(finding.description, 300),
+            state: finding.stateId ?? null,
+            step: finding.stepIndex ?? null,
+          })),
+          bugs_detail: result.explore.bugs.map((bug) => ({
+            id: bug.id,
+            title: bug.title,
+            severity: bug.severity,
+            reproducible: bug.reproducible,
+            verification: bug.verification,
+            attempts: bug.attempts,
+            steps: bug.minimizedSteps,
+            artifact: path.join(runDir, bug.artifact),
+            screenshot: bug.screenshot ? path.join(runDir, bug.screenshot) : null,
+          })),
+          reasons: result.explore.reasons.slice(0, 8).map((reason) => truncate(reason, 300)),
+          artifacts: {
+            explore_dir: path.join(runDir, 'explore'),
+            state_graph: path.join(runDir, 'explore', 'state-graph.json'),
+            action_traces: path.join(runDir, 'explore', 'action-traces.json'),
+            findings: path.join(runDir, 'explore', 'findings.json'),
+            bugs_dir: path.join(runDir, 'bugs'),
+          },
+        }
+      : null,
     artifacts: {
       report_html: path.join(runDir, 'report.html'),
       report_md: path.join(runDir, 'report.md'),
@@ -150,6 +197,42 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
         const config = await resolveConfig(defaultConfig, project);
         const { result, runDir } = await serialize(() => runProject(config, {
           sceneName: scene,
+          onProgress: (message) => console.error(`[eyeguard] ${message}`),
+        }));
+        return toolText(summarizeRun(result, runDir));
+      } catch (error) {
+        return toolError(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    'run_explore',
+    {
+      title: '运行 AI 自主探索',
+      description: '以状态机策略自主探索 Web 应用，返回状态图规模、探索发现、可复现 bug 单和证据路径。需要在 eyeguard.yaml 中启用 explorer。P2-A 不支持混沌探索。',
+      inputSchema: {
+        project: z.string().optional().describe('项目名或 eyeguard.yaml 路径；省略则使用 MCP 启动时的配置'),
+        budget: z.string().optional().describe('探索时长预算，如 10m / 90s；省略则用配置值'),
+        max_steps: z.number().int().min(1).max(1000).optional().describe('最多探索步数；省略则用配置值'),
+        chaos: z.boolean().optional().describe('混沌探索；P2-A 未实现，传 true 会报错'),
+      },
+    },
+    async ({ project, budget, max_steps, chaos }) => {
+      try {
+        if (chaos === true) {
+          throw new Error('P2-A 尚未实现混沌探索（计划 P2-B）；请省略 chaos 或传 false');
+        }
+        const config = await resolveConfig(defaultConfig, project);
+        if (!config.explorer.enabled) {
+          throw new Error('当前项目未启用自主探索：请在 eyeguard.yaml 中设置 explorer.enabled: true 并配置 provider');
+        }
+        const explorerBudget: Partial<ExplorerBudgetConfig> = {};
+        if (budget) explorerBudget.maxMinutes = parseBudgetDuration(budget);
+        if (max_steps !== undefined) explorerBudget.maxSteps = max_steps;
+        const { result, runDir } = await serialize(() => runProject(config, {
+          exploreOnly: true,
+          explorerBudget: Object.keys(explorerBudget).length > 0 ? explorerBudget : undefined,
           onProgress: (message) => console.error(`[eyeguard] ${message}`),
         }));
         return toolText(summarizeRun(result, runDir));
@@ -232,6 +315,9 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
             scenes: defaultConfig.scenes.map((scene) => scene.name),
             vision_enabled: defaultConfig.vision.enabled,
             vision_providers: defaultConfig.vision.providers.map((provider) => provider.name),
+            explorer_enabled: defaultConfig.explorer.enabled,
+            explorer_strategy: defaultConfig.explorer.strategy,
+            explorer_budget: defaultConfig.explorer.enabled ? defaultConfig.explorer.budget : null,
             runs: runCount,
           }],
         });

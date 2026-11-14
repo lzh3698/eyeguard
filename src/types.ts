@@ -101,6 +101,168 @@ export interface VisionConfig {
   cache: VisionCacheConfig;
 }
 
+export interface ExplorerBudgetConfig {
+  maxSteps: number;
+  maxMinutes: number;
+  maxTokens: number;
+}
+
+export interface ExplorerConfig {
+  enabled: boolean;
+  goal: string;
+  provider?: VisionProviderConfig;
+  budget: ExplorerBudgetConfig;
+  strategy: 'state-machine';
+  allowCombinations: boolean;
+  recordVideo: boolean;
+  settleMs: number;
+  maxElements: number;
+  invariantChecks: string[];
+  verifyRepro: boolean;
+}
+
+export interface ExplorerElement {
+  index: number;
+  tag: string;
+  role?: string;
+  name: string;
+  selector: string;
+  disabled: boolean;
+  value?: string;
+}
+
+export type ExplorerActionKind = 'click' | 'fill' | 'press' | 'scroll' | 'wait' | 'goto' | 'finish';
+
+export interface ExplorerAction {
+  kind: ExplorerActionKind;
+  selector?: string;
+  value?: string;
+  key?: string;
+  url?: string;
+  ms?: number;
+  direction?: 'up' | 'down';
+  amount?: number;
+}
+
+export interface PlannerCallInfo {
+  model: string;
+  durationMs: number;
+  attempts: number;
+  usage?: VisionUsage;
+  costUsd?: number;
+}
+
+export interface ExplorerStepChange {
+  urlChanged: boolean;
+  domChanged: boolean;
+  visualChanged: boolean;
+  networkDelta: number;
+  consoleDelta: number;
+  dialog?: string;
+  newPage: boolean;
+}
+
+export interface ExplorerStep {
+  index: number;
+  stateId: string;
+  stateLabel: string;
+  action: string;
+  actionJson: ExplorerAction;
+  thought: string;
+  expectation?: string;
+  ok: boolean;
+  durationMs: number;
+  url: string;
+  screenshot?: string;
+  beforeScreenshot?: string;
+  domFingerprint: string;
+  change: ExplorerStepChange;
+  newState: boolean;
+  error?: string;
+  planner: PlannerCallInfo;
+}
+
+export interface ExplorerStateNode {
+  id: string;
+  label: string;
+  fingerprint: string;
+  url: string;
+  title: string;
+  firstStep: number;
+  visits: number;
+  screenshot?: string;
+  elements: number;
+}
+
+export interface ExplorerStateEdge {
+  from: string;
+  to: string;
+  action: string;
+  stepIndex: number;
+}
+
+export type FindingSource = 'autonomous' | 'deterministic' | 'invariant';
+
+export interface ExplorerFinding {
+  id: string;
+  source: FindingSource;
+  type: string;
+  severity: IssueSeverity;
+  description: string;
+  evidenceRegion?: string;
+  suggestion?: string;
+  stepIndex?: number;
+  stateId?: string;
+}
+
+export interface ExploreBug {
+  id: string;
+  title: string;
+  severity: IssueSeverity;
+  source: FindingSource;
+  type: string;
+  description: string;
+  stateLabel: string;
+  originalSteps: string[];
+  minimizedSteps?: string[];
+  reproducible: boolean;
+  verification: string;
+  attempts: number;
+  screenshot?: string;
+  artifact: string;
+  createdAt: string;
+}
+
+export interface ExploreBudgetUsage {
+  steps: number;
+  minutes: number;
+  tokens: number;
+}
+
+export interface ExploreResult {
+  enabled: boolean;
+  status: 'explored' | 'budget_exhausted' | 'failed' | 'disabled';
+  reason?: string;
+  startedAt: string;
+  finishedAt: string;
+  durationMs: number;
+  goal: string;
+  budget: ExplorerBudgetConfig;
+  usage: ExploreBudgetUsage;
+  states: ExplorerStateNode[];
+  edges: ExplorerStateEdge[];
+  steps: ExplorerStep[];
+  findings: ExplorerFinding[];
+  bugs: ExploreBug[];
+  plannerCalls: number;
+  plannerErrors: number;
+  plannerTokens: number;
+  plannerCostUsd?: number;
+  coverage: CoverageReport;
+  verdict: Verdict;
+  reasons: string[];
+}
+
 export type ActionConfig =
   | { kind: 'goto'; url: string }
   | { kind: 'wait'; ms: number }
@@ -139,6 +301,7 @@ export interface Config {
   capture: CaptureConfig;
   gate: GateConfig;
   vision: VisionConfig;
+  explorer: ExplorerConfig;
   scenes: SceneConfig[];
   configPath: string;
   configDir: string;
@@ -326,6 +489,7 @@ export interface CoverageReport {
   notes: string[];
   coveredScenes: string[];
   coveredCheckTypes: string[];
+  coveredStates?: string[];
 }
 
 export interface RiskBudgetReport {
@@ -377,6 +541,11 @@ export interface RunSummary {
   visionUnknown: number;
   providerErrors: number;
   cachedCalls: number;
+  exploreSteps: number;
+  exploreStates: number;
+  exploreBugs: number;
+  autonomousFindings: number;
+  invariantFailures: number;
 }
 
 export interface RunEnvironment {
@@ -394,6 +563,11 @@ export interface RunArtifacts {
   configSnapshot: string;
   coverageJson: string;
   riskJson: string;
+  exploreDir?: string;
+  stateGraphJson?: string;
+  actionTracesJson?: string;
+  findingsJson?: string;
+  bugsDir?: string;
 }
 
 export interface RunResult {
@@ -410,6 +584,7 @@ export interface RunResult {
   vision: VisionRunSummary;
   coverage: CoverageReport;
   risk: RiskBudgetReport;
+  explore?: ExploreResult;
   environment: RunEnvironment;
   artifacts: RunArtifacts;
 }

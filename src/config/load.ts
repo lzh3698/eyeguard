@@ -9,6 +9,7 @@ import type {
   Config,
   CoverageConfig,
   DiffConfig,
+  ExplorerConfig,
   GateConfig,
   IgnoreRegion,
   RiskBudgetConfig,
@@ -196,8 +197,7 @@ function parsePricing(value: unknown, label: string): VisionProviderPricing | un
   return { inputPerMillion: input, outputPerMillion: output };
 }
 
-function parseVisionProvider(value: unknown, index: number): VisionProviderConfig {
-  const label = `vision.providers[${index}]`;
+function parseOpenAiProvider(value: unknown, label: string): VisionProviderConfig {
   const obj = asObject(value, label);
   const kind = optionalString(obj.kind, `${label}.kind`) ?? 'openai-compatible';
   if (kind !== 'openai-compatible') {
@@ -251,6 +251,74 @@ function parseVision(value: unknown): VisionConfig {
       enabled: cache.enabled === undefined ? true : asBool(cache.enabled, 'vision.cache.enabled'),
       dir: optionalString(cache.dir, 'vision.cache.dir') ?? '.eyeguard/cache/vision',
     },
+  };
+}
+
+function parseVisionProvider(value: unknown, index: number): VisionProviderConfig {
+  return parseOpenAiProvider(value, `vision.providers[${index}]`);
+}
+
+function parseExplorer(value: unknown): ExplorerConfig {
+  const obj = isObject(value) ? value : {};
+  const enabled = obj.enabled === undefined ? false : asBool(obj.enabled, 'explorer.enabled');
+  const provider = obj.provider === undefined || obj.provider === null
+    ? undefined
+    : parseOpenAiProvider(obj.provider, 'explorer.provider');
+  if (enabled && !provider) {
+    throw new ConfigError('explorer.enabled=true 时必须配置 explorer.provider（决策模型）');
+  }
+  const strategy = optionalString(obj.strategy, 'explorer.strategy') ?? 'state-machine';
+  if (strategy !== 'state-machine') {
+    throw new ConfigError('explorer.strategy 目前只支持 state-machine');
+  }
+  if (obj.allow_combinations === undefined ? false : asBool(obj.allow_combinations, 'explorer.allow_combinations')) {
+    throw new ConfigError('P2-A 暂不支持 explorer.allow_combinations=true（计划 P2-B 实现）');
+  }
+  if (obj.record_video === undefined ? false : asBool(obj.record_video, 'explorer.record_video')) {
+    throw new ConfigError('P2-A 暂不支持 explorer.record_video=true（计划 P2-C 实现）');
+  }
+  const budget = isObject(obj.budget) ? obj.budget : {};
+  const invariantsRaw = obj.invariant_checks === undefined
+    ? ['no_horizontal_overflow']
+    : obj.invariant_checks;
+  if (!Array.isArray(invariantsRaw)) throw new ConfigError('explorer.invariant_checks 必须是字符串数组');
+  const invariantChecks = invariantsRaw.map((item, i) => {
+    const text = asString(item, `explorer.invariant_checks[${i}]`);
+    if (text.startsWith('expr:')) {
+      if (text.slice(5).trim() === '') {
+        throw new ConfigError(`explorer.invariant_checks[${i}] 的 expr 不能为空`);
+      }
+      return text;
+    }
+    if (text !== 'no_horizontal_overflow') {
+      throw new ConfigError(
+        `不支持的不变式：${text}（可用：no_horizontal_overflow 或 expr:<JS 表达式>）`,
+      );
+    }
+    return text;
+  });
+  return {
+    enabled,
+    goal: optionalString(obj.goal, 'explorer.goal') ?? '探索页面主要交互，发现死按钮、交互异常与界面缺陷',
+    provider,
+    budget: {
+      maxSteps: budget.max_steps === undefined
+        ? 30
+        : asInt(budget.max_steps, 'explorer.budget.max_steps', 1, 1000),
+      maxMinutes: budget.max_minutes === undefined
+        ? 10
+        : asInt(budget.max_minutes, 'explorer.budget.max_minutes', 1, 600),
+      maxTokens: budget.max_tokens === undefined
+        ? 200000
+        : asInt(budget.max_tokens, 'explorer.budget.max_tokens', 1000, 10000000),
+    },
+    strategy: 'state-machine',
+    allowCombinations: false,
+    recordVideo: false,
+    settleMs: obj.settle_ms === undefined ? 600 : asInt(obj.settle_ms, 'explorer.settle_ms', 0, 10000),
+    maxElements: obj.max_elements === undefined ? 40 : asInt(obj.max_elements, 'explorer.max_elements', 1, 200),
+    invariantChecks,
+    verifyRepro: obj.verify_repro === undefined ? true : asBool(obj.verify_repro, 'explorer.verify_repro'),
   };
 }
 
@@ -355,9 +423,13 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
     throw new ConfigError('base_url 必须是合法的 http(s) 或 file URL');
   }
 
-  const scenesRaw = raw.scenes;
-  if (!Array.isArray(scenesRaw) || scenesRaw.length === 0) {
-    throw new ConfigError('scenes 必须是非空数组');
+  const explorer = parseExplorer(raw.explorer);
+  const scenesRaw = raw.scenes === undefined ? [] : raw.scenes;
+  if (!Array.isArray(scenesRaw)) {
+    throw new ConfigError('scenes 必须是数组');
+  }
+  if (scenesRaw.length === 0 && !explorer.enabled) {
+    throw new ConfigError('scenes 必须是非空数组（未启用 explorer 时）');
   }
   const scenes = scenesRaw.map((item, i) => parseScene(item, i));
   const names = new Set<string>();
@@ -385,6 +457,7 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
     capture: parseCapture(raw.capture),
     gate: parseGate(raw.gate),
     vision: parseVision(raw.vision),
+    explorer,
     scenes,
     configPath,
     configDir,
@@ -392,8 +465,9 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
   };
 }
 
-export const CONFIG_TEMPLATE = `# 火眼 EyeGuard P1 配置（确定性基线 + 视觉交叉投票）
+export const CONFIG_TEMPLATE = `# 火眼 EyeGuard P2-A 配置（确定性基线 + 视觉交叉投票 + 自主探索）
 # 运行：eyeguard run <project> --config <本文件>
+# 探索：eyeguard explore <project> --config <本文件> --budget 10m --max-steps 30
 project: my-project
 type: web
 base_url: http://127.0.0.1:5173
@@ -455,6 +529,32 @@ vision:
   #     model: your-second-vision-model
   #     base_url: https://your-endpoint/v1
   #     api_key_env: VISION_API_KEY_B
+
+explorer:
+  enabled: false              # 开启后可以不写 scenes，直接用 eyeguard explore
+  goal: 探索页面主要交互，发现死按钮、交互异常与界面缺陷
+  strategy: state-machine
+  allow_combinations: false   # P2-A 固定 false（P2-B 实现组合动作）
+  record_video: false         # P2-A 固定 false（P2-C 实现录屏）
+  settle_ms: 600              # 每步动作后的稳定等待
+  max_elements: 40            # 每次快照最多喂给决策模型的元素数
+  verify_repro: true          # 发现异常后在新页面重放并贪心最小化步骤
+  invariant_checks:
+    - no_horizontal_overflow  # 页面不出现横向溢出
+    # - "expr:document.querySelectorAll('img').length === [...document.images].filter(i => i.complete).length"
+  budget:
+    max_steps: 30
+    max_minutes: 10
+    max_tokens: 200000
+  # provider:                 # 决策模型（OpenAI 兼容，需具备视觉能力）
+  #   name: explorer-planner
+  #   kind: openai-compatible
+  #   model: openai/gpt-4o-mini
+  #   base_url: https://openrouter.ai/api/v1
+  #   api_key_env: OPENROUTER_API_KEY
+  #   timeout_ms: 60000
+  #   max_tokens: 1200
+  #   temperature: 0
 
 scenes:
   - name: home

@@ -1,4 +1,4 @@
-import type { Config, CoverageReport, SceneResult } from '../types.js';
+import type { Config, CoverageReport, ExploreResult, SceneResult } from '../types.js';
 
 function coveredTypes(scenes: SceneResult[]): string[] {
   const covered = new Set<string>();
@@ -14,7 +14,11 @@ function coveredTypes(scenes: SceneResult[]): string[] {
   return [...covered].sort();
 }
 
-export function evaluateCoverage(config: Config, scenes: SceneResult[]): CoverageReport {
+export function evaluateCoverage(
+  config: Config,
+  scenes: SceneResult[],
+  explore?: Pick<ExploreResult, 'states'>,
+): CoverageReport {
   const required = config.gate.coverage;
   const coveredScenes = scenes.map((scene) => scene.name);
   const sceneSet = new Set(coveredScenes);
@@ -25,9 +29,20 @@ export function evaluateCoverage(config: Config, scenes: SceneResult[]): Coverag
   const missingCheckTypes = required.requiredCheckTypes.filter((type) => !typeSet.has(type));
 
   const notes: string[] = [];
-  const missingStates = [...required.requiredStates];
-  if (missingStates.length > 0) {
-    notes.push('P1 尚未实现状态覆盖追踪，required_states 一律视为未覆盖（P2 Explorer 实现）');
+  const coveredStates = explore
+    ? [...new Set(explore.states.map((state) => state.label))].sort()
+    : [];
+  const stateSet = new Set(coveredStates);
+  const missingStates = required.requiredStates.filter((name) => !stateSet.has(name));
+  if (required.requiredStates.length > 0) {
+    if (explore) {
+      notes.push(`状态覆盖按探索得到的状态标签匹配（已覆盖：${coveredStates.join('、') || '无'}）`);
+    } else {
+      notes.push('未启用 explorer，暂无状态覆盖追踪，required_states 一律视为未覆盖');
+    }
+  }
+  if (explore && missingScenes.length > 0) {
+    notes.push('explorer 自主探索不计入 required_scenes，场景覆盖仅由 scenes 提供');
   }
 
   return {
@@ -41,5 +56,6 @@ export function evaluateCoverage(config: Config, scenes: SceneResult[]): Coverag
     notes,
     coveredScenes,
     coveredCheckTypes,
+    coveredStates,
   };
 }

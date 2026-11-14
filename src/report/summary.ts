@@ -4,18 +4,41 @@ import type { RunResult } from '../types.js';
 export function renderConsoleSummary(result: RunResult, runDir: string): string {
   const lines: string[] = [];
   lines.push('');
-  lines.push('=== 火眼 EyeGuard · P1 ===');
+  lines.push('=== 火眼 EyeGuard · P2-A ===');
   lines.push(`项目：${result.project}`);
   lines.push(`结论：${result.verdictLabel}`);
-  lines.push(
-    `场景：${result.summary.sceneCount}（通过 ${result.summary.passed} / 需复核 ${result.summary.needsReview} / 阻断 ${result.summary.blocked}）`,
-  );
+  if (result.summary.sceneCount > 0) {
+    lines.push(
+      `场景：${result.summary.sceneCount}（通过 ${result.summary.passed} / 需复核 ${result.summary.needsReview} / 阻断 ${result.summary.blocked}）`,
+    );
+  } else if (result.explore) {
+    lines.push('场景：未配置（仅自主探索）');
+  }
   const issueCount = result.summary.deterministicFailures
     + result.summary.consoleErrors
     + result.summary.networkFailures
     + result.summary.uncompiled
     + result.summary.diffExceeded;
   lines.push(`问题：${issueCount} 项 · 待人工主观项 ${result.summary.manualChecks} 项`);
+  if (result.explore) {
+    const statusLabel = {
+      explored: '完成',
+      budget_exhausted: '预算耗尽',
+      failed: '失败',
+      disabled: '未启用',
+    }[result.explore.status];
+    const reproducible = result.explore.bugs.filter((bug) => bug.reproducible).length;
+    lines.push(
+      `探索：${statusLabel} · ${result.explore.steps.length} 步 · ${result.explore.states.length} 个状态 · ${result.explore.findings.length} 个问题 · ${result.explore.bugs.length} 个 bug 单（可复现 ${reproducible}）`,
+    );
+    const cost = result.explore.plannerCostUsd === undefined
+      ? '未配置单价'
+      : `$${result.explore.plannerCostUsd.toFixed(6)}`;
+    lines.push(
+      `探索决策：${result.explore.plannerCalls} 次调用（错误 ${result.explore.plannerErrors}）· ${result.explore.plannerTokens} tokens · 成本 ${cost}`,
+    );
+    lines.push(`探索产物：${path.join(runDir, 'explore')} · bug 单：${path.join(runDir, 'bugs')}`);
+  }
   if (result.vision.enabled || result.summary.visionChecks > 0) {
     const cost = result.vision.costUsd === undefined ? '未配置单价' : `$${result.vision.costUsd.toFixed(6)}`;
     lines.push(
