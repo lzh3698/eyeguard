@@ -4,12 +4,12 @@ import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { CONFIG_TEMPLATE, ConfigError, loadConfig } from '../config/load.js';
 import { runProject } from '../run.js';
-import { installBaseline } from '../baseline/store.js';
+import { approveSceneBaseline } from '../baseline/approve.js';
 import { renderConsoleSummary } from '../report/summary.js';
 import type { RunResult } from '../types.js';
-import { ensureDir, fileExists, readJson, safeSegment } from '../util.js';
+import { ensureDir, fileExists, readJson } from '../util.js';
 
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 
 async function guard(action: () => Promise<void>): Promise<void> {
   try {
@@ -36,7 +36,7 @@ async function main(): Promise<void> {
   const program = new Command();
   program
     .name('eyeguard')
-    .description('火眼 EyeGuard · P0 确定性基线闭环')
+    .description('火眼 EyeGuard · P1 确定性基线 + 视觉交叉投票')
     .version(VERSION);
 
   program
@@ -93,28 +93,15 @@ async function main(): Promise<void> {
     .action(async (runId: string, sceneName: string, options: { config: string; force?: boolean }) => {
       await guard(async () => {
         const config = await loadConfig(options.config);
-        const runDir = path.resolve(config.configDir, '.eyeguard', 'runs', runId);
-        const result = await readRunResult(runDir);
-        if (result.project !== config.project) {
-          throw new Error(`该运行属于项目「${result.project}」，与配置项目「${config.project}」不一致`);
-        }
-        const scene = result.scenes.find((item) => item.name === sceneName);
-        if (!scene) throw new Error(`运行 ${runId} 中没有场景「${sceneName}」`);
-        if (scene.verdict === 'blocked' && !options.force) {
-          throw new Error('该场景当前为「阻断」，拒绝批准基线；确认截图无误可加 --force');
-        }
-        const currentAbs = path.join(runDir, 'scenes', safeSegment(sceneName), 'current.png');
-        if (!(await fileExists(currentAbs))) {
-          throw new Error(`该运行没有场景「${sceneName}」的 current.png 截图`);
-        }
-        const meta = await installBaseline(config, sceneName, {
-          sourceImage: currentAbs,
+        const approved = await approveSceneBaseline({
+          config,
           runId,
-          viewport: [config.viewport.width, config.viewport.height],
+          scene: sceneName,
+          force: options.force,
         });
         console.log(`已批准基线：${config.project} / ${sceneName}`);
-        console.log(`批准人：${meta.approvedBy}`);
-        console.log(`批准时间：${meta.approvedAt}`);
+        console.log(`批准人：${approved.meta.approvedBy}`);
+        console.log(`批准时间：${approved.meta.approvedAt}`);
         console.log(`基线文件：${path.join(config.configDir, config.baseline.dir, config.project, sceneName, 'baseline.png')}`);
       });
     });
@@ -170,6 +157,17 @@ async function main(): Promise<void> {
         for (const row of rows.slice(0, 30)) {
           console.log(`${row.runId}  ${row.verdict}  ${row.project}  场景 ${row.scenes}  ${row.createdAt}`);
         }
+      });
+    });
+
+  program
+    .command('mcp')
+    .description('以 MCP Server（stdio）运行，供 Agent 调用 run_check/get_report/approve_baseline/list_projects')
+    .option('-c, --config <path>', '配置文件路径', 'eyeguard.yaml')
+    .action(async (options: { config: string }) => {
+      await guard(async () => {
+        const { startMcpServer } = await import('../mcp/server.js');
+        await startMcpServer({ configPath: options.config });
       });
     });
 

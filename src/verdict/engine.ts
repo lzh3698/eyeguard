@@ -4,6 +4,7 @@ import type {
   CheckResult,
   DiffResult,
   GateConfig,
+  SceneVisionResult,
   Verdict,
 } from '../types.js';
 import { formatPercent, truncate } from '../util.js';
@@ -17,6 +18,7 @@ export interface SceneVerdictInput {
   gate: GateConfig;
   consoleErrorsEnabled: boolean;
   networkFailuresEnabled: boolean;
+  vision?: SceneVisionResult;
 }
 
 export interface SceneVerdict {
@@ -45,11 +47,29 @@ export function evaluateSceneVerdict(input: SceneVerdictInput): SceneVerdict {
     verdict = worst(verdict, input.gate.requireAllChecksCompiled ? 'blocked' : 'needs_review');
   }
 
-  const failed = input.checks.filter((check) => check.status === 'fail');
-  if (failed.length > 0) {
-    const sample = failed.slice(0, 3).map((check) => `${check.description}（${check.detail ?? '无详情'}）`).join('；');
-    reasons.push(`确定性检查失败 ${failed.length} 项：${truncate(sample, 500)}`);
+  const deterministicFailed = input.checks.filter(
+    (check) => check.type === 'deterministic' && check.status === 'fail',
+  );
+  if (deterministicFailed.length > 0) {
+    const sample = deterministicFailed.slice(0, 3)
+      .map((check) => `${check.description}（${check.detail ?? '无详情'}）`)
+      .join('；');
+    reasons.push(`确定性检查失败 ${deterministicFailed.length} 项：${truncate(sample, 500)}`);
     verdict = 'blocked';
+  }
+
+  const visionFailed = input.checks.filter(
+    (check) => check.type === 'vision' && check.status === 'fail',
+  );
+  if (visionFailed.length > 0) {
+    const sample = visionFailed.slice(0, 3)
+      .map((check) => `${check.description}（${check.detail ?? '无详情'}）`)
+      .join('；');
+    const highSeverity = visionFailed.some((check) => check.severity === 'high');
+    reasons.push(
+      `视觉检查失败 ${visionFailed.length} 项${highSeverity ? '（含高严重度缺陷）' : ''}：${truncate(sample, 500)}`,
+    );
+    verdict = worst(verdict, highSeverity ? 'blocked' : 'needs_review');
   }
 
   const consoleCount = input.capture.consoleErrors.length + input.capture.pageErrors.length;
@@ -63,10 +83,35 @@ export function evaluateSceneVerdict(input: SceneVerdictInput): SceneVerdict {
     verdict = 'blocked';
   }
 
-  const unknown = input.checks.filter((check) => check.status === 'unknown');
+  const visionUnknown = input.checks.filter(
+    (check) => check.type === 'vision' && check.status === 'unknown',
+  );
+  const visionEvaluatedUnknown = visionUnknown.filter((check) => check.evaluated === true);
+  if (visionEvaluatedUnknown.length > 0) {
+    const conflicts = input.vision?.votes.filter((vote) => vote.conflict).length ?? 0;
+    const sample = visionEvaluatedUnknown.slice(0, 3).map((check) => check.detail ?? '无详情').join('；');
+    reasons.push(
+      `视觉结论需要人工复核：${visionEvaluatedUnknown.length} 项 unknown${conflicts > 0 ? `（其中 ${conflicts} 项模型冲突）` : ''}；${truncate(sample, 400)}`,
+    );
+    verdict = worst(verdict, 'needs_review');
+  }
+  const visionNotEvaluated = visionUnknown.filter((check) => check.evaluated !== true);
+  if (visionNotEvaluated.length > 0) {
+    if (input.gate.allowUnknown) {
+      reasons.push(`存在 ${visionNotEvaluated.length} 个无法评估的视觉检查项（allow_unknown=true，降为需复核）`);
+      verdict = worst(verdict, 'needs_review');
+    } else {
+      reasons.push(`存在 ${visionNotEvaluated.length} 个无法评估的视觉检查项且 gate.allow_unknown=false`);
+      verdict = 'blocked';
+    }
+  }
+
+  const unknown = input.checks.filter(
+    (check) => check.type !== 'vision' && check.status === 'unknown',
+  );
   if (unknown.length > 0) {
     if (input.gate.allowUnknown) {
-      reasons.push(`存在 ${unknown.length} 个 unknown 检查项（视觉引擎未执行，P0 仅记录）`);
+      reasons.push(`存在 ${unknown.length} 个 unknown 检查项`);
       verdict = worst(verdict, 'needs_review');
     } else {
       reasons.push(`存在 ${unknown.length} 个 unknown 检查项且 gate.allow_unknown=false`);

@@ -1,4 +1,4 @@
-import type { CheckStatus, RunResult, SceneResult, Verdict } from '../types.js';
+import type { CheckStatus, RunResult, SceneResult, Verdict, VisionVerdict } from '../types.js';
 import { escapeHtml, formatPercent, truncate, verdictLabel } from '../util.js';
 
 const STATUS_LABEL: Record<CheckStatus, string> = {
@@ -9,6 +9,22 @@ const STATUS_LABEL: Record<CheckStatus, string> = {
   uncompiled: '未编译',
   not_run: '未执行',
 };
+
+const VISION_LABEL: Record<VisionVerdict, string> = {
+  pass: '通过',
+  fail: '失败',
+  unknown: '未知',
+};
+
+const VISION_CLASS: Record<VisionVerdict, string> = {
+  pass: 'ok',
+  fail: 'bad',
+  unknown: 'warn',
+};
+
+function formatCost(value: number | undefined): string {
+  return value === undefined ? '未配置单价' : `$${value.toFixed(6)}`;
+}
 
 const STATUS_CLASS: Record<CheckStatus, string> = {
   pass: 'ok',
@@ -92,6 +108,90 @@ function renderActions(scene: SceneResult): string {
   return `<ol class="actions">${rows}</ol>`;
 }
 
+function renderVision(scene: SceneResult): string {
+  const vision = scene.vision;
+  if (!vision) return '<p class="muted">本场景没有视觉检查项。</p>';
+  if (vision.status !== 'evaluated') {
+    return `<p class="muted">视觉投票未执行：${escapeHtml(vision.status)}${vision.reason ? `（${escapeHtml(vision.reason)}）` : ''}</p>`;
+  }
+
+  const providers = vision.outputs.map((output) => output.provider);
+  const head = providers.map((provider) => `<th>${escapeHtml(provider)}</th>`).join('');
+  const rows = vision.votes.map((vote) => {
+    const cells = providers.map((provider) => {
+      const item = vote.providerVerdicts.find((entry) => entry.provider === provider);
+      if (!item) return '<td class="muted">-</td>';
+      return `<td><span class="chip ${VISION_CLASS[item.verdict]}">${VISION_LABEL[item.verdict]}</span>${item.confidence !== undefined ? ` <span class="muted">${item.confidence.toFixed(2)}</span>` : ''}</td>`;
+    }).join('');
+    return `<tr><td><span class="mono">${escapeHtml(vote.checkId)}</span> ${escapeHtml(vote.description)}${vote.conflict ? ' <span class="chip warn">冲突</span>' : ''}<div class="detail">${escapeHtml(truncate(vote.reason, 300))}</div></td>${cells}<td><span class="chip ${VISION_CLASS[vote.verdict]}">${VISION_LABEL[vote.verdict]}</span></td></tr>`;
+  }).join('');
+
+  const issues = vision.votes.flatMap((vote) => vote.issues);
+  const issueHtml = issues.length > 0
+    ? `<ul class="issues">${issues.map((issue) => `<li><span class="tag vision">${escapeHtml(issue.severity)}</span>${escapeHtml(issue.type)}：${escapeHtml(issue.description)}${issue.suggestion ? `<span class="loc">建议：${escapeHtml(issue.suggestion)}</span>` : ''}</li>`).join('')}</ul>`
+    : '<p class="muted">没有视觉缺陷记录。</p>';
+
+  const callRows = vision.outputs.map((output) => `
+    <tr>
+      <td>${escapeHtml(output.provider)}</td>
+      <td class="mono">${escapeHtml(output.model)}</td>
+      <td><span class="chip ${output.status === 'ok' ? 'ok' : 'bad'}">${output.status}</span>${output.error ? `<div class="detail">${escapeHtml(truncate(output.error, 200))}</div>` : ''}</td>
+      <td>${output.cached ? '命中' : '未命中'}</td>
+      <td>${output.attempts}</td>
+      <td>${output.durationMs}ms</td>
+      <td>${output.usage ? `${output.usage.inputTokens} / ${output.usage.outputTokens}` : '-'}</td>
+      <td>${formatCost(output.costUsd)}</td>
+    </tr>`).join('');
+
+  return `
+    <table class="checks vision-table">
+      <thead><tr><th>检查项</th>${head}<th>合成</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div class="vision-issues">${issueHtml}</div>
+    <details class="actions-wrap">
+      <summary>提供方调用（${vision.outputs.length} 次）</summary>
+      <table class="checks">
+        <thead><tr><th>提供方</th><th>模型</th><th>状态</th><th>缓存</th><th>尝试</th><th>耗时</th><th>输入/输出 tokens</th><th>成本</th></tr></thead>
+        <tbody>${callRows}</tbody>
+      </table>
+    </details>`;
+}
+
+function renderGates(result: RunResult): string {
+  const coverageDetails: string[] = [];
+  if (result.coverage.requiredScenes.length > 0) {
+    coverageDetails.push(`必需场景：${result.coverage.requiredScenes.join('、')}${result.coverage.missingScenes.length > 0 ? `（缺少 ${result.coverage.missingScenes.join('、')}）` : ''}`);
+  }
+  if (result.coverage.requiredCheckTypes.length > 0) {
+    coverageDetails.push(`必需类型：${result.coverage.requiredCheckTypes.join('、')}${result.coverage.missingCheckTypes.length > 0 ? `（缺少 ${result.coverage.missingCheckTypes.join('、')}）` : ''}`);
+  }
+  if (result.coverage.requiredStates.length > 0) {
+    coverageDetails.push(`必需状态：${result.coverage.requiredStates.join('、')}（缺少 ${result.coverage.missingStates.join('、')}）`);
+  }
+  for (const note of result.coverage.notes) coverageDetails.push(note);
+  if (coverageDetails.length === 0) coverageDetails.push('未配置覆盖率要求。');
+
+  const limits = result.risk.limits;
+  const configured = Object.values(limits).some((value) => value !== undefined);
+  const riskDetails = [
+    `确定性失败 ${result.risk.usage.deterministicFailures} · unknown ${result.risk.usage.unknown} · 视觉冲突 ${result.risk.usage.visualConflicts}`,
+    configured ? (result.risk.passed ? '未超限' : result.risk.reasons.join('；')) : '未配置预算上限（仅统计）',
+  ];
+
+  return `
+    <section class="gates">
+      <div class="gate-card">
+        <h2>覆盖率门禁 <span class="chip ${result.coverage.passed ? 'ok' : 'bad'}">${result.coverage.passed ? '通过' : '未通过'}</span></h2>
+        <ul class="gate-list">${coverageDetails.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul>
+      </div>
+      <div class="gate-card">
+        <h2>风险预算 <span class="chip ${result.risk.passed ? 'ok' : 'bad'}">${configured ? (result.risk.passed ? '未超限' : '熔断') : '仅统计'}</span></h2>
+        <ul class="gate-list">${riskDetails.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul>
+      </div>
+    </section>`;
+}
+
 function renderScene(scene: SceneResult): string {
   const reasons = scene.reasons.length > 0
     ? `<ul class="reasons">${scene.reasons.map((reason) => `<li>${escapeHtml(reason)}</li>`).join('')}</ul>`
@@ -120,6 +220,8 @@ function renderScene(scene: SceneResult): string {
     </div>
     <h3>检查项</h3>
     ${renderChecks(scene)}
+    <h3>视觉交叉投票</h3>
+    ${renderVision(scene)}
     <h3>采集</h3>
     ${renderCapture(scene)}
     <h3>三图对比</h3>
@@ -141,6 +243,9 @@ export function renderHtml(result: RunResult): string {
     { label: '控制台错误', value: String(result.summary.consoleErrors) },
     { label: '网络失败', value: String(result.summary.networkFailures) },
     { label: '差异超阈值', value: String(result.summary.diffExceeded) },
+    { label: '视觉检查', value: `${result.vision.passed} / ${result.vision.failed} / ${result.vision.unknown}`, hint: '通过 / 失败 / 未知' },
+    { label: '视觉冲突', value: String(result.vision.conflicts) },
+    { label: '视觉成本', value: formatCost(result.vision.costUsd) },
     { label: '未编译 / unknown', value: `${result.summary.uncompiled} / ${result.summary.unknown}` },
     { label: '待人工主观项', value: String(result.summary.manualChecks) },
   ];
@@ -160,7 +265,7 @@ export function renderHtml(result: RunResult): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>火眼 P0 报告 · ${escapeHtml(result.project)} · ${result.verdictLabel}</title>
+<title>火眼 P1 报告 · ${escapeHtml(result.project)} · ${result.verdictLabel}</title>
 <style>
 :root{
   --bg:#f5f6f7;--card:#ffffff;--ink:#1f2933;--muted:#6b7280;--line:#e4e7eb;
@@ -197,6 +302,14 @@ main{padding-bottom:56px}
 .stat-hint{font-size:11px;color:var(--muted);margin-top:2px}
 .reasons-panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 22px;margin-bottom:22px}
 .reasons-panel h2{font-size:15px;margin:0 0 10px}
+.gates{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;margin-bottom:22px}
+.gate-card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 20px}
+.gate-card h2{font-size:14px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.gate-list{margin:0;padding-left:18px;font-size:13px;color:var(--muted)}
+.gate-list li{margin:4px 0;word-break:break-word}
+.vision-table{margin-bottom:10px}
+.vision-issues{margin:10px 0}
+.tag.vision{background:var(--review-bg);color:var(--review)}
 .reasons{margin:0;padding-left:20px}
 .reasons li{margin:6px 0}
 .scene{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 24px;margin-bottom:20px}
@@ -259,13 +372,13 @@ footer p{margin:6px 0}
 <body>
 <header class="top">
   <div class="wrap">
-    <div class="brand">火眼 <span>EyeGuard · P0</span></div>
+    <div class="brand">火眼 <span>EyeGuard · P1</span></div>
     <div class="run" title="${escapeHtml(result.runId)}">${escapeHtml(result.runId)}</div>
   </div>
 </header>
 <main class="wrap">
   <section class="hero ${verdictClass(result.verdict)}">
-    <div class="kicker">确定性基线验收报告</div>
+    <div class="kicker">确定性基线 + 视觉交叉投票验收报告</div>
     <h1>${escapeHtml(result.project)}</h1>
     <div class="verdict ${verdictClass(result.verdict)}">${result.verdictLabel}</div>
     <p class="meta">
@@ -276,14 +389,15 @@ footer p{margin:6px 0}
     </p>
   </section>
   <section class="stats">${statCards}</section>
+  ${renderGates(result)}
   ${reasons}
   ${sceneHtml}
 </main>
 <footer>
   <div class="wrap">
-    <p>可发布 = 确定性检查全过 + 无控制台/网络错误 + 基线已批准且差异未超阈值 + 无 unknown/uncompiled。</p>
-    <p>需复核 = 候选基线、差异超阈值、unknown、比对异常；阻断 = 断言失败、控制台/网络错误、未编译检查项、运行失败。</p>
-    <p>P0 未包含视觉模型投票、AI 自主探索、混沌探索、游戏探针与 MCP。报告中的「人工」项不参与自动结论，需人工终审。</p>
+    <p>可发布 = 确定性检查全过 + 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 覆盖率达标 + 风险预算内。</p>
+    <p>需复核 = 候选基线、差异超阈值、视觉冲突/unknown、比对异常；阻断 = 断言失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、覆盖率不达标、风险预算熔断、运行失败。</p>
+    <p>P1 未包含 AI 自主探索、混沌探索、Critic 审美评分与游戏探针。视觉模型只做筛查，不参与主观审美终审；报告中的「人工」项需人工终审。</p>
   </div>
 </footer>
 </body>

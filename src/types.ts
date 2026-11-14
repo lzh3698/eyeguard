@@ -4,6 +4,10 @@ export type CheckType = 'deterministic' | 'vision' | 'subjective' | 'uncompiled'
 
 export type CheckStatus = 'pass' | 'fail' | 'unknown' | 'manual' | 'uncompiled' | 'not_run';
 
+export type IssueSeverity = 'low' | 'medium' | 'high';
+
+export type VisionVerdict = 'pass' | 'fail' | 'unknown';
+
 export type CheckKind =
   | 'expr'
   | 'console_errors_absent'
@@ -46,9 +50,55 @@ export interface CaptureConfig {
   timeoutMs: number;
 }
 
+export interface RiskBudgetConfig {
+  maxDeterministicFailures?: number;
+  maxUnknown?: number;
+  maxVisualConflicts?: number;
+  maxAutonomousHighIssues?: number;
+  maxChaosHighIssues?: number;
+}
+
+export interface CoverageConfig {
+  requiredScenes: string[];
+  requiredCheckTypes: string[];
+  requiredStates: string[];
+}
+
 export interface GateConfig {
   allowUnknown: boolean;
   requireAllChecksCompiled: boolean;
+  riskBudget: RiskBudgetConfig;
+  coverage: CoverageConfig;
+}
+
+export interface VisionProviderPricing {
+  inputPerMillion: number;
+  outputPerMillion: number;
+}
+
+export interface VisionProviderConfig {
+  name: string;
+  kind: 'openai-compatible';
+  model: string;
+  baseUrl: string;
+  apiKeyEnv?: string;
+  timeoutMs: number;
+  maxTokens: number;
+  temperature: number;
+  pricing?: VisionProviderPricing;
+}
+
+export interface VisionCacheConfig {
+  enabled: boolean;
+  dir: string;
+}
+
+export interface VisionConfig {
+  enabled: boolean;
+  providers: VisionProviderConfig[];
+  onlyOnDiff: boolean;
+  requireAgreement: boolean;
+  cache: VisionCacheConfig;
 }
 
 export type ActionConfig =
@@ -88,6 +138,7 @@ export interface Config {
   diff: DiffConfig;
   capture: CaptureConfig;
   gate: GateConfig;
+  vision: VisionConfig;
   scenes: SceneConfig[];
   configPath: string;
   configDir: string;
@@ -113,6 +164,9 @@ export interface CheckResult {
   status: CheckStatus;
   detail?: string;
   expr?: string;
+  evaluated?: boolean;
+  severity?: IssueSeverity;
+  issues?: VisionIssue[];
 }
 
 export interface ConsoleIssue {
@@ -183,6 +237,111 @@ export interface ActionTrace {
   error?: string;
 }
 
+export interface VisionIssue {
+  type: string;
+  severity: IssueSeverity;
+  description: string;
+  evidenceRegion?: string;
+  suggestion?: string;
+}
+
+export interface VisionUsage {
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+}
+
+export interface VisionCheckOutput {
+  checkId: string;
+  verdict: VisionVerdict;
+  confidence: number;
+  issues: VisionIssue[];
+  summary: string;
+}
+
+export interface VisionProviderOutput {
+  provider: string;
+  model: string;
+  status: 'ok' | 'error';
+  error?: string;
+  cached: boolean;
+  attempts: number;
+  durationMs: number;
+  usage?: VisionUsage;
+  costUsd?: number;
+  checks?: VisionCheckOutput[];
+}
+
+export interface VisionProviderVerdict {
+  provider: string;
+  verdict: VisionVerdict;
+  confidence?: number;
+  summary?: string;
+}
+
+export interface VisionCheckVote {
+  checkId: string;
+  description: string;
+  verdict: VisionVerdict;
+  reason: string;
+  conflict: boolean;
+  highSeverity: boolean;
+  availableProviders: number;
+  issues: VisionIssue[];
+  providerVerdicts: VisionProviderVerdict[];
+}
+
+export interface SceneVisionResult {
+  status: 'evaluated' | 'skipped' | 'disabled' | 'no_screenshot' | 'all_failed';
+  reason?: string;
+  outputs: VisionProviderOutput[];
+  votes: VisionCheckVote[];
+}
+
+export interface VisionRunSummary {
+  enabled: boolean;
+  providers: string[];
+  checks: number;
+  passed: number;
+  failed: number;
+  unknown: number;
+  conflicts: number;
+  highIssues: number;
+  providerCalls: number;
+  providerErrors: number;
+  cachedCalls: number;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd?: number;
+}
+
+export interface CoverageReport {
+  passed: boolean;
+  requiredScenes: string[];
+  missingScenes: string[];
+  requiredCheckTypes: string[];
+  missingCheckTypes: string[];
+  requiredStates: string[];
+  missingStates: string[];
+  notes: string[];
+  coveredScenes: string[];
+  coveredCheckTypes: string[];
+}
+
+export interface RiskBudgetReport {
+  passed: boolean;
+  exceeded: boolean;
+  reasons: string[];
+  limits: RiskBudgetConfig;
+  usage: {
+    deterministicFailures: number;
+    unknown: number;
+    visualConflicts: number;
+    autonomousHighIssues: number;
+    chaosHighIssues: number;
+  };
+}
+
 export interface SceneResult {
   name: string;
   verdict: Verdict;
@@ -197,6 +356,7 @@ export interface SceneResult {
   screenshots: string[];
   currentImage?: string;
   error?: string;
+  vision?: SceneVisionResult;
 }
 
 export interface RunSummary {
@@ -211,6 +371,12 @@ export interface RunSummary {
   unknown: number;
   diffExceeded: number;
   manualChecks: number;
+  visionChecks: number;
+  visionFailures: number;
+  visualConflicts: number;
+  visionUnknown: number;
+  providerErrors: number;
+  cachedCalls: number;
 }
 
 export interface RunEnvironment {
@@ -226,6 +392,8 @@ export interface RunArtifacts {
   reportMd: string;
   reportHtml: string;
   configSnapshot: string;
+  coverageJson: string;
+  riskJson: string;
 }
 
 export interface RunResult {
@@ -239,6 +407,9 @@ export interface RunResult {
   reasons: string[];
   scenes: SceneResult[];
   summary: RunSummary;
+  vision: VisionRunSummary;
+  coverage: CoverageReport;
+  risk: RiskBudgetReport;
   environment: RunEnvironment;
   artifacts: RunArtifacts;
 }

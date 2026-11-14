@@ -1,8 +1,8 @@
 {
   "name": "eyeguard",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "火眼 EyeGuard：AI 自主验收 QA Agent（P0 确定性基线闭环）",
+  "description": "火眼 EyeGuard：AI 自主验收 QA Agent（P1 视觉交叉投票与 MCP）",
   "type": "module",
   "bin": {
     "eyeguard": "./dist/cli/index.js"
@@ -11,18 +11,22 @@
     "build": "tsc -p tsconfig.json",
     "dev": "tsx src/cli/index.ts",
     "start": "node dist/cli/index.js",
-    "acceptance": "node scripts/acceptance-p0.mjs"
+    "acceptance": "node scripts/acceptance-p0.mjs && node scripts/acceptance-p1.mjs",
+    "acceptance:p0": "node scripts/acceptance-p0.mjs",
+    "acceptance:p1": "node scripts/acceptance-p1.mjs"
   },
   "engines": {
     "node": ">=20"
   },
   "license": "MIT",
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "commander": "^15.1.0",
     "pixelmatch": "^8.0.0",
     "playwright": "^1.65.1",
     "pngjs": "^7.0.0",
-    "yaml": "^2.9.1"
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

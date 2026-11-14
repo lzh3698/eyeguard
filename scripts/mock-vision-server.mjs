@@ -1,0 +1,159 @@
+import http from 'node:http';
+
+const port = Number(process.env.MOCK_VISION_PORT ?? 5199);
+const state = {
+  a: 'pass',
+  b: 'pass',
+  requests: { a: 0, b: 0 },
+  retried: { a: false, b: false },
+};
+
+function resetCounters() {
+  state.requests = { a: 0, b: 0 };
+  state.retried = { a: false, b: false };
+}
+
+function checkIdsFrom(body) {
+  const ids = [];
+  for (const message of body?.messages ?? []) {
+    if (message.role !== 'user') continue;
+    const text = Array.isArray(message.content)
+      ? message.content.map((part) => (typeof part === 'string' ? part : part?.text ?? '')).join('\n')
+      : String(message.content ?? '');
+    for (const match of text.matchAll(/^- (c\d+):/gm)) ids.push(match[1]);
+  }
+  return ids.length > 0 ? [...new Set(ids)] : ['c1'];
+}
+
+function contentFor(mode, ids) {
+  if (mode === 'malformed') return '这不是 JSON，只是一段说明文字。';
+  const checks = ids.map((id) => {
+    if (mode === 'fail') {
+      return {
+        check_id: id,
+        verdict: 'fail',
+        confidence: 0.92,
+        issues: [{
+          type: 'missing_asset',
+          severity: 'high',
+          description: '主按钮右侧出现明显缺块，元素边界不完整',
+          evidence_region: 'right panel',
+          suggestion: '检查该区域元素渲染',
+        }],
+        summary: '检测到明显缺块',
+      };
+    }
+    if (mode === 'unknown') {
+      return {
+        check_id: id,
+        verdict: 'unknown',
+        confidence: 0.2,
+        issues: [],
+        summary: '截图信息不足，无法判断',
+      };
+    }
+    return {
+      check_id: id,
+      verdict: 'pass',
+      confidence: 0.88,
+      issues: [],
+      summary: '检查项成立',
+    };
+  });
+  return JSON.stringify({ checks, summary: `mock ${mode}` });
+}
+
+function completion(mode, ids) {
+  return {
+    id: 'mock-completion',
+    object: 'chat.completion',
+    created: Date.now(),
+    model: 'mock-vision',
+    choices: [{
+      index: 0,
+      message: { role: 'assistant', content: contentFor(mode, ids) },
+      finish_reason: 'stop',
+    }],
+    usage: { prompt_tokens: 1000, completion_tokens: 200, total_tokens: 1200 },
+  };
+}
+
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url ?? '/', `http://127.0.0.1:${port}`);
+
+  if (req.method === 'GET' && url.pathname === '/health') {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ ok: true }));
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/stats') {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ ...state, mode: undefined }));
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/control') {
+    let raw = '';
+    req.on('data', (chunk) => { raw += chunk; });
+    req.on('end', () => {
+      try {
+        const body = JSON.parse(raw || '{}');
+        if (typeof body.a === 'string') state.a = body.a;
+        if (typeof body.b === 'string') state.b = body.b;
+        resetCounters();
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ ok: true, a: state.a, b: state.b }));
+      } catch (error) {
+        res.writeHead(400, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: error.message }));
+      }
+    });
+    return;
+  }
+
+  const match = url.pathname.match(/^\/(a|b)\/chat\/completions$/);
+  if (req.method === 'POST' && match) {
+    const channel = match[1];
+    let raw = '';
+    req.on('data', (chunk) => { raw += chunk; });
+    req.on('end', () => {
+      state.requests[channel] += 1;
+      let body = {};
+      try {
+        body = JSON.parse(raw || '{}');
+      } catch {
+        // 忽略解析失败，按默认检查项返回
+      }
+      const ids = checkIdsFrom(body);
+      let mode = state[channel];
+      if (mode === 'error') {
+        res.writeHead(500, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: { message: 'mock upstream failure' } }));
+        return;
+      }
+      if (mode === 'retry-pass') {
+        if (!state.retried[channel]) {
+          state.retried[channel] = true;
+          mode = 'malformed';
+        } else {
+          mode = 'pass';
+        }
+      }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(completion(mode, ids)));
+    });
+    return;
+  }
+
+  res.writeHead(404, { 'content-type': 'application/json' });
+  res.end(JSON.stringify({ error: 'not found' }));
+});
+
+server.listen(port, '127.0.0.1', () => {
+  console.log(`mock vision server listening on http://127.0.0.1:${port}`);
+});
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.on(signal, () => server.close(() => process.exit(0)));
+}

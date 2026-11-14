@@ -7,11 +7,16 @@ import type {
   CaptureConfig,
   CheckConfig,
   Config,
+  CoverageConfig,
   DiffConfig,
   GateConfig,
   IgnoreRegion,
+  RiskBudgetConfig,
   SceneConfig,
   Viewport,
+  VisionConfig,
+  VisionProviderConfig,
+  VisionProviderPricing,
 } from '../types.js';
 
 export class ConfigError extends Error {
@@ -135,6 +140,41 @@ function parseCapture(value: unknown): CaptureConfig {
   };
 }
 
+function optionalCount(value: unknown, label: string): number | undefined {
+  if (value === undefined || value === null) return undefined;
+  return asInt(value, label, 0, 1000000);
+}
+
+function parseRiskBudget(value: unknown): RiskBudgetConfig {
+  if (value === undefined || value === null) return {};
+  const obj = asObject(value, 'gate.risk_budget');
+  return {
+    maxDeterministicFailures: optionalCount(obj.max_deterministic_failures, 'gate.risk_budget.max_deterministic_failures'),
+    maxUnknown: optionalCount(obj.max_unknown, 'gate.risk_budget.max_unknown'),
+    maxVisualConflicts: optionalCount(obj.max_visual_conflicts, 'gate.risk_budget.max_visual_conflicts'),
+    maxAutonomousHighIssues: optionalCount(obj.max_autonomous_high_issues, 'gate.risk_budget.max_autonomous_high_issues'),
+    maxChaosHighIssues: optionalCount(obj.max_chaos_high_issues, 'gate.risk_budget.max_chaos_high_issues'),
+  };
+}
+
+function parseCoverage(value: unknown): CoverageConfig {
+  if (value === undefined || value === null) {
+    return { requiredScenes: [], requiredCheckTypes: [], requiredStates: [] };
+  }
+  const obj = asObject(value, 'gate.coverage');
+  return {
+    requiredScenes: obj.required_scenes === undefined
+      ? []
+      : asStringArray(obj.required_scenes, 'gate.coverage.required_scenes'),
+    requiredCheckTypes: obj.required_check_types === undefined
+      ? []
+      : asStringArray(obj.required_check_types, 'gate.coverage.required_check_types'),
+    requiredStates: obj.required_states === undefined
+      ? []
+      : asStringArray(obj.required_states, 'gate.coverage.required_states'),
+  };
+}
+
 function parseGate(value: unknown): GateConfig {
   const obj = isObject(value) ? value : {};
   return {
@@ -142,6 +182,75 @@ function parseGate(value: unknown): GateConfig {
     requireAllChecksCompiled: obj.require_all_checks_compiled === undefined
       ? true
       : asBool(obj.require_all_checks_compiled, 'gate.require_all_checks_compiled'),
+    riskBudget: parseRiskBudget(obj.risk_budget),
+    coverage: parseCoverage(obj.coverage),
+  };
+}
+
+function parsePricing(value: unknown, label: string): VisionProviderPricing | undefined {
+  if (value === undefined || value === null) return undefined;
+  const obj = asObject(value, label);
+  const input = asNumber(obj.input_per_million, `${label}.input_per_million`);
+  const output = asNumber(obj.output_per_million, `${label}.output_per_million`);
+  if (input < 0 || output < 0) throw new ConfigError(`${label} 单价不能为负数`);
+  return { inputPerMillion: input, outputPerMillion: output };
+}
+
+function parseVisionProvider(value: unknown, index: number): VisionProviderConfig {
+  const label = `vision.providers[${index}]`;
+  const obj = asObject(value, label);
+  const kind = optionalString(obj.kind, `${label}.kind`) ?? 'openai-compatible';
+  if (kind !== 'openai-compatible') {
+    throw new ConfigError(`${label}.kind 目前只支持 openai-compatible`);
+  }
+  const baseUrl = optionalString(obj.base_url, `${label}.base_url`) ?? 'https://openrouter.ai/api/v1';
+  try {
+    const parsed = new URL(baseUrl);
+    if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('protocol');
+  } catch {
+    throw new ConfigError(`${label}.base_url 必须是合法的 http(s) URL`);
+  }
+  const temperature = obj.temperature === undefined ? 0 : asNumber(obj.temperature, `${label}.temperature`);
+  if (temperature < 0 || temperature > 2) throw new ConfigError(`${label}.temperature 必须在 0~2 之间`);
+  return {
+    name: asString(obj.name, `${label}.name`),
+    kind: 'openai-compatible',
+    model: asString(obj.model, `${label}.model`),
+    baseUrl,
+    apiKeyEnv: optionalString(obj.api_key_env, `${label}.api_key_env`),
+    timeoutMs: obj.timeout_ms === undefined ? 60000 : asInt(obj.timeout_ms, `${label}.timeout_ms`, 1000, 300000),
+    maxTokens: obj.max_tokens === undefined ? 1200 : asInt(obj.max_tokens, `${label}.max_tokens`, 1, 64000),
+    temperature,
+    pricing: parsePricing(obj.pricing, `${label}.pricing`),
+  };
+}
+
+function parseVision(value: unknown): VisionConfig {
+  const obj = isObject(value) ? value : {};
+  const providersRaw = obj.providers === undefined ? [] : obj.providers;
+  if (!Array.isArray(providersRaw)) throw new ConfigError('vision.providers 必须是数组');
+  const providers = providersRaw.map((item, i) => parseVisionProvider(item, i));
+  const enabled = obj.enabled === undefined ? false : asBool(obj.enabled, 'vision.enabled');
+  if (enabled) {
+    if (providers.length < 2) {
+      throw new ConfigError('vision.enabled=true 时至少需要配置两个 provider（视觉交叉投票）');
+    }
+    const names = new Set<string>();
+    for (const provider of providers) {
+      if (names.has(provider.name)) throw new ConfigError(`视觉 provider 名称重复：${provider.name}`);
+      names.add(provider.name);
+    }
+  }
+  const cache = isObject(obj.cache) ? obj.cache : {};
+  return {
+    enabled,
+    providers,
+    onlyOnDiff: obj.only_on_diff === undefined ? true : asBool(obj.only_on_diff, 'vision.only_on_diff'),
+    requireAgreement: obj.require_agreement === undefined ? true : asBool(obj.require_agreement, 'vision.require_agreement'),
+    cache: {
+      enabled: cache.enabled === undefined ? true : asBool(cache.enabled, 'vision.cache.enabled'),
+      dir: optionalString(cache.dir, 'vision.cache.dir') ?? '.eyeguard/cache/vision',
+    },
   };
 }
 
@@ -275,6 +384,7 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
     diff: parseDiff(raw.diff),
     capture: parseCapture(raw.capture),
     gate: parseGate(raw.gate),
+    vision: parseVision(raw.vision),
     scenes,
     configPath,
     configDir,
@@ -282,7 +392,7 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
   };
 }
 
-export const CONFIG_TEMPLATE = `# 火眼 EyeGuard P0 配置（确定性基线闭环）
+export const CONFIG_TEMPLATE = `# 火眼 EyeGuard P1 配置（确定性基线 + 视觉交叉投票）
 # 运行：eyeguard run <project> --config <本文件>
 project: my-project
 type: web
@@ -314,8 +424,37 @@ capture:
   timeout_ms: 15000
 
 gate:
-  allow_unknown: false        # false：unknown 直接阻断；true：unknown 降为需复核
+  allow_unknown: false        # 视觉引擎未执行等无法评估的 unknown：false 阻断，true 降为需复核
   require_all_checks_compiled: true
+  # 风险预算省略 = 不熔断；显式写 0 表示零容忍
+  # risk_budget:
+  #   max_deterministic_failures: 0
+  #   max_unknown: 0
+  #   max_visual_conflicts: 0
+  coverage: {}                # required_scenes / required_check_types / required_states
+
+vision:
+  enabled: false              # 设为 true 时必须配置至少两个 provider
+  only_on_diff: true          # 仅当像素差异超阈值或多模型无基线时调用视觉模型
+  require_agreement: true     # 多模型必须一致；失败/冲突进需复核
+  cache:
+    enabled: true
+    dir: .eyeguard/cache/vision
+  providers: []
+  # providers:
+  #   - name: provider-a
+  #     kind: openai-compatible
+  #     model: openai/gpt-4o-mini
+  #     base_url: https://openrouter.ai/api/v1
+  #     api_key_env: OPENROUTER_API_KEY
+  #     timeout_ms: 60000
+  #     max_tokens: 1200
+  #     temperature: 0
+  #   - name: provider-b
+  #     kind: openai-compatible
+  #     model: your-second-vision-model
+  #     base_url: https://your-endpoint/v1
+  #     api_key_env: VISION_API_KEY_B
 
 scenes:
   - name: home

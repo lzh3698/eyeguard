@@ -10,7 +10,9 @@ import type {
   RunResult,
   SceneConfig,
   SceneResult,
+  SceneVisionResult,
   Verdict,
+  VisionRunSummary,
 } from './types.js';
 import { compileScene } from './checks/compiler.js';
 import { executeCheck } from './assertions/deterministic.js';
@@ -24,6 +26,9 @@ import {
 import { startProjectServer, type ServerHandle } from './runner/start-command.js';
 import { executeAction, describeAction } from './runner/actions.js';
 import { combineVerdicts, evaluateSceneVerdict } from './verdict/engine.js';
+import { judgeSceneVision } from './vision/judge.js';
+import { evaluateCoverage } from './coverage/engine.js';
+import { evaluateRiskBudget } from './risk/engine.js';
 import { renderMarkdown } from './report/markdown.js';
 import { renderHtml } from './report/html.js';
 import {
@@ -142,10 +147,11 @@ async function runScene(
     await copyFile(lastScreenshotAbs, currentAbs);
   }
 
-  const checks: CheckResult[] = [];
+  const checkMap = new Map<string, CheckResult>();
+  let sceneVision: SceneVisionResult | undefined;
   if (sceneError) {
     for (const check of compiled) {
-      checks.push({
+      checkMap.set(check.id, {
         id: check.id,
         source: check.source,
         type: check.type,
@@ -158,7 +164,8 @@ async function runScene(
     }
   } else {
     for (const check of compiled) {
-      checks.push(await executeCheck(page, check, capture));
+      if (check.type === 'vision') continue;
+      checkMap.set(check.id, await executeCheck(page, check, capture));
     }
   }
 
@@ -173,6 +180,41 @@ async function runScene(
     runId,
   );
 
+  const visionChecks = compiled.filter((check) => check.type === 'vision');
+  if (!sceneError && visionChecks.length > 0) {
+    try {
+      const outcome = await judgeSceneVision({
+        config,
+        sceneName: scene.name,
+        checks: visionChecks,
+        currentAbs,
+        diff,
+        sceneDir,
+      });
+      sceneVision = outcome.vision;
+      for (const result of outcome.results) checkMap.set(result.id, result);
+    } catch (error) {
+      const detail = `视觉检查内部错误：${truncate((error as Error).message, 400)}`;
+      sceneVision = { status: 'all_failed', reason: detail, outputs: [], votes: [] };
+      for (const check of visionChecks) {
+        checkMap.set(check.id, {
+          id: check.id,
+          source: check.source,
+          type: check.type,
+          kind: check.kind,
+          description: check.description,
+          status: 'unknown',
+          detail,
+          evaluated: false,
+        });
+      }
+    }
+  }
+
+  const checks = compiled
+    .map((check) => checkMap.get(check.id))
+    .filter((check): check is CheckResult => check !== undefined);
+
   const verdict = evaluateSceneVerdict({
     checks,
     capture,
@@ -182,6 +224,7 @@ async function runScene(
     gate: config.gate,
     consoleErrorsEnabled: config.capture.consoleErrors,
     networkFailuresEnabled: config.capture.networkFailures,
+    vision: sceneVision,
   });
 
   return {
@@ -200,6 +243,7 @@ async function runScene(
       screenshots,
       currentImage: currentAbs ? relativeTo(runDir, currentAbs) : undefined,
       error: sceneError,
+      vision: sceneVision,
     },
   };
 }
@@ -371,6 +415,32 @@ async function evaluateBaselineAndDiff(
   }
 }
 
+function summarizeVision(config: Config, scenes: SceneResult[]): VisionRunSummary {
+  const outputs = scenes.flatMap((scene) => scene.vision?.outputs ?? []);
+  const votes = scenes.flatMap((scene) => scene.vision?.votes ?? []);
+  const costValues = outputs
+    .map((output) => output.costUsd)
+    .filter((value): value is number => typeof value === 'number');
+  const inputTokens = outputs.reduce((sum, output) => sum + (output.usage?.inputTokens ?? 0), 0);
+  const outputTokens = outputs.reduce((sum, output) => sum + (output.usage?.outputTokens ?? 0), 0);
+  return {
+    enabled: config.vision.enabled,
+    providers: config.vision.providers.map((provider) => provider.name),
+    checks: votes.length,
+    passed: votes.filter((vote) => vote.verdict === 'pass').length,
+    failed: votes.filter((vote) => vote.verdict === 'fail').length,
+    unknown: votes.filter((vote) => vote.verdict === 'unknown').length,
+    conflicts: votes.filter((vote) => vote.conflict).length,
+    highIssues: votes.filter((vote) => vote.verdict === 'fail' && vote.highSeverity).length,
+    providerCalls: outputs.length,
+    providerErrors: outputs.filter((output) => output.status === 'error').length,
+    cachedCalls: outputs.filter((output) => output.cached).length,
+    inputTokens,
+    outputTokens,
+    costUsd: costValues.length > 0 ? costValues.reduce((sum, value) => sum + value, 0) : undefined,
+  };
+}
+
 export async function runProject(
   config: Config,
   options: RunProjectOptions = {},
@@ -441,10 +511,27 @@ export async function runProject(
     }
   }
 
-  const overallVerdict: Verdict = combineVerdicts(
+  const visionSummary = summarizeVision(config, sceneResults);
+  const coverage = evaluateCoverage(config, sceneResults);
+  const risk = evaluateRiskBudget(config, sceneResults, visionSummary);
+
+  let overallVerdict: Verdict = combineVerdicts(
     sceneResults.map((scene) => scene.verdict),
     fatalReasons,
   );
+  const gateReasons: string[] = [];
+  if (!coverage.passed) {
+    const parts: string[] = [];
+    if (coverage.missingScenes.length > 0) parts.push(`缺少场景：${coverage.missingScenes.join('、')}`);
+    if (coverage.missingCheckTypes.length > 0) parts.push(`缺少检查类型：${coverage.missingCheckTypes.join('、')}`);
+    if (coverage.missingStates.length > 0) parts.push(`缺少状态：${coverage.missingStates.join('、')}`);
+    gateReasons.push(`覆盖率门禁未满足：${parts.join('；')}`);
+    overallVerdict = 'blocked';
+  }
+  if (!risk.passed) {
+    gateReasons.push(`风险预算熔断：${risk.reasons.join('；')}`);
+    overallVerdict = 'blocked';
+  }
 
   const summary = {
     sceneCount: sceneResults.length,
@@ -478,15 +565,34 @@ export async function runProject(
       (sum, scene) => sum + scene.checks.filter((check) => check.status === 'manual').length,
       0,
     ),
+    visionChecks: sceneResults.reduce(
+      (sum, scene) => sum + scene.checks.filter((check) => check.type === 'vision').length,
+      0,
+    ),
+    visionFailures: sceneResults.reduce(
+      (sum, scene) => sum + scene.checks.filter(
+        (check) => check.type === 'vision' && check.status === 'fail',
+      ).length,
+      0,
+    ),
+    visualConflicts: visionSummary.conflicts,
+    visionUnknown: sceneResults.reduce(
+      (sum, scene) => sum + scene.checks.filter(
+        (check) => check.type === 'vision' && check.status === 'unknown',
+      ).length,
+      0,
+    ),
+    providerErrors: visionSummary.providerErrors,
+    cachedCalls: visionSummary.cachedCalls,
   };
 
-  const reasons: string[] = [...fatalReasons];
+  const reasons: string[] = [...fatalReasons, ...gateReasons];
   for (const scene of sceneResults) {
     for (const reason of scene.reasons) reasons.push(`[${scene.name}] ${reason}`);
   }
 
   const result: RunResult = {
-    schemaVersion: 'eyeguard.p0/1',
+    schemaVersion: 'eyeguard.p1/1',
     runId,
     project: config.project,
     createdAt,
@@ -496,6 +602,9 @@ export async function runProject(
     reasons,
     scenes: sceneResults,
     summary,
+    vision: visionSummary,
+    coverage,
+    risk,
     environment: {
       node: process.version,
       platform: `${process.platform}-${process.arch}`,
@@ -508,10 +617,14 @@ export async function runProject(
       reportMd: 'report.md',
       reportHtml: 'report.html',
       configSnapshot: 'config.snapshot.yaml',
+      coverageJson: 'coverage.json',
+      riskJson: 'risk.json',
     },
   };
 
   await writeJson(path.join(runDir, 'result.json'), result);
+  await writeJson(path.join(runDir, 'coverage.json'), coverage);
+  await writeJson(path.join(runDir, 'risk.json'), risk);
   await writeFile(path.join(runDir, 'report.md'), renderMarkdown(result), 'utf8');
   await writeFile(path.join(runDir, 'report.html'), renderHtml(result), 'utf8');
 
