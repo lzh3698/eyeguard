@@ -1,0 +1,73 @@
+# 自测配置：每个场景都应被阻断，用于验证 P0 的阻断路径
+# 运行：node dist/cli/index.js run demo-selftest --config examples/demo-site/eyeguard.selftest.yaml
+project: demo-selftest
+type: web
+base_url: http://127.0.0.1:5173
+start_command: node server.mjs
+ready_wait_ms: 8000
+browser: msedge
+headless: true
+viewport:
+  width: 1280
+  height: 720
+
+baseline:
+  dir: .eyeguard/baselines
+  require_approval: true
+
+diff:
+  pixel_threshold: 0.001
+  pixelmatch_threshold: 0.1
+  ignore_regions: []
+
+capture:
+  console_errors: true
+  network_failures: true
+  ignore_network_patterns: []
+  full_page: false
+  stabilize: true
+  timeout_ms: 15000
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+
+scenes:
+  - name: console-error
+    actions:
+      - goto: "/?console=1"
+      - wait_ms: 800
+      - screenshot: console-error
+    checks:
+      - type: deterministic
+        text: "无控制台 error"
+      - type: deterministic
+        expr: "document.querySelector('h1') !== null"
+        description: "页面仍能渲染"
+
+  - name: missing-asset
+    actions:
+      - goto: "/?missing=1"
+      - wait_ms: 1000
+      - screenshot: missing-asset
+    checks:
+      - type: deterministic
+        text: "无资源 404"
+
+  - name: uncompiled-check
+    actions:
+      - goto: /
+      - wait_ms: 500
+      - screenshot: uncompiled
+    checks:
+      - type: deterministic
+        text: "按钮看起来让人想点"
+
+  - name: vision-unknown
+    actions:
+      - goto: /
+      - wait_ms: 500
+      - screenshot: vision
+    checks:
+      - type: vision
+        text: "主按钮完整可见，没有重叠或溢出"

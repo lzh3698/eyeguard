@@ -1,0 +1,116 @@
+import type {
+  BaselineInfo,
+  CaptureResult,
+  CheckResult,
+  DiffResult,
+  GateConfig,
+  Verdict,
+} from '../types.js';
+import { formatPercent, truncate } from '../util.js';
+
+export interface SceneVerdictInput {
+  checks: CheckResult[];
+  capture: CaptureResult;
+  diff: DiffResult;
+  baseline: BaselineInfo;
+  error?: string;
+  gate: GateConfig;
+  consoleErrorsEnabled: boolean;
+  networkFailuresEnabled: boolean;
+}
+
+export interface SceneVerdict {
+  verdict: Verdict;
+  reasons: string[];
+}
+
+function worst(a: Verdict, b: Verdict): Verdict {
+  const rank: Record<Verdict, number> = { pass: 0, needs_review: 1, blocked: 2 };
+  return rank[a] >= rank[b] ? a : b;
+}
+
+export function evaluateSceneVerdict(input: SceneVerdictInput): SceneVerdict {
+  const reasons: string[] = [];
+  let verdict: Verdict = 'pass';
+
+  if (input.error) {
+    verdict = 'blocked';
+    reasons.push(`场景执行失败：${truncate(input.error, 400)}`);
+  }
+
+  const uncompiled = input.checks.filter((check) => check.status === 'uncompiled');
+  if (uncompiled.length > 0) {
+    const sample = uncompiled.slice(0, 3).map((check) => check.description).join('；');
+    reasons.push(`存在 ${uncompiled.length} 个无法编译的检查项：${truncate(sample, 300)}`);
+    verdict = worst(verdict, input.gate.requireAllChecksCompiled ? 'blocked' : 'needs_review');
+  }
+
+  const failed = input.checks.filter((check) => check.status === 'fail');
+  if (failed.length > 0) {
+    const sample = failed.slice(0, 3).map((check) => `${check.description}（${check.detail ?? '无详情'}）`).join('；');
+    reasons.push(`确定性检查失败 ${failed.length} 项：${truncate(sample, 500)}`);
+    verdict = 'blocked';
+  }
+
+  const consoleCount = input.capture.consoleErrors.length + input.capture.pageErrors.length;
+  if (input.consoleErrorsEnabled && consoleCount > 0) {
+    reasons.push(`控制台错误/未捕获异常 ${consoleCount} 条`);
+    verdict = 'blocked';
+  }
+
+  if (input.networkFailuresEnabled && input.capture.networkFailures.length > 0) {
+    reasons.push(`网络失败或异常响应 ${input.capture.networkFailures.length} 条`);
+    verdict = 'blocked';
+  }
+
+  const unknown = input.checks.filter((check) => check.status === 'unknown');
+  if (unknown.length > 0) {
+    if (input.gate.allowUnknown) {
+      reasons.push(`存在 ${unknown.length} 个 unknown 检查项（视觉引擎未执行，P0 仅记录）`);
+      verdict = worst(verdict, 'needs_review');
+    } else {
+      reasons.push(`存在 ${unknown.length} 个 unknown 检查项且 gate.allow_unknown=false`);
+      verdict = 'blocked';
+    }
+  }
+
+  if (input.baseline.status === 'candidate') {
+    reasons.push(input.baseline.message ?? '首次运行已生成候选基线，等待人工批准');
+    verdict = worst(verdict, 'needs_review');
+  } else if (input.baseline.status === 'mismatch') {
+    reasons.push(input.baseline.message ?? '基线信息不一致');
+    verdict = worst(verdict, 'needs_review');
+  } else if (input.baseline.status === 'missing') {
+    reasons.push(input.baseline.message ?? '缺少基线');
+    verdict = worst(verdict, 'needs_review');
+  }
+
+  if (input.diff.status === 'no_screenshot') {
+    reasons.push('本场景没有截图，无法进行基线比对');
+    verdict = worst(verdict, 'needs_review');
+  } else if (input.diff.status === 'no_baseline') {
+    if (input.baseline.status !== 'candidate') {
+      reasons.push('没有可用基线，无法比对');
+      verdict = worst(verdict, 'needs_review');
+    }
+  } else if (input.diff.status === 'size_mismatch' || input.diff.status === 'error') {
+    reasons.push(input.diff.message ?? '像素比对失败');
+    verdict = worst(verdict, 'needs_review');
+  } else if (input.diff.status === 'compared') {
+    const ratio = input.diff.ratio ?? 0;
+    if (ratio > input.diff.threshold) {
+      reasons.push(
+        `像素差异 ${formatPercent(ratio)} 超过阈值 ${formatPercent(input.diff.threshold)}`,
+      );
+      verdict = worst(verdict, 'needs_review');
+    }
+  }
+
+  return { verdict, reasons };
+}
+
+export function combineVerdicts(verdicts: Verdict[], fatalReasons: string[]): Verdict {
+  let verdict: Verdict = fatalReasons.length > 0 ? 'blocked' : 'pass';
+  for (const item of verdicts) verdict = worst(verdict, item);
+  return verdict;
+}

@@ -1,0 +1,519 @@
+import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
+import { copyFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import type {
+  BaselineInfo,
+  CaptureResult,
+  CheckResult,
+  Config,
+  DiffResult,
+  RunResult,
+  SceneConfig,
+  SceneResult,
+  Verdict,
+} from './types.js';
+import { compileScene } from './checks/compiler.js';
+import { executeCheck } from './assertions/deterministic.js';
+import { attachCapture } from './capture/session.js';
+import { compareImages, ImageSizeMismatchError } from './diff/compare.js';
+import {
+  baselineImagePath,
+  installBaseline,
+  readBaselineMeta,
+} from './baseline/store.js';
+import { startProjectServer, type ServerHandle } from './runner/start-command.js';
+import { executeAction, describeAction } from './runner/actions.js';
+import { combineVerdicts, evaluateSceneVerdict } from './verdict/engine.js';
+import { renderMarkdown } from './report/markdown.js';
+import { renderHtml } from './report/html.js';
+import {
+  ensureDir,
+  fileExists,
+  makeRunId,
+  nowIso,
+  relativeTo,
+  safeSegment,
+  truncate,
+  verdictLabel,
+  writeJson,
+} from './util.js';
+
+export interface RunProjectOptions {
+  sceneName?: string;
+  onProgress?: (message: string) => void;
+}
+
+export interface RunProjectOutput {
+  result: RunResult;
+  runDir: string;
+}
+
+function emptyCapture(): CaptureResult {
+  return { consoleErrors: [], pageErrors: [], networkFailures: [], warnings: [] };
+}
+
+function emptyDiff(threshold: number, message: string): DiffResult {
+  return { status: 'error', threshold, message };
+}
+
+function fallbackScene(scene: SceneConfig, error: unknown, threshold: number): SceneResult {
+  const message = truncate((error as Error)?.message ?? String(error), 1000);
+  return {
+    name: scene.name,
+    verdict: 'blocked',
+    reasons: [`场景内部错误：${message}`],
+    startedAt: nowIso(),
+    durationMs: 0,
+    actions: [],
+    checks: [],
+    capture: emptyCapture(),
+    diff: emptyDiff(threshold, message),
+    baseline: { status: 'missing', message: '场景未完成，无法确认基线' },
+    screenshots: [],
+    error: message,
+  };
+}
+
+interface SceneRunOutcome {
+  result: SceneResult;
+  currentAbs: string | null;
+}
+
+async function runScene(
+  config: Config,
+  context: BrowserContext,
+  scene: SceneConfig,
+  runDir: string,
+  runId: string,
+): Promise<SceneRunOutcome> {
+  const sceneDir = path.join(runDir, 'scenes', safeSegment(scene.name));
+  await ensureDir(sceneDir);
+  const page: Page = await context.newPage();
+  page.setDefaultTimeout(config.capture.timeoutMs);
+  const collector = attachCapture(page, config.capture);
+
+  const startedAt = nowIso();
+  const start = Date.now();
+  const actionTraces: SceneResult['actions'] = [];
+  const screenshots: string[] = [];
+  let lastScreenshotAbs: string | null = null;
+  let sceneError: string | undefined;
+  const compiled = compileScene(scene);
+  const screenshotCounts = new Map<string, number>();
+
+  for (let index = 0; index < scene.actions.length; index += 1) {
+    const action = scene.actions[index]!;
+    const actionStart = Date.now();
+    try {
+      const outcome = await executeAction(page, action, {
+        config,
+        sceneDir,
+        runDir,
+        screenshotCounts,
+      });
+      if (outcome.screenshot) screenshots.push(outcome.screenshot);
+      if (outcome.screenshotAbs) lastScreenshotAbs = outcome.screenshotAbs;
+      actionTraces.push({
+        index: index + 1,
+        action: describeAction(action),
+        ok: true,
+        durationMs: Date.now() - actionStart,
+      });
+    } catch (error) {
+      const message = truncate((error as Error).message ?? String(error), 1000);
+      actionTraces.push({
+        index: index + 1,
+        action: describeAction(action),
+        ok: false,
+        durationMs: Date.now() - actionStart,
+        error: message,
+      });
+      sceneError = `动作 ${index + 1}（${describeAction(action)}）失败：${message}`;
+      break;
+    }
+  }
+
+  collector.dispose();
+  const capture = collector.result;
+
+  let currentAbs: string | null = null;
+  if (lastScreenshotAbs) {
+    currentAbs = path.join(sceneDir, 'current.png');
+    await copyFile(lastScreenshotAbs, currentAbs);
+  }
+
+  const checks: CheckResult[] = [];
+  if (sceneError) {
+    for (const check of compiled) {
+      checks.push({
+        id: check.id,
+        source: check.source,
+        type: check.type,
+        kind: check.kind,
+        description: check.description,
+        status: check.type === 'uncompiled' ? 'uncompiled' : 'not_run',
+        detail: check.type === 'uncompiled' ? (check.reason ?? '无法编译') : '场景执行失败，检查项未执行',
+        expr: check.expr,
+      });
+    }
+  } else {
+    for (const check of compiled) {
+      checks.push(await executeCheck(page, check, capture));
+    }
+  }
+
+  await page.close().catch(() => undefined);
+
+  const { baseline, diff } = await evaluateBaselineAndDiff(
+    config,
+    scene.name,
+    sceneDir,
+    runDir,
+    currentAbs,
+    runId,
+  );
+
+  const verdict = evaluateSceneVerdict({
+    checks,
+    capture,
+    diff,
+    baseline,
+    error: sceneError,
+    gate: config.gate,
+    consoleErrorsEnabled: config.capture.consoleErrors,
+    networkFailuresEnabled: config.capture.networkFailures,
+  });
+
+  return {
+    currentAbs,
+    result: {
+      name: scene.name,
+      verdict: verdict.verdict,
+      reasons: verdict.reasons,
+      startedAt,
+      durationMs: Date.now() - start,
+      actions: actionTraces,
+      checks,
+      capture,
+      diff,
+      baseline,
+      screenshots,
+      currentImage: currentAbs ? relativeTo(runDir, currentAbs) : undefined,
+      error: sceneError,
+    },
+  };
+}
+
+async function evaluateBaselineAndDiff(
+  config: Config,
+  sceneName: string,
+  sceneDir: string,
+  runDir: string,
+  currentAbs: string | null,
+  runId: string,
+): Promise<{ baseline: BaselineInfo; diff: DiffResult }> {
+  const threshold = config.diff.pixelThreshold;
+  const baselineAbs = baselineImagePath(config, sceneName);
+  const meta = await readBaselineMeta(config, sceneName);
+  const hasBaseline = await fileExists(baselineAbs);
+
+  if (!currentAbs) {
+    return {
+      baseline: hasBaseline && meta
+        ? {
+            status: 'approved',
+            approvedAt: meta.approvedAt,
+            approvedBy: meta.approvedBy,
+            runId: meta.runId,
+            viewport: meta.viewport,
+            message: '已有基线，但本场景未采集截图',
+          }
+        : { status: 'missing', message: '未采集截图，无法建立或比对基线' },
+      diff: { status: 'no_screenshot', threshold, message: '未采集截图' },
+    };
+  }
+
+  const currentImage = relativeTo(runDir, currentAbs);
+
+  if (!hasBaseline) {
+    if (config.baseline.requireApproval) {
+      return {
+        baseline: {
+          status: 'candidate',
+          message: `首次运行，已生成候选基线；确认截图无误后执行：eyeguard approve ${runId} ${sceneName}`,
+        },
+        diff: { status: 'no_baseline', threshold, currentImage },
+      };
+    }
+    const installed = await installBaseline(config, sceneName, {
+      sourceImage: currentAbs,
+      runId,
+      viewport: [config.viewport.width, config.viewport.height],
+      approvedBy: 'auto (require_approval=false)',
+    });
+    const baselineCopy = path.join(sceneDir, 'baseline.png');
+    await copyFile(baselineAbs, baselineCopy);
+    const stats = await compareImages({
+      baselinePath: baselineAbs,
+      currentPath: currentAbs,
+      diffPath: path.join(sceneDir, 'diff.png'),
+      pixelmatchThreshold: config.diff.pixelmatchThreshold,
+      ignoreRegions: config.diff.ignoreRegions,
+    });
+    return {
+      baseline: {
+        status: 'approved',
+        approvedAt: installed.approvedAt,
+        approvedBy: installed.approvedBy,
+        runId: installed.runId,
+        viewport: installed.viewport,
+        message: '已按配置自动批准基线（require_approval=false）',
+      },
+      diff: {
+        status: 'compared',
+        threshold,
+        ratio: stats.ratio,
+        diffPixels: stats.diffPixels,
+        totalPixels: stats.totalPixels,
+        ignoredPixels: stats.ignoredPixels,
+        width: stats.width,
+        height: stats.height,
+        baselineImage: relativeTo(runDir, baselineCopy),
+        currentImage,
+        diffImage: relativeTo(runDir, path.join(sceneDir, 'diff.png')),
+      },
+    };
+  }
+
+  const baselineCopy = path.join(sceneDir, 'baseline.png');
+  await copyFile(baselineAbs, baselineCopy);
+  const baselineImage = relativeTo(runDir, baselineCopy);
+
+  let baselineInfo: BaselineInfo;
+  if (!meta) {
+    baselineInfo = {
+      status: 'mismatch',
+      message: '基线图片存在但缺少 meta.json，无法确认已经过人工批准',
+    };
+  } else if (
+    meta.viewport[0] !== config.viewport.width
+    || meta.viewport[1] !== config.viewport.height
+  ) {
+    baselineInfo = {
+      status: 'mismatch',
+      approvedAt: meta.approvedAt,
+      approvedBy: meta.approvedBy,
+      runId: meta.runId,
+      viewport: meta.viewport,
+      message: `基线分辨率 ${meta.viewport[0]}x${meta.viewport[1]} 与当前视口 ${config.viewport.width}x${config.viewport.height} 不一致`,
+    };
+  } else {
+    baselineInfo = {
+      status: 'approved',
+      approvedAt: meta.approvedAt,
+      approvedBy: meta.approvedBy,
+      runId: meta.runId,
+      viewport: meta.viewport,
+    };
+  }
+
+  try {
+    const stats = await compareImages({
+      baselinePath: baselineAbs,
+      currentPath: currentAbs,
+      diffPath: path.join(sceneDir, 'diff.png'),
+      pixelmatchThreshold: config.diff.pixelmatchThreshold,
+      ignoreRegions: config.diff.ignoreRegions,
+    });
+    return {
+      baseline: baselineInfo,
+      diff: {
+        status: 'compared',
+        threshold,
+        ratio: stats.ratio,
+        diffPixels: stats.diffPixels,
+        totalPixels: stats.totalPixels,
+        ignoredPixels: stats.ignoredPixels,
+        width: stats.width,
+        height: stats.height,
+        baselineImage,
+        currentImage,
+        diffImage: relativeTo(runDir, path.join(sceneDir, 'diff.png')),
+      },
+    };
+  } catch (error) {
+    if (error instanceof ImageSizeMismatchError) {
+      return {
+        baseline: {
+          ...baselineInfo,
+          status: 'mismatch',
+          message: `${error.message}；请重新采集并批准基线`,
+        },
+        diff: {
+          status: 'size_mismatch',
+          threshold,
+          baselineImage,
+          currentImage,
+          message: error.message,
+        },
+      };
+    }
+    return {
+      baseline: baselineInfo,
+      diff: {
+        status: 'error',
+        threshold,
+        baselineImage,
+        currentImage,
+        message: truncate((error as Error).message, 500),
+      },
+    };
+  }
+}
+
+export async function runProject(
+  config: Config,
+  options: RunProjectOptions = {},
+): Promise<RunProjectOutput> {
+  const runId = makeRunId(config.project);
+  const runDir = path.resolve(config.configDir, '.eyeguard', 'runs', runId);
+  await ensureDir(runDir);
+  const configSnapshotPath = path.join(runDir, 'config.snapshot.yaml');
+  await copyFile(config.configPath, configSnapshotPath);
+
+  const createdAt = nowIso();
+  const fatalReasons: string[] = [];
+  const sceneConfigs = options.sceneName
+    ? config.scenes.filter((scene) => scene.name === options.sceneName)
+    : config.scenes;
+  if (sceneConfigs.length === 0) {
+    fatalReasons.push(`找不到场景：${options.sceneName ?? '(未指定)'}`);
+  }
+
+  const sceneResults: SceneResult[] = [];
+  let server: ServerHandle | null = null;
+  let browser: Browser | null = null;
+
+  try {
+    if (sceneConfigs.length > 0) {
+      if (config.startCommand) {
+        options.onProgress?.(`启动项目：${config.startCommand}`);
+        server = await startProjectServer(config, runDir);
+      }
+      options.onProgress?.(`启动浏览器：${config.browser}`);
+      browser = await chromium.launch({
+        channel: config.browser === 'msedge' ? 'msedge' : undefined,
+        headless: config.headless,
+      });
+      const context = await browser.newContext({
+        viewport: { width: config.viewport.width, height: config.viewport.height },
+        deviceScaleFactor: 1,
+        reducedMotion: 'reduce',
+        locale: 'zh-CN',
+      });
+
+      for (const scene of sceneConfigs) {
+        options.onProgress?.(`运行场景：${scene.name}`);
+        try {
+          const outcome = await runScene(config, context, scene, runDir, runId);
+          sceneResults.push(outcome.result);
+          options.onProgress?.(`场景 ${scene.name}：${verdictLabel(outcome.result.verdict)}`);
+        } catch (error) {
+          const failed = fallbackScene(scene, error, config.diff.pixelThreshold);
+          sceneResults.push(failed);
+          options.onProgress?.(`场景 ${scene.name}：阻断（内部错误）`);
+        }
+      }
+      await context.close();
+    }
+  } catch (error) {
+    fatalReasons.push(`运行中断：${truncate((error as Error).message ?? String(error), 1500)}`);
+  } finally {
+    try {
+      await browser?.close();
+    } catch {
+      // 浏览器已关闭或崩溃，忽略清理错误
+    }
+    try {
+      await server?.stop();
+    } catch {
+      // 启动命令退出失败不应覆盖运行结果
+    }
+  }
+
+  const overallVerdict: Verdict = combineVerdicts(
+    sceneResults.map((scene) => scene.verdict),
+    fatalReasons,
+  );
+
+  const summary = {
+    sceneCount: sceneResults.length,
+    passed: sceneResults.filter((scene) => scene.verdict === 'pass').length,
+    needsReview: sceneResults.filter((scene) => scene.verdict === 'needs_review').length,
+    blocked: sceneResults.filter((scene) => scene.verdict === 'blocked').length,
+    deterministicFailures: sceneResults.reduce(
+      (sum, scene) => sum + scene.checks.filter((check) => check.status === 'fail').length,
+      0,
+    ),
+    consoleErrors: sceneResults.reduce(
+      (sum, scene) => sum + scene.capture.consoleErrors.length + scene.capture.pageErrors.length,
+      0,
+    ),
+    networkFailures: sceneResults.reduce(
+      (sum, scene) => sum + scene.capture.networkFailures.length,
+      0,
+    ),
+    uncompiled: sceneResults.reduce(
+      (sum, scene) => sum + scene.checks.filter((check) => check.status === 'uncompiled').length,
+      0,
+    ),
+    unknown: sceneResults.reduce(
+      (sum, scene) => sum + scene.checks.filter((check) => check.status === 'unknown').length,
+      0,
+    ),
+    diffExceeded: sceneResults.filter(
+      (scene) => scene.diff.status === 'compared' && (scene.diff.ratio ?? 0) > scene.diff.threshold,
+    ).length,
+    manualChecks: sceneResults.reduce(
+      (sum, scene) => sum + scene.checks.filter((check) => check.status === 'manual').length,
+      0,
+    ),
+  };
+
+  const reasons: string[] = [...fatalReasons];
+  for (const scene of sceneResults) {
+    for (const reason of scene.reasons) reasons.push(`[${scene.name}] ${reason}`);
+  }
+
+  const result: RunResult = {
+    schemaVersion: 'eyeguard.p0/1',
+    runId,
+    project: config.project,
+    createdAt,
+    finishedAt: nowIso(),
+    verdict: overallVerdict,
+    verdictLabel: verdictLabel(overallVerdict),
+    reasons,
+    scenes: sceneResults,
+    summary,
+    environment: {
+      node: process.version,
+      platform: `${process.platform}-${process.arch}`,
+      browser: config.browser,
+      viewport: [config.viewport.width, config.viewport.height],
+    },
+    artifacts: {
+      runDir,
+      resultJson: 'result.json',
+      reportMd: 'report.md',
+      reportHtml: 'report.html',
+      configSnapshot: 'config.snapshot.yaml',
+    },
+  };
+
+  await writeJson(path.join(runDir, 'result.json'), result);
+  await writeFile(path.join(runDir, 'report.md'), renderMarkdown(result), 'utf8');
+  await writeFile(path.join(runDir, 'report.html'), renderHtml(result), 'utf8');
+
+  return { result, runDir };
+}

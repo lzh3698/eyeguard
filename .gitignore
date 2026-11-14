@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.tools/
+.tmp/
+.eyeguard/
+examples/demo-site/.eyeguard/
+*.log

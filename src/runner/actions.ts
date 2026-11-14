@@ -1,0 +1,121 @@
+import type { Page } from 'playwright';
+import path from 'node:path';
+import type { ActionConfig, Config } from '../types.js';
+import { relativeTo, safeSegment, toPosix } from '../util.js';
+
+export interface ActionContext {
+  config: Config;
+  sceneDir: string;
+  runDir: string;
+  screenshotCounts: Map<string, number>;
+}
+
+export interface ActionOutcome {
+  screenshot?: string;
+  screenshotAbs?: string;
+}
+
+export function describeAction(action: ActionConfig): string {
+  switch (action.kind) {
+    case 'goto':
+      return `打开 ${action.url}`;
+    case 'wait':
+      return `等待 ${action.ms}ms`;
+    case 'screenshot':
+      return `截图 ${action.name}`;
+    case 'click':
+      return `点击 ${action.selector}`;
+    case 'fill':
+      return `填写 ${action.selector}`;
+    case 'press':
+      return `按键 ${action.key}`;
+    case 'scroll':
+      return action.selector ? `滚动到 ${action.selector}` : `滚动 ${action.x},${action.y}`;
+    case 'assert':
+      return `断言动作：${action.text}`;
+    case 'unsupported':
+      return `不支持的动作：${action.reason}`;
+  }
+}
+
+function resolveUrl(baseUrl: string, target: string): string {
+  if (/^(https?|file):/i.test(target)) return target;
+  return new URL(target, baseUrl).toString();
+}
+
+async function stabilize(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const id = '__eyeguard_stabilize__';
+    if (!document.getElementById(id)) {
+      const style = document.createElement('style');
+      style.id = id;
+      style.textContent = `*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}`;
+      document.head.appendChild(style);
+    }
+  });
+  await page.evaluate(async () => {
+    if (document.fonts?.ready) await document.fonts.ready;
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  });
+  await page.waitForTimeout(50);
+}
+
+function uniqueScreenshotName(rawName: string, counts: Map<string, number>): string {
+  let name = safeSegment(rawName);
+  if (name === 'current') name = 'current-shot';
+  const count = counts.get(name) ?? 0;
+  counts.set(name, count + 1);
+  return count === 0 ? name : `${name}-${count + 1}`;
+}
+
+export async function executeAction(page: Page, action: ActionConfig, context: ActionContext): Promise<ActionOutcome> {
+  const timeout = context.config.capture.timeoutMs;
+
+  switch (action.kind) {
+    case 'goto':
+      await page.goto(resolveUrl(context.config.baseUrl, action.url), {
+        waitUntil: 'load',
+        timeout,
+      });
+      return {};
+    case 'wait':
+      await page.waitForTimeout(action.ms);
+      return {};
+    case 'screenshot': {
+      if (context.config.capture.stabilize) await stabilize(page);
+      const name = uniqueScreenshotName(action.name, context.screenshotCounts);
+      const absolute = path.join(context.sceneDir, `${name}.png`);
+      await page.screenshot({
+        path: absolute,
+        fullPage: context.config.capture.fullPage,
+        animations: 'disabled',
+        caret: 'hide',
+      });
+      return {
+        screenshot: toPosix(relativeTo(context.runDir, absolute)),
+        screenshotAbs: absolute,
+      };
+    }
+    case 'click':
+      await page.locator(action.selector).first().click({ timeout });
+      return {};
+    case 'fill':
+      await page.locator(action.selector).first().fill(action.value, { timeout });
+      return {};
+    case 'press':
+      await page.keyboard.press(action.key);
+      return {};
+    case 'scroll':
+      if (action.selector) {
+        await page.locator(action.selector).first().scrollIntoViewIfNeeded({ timeout });
+      } else {
+        await page.mouse.wheel(action.x, action.y);
+        await page.waitForTimeout(200);
+      }
+      return {};
+    case 'assert':
+      return {};
+    case 'unsupported':
+      throw new Error(action.reason);
+  }
+}

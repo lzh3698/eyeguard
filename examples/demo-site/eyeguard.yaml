@@ -1,0 +1,77 @@
+# 火眼 EyeGuard 演示项目
+# 运行：node dist/cli/index.js run demo-site --config examples/demo-site/eyeguard.yaml
+project: demo-site
+type: web
+base_url: http://127.0.0.1:5173
+start_command: node server.mjs
+ready_wait_ms: 8000
+browser: msedge
+headless: true
+viewport:
+  width: 1280
+  height: 720
+
+baseline:
+  dir: .eyeguard/baselines
+  require_approval: true
+  drift_alert_runs: 3
+
+diff:
+  pixel_threshold: 0.001
+  pixelmatch_threshold: 0.1
+  ignore_regions: []
+
+capture:
+  console_errors: true
+  network_failures: true
+  ignore_network_patterns: []
+  full_page: false
+  stabilize: true
+  timeout_ms: 15000
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+
+scenes:
+  - name: home
+    actions:
+      - goto: /
+      - wait_ms: 500
+      - screenshot: home
+    checks:
+      - type: deterministic
+        expr: "document.querySelectorAll('nav a').length >= 3"
+        description: "导航至少有 3 个入口"
+      - type: deterministic
+        expr: "document.querySelector('#cta') !== null"
+        description: "主行动按钮存在"
+      - type: deterministic
+        expr: "document.documentElement.scrollWidth <= window.innerWidth"
+        description: "页面没有横向溢出"
+      - type: deterministic
+        text: "无控制台 error"
+      - type: deterministic
+        text: "无资源 404"
+      - type: subjective
+        text: "首页排版是否清爽、层次是否清楚"
+  - name: subscribe
+    actions:
+      - goto: /
+      - wait_ms: 300
+      - fill:
+          selector: "#email"
+          value: "demo@example.com"
+      - click: "#subscribe"
+      - wait_ms: 300
+      - screenshot: subscribe
+    checks:
+      - type: deterministic
+        expr: "document.querySelector('#form-status')?.hidden === false"
+        description: "提交后显示成功提示"
+      - type: deterministic
+        text: "无控制台 error"
+      - type: deterministic
+        text: "无资源 404"
+      - type: subjective
+        text: "订阅区布局是否清楚、按钮是否醒目"

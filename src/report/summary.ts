@@ -1,0 +1,31 @@
+import path from 'node:path';
+import type { RunResult } from '../types.js';
+
+export function renderConsoleSummary(result: RunResult, runDir: string): string {
+  const lines: string[] = [];
+  lines.push('');
+  lines.push('=== 火眼 EyeGuard · P0 ===');
+  lines.push(`项目：${result.project}`);
+  lines.push(`结论：${result.verdictLabel}`);
+  lines.push(
+    `场景：${result.summary.sceneCount}（通过 ${result.summary.passed} / 需复核 ${result.summary.needsReview} / 阻断 ${result.summary.blocked}）`,
+  );
+  const issueCount = result.summary.deterministicFailures
+    + result.summary.consoleErrors
+    + result.summary.networkFailures
+    + result.summary.uncompiled
+    + result.summary.diffExceeded;
+  lines.push(`问题：${issueCount} 项 · 待人工主观项 ${result.summary.manualChecks} 项`);
+
+  if (result.reasons.length > 0) {
+    lines.push('结论原因：');
+    for (const reason of result.reasons.slice(0, 6)) lines.push(`- ${reason}`);
+    if (result.reasons.length > 6) lines.push(`- … 其余 ${result.reasons.length - 6} 条见报告`);
+  }
+
+  lines.push(`报告：${path.join(runDir, 'report.html')}`);
+  lines.push(`摘要：${path.join(runDir, 'report.md')}`);
+  lines.push(`数据：${path.join(runDir, 'result.json')}`);
+  lines.push('');
+  return lines.join('\n');
+}

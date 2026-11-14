@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>拾光清单 · 把小事做好</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"></span>
+        拾光清单
+      </a>
+      <nav class="nav" aria-label="主导航">
+        <a href="#features">功能</a>
+        <a href="#workflow">工作流</a>
+        <a href="#start">开始</a>
+      </nav>
+      <a class="btn btn-ghost btn-small" href="#start">登录</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="shell hero-inner">
+        <div class="hero-copy">
+          <p class="eyebrow">轻量任务管理 · 本地优先</p>
+          <h1>把今天的小事，<br>一件件做完。</h1>
+          <p class="lede">拾光清单把任务、提醒和复盘收进一个安静的界面。没有红点轰炸，没有复杂配置，打开就能开始。</p>
+          <div class="hero-actions">
+            <a id="cta" class="btn btn-primary" href="#start">免费开始</a>
+            <a class="btn btn-ghost" href="#features">查看功能</a>
+          </div>
+          <p id="cta-result" class="cta-result" hidden>演示页面：按钮已响应，不会跳转。</p>
+        </div>
+
+        <div class="task-panel" aria-label="任务面板示例">
+          <div class="task-panel-head">
+            <span>今天</span>
+            <span class="pill">3 / 5 完成</span>
+          </div>
+          <ul class="task-list">
+            <li class="done"><span class="check" aria-hidden="true"></span>整理本周会议纪要</li>
+            <li class="done"><span class="check" aria-hidden="true"></span>回复合作方邮件</li>
+            <li><span class="check" aria-hidden="true"></span>写完产品更新说明</li>
+            <li><span class="check" aria-hidden="true"></span>给植物浇水</li>
+            <li><span class="check" aria-hidden="true"></span>晚上散步 30 分钟</li>
+          </ul>
+          <div class="task-panel-foot">
+            <span class="dot"></span>
+            专注模式已开启
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="section">
+      <div class="shell">
+        <p class="eyebrow">为什么是拾光</p>
+        <h2 class="section-title">少一点打扰，多一点完成</h2>
+        <div class="cards">
+          <article class="card">
+            <div class="card-icon icon-a" aria-hidden="true"></div>
+            <h3>一键收集</h3>
+            <p>想到什么先记下来，自动归入收件箱，晚上再统一整理。</p>
+          </article>
+          <article class="card">
+            <div class="card-icon icon-b" aria-hidden="true"></div>
+            <h3>专注清单</h3>
+            <p>每天只露出今天该做的事，把注意力留给真正重要的一件。</p>
+          </article>
+          <article class="card">
+            <div class="card-icon icon-c" aria-hidden="true"></div>
+            <h3>每周复盘</h3>
+            <p>自动汇总完成记录，用一页纸看清这周的时间去了哪里。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="workflow" class="section section-alt">
+      <div class="shell">
+        <p class="eyebrow">三步开始</p>
+        <h2 class="section-title">从写下第一件事开始</h2>
+        <ol class="steps">
+          <li>
+            <span class="step-no">01</span>
+            <h3>收集</h3>
+            <p>把脑子里的事情全部倒进收件箱，先不做判断。</p>
+          </li>
+          <li>
+            <span class="step-no">02</span>
+            <h3>安排</h3>
+            <p>挑出今天真正要做的三件，其余放进以后再说。</p>
+          </li>
+          <li>
+            <span class="step-no">03</span>
+            <h3>完成</h3>
+            <p>做完就勾掉，晚上看一眼今天的完成清单。</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="start" class="section">
+      <div class="shell subscribe">
+        <div class="subscribe-copy">
+          <p class="eyebrow">上线提醒</p>
+          <h2 class="section-title">留个邮箱，开测时告诉你</h2>
+          <p class="lede">我们不会发送营销邮件，只在可以试用时提醒一次。</p>
+        </div>
+        <form id="subscribe-form" class="subscribe-form">
+          <label for="email">邮箱</label>
+          <div class="field-row">
+            <input id="email" name="email" type="email" placeholder="you@example.com" autocomplete="email" required>
+            <button id="subscribe" class="btn btn-primary" type="submit">订阅</button>
+          </div>
+          <p id="form-status" class="form-status" hidden>订阅成功（演示页面，不会保存任何数据）。</p>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <span>拾光清单 · 演示站点</span>
+      <span>此页面用于 EyeGuard 验收演示，不收集数据。</span>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
