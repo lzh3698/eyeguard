@@ -4,8 +4,10 @@ import type { RunResult } from '../types.js';
 export function renderConsoleSummary(result: RunResult, runDir: string): string {
   const lines: string[] = [];
   lines.push('');
-  lines.push('=== 火眼 EyeGuard · P2-E 引擎探针与 2D 游历 ===');
+  lines.push('=== 火眼 EyeGuard · 统一门禁内核 ===');
   lines.push(`项目：${result.project}`);
+  lines.push(`适配器：${result.adapter.name}（${result.type}）· 判定可靠性 ${result.adapter.reliability}`);
+  lines.push(`人工介入点：${result.adapter.human_in_loop.join('；') || '无'}`);
   lines.push(`结论：${result.verdictLabel}`);
   if (result.summary.sceneCount > 0) {
     lines.push(
@@ -15,12 +17,25 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
     lines.push('场景：未配置（仅自主探索）');
   }
   const issueCount = result.summary.deterministicFailures
+    + result.summary.apiRequestFailures
+    + result.summary.cliFailures
     + result.summary.consoleErrors
     + result.summary.networkFailures
     + result.summary.uncompiled
     + result.summary.diffExceeded
     + result.summary.traversalFindings;
   lines.push(`问题：${issueCount} 项 · 待人工主观项 ${result.summary.manualChecks} 项`);
+  if (result.summary.protocolChecks > 0 || result.summary.metricChecks > 0) {
+    lines.push(
+      `协议/指标：协议 ${result.summary.protocolChecks} 项（失败 ${result.summary.protocolFailures}）· 指标 ${result.summary.metricChecks} 项（失败 ${result.summary.metricFailures}）`,
+    );
+  }
+  if (result.summary.apiRequests > 0) {
+    lines.push(`API 请求：${result.summary.apiRequests} 次（失败 ${result.summary.apiRequestFailures}）`);
+  }
+  if (result.summary.cliExecs > 0) {
+    lines.push(`CLI 执行：${result.summary.cliExecs} 次（失败 ${result.summary.cliFailures}）`);
+  }
   if (result.explore) {
     const statusLabel = {
       explored: '完成',
@@ -92,6 +107,12 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
   }
   for (const probe of result.artifacts.probes ?? []) {
     lines.push(`探针产物：${path.join(runDir, probe)}`);
+  }
+  for (const request of result.artifacts.requests ?? []) {
+    lines.push(`请求产物：${path.join(runDir, request)}`);
+  }
+  for (const exec of result.artifacts.executions ?? []) {
+    lines.push(`执行产物：${path.join(runDir, exec)}`);
   }
   const hasTemporal = result.scenes.some((scene) => scene.temporal);
   const recordingErrors = result.scenes.filter((scene) => scene.recording?.status === 'error').length

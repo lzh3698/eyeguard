@@ -1,0 +1,27 @@
+# 火眼 EyeGuard API 适配器人工主观项演示（结论仍为可发布，人工项单列）
+# 运行：node dist/cli/index.js run api-demo-review --config examples/api-demo/eyeguard.review.yaml
+project: api-demo-review
+type: api
+api:
+  base_url: http://127.0.0.1:5204
+  timeout_ms: 10000
+start_command: node server.mjs
+ready_wait_ms: 15000
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+scenes:
+  - name: health-with-manual-review
+    actions:
+      - request:
+          name: health
+          url: /health
+    checks:
+      - type: protocol
+        expr: "status === 200 && body.status === 'ok'"
+        description: "健康检查通过"
+      - type: subjective
+        text: "人工确认健康检查字段命名是否直观"

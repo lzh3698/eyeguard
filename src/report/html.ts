@@ -17,6 +17,7 @@ const STATUS_LABEL: Record<CheckStatus, string> = {
   manual: '人工',
   uncompiled: '未编译',
   not_run: '未执行',
+  not_applicable: '不适用',
 };
 
 const VISION_LABEL: Record<VisionVerdict, string> = {
@@ -42,6 +43,7 @@ const STATUS_CLASS: Record<CheckStatus, string> = {
   manual: 'note',
   uncompiled: 'bad',
   not_run: 'muted',
+  not_applicable: 'muted',
 };
 
 function verdictClass(verdict: Verdict): string {
@@ -64,6 +66,9 @@ function renderGallery(scene: SceneResult): string {
 }
 
 function renderCapture(scene: SceneResult): string {
+  if (scene.requests || scene.executions) {
+    return '<p class="muted">API/CLI 适配器不采集浏览器控制台与网络；协议结果见检查项与请求/执行证据。</p>';
+  }
   const entries: string[] = [];
   for (const item of scene.capture.consoleErrors) {
     entries.push(`<li><span class="tag console">控制台</span>${escapeHtml(item.text)}${item.location ? `<span class="loc">${escapeHtml(item.location)}</span>` : ''}</li>`);
@@ -115,6 +120,47 @@ function renderActions(scene: SceneResult): string {
       ${action.error ? `<div class="detail">${escapeHtml(action.error)}</div>` : ''}
     </li>`).join('');
   return `<ol class="actions">${rows}</ol>`;
+}
+
+function renderAdapterEvidence(scene: SceneResult): string {
+  const blocks: string[] = [];
+  if (scene.requests && scene.requests.length > 0) {
+    const rows = scene.requests.map((request) => `
+      <tr>
+        <td class="mono">${request.index}</td>
+        <td>${escapeHtml(request.name)}</td>
+        <td class="mono">${escapeHtml(request.method)}</td>
+        <td class="mono">${escapeHtml(truncate(request.url, 120))}</td>
+        <td>${request.ok ? escapeHtml(String(request.status ?? '-')) : `<span class="chip bad">失败</span>${request.error ? `<div class="detail">${escapeHtml(truncate(request.error, 200))}</div>` : ''}`}</td>
+        <td>${request.latencyMs}ms</td>
+        <td><a href="${escapeHtml(request.artifact)}">请求 JSON</a></td>
+      </tr>`).join('');
+    blocks.push(`
+      <h3>API 请求序列</h3>
+      <table class="checks">
+        <thead><tr><th>#</th><th>名称</th><th>方法</th><th>URL</th><th>状态</th><th>耗时</th><th>数据</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`);
+  }
+  if (scene.executions && scene.executions.length > 0) {
+    const rows = scene.executions.map((exec) => `
+      <tr>
+        <td class="mono">${exec.index}</td>
+        <td>${escapeHtml(exec.name)}</td>
+        <td class="mono">${escapeHtml(truncate(exec.command, 120))}</td>
+        <td>${exec.exitCode ?? 'null'}${exec.signal ? `（${escapeHtml(exec.signal)}）` : ''}</td>
+        <td>${exec.durationMs}ms</td>
+        <td>${exec.changedFiles.length > 0 ? escapeHtml(truncate(exec.changedFiles.join('、'), 160)) : '-'}</td>
+        <td><a href="${escapeHtml(exec.artifact)}">执行 JSON</a></td>
+      </tr>`).join('');
+    blocks.push(`
+      <h3>CLI 执行序列</h3>
+      <table class="checks">
+        <thead><tr><th>#</th><th>名称</th><th>命令</th><th>退出码</th><th>耗时</th><th>变更文件</th><th>数据</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`);
+  }
+  return blocks.length > 0 ? blocks.join('') : '<p class="muted">无请求或执行记录。</p>';
 }
 
 function renderVision(scene: SceneResult): string {
@@ -554,16 +600,20 @@ function renderExplore(result: RunResult): string {
   </section>`;
 }
 
-function renderScene(scene: SceneResult): string {
+function renderScene(scene: SceneResult, isWeb: boolean): string {
   const reasons = scene.reasons.length > 0
     ? `<ul class="reasons">${scene.reasons.map((reason) => `<li>${escapeHtml(reason)}</li>`).join('')}</ul>`
     : '';
-  const baselineText = scene.baseline.approvedAt
-    ? `已批准 · ${escapeHtml(scene.baseline.approvedAt)}${scene.baseline.approvedBy ? ` · ${escapeHtml(scene.baseline.approvedBy)}` : ''}`
-    : escapeHtml(scene.baseline.status);
-  const diffText = scene.diff.status === 'compared'
-    ? `${formatPercent(scene.diff.ratio)} <span class="muted">/ 阈值 ${formatPercent(scene.diff.threshold)}</span>`
-    : escapeHtml(scene.diff.message ?? scene.diff.status);
+  const baselineText = scene.baseline.status === 'not_applicable'
+    ? '不适用'
+    : scene.baseline.approvedAt
+      ? `已批准 · ${escapeHtml(scene.baseline.approvedAt)}${scene.baseline.approvedBy ? ` · ${escapeHtml(scene.baseline.approvedBy)}` : ''}`
+      : escapeHtml(scene.baseline.status);
+  const diffText = scene.diff.status === 'not_applicable'
+    ? '不适用'
+    : scene.diff.status === 'compared'
+      ? `${formatPercent(scene.diff.ratio)} <span class="muted">/ 阈值 ${formatPercent(scene.diff.threshold)}</span>`
+      : escapeHtml(scene.diff.message ?? scene.diff.status);
 
   return `
   <article class="scene ${verdictClass(scene.verdict)}">
@@ -582,15 +632,13 @@ function renderScene(scene: SceneResult): string {
     </div>
     <h3>检查项</h3>
     ${renderChecks(scene)}
-    <h3>视觉交叉投票</h3>
-    ${renderVision(scene)}
+    ${isWeb ? `<h3>视觉交叉投票</h3>${renderVision(scene)}` : ''}
     ${scene.critic ? `<h3>布局与美观评审</h3>${renderCritic(scene)}` : ''}
     ${scene.recording || scene.temporal ? `<h3>录屏与帧间检查</h3>${renderRecordingAndTemporal(scene)}` : ''}
     ${scene.probes || scene.traversals ? `<h3>引擎探针与 2D 游历</h3>${renderProbesAndTraversals(scene)}` : ''}
     <h3>采集</h3>
     ${renderCapture(scene)}
-    <h3>三图对比</h3>
-    ${renderGallery(scene)}
+    ${isWeb ? `<h3>三图对比</h3>${renderGallery(scene)}` : renderAdapterEvidence(scene)}
     <details class="actions-wrap">
       <summary>动作序列（${scene.actions.length} 步）</summary>
       ${renderActions(scene)}
@@ -599,21 +647,32 @@ function renderScene(scene: SceneResult): string {
 }
 
 export function renderHtml(result: RunResult): string {
+  const isWeb = result.type === 'web';
   const reasons = result.reasons.length > 0
     ? `<section class="reasons-panel"><h2>${result.verdict === 'pass' ? '说明' : '结论原因'}</h2><ul class="reasons">${result.reasons.map((reason) => `<li>${escapeHtml(reason)}</li>`).join('')}</ul></section>`
     : '';
-  const stats = [
+  const stats: Array<{ label: string; value: string; hint?: string }> = [
     { label: '场景', value: `${result.summary.passed} / ${result.summary.needsReview} / ${result.summary.blocked}`, hint: '通过 / 需复核 / 阻断' },
     { label: '确定性失败', value: String(result.summary.deterministicFailures) },
-    { label: '控制台错误', value: String(result.summary.consoleErrors) },
-    { label: '网络失败', value: String(result.summary.networkFailures) },
-    { label: '差异超阈值', value: String(result.summary.diffExceeded) },
-    { label: '视觉检查', value: `${result.vision.passed} / ${result.vision.failed} / ${result.vision.unknown}`, hint: '通过 / 失败 / 未知' },
-    { label: '视觉冲突', value: String(result.vision.conflicts) },
-    { label: '视觉成本', value: formatCost(result.vision.costUsd) },
     { label: '未编译 / unknown', value: `${result.summary.uncompiled} / ${result.summary.unknown}` },
     { label: '待人工主观项', value: String(result.summary.manualChecks) },
   ];
+  if (isWeb) {
+    stats.splice(2, 0,
+      { label: '控制台错误', value: String(result.summary.consoleErrors) },
+      { label: '网络失败', value: String(result.summary.networkFailures) },
+      { label: '差异超阈值', value: String(result.summary.diffExceeded) },
+      { label: '视觉检查', value: `${result.vision.passed} / ${result.vision.failed} / ${result.vision.unknown}`, hint: '通过 / 失败 / 未知' },
+      { label: '视觉冲突', value: String(result.vision.conflicts) },
+      { label: '视觉成本', value: formatCost(result.vision.costUsd) },
+    );
+  } else {
+    stats.splice(2, 0,
+      { label: '协议 / 指标检查', value: `${result.summary.protocolChecks} / ${result.summary.metricChecks}`, hint: `失败 ${result.summary.protocolFailures} / ${result.summary.metricFailures}` },
+      { label: 'API 请求', value: String(result.summary.apiRequests), hint: `失败 ${result.summary.apiRequestFailures}` },
+      { label: 'CLI 执行', value: String(result.summary.cliExecs), hint: `失败 ${result.summary.cliFailures}` },
+    );
+  }
   if (result.summary.criticScenes > 0 || result.scenes.some((scene) => scene.critic?.enabled)) {
     stats.push(
       { label: '界面评审场景', value: String(result.summary.criticScenes) },
@@ -678,7 +737,7 @@ export function renderHtml(result: RunResult): string {
     </div>`).join('');
 
   const sceneHtml = result.scenes.length > 0
-    ? result.scenes.map(renderScene).join('')
+    ? result.scenes.map((scene) => renderScene(scene, isWeb)).join('')
     : result.explore
       ? ''
       : '<section class="scene"><p class="muted">本次运行没有完成任何场景。</p></section>';
@@ -688,7 +747,7 @@ export function renderHtml(result: RunResult): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>火眼 P2-E 引擎探针与 2D 游历报告 · ${escapeHtml(result.project)} · ${result.verdictLabel}</title>
+<title>火眼验收报告 · ${escapeHtml(result.project)} · ${result.verdictLabel}</title>
 <style>
 :root{
   --bg:#f5f6f7;--card:#ffffff;--ink:#1f2933;--muted:#6b7280;--line:#e4e7eb;
@@ -823,13 +882,13 @@ footer p{margin:6px 0}
 <body>
 <header class="top">
   <div class="wrap">
-    <div class="brand">火眼 <span>EyeGuard · P2-E 引擎探针与 2D 游历</span></div>
+    <div class="brand">火眼 <span>EyeGuard · 统一门禁内核 + 多适配器</span></div>
     <div class="run" title="${escapeHtml(result.runId)}">${escapeHtml(result.runId)}</div>
   </div>
 </header>
 <main class="wrap">
   <section class="hero ${verdictClass(result.verdict)}">
-    <div class="kicker">确定性基线 + 视觉交叉投票 + 界面评审 + 自主/混沌探索 + 录屏与帧间 + 引擎探针与 2D 游历</div>
+    <div class="kicker">${escapeHtml(result.adapter.name)} 适配器 · 判定可靠性 ${escapeHtml(result.adapter.reliability)}</div>
     <h1>${escapeHtml(result.project)}</h1>
     <div class="verdict ${verdictClass(result.verdict)}">${result.verdictLabel}</div>
     <p class="meta">
@@ -838,6 +897,10 @@ footer p{margin:6px 0}
       ${escapeHtml(result.environment.browser)} · ${result.environment.viewport[0]}x${result.environment.viewport[1]} ·
       配置快照 <code>${escapeHtml(result.artifacts.configSnapshot)}</code>
     </p>
+    <p class="meta">
+      人工介入点：${result.adapter.human_in_loop.map((point) => escapeHtml(point)).join('；') || '无'}
+    </p>
+    ${result.adapter.reliability_notes.map((note) => `<p class="meta">可靠性说明：${escapeHtml(note)}</p>`).join('')}
   </section>
   <section class="stats">${statCards}</section>
   ${renderGates(result)}
@@ -847,9 +910,10 @@ footer p{margin:6px 0}
 </main>
 <footer>
   <div class="wrap">
-    <p>可发布 = 确定性检查全过 + 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 界面评审无中高严重度问题且评分不冲突 + 录屏成功且无帧间异常 + 引擎探针检查全过且 2D 游历无卡地形/穿墙/出界 + 覆盖率达标 + 风险预算内 + 自主探索无确定性/不变式问题且未超预算。</p>
-    <p>需复核 = 候选基线、差异超阈值、视觉冲突/unknown、界面评审低分或评分冲突、录屏失败、帧间异常、2D 游历未完成、比对异常、自主发现、混沌发现、混沌/探索预算耗尽或执行异常；阻断 = 断言/探针检查失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、2D 游历卡地形/穿墙/出界/航点不可走、探索确定性/不变式问题、覆盖率不达标、风险预算熔断、运行失败。</p>
-    <p>P2-E 已包含引擎探针（页面表达式或 HTTP 端点）与 2D 瓦片网格游历（随机/脚本路径，抓卡地形、穿墙、出界、航点不可走）；3D 场景图/骨骼探针与桌面窗口探针仍待后续实现。录屏与抽帧依赖 ffmpeg，视觉模型只做筛查，不参与主观审美终审；报告中的「人工」项需人工终审。</p>
+    <p>P0 适配器范围：统一门禁内核 + Web/API/CLI 适配器。Web 走浏览器与视觉链路；API/CLI 不启动浏览器，以协议/指标表达式与请求/执行产物取证，视觉、控制台、截图类检查标记为不适用。</p>
+    <p>可发布 = 确定性/协议/指标检查全过 + Web 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 界面评审无中高严重度问题且评分不冲突 + 录屏成功且无帧间异常 + 引擎探针检查全过且 2D 游历无卡地形/穿墙/出界 + 覆盖率达标 + 风险预算内 + 自主探索无确定性/不变式问题且未超预算。</p>
+    <p>需复核 = 候选基线、差异超阈值、视觉冲突/unknown、界面评审低分或评分冲突、录屏失败、帧间异常、2D 游历未完成、比对异常、自主发现、混沌发现、混沌/探索预算耗尽或执行异常；阻断 = 断言失败、协议/指标失败、请求/执行动作失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、2D 游历卡地形/穿墙/出界/航点不可走、探索确定性/不变式问题、覆盖率不达标、风险预算熔断、运行失败。</p>
+    <p>视觉模型只做筛查，不参与主观审美终审；报告中的「人工」项需人工终审。</p>
   </div>
 </footer>
 </body>

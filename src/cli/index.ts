@@ -6,12 +6,13 @@ import { CONFIG_TEMPLATE, ConfigError, loadConfig } from '../config/load.js';
 import { runProject } from '../run.js';
 import { approveSceneBaseline } from '../baseline/approve.js';
 import { renderConsoleSummary } from '../report/summary.js';
+import { renderAdapterTable } from '../adapters/registry.js';
 import { parseBudgetDuration } from '../explore/budget.js';
 import { chaosSafetyError } from '../explore/safety.js';
 import type { ExplorerBudgetConfig, RunResult } from '../types.js';
 import { ensureDir, fileExists, readJson } from '../util.js';
 
-const VERSION = '0.7.0';
+const VERSION = '0.8.0';
 
 async function guard(action: () => Promise<void>): Promise<void> {
   try {
@@ -38,7 +39,7 @@ async function main(): Promise<void> {
   const program = new Command();
   program
     .name('eyeguard')
-    .description('火眼 EyeGuard · P2-E 确定性基线 + 视觉交叉投票 + 自主/混沌探索 + Critic 界面评审 + 录屏与帧间 + 引擎探针与 2D 游历')
+    .description('火眼 EyeGuard · 统一门禁内核 + 多适配器：Web/API/CLI 确定性断言、视觉交叉投票、自主/混沌探索、界面评审、录屏与帧间、引擎探针')
     .version(VERSION);
 
   program
@@ -214,6 +215,15 @@ async function main(): Promise<void> {
         for (const row of rows.slice(0, 30)) {
           console.log(`${row.runId}  ${row.verdict}  ${row.project}  场景 ${row.scenes}  ${row.createdAt}`);
         }
+      });
+    });
+
+  program
+    .command('adapters')
+    .description('列出适配器能力、限制、判定可靠性与人工介入点')
+    .action(async () => {
+      await guard(async () => {
+        console.log(renderAdapterTable());
       });
     });
 

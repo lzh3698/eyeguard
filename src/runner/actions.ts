@@ -41,6 +41,10 @@ export function describeAction(action: ActionConfig): string {
       return action.mode === 'path'
         ? `脚本路径游历 ${action.path ?? ''}（最多 ${action.steps} 步）`
         : `2D 网格随机游历 ${action.steps} 步`;
+    case 'request':
+      return `request ${action.method} ${action.url}`;
+    case 'exec':
+      return `exec ${action.command}`;
     case 'unsupported':
       return `不支持的动作：${action.reason}`;
   }
@@ -129,6 +133,10 @@ export async function executeAction(page: Page, action: ActionConfig, context: A
       throw new Error('probe 动作由场景运行器直接处理');
     case 'traverse':
       throw new Error('traverse 动作由场景运行器直接处理');
+    case 'request':
+      throw new Error('request 动作仅 api 适配器支持');
+    case 'exec':
+      throw new Error('exec 动作仅 cli 适配器支持');
     case 'unsupported':
       throw new Error(action.reason);
   }

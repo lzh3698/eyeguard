@@ -1,8 +1,36 @@
 export type Verdict = 'pass' | 'needs_review' | 'blocked';
 
-export type CheckType = 'deterministic' | 'vision' | 'subjective' | 'probe' | 'uncompiled';
+export type ProjectType = 'web' | 'api' | 'cli';
 
-export type CheckStatus = 'pass' | 'fail' | 'unknown' | 'manual' | 'uncompiled' | 'not_run';
+export type AdapterId = ProjectType;
+
+export type AdapterReliabilityLevel = 'high' | 'medium' | 'low';
+
+export interface AdapterDeclaration {
+  id: AdapterId;
+  name: string;
+  reliability: AdapterReliabilityLevel;
+  reliability_notes: string[];
+  human_in_loop: string[];
+}
+
+export type CheckType =
+  | 'deterministic'
+  | 'protocol'
+  | 'metric'
+  | 'vision'
+  | 'subjective'
+  | 'probe'
+  | 'uncompiled';
+
+export type CheckStatus =
+  | 'pass'
+  | 'fail'
+  | 'unknown'
+  | 'manual'
+  | 'uncompiled'
+  | 'not_run'
+  | 'not_applicable';
 
 export type IssueSeverity = 'low' | 'medium' | 'high';
 
@@ -116,6 +144,19 @@ export interface TemporalResult {
   summary: string;
   reason?: string;
   artifact?: string;
+}
+
+export interface ApiConfig {
+  baseUrl?: string;
+  timeoutMs: number;
+  headers: Record<string, string>;
+}
+
+export interface CliConfig {
+  cwd?: string;
+  env: Record<string, string>;
+  timeoutMs: number;
+  watchFiles: string[];
 }
 
 export interface EngineConfig {
@@ -524,6 +565,26 @@ export interface ExploreResult {
   reasons: string[];
 }
 
+export interface ApiRequestAction {
+  kind: 'request';
+  name?: string;
+  method: string;
+  url: string;
+  headers?: Record<string, string>;
+  body?: string;
+  json?: unknown;
+  timeoutMs?: number;
+}
+
+export interface CliExecAction {
+  kind: 'exec';
+  name?: string;
+  command: string;
+  cwd?: string;
+  env?: Record<string, string>;
+  timeoutMs?: number;
+}
+
 export type ActionConfig =
   | { kind: 'goto'; url: string }
   | { kind: 'wait'; ms: number }
@@ -536,6 +597,8 @@ export type ActionConfig =
   | { kind: 'frames'; count?: number; intervalMs?: number }
   | { kind: 'probe'; name?: string }
   | { kind: 'traverse'; mode: 'random' | 'path'; steps: number; path?: string; screenshots: boolean }
+  | ApiRequestAction
+  | CliExecAction
   | { kind: 'unsupported'; raw: unknown; reason: string };
 
 export interface CheckConfig {
@@ -553,7 +616,7 @@ export interface SceneConfig {
 
 export interface Config {
   project: string;
-  type: 'web';
+  type: ProjectType;
   baseUrl: string;
   startCommand?: string;
   readyWaitMs: number;
@@ -567,6 +630,8 @@ export interface Config {
   temporal: TemporalConfig;
   engine: EngineConfig;
   game: GameConfig;
+  api: ApiConfig;
+  cli: CliConfig;
   gate: GateConfig;
   vision: VisionConfig;
   critic: CriticConfig;
@@ -633,7 +698,8 @@ export type DiffStatus =
   | 'no_screenshot'
   | 'no_baseline'
   | 'size_mismatch'
-  | 'error';
+  | 'error'
+  | 'not_applicable';
 
 export interface DiffResult {
   status: DiffStatus;
@@ -650,7 +716,7 @@ export interface DiffResult {
   message?: string;
 }
 
-export type BaselineStatus = 'approved' | 'candidate' | 'missing' | 'mismatch';
+export type BaselineStatus = 'approved' | 'candidate' | 'missing' | 'mismatch' | 'not_applicable';
 
 export interface BaselineInfo {
   status: BaselineStatus;
@@ -666,6 +732,37 @@ export interface ActionTrace {
   action: string;
   ok: boolean;
   durationMs: number;
+  error?: string;
+}
+
+export interface ApiRequestRecord {
+  index: number;
+  name: string;
+  method: string;
+  url: string;
+  status?: number;
+  ok: boolean;
+  latencyMs: number;
+  responseHeaders?: Record<string, string>;
+  bodyPreview?: string;
+  artifact: string;
+  error?: string;
+}
+
+export interface CliExecRecord {
+  index: number;
+  name: string;
+  command: string;
+  cwd: string;
+  exitCode: number | null;
+  signal?: string;
+  durationMs: number;
+  stdoutPreview: string;
+  stderrPreview: string;
+  stdoutTruncated: boolean;
+  stderrTruncated: boolean;
+  changedFiles: string[];
+  artifact: string;
   error?: string;
 }
 
@@ -793,6 +890,8 @@ export interface SceneResult {
   temporal?: TemporalResult;
   probes?: ProbeCapture[];
   traversals?: TraversalResult[];
+  requests?: ApiRequestRecord[];
+  executions?: CliExecRecord[];
   vision?: SceneVisionResult;
   critic?: CriticResult;
 }
@@ -836,6 +935,14 @@ export interface RunSummary {
   traversalSteps: number;
   traversalFindings: number;
   traversalCoverage?: number;
+  protocolChecks: number;
+  protocolFailures: number;
+  metricChecks: number;
+  metricFailures: number;
+  apiRequests: number;
+  apiRequestFailures: number;
+  cliExecs: number;
+  cliFailures: number;
 }
 
 export interface RunEnvironment {
@@ -863,12 +970,16 @@ export interface RunArtifacts {
   videos?: string[];
   probes?: string[];
   traversals?: string[];
+  requests?: string[];
+  executions?: string[];
 }
 
 export interface RunResult {
   schemaVersion: string;
   runId: string;
   project: string;
+  type: ProjectType;
+  adapter: AdapterDeclaration;
   createdAt: string;
   finishedAt?: string;
   verdict: Verdict;

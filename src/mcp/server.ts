@@ -8,10 +8,11 @@ import { runProject } from '../run.js';
 import { parseBudgetDuration } from '../explore/budget.js';
 import { chaosSafetyError } from '../explore/safety.js';
 import { approveSceneBaseline, readRunResult } from '../baseline/approve.js';
+import { adapterDeclaration, listAdapters } from '../adapters/registry.js';
 import type { Config, ExplorerBudgetConfig, RunResult } from '../types.js';
 import { fileExists, truncate } from '../util.js';
 
-const VERSION = '0.7.0';
+const VERSION = '0.8.0';
 
 function toolText(payload: unknown): { content: Array<{ type: 'text'; text: string }> } {
   return { content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }] };
@@ -43,11 +44,36 @@ function summarizeRun(result: RunResult, runDir: string): Record<string, unknown
     current: scene.currentImage ? path.join(runDir, scene.currentImage) : null,
     baseline: scene.diff.baselineImage ? path.join(runDir, scene.diff.baselineImage) : null,
     diff: scene.diff.diffImage ? path.join(runDir, scene.diff.diffImage) : null,
+    requests: (scene.requests ?? []).map((request) => ({
+      name: request.name,
+      method: request.method,
+      url: request.url,
+      status: request.status ?? null,
+      ok: request.ok,
+      latency_ms: request.latencyMs,
+      artifact: path.join(runDir, request.artifact),
+    })),
+    executions: (scene.executions ?? []).map((exec) => ({
+      name: exec.name,
+      command: exec.command,
+      exit_code: exec.exitCode,
+      duration_ms: exec.durationMs,
+      changed_files: exec.changedFiles,
+      artifact: path.join(runDir, exec.artifact),
+    })),
   }));
 
   return {
     run_id: result.runId,
     project: result.project,
+    type: result.type,
+    adapter: {
+      id: result.adapter.id,
+      name: result.adapter.name,
+      reliability: result.adapter.reliability,
+      reliability_notes: result.adapter.reliability_notes,
+      human_in_loop: result.adapter.human_in_loop,
+    },
     verdict: result.verdict,
     verdict_label: result.verdictLabel,
     summary: {
@@ -58,6 +84,14 @@ function summarizeRun(result: RunResult, runDir: string): Record<string, unknown
         blocked: result.summary.blocked,
       },
       deterministic_failures: result.summary.deterministicFailures,
+      protocol_checks: result.summary.protocolChecks,
+      protocol_failures: result.summary.protocolFailures,
+      metric_checks: result.summary.metricChecks,
+      metric_failures: result.summary.metricFailures,
+      api_requests: result.summary.apiRequests,
+      api_request_failures: result.summary.apiRequestFailures,
+      cli_execs: result.summary.cliExecs,
+      cli_failures: result.summary.cliFailures,
       vision_failures: result.summary.visionFailures,
       visual_conflicts: result.summary.visualConflicts,
       unknown: result.summary.unknown,
@@ -437,10 +471,39 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
   );
 
   server.registerTool(
+    'list_adapters',
+    {
+      title: '列出适配器能力与可靠性',
+      description: '列出 EyeGuard 支持的适配器：可用状态、输入类型、能力、限制、判定可靠性、可靠性说明与人工介入点。',
+      inputSchema: {},
+    },
+    async () => {
+      try {
+        return toolText({
+          adapters: listAdapters().map((adapter) => ({
+            id: adapter.id,
+            name: adapter.name,
+            status: adapter.status,
+            input: adapter.input,
+            summary: adapter.summary,
+            capabilities: adapter.capabilities,
+            limitations: adapter.limitations,
+            reliability: adapter.reliability,
+            reliability_notes: adapter.reliabilityNotes,
+            human_in_loop: adapter.humanInLoop,
+          })),
+        });
+      } catch (error) {
+        return toolError(error);
+      }
+    },
+  );
+
+  server.registerTool(
     'list_projects',
     {
       title: '列出已配置项目',
-      description: '列出当前 MCP 配置对应的项目、场景、视觉支持状态、引擎探针与 2D 游历配置和最近运行数。',
+      description: '列出当前 MCP 配置对应的项目类型、适配器声明、场景、视觉支持状态、引擎探针与 2D 游历配置和最近运行数。',
       inputSchema: {},
     },
     async () => {
@@ -454,6 +517,8 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
         return toolText({
           projects: [{
             project: defaultConfig.project,
+            type: defaultConfig.type,
+            adapter: adapterDeclaration(defaultConfig.type),
             config_path: defaultConfig.configPath,
             base_url: defaultConfig.baseUrl,
             scenes: defaultConfig.scenes.map((scene) => scene.name),

@@ -4,10 +4,17 @@ function coveredTypes(scenes: SceneResult[]): string[] {
   const covered = new Set<string>();
   for (const scene of scenes) {
     for (const check of scene.checks) {
-      if (check.status === 'uncompiled' || check.status === 'not_run') continue;
+      if (
+        check.status === 'uncompiled'
+        || check.status === 'not_run'
+        || check.status === 'not_applicable'
+      ) {
+        continue;
+      }
       if (check.status === 'unknown' && check.evaluated !== true) continue;
       if (
-        check.type === 'deterministic' || check.type === 'vision'
+        check.type === 'deterministic' || check.type === 'protocol'
+        || check.type === 'metric' || check.type === 'vision'
         || check.type === 'subjective' || check.type === 'probe'
       ) {
         covered.add(check.type);

@@ -49,6 +49,8 @@ import { sampleFrames } from './temporal/sample.js';
 import { analyzeFrames } from './temporal/detector.js';
 import { captureProbe } from './probe/capture.js';
 import { runGridTraversal } from './game/traverse.js';
+import { runAdapterScene } from './adapters/run.js';
+import { adapterDeclaration, getAdapter } from './adapters/registry.js';
 import { renderMarkdown } from './report/markdown.js';
 import { renderHtml } from './report/html.js';
 import {
@@ -788,11 +790,14 @@ export async function runProject(
     ? config.scenes.filter((scene) => scene.name === options.sceneName)
     : config.scenes;
   const runScenes = options.exploreOnly ? [] : sceneConfigs;
-  const shouldExplore = options.exploreOnly === true && !options.sceneName;
+  const shouldExplore = options.exploreOnly === true && !options.sceneName && config.type === 'web';
   if (options.sceneName && sceneConfigs.length === 0) {
     fatalReasons.push(`找不到场景：${options.sceneName}`);
   }
-  if (options.exploreOnly && !config.explorer.enabled) {
+  if (options.exploreOnly && config.type !== 'web') {
+    fatalReasons.push('自主探索仅支持 web 适配器');
+  }
+  if (options.exploreOnly && config.type === 'web' && !config.explorer.enabled) {
     fatalReasons.push('explorer 未启用：请先在配置中设置 explorer.enabled=true');
   }
   if (runScenes.length === 0 && !shouldExplore) {
@@ -811,86 +816,102 @@ export async function runProject(
         options.onProgress?.(`启动项目：${config.startCommand}`);
         server = await startProjectServer(config, runDir);
       }
-      const wantsVideo = (runScenes.length > 0 && config.record.video)
-        || (shouldExplore && config.explorer.recordVideo);
-      if (wantsVideo) {
-        const resolution = await resolveFfmpeg(config.record.ffmpegPath);
-        videoRuntime = resolution.path
-          ? { enabled: true, ffmpegPath: resolution.path }
-          : { enabled: false, reason: resolution.reason };
-        if (!videoRuntime.enabled) {
-          options.onProgress?.(`录屏不可用：${videoRuntime.reason}`);
+      if (config.type === 'web') {
+        const wantsVideo = (runScenes.length > 0 && config.record.video)
+          || (shouldExplore && config.explorer.recordVideo);
+        if (wantsVideo) {
+          const resolution = await resolveFfmpeg(config.record.ffmpegPath);
+          videoRuntime = resolution.path
+            ? { enabled: true, ffmpegPath: resolution.path }
+            : { enabled: false, reason: resolution.reason };
+          if (!videoRuntime.enabled) {
+            options.onProgress?.(`录屏不可用：${videoRuntime.reason}`);
+          }
         }
-      }
-      options.onProgress?.(`启动浏览器：${config.browser}`);
-      browser = await chromium.launch({
-        channel: config.browser === 'msedge' ? 'msedge' : undefined,
-        headless: config.headless,
-      });
-      const viewport = {
-        width: config.viewport.width - (config.viewport.width % 2),
-        height: config.viewport.height - (config.viewport.height % 2),
-      };
-      let context: BrowserContext;
-      try {
-        context = await browser.newContext({
-          viewport,
-          deviceScaleFactor: 1,
-          reducedMotion: 'reduce',
-          locale: 'zh-CN',
-          recordVideo: videoRuntime.enabled
-            ? { dir: path.join(runDir, 'videos'), size: viewport }
-            : undefined,
+        options.onProgress?.(`启动浏览器：${config.browser}`);
+        browser = await chromium.launch({
+          channel: config.browser === 'msedge' ? 'msedge' : undefined,
+          headless: config.headless,
         });
-      } catch (error) {
-        if (!videoRuntime.enabled) throw error;
-        videoRuntime = {
-          enabled: false,
-          reason: `录屏上下文创建失败：${truncate((error as Error).message, 300)}`,
+        const viewport = {
+          width: config.viewport.width - (config.viewport.width % 2),
+          height: config.viewport.height - (config.viewport.height % 2),
         };
-        context = await browser.newContext({
-          viewport,
-          deviceScaleFactor: 1,
-          reducedMotion: 'reduce',
-          locale: 'zh-CN',
-        });
-      }
-
-      for (const scene of runScenes) {
-        options.onProgress?.(`运行场景：${scene.name}`);
+        let context: BrowserContext;
         try {
-          const outcome = await runScene(config, context, scene, runDir, runId, videoRuntime);
-          sceneResults.push(outcome.result);
-          options.onProgress?.(`场景 ${scene.name}：${verdictLabel(outcome.result.verdict)}`);
-        } catch (error) {
-          const failed = fallbackScene(scene, error, config.diff.pixelThreshold);
-          sceneResults.push(failed);
-          options.onProgress?.(`场景 ${scene.name}：阻断（内部错误）`);
-        }
-      }
-
-      if (shouldExplore) {
-        options.onProgress?.('开始自主探索');
-        try {
-          explore = await runExplorer(config, context, runDir, {
-            runId,
-            budgetOverride: options.explorerBudget,
-            chaos: options.chaos,
-            video: videoRuntime,
-            onProgress: options.onProgress,
+          context = await browser.newContext({
+            viewport,
+            deviceScaleFactor: 1,
+            reducedMotion: 'reduce',
+            locale: 'zh-CN',
+            recordVideo: videoRuntime.enabled
+              ? { dir: path.join(runDir, 'videos'), size: viewport }
+              : undefined,
           });
-          options.onProgress?.(
-            `自主探索：${verdictLabel(explore.verdict)}（${explore.steps.length} 步 / ${explore.findings.length} 个问题）`,
-          );
         } catch (error) {
-          explore = fallbackExplore(config, error);
-          options.onProgress?.('自主探索：内部错误');
+          if (!videoRuntime.enabled) throw error;
+          videoRuntime = {
+            enabled: false,
+            reason: `录屏上下文创建失败：${truncate((error as Error).message, 300)}`,
+          };
+          context = await browser.newContext({
+            viewport,
+            deviceScaleFactor: 1,
+            reducedMotion: 'reduce',
+            locale: 'zh-CN',
+          });
         }
-      }
 
-      await context.close();
-      if (videoRuntime.enabled) {
-        await rm(path.join(runDir, 'videos'), { recursive: true, force: true }).catch(() => undefined);
+        for (const scene of runScenes) {
+          options.onProgress?.(`运行场景：${scene.name}`);
+          try {
+            const outcome = await runScene(config, context, scene, runDir, runId, videoRuntime);
+            sceneResults.push(outcome.result);
+            options.onProgress?.(`场景 ${scene.name}：${verdictLabel(outcome.result.verdict)}`);
+          } catch (error) {
+            const failed = fallbackScene(scene, error, config.diff.pixelThreshold);
+            sceneResults.push(failed);
+            options.onProgress?.(`场景 ${scene.name}：阻断（内部错误）`);
+          }
+        }
+
+        if (shouldExplore) {
+          options.onProgress?.('开始自主探索');
+          try {
+            explore = await runExplorer(config, context, runDir, {
+              runId,
+              budgetOverride: options.explorerBudget,
+              chaos: options.chaos,
+              video: videoRuntime,
+              onProgress: options.onProgress,
+            });
+            options.onProgress?.(
+              `自主探索：${verdictLabel(explore.verdict)}（${explore.steps.length} 步 / ${explore.findings.length} 个问题）`,
+            );
+          } catch (error) {
+            explore = fallbackExplore(config, error);
+            options.onProgress?.('自主探索：内部错误');
+          }
+        }
+
+        await context.close();
+        if (videoRuntime.enabled) {
+          await rm(path.join(runDir, 'videos'), { recursive: true, force: true }).catch(() => undefined);
+        }
+      } else {
+        options.onProgress?.(`使用 ${getAdapter(config.type).name}（不启动浏览器）`);
+        for (const scene of runScenes) {
+          options.onProgress?.(`运行场景：${scene.name}`);
+          try {
+            const result = await runAdapterScene(config, scene, runDir);
+            sceneResults.push(result);
+            options.onProgress?.(`场景 ${scene.name}：${verdictLabel(result.verdict)}`);
+          } catch (error) {
+            const failed = fallbackScene(scene, error, config.diff.pixelThreshold);
+            sceneResults.push(failed);
+            options.onProgress?.(`场景 ${scene.name}：阻断（内部错误）`);
+          }
+        }
       }
     }
   } catch (error) {
@@ -1057,6 +1078,36 @@ export async function runProject(
       if (items.length === 0) return undefined;
       return items.reduce((sum, item) => sum + item.coverage, 0) / items.length;
     })(),
+    protocolChecks: sceneResults.reduce(
+      (sum, scene) => sum + scene.checks.filter((check) => check.type === 'protocol').length,
+      0,
+    ),
+    protocolFailures: sceneResults.reduce(
+      (sum, scene) => sum + scene.checks.filter(
+        (check) => check.type === 'protocol' && check.status === 'fail',
+      ).length,
+      0,
+    ),
+    metricChecks: sceneResults.reduce(
+      (sum, scene) => sum + scene.checks.filter((check) => check.type === 'metric').length,
+      0,
+    ),
+    metricFailures: sceneResults.reduce(
+      (sum, scene) => sum + scene.checks.filter(
+        (check) => check.type === 'metric' && check.status === 'fail',
+      ).length,
+      0,
+    ),
+    apiRequests: sceneResults.reduce((sum, scene) => sum + (scene.requests?.length ?? 0), 0),
+    apiRequestFailures: sceneResults.reduce(
+      (sum, scene) => sum + (scene.requests?.filter((record) => record.error !== undefined).length ?? 0),
+      0,
+    ),
+    cliExecs: sceneResults.reduce((sum, scene) => sum + (scene.executions?.length ?? 0), 0),
+    cliFailures: sceneResults.reduce(
+      (sum, scene) => sum + (scene.executions?.filter((record) => record.error !== undefined).length ?? 0),
+      0,
+    ),
   };
 
   const reasons: string[] = [...fatalReasons, ...gateReasons];
@@ -1068,9 +1119,11 @@ export async function runProject(
   }
 
   const result: RunResult = {
-    schemaVersion: 'eyeguard.p2e/1',
+    schemaVersion: 'eyeguard.p0-adapters/1',
     runId,
     project: config.project,
+    type: config.type,
+    adapter: adapterDeclaration(config.type),
     createdAt,
     finishedAt: nowIso(),
     verdict: overallVerdict,
@@ -1085,7 +1138,7 @@ export async function runProject(
     environment: {
       node: process.version,
       platform: `${process.platform}-${process.arch}`,
-      browser: config.browser,
+      browser: config.type === 'web' ? config.browser : 'none',
       viewport: [config.viewport.width, config.viewport.height],
     },
     artifacts: {
@@ -1117,6 +1170,16 @@ export async function runProject(
           traversals: sceneResults.flatMap((scene) => (scene.traversals ?? [])
             .filter((item) => item.artifact)
             .map((item) => item.artifact!)),
+        }
+        : {}),
+      ...(sceneResults.some((scene) => (scene.requests?.length ?? 0) > 0)
+        ? {
+          requests: sceneResults.flatMap((scene) => (scene.requests ?? []).map((item) => item.artifact)),
+        }
+        : {}),
+      ...(sceneResults.some((scene) => (scene.executions?.length ?? 0) > 0)
+        ? {
+          executions: sceneResults.flatMap((scene) => (scene.executions ?? []).map((item) => item.artifact)),
         }
         : {}),
       ...(explore

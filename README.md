@@ -1,11 +1,11 @@
-# 火眼 EyeGuard · P2-E
+# 火眼 EyeGuard · 统一门禁内核 + 多适配器
 
-火眼是一个独立的验收 QA 工具。P0 完成了**确定性基线闭环**，P1 加入**视觉交叉投票、覆盖率门禁、风险预算、成本统计与 MCP Server**，P2-A 加入**AI 自主探索**，P2-B 加入**Composer 组合动作与混沌探索**，P2-C 加入**Critic 界面评审**，P2-D 加入**录屏与帧间异常检查**，P2-E 再加入**引擎探针与 2D 游戏网格游历**：
+火眼是一个独立的验收 QA 工具：**统一的三态门禁内核**（可发布 / 需复核 / 阻断）+ **多适配器**（Web / API / CLI 已可用，桌面 / 3D / 库 / 嵌入式 / 性能在后续阶段）。P0 完成确定性基线闭环与 API/CLI 适配器，P1 加入**视觉交叉投票、覆盖率门禁、风险预算、成本统计与 MCP Server**，P2-A 加入**AI 自主探索**，P2-B 加入**Composer 组合动作与混沌探索**，P2-C 加入**Critic 界面评审**，P2-D 加入**录屏与帧间异常检查**，P2-E 加入**引擎探针与 2D 游戏网格游历**：
 
-- 页面确定性断言（表达式 + 内置短语）；
-- 控制台错误 / 未捕获异常；
-- 资源 404 / 网络请求失败；
-- 基线像素差异；
+- 适配器路由：`type: web | api | cli` 选择适配器，每个适配器声明输入、能力、限制、判定可靠性与人工介入点；
+- 页面确定性断言（表达式 + 内置短语）、控制台错误 / 未捕获异常、资源 404 / 网络请求失败、基线像素差异；
+- API 接口断言：请求序列、状态码、响应头、JSON 结构、业务字段、延迟 p95，产物保留请求/响应证据；
+- CLI 命令断言：退出码、stdout/stderr、执行时长、文件哈希变更与幂等性，产物保留执行证据；
 - 检查项能否编译；
 - 两个及以上视觉模型对截图交叉判断，冲突交给人工；
 - 覆盖率不足、风险预算超限时强制阻断；
@@ -18,9 +18,9 @@
 - 录屏与帧间检查：场景与探索过程可录 WebM，自动抽关键帧；`frames` 动作连续采帧，抓闪白/闪黑、突变与纯色帧，最高只进需复核；
 - 引擎探针：页面内 `window.__EYEGUARD_PROBE__` 或 HTTP 端点按需采集游戏状态快照；`probe` 动作落盘快照，`type: probe` 检查项对快照做断言；
 - 2D 网格游历：`traverse` 动作按随机或脚本路径驱动键盘走格子，检测卡死、走进墙里、走出地图与路径点不可达，证据截图与覆盖率自动落盘；
-- MCP 工具：`run_check` / `run_explore` / `get_report` / `approve_baseline` / `list_projects`。
+- MCP 工具：`run_check` / `run_explore` / `get_report` / `approve_baseline` / `list_projects` / `list_adapters`。
 
-桌面窗口探针与 3D 场景图/骨骼探针尚未实现。录屏需要 ffmpeg（PATH、Playwright 缓存或 `record.ffmpeg_path` 三选一），找不到时只降级为需复核，不会崩溃。
+`eyeguard adapters` 与 MCP `list_adapters` 会列出全部适配器的可用状态、输入类型、能力、限制、判定可靠性与人工介入点。桌面窗口探针、3D 场景图/骨骼探针、库/嵌入式/性能适配器尚未实现；对未实现的适配器，工具会明确标注“计划中”，不会假装支持。录屏需要 ffmpeg（PATH、Playwright 缓存或 `record.ffmpeg_path` 三选一），找不到时只降级为需复核，不会崩溃。
 
 ---
 
@@ -225,16 +225,68 @@ ffmpeg 会自动从 PATH 或 Playwright 缓存查找；也可以设置 `record.f
 
 探针也支持 HTTP 端点：配置 `engine.probe_endpoint` 后改用请求采集（优先级高于页面表达式），适合非浏览器或跨进程引擎。本地演示可先启动 `node scripts\mock-probe-server.mjs`（端口 5203）再跑 `examples\game2d-site\eyeguard.endpoint.yaml`。
 
-### 1.10 一键验收
+### 1.10 跑 API 接口验收演示（P0 适配器）
+
+演示服务在 `examples/api-demo`，自带商品目录、下单、删除与参数校验接口，并支持通过 `bug=error` / `bug=shape` / `bug=slow` 注入故障：
+
+```bat
+.\eyeguard.cmd adapters
+.\eyeguard.cmd run api-demo --config examples\api-demo\eyeguard.yaml
+```
+
+预期结果 **可发布**：
+
+- 4 个场景（目录、下单、删除幂等、参数校验）共 8 次请求；
+- 4 个 `protocol` 检查（状态码、响应头、Location、错误体）与 2 个 `metric` 检查（p95 延迟）；
+- 请求证据落在 `scenes/<scene>/requests/NN-<name>.json`，**不保存请求头**，避免 API Key 之类的秘密进入产物；
+- 报告显示适配器声明、判定可靠性与人工介入点。
+
+故障与人工项演示（都应是 **阻断**，退出码 2）：
+
+```bat
+.\eyeguard.cmd run api-demo-bug --config examples\api-demo\eyeguard.bug.yaml
+```
+
+人工主观项演示（结论仍为 **可发布**，主观项单列，不参与自动结论）：
+
+```bat
+.\eyeguard.cmd run api-demo-review --config examples\api-demo\eyeguard.review.yaml
+```
+
+### 1.11 跑 CLI 命令验收演示（P0 适配器）
+
+演示工具 `examples/cli-demo/tools/task-cli.mjs` 提供 reset/add/list/done 子命令，数据写入 `data/tasks.json`：
+
+```bat
+.\eyeguard.cmd run cli-demo --config examples\cli-demo\eyeguard.yaml
+```
+
+预期结果 **可发布**：
+
+- `task-lifecycle` 场景验证退出码、文件变更、幂等（重复完成不再写文件）；
+- `failure-contract` 场景验证未知命令退出码 2 与 stderr 契约；
+- 执行证据落在 `scenes/<scene>/execs/NN-<name>.json`，只记录环境变量**键名**，不记录值；
+- 报告显示 CLI 适配器的判定可靠性为「中」，并列出人工介入点。
+
+假成功与人工项演示：
+
+```bat
+.\eyeguard.cmd run cli-demo-bug --config examples\cli-demo\eyeguard.bug.yaml
+.\eyeguard.cmd run cli-demo-review --config examples\cli-demo\eyeguard.review.yaml
+```
+
+`eyeguard.bug.yaml` 里的工具会打印“创建成功”但不落盘，stdout 断言通过、文件变更断言失败，结论 **阻断**；`review.yaml` 则用于展示人工主观项单列。
+
+### 1.12 一键验收
 
 ```bat
 .\eyeguard.cmd --version
 npm run acceptance
 ```
 
-（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`、`npm run acceptance:p2c`、`npm run acceptance:p2d`、`npm run acceptance:p2e`。
+（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`、`npm run acceptance:p2c`、`npm run acceptance:p2d`、`npm run acceptance:p2e`、`npm run acceptance:adapters`。
 
-`acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`），`acceptance:p2e` 使用游戏演示站点与本地 mock 探针服务（`scripts/mock-probe-server.mjs`），都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
+`acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`），`acceptance:p2e` 使用游戏演示站点与本地 mock 探针服务（`scripts/mock-probe-server.mjs`），`acceptance:adapters` 使用 API 演示服务（端口 5204）与临时 CLI 工作目录，都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
 
 ---
 
@@ -243,7 +295,8 @@ npm run acceptance
 | 命令 | 作用 |
 | --- | --- |
 | `eyeguard init [--dir <dir>] [--force]` | 生成 `eyeguard.yaml` 与 `.eyeguard/` 目录 |
-| `eyeguard run <project> [--config <path>] [--scene <name>]` | 跑预设场景、出三态结论与报告 |
+| `eyeguard run <project> [--config <path>] [--scene <name>]` | 跑预设场景、出三态结论与报告（按 `type` 路由到 web / api / cli 适配器） |
+| `eyeguard adapters` | 列出适配器能力、限制、判定可靠性、人工介入点与可用状态 |
 | `eyeguard explore <project> [--budget 10m] [--max-steps 20] [--max-tokens 200000] [--chaos]` | AI 自主探索页面，可选 Composer / 混沌探索，输出状态图、Bug 单与报告 |
 | `eyeguard approve <run_id> <scene> [--force]` | 人工把某次运行的截图批准为新基线 |
 | `eyeguard report <run_id>` | 打印运行摘要与报告路径 |
@@ -254,9 +307,9 @@ npm run acceptance
 
 ---
 
-## 3. 配置（P2-E）
+## 3. 配置（统一门禁）
 
-P0/P1 的字段全部保留，P2-A 新增 `explorer`，P2-B 新增 `explorer.chaos`，P2-C 新增 `critic`，P2-D 新增 `record`、`temporal` 与 `frames` 动作，P2-E 新增 `engine`、`game`、`probe`/`traverse` 动作与 `type: probe` 检查项；`gate.risk_budget.max_autonomous_high_issues`、`max_chaos_high_issues` 与 `gate.coverage.required_states` 均已生效：
+`type` 决定适配器：`web` 使用浏览器采集，`api` 使用 HTTP 请求，`cli` 使用命令执行。不同适配器的可用动作、检查类型与产物不同；`eyeguard adapters` 会打印完整声明。P0/P1 的字段全部保留，P2-A 新增 `explorer`，P2-B 新增 `explorer.chaos`，P2-C 新增 `critic`，P2-D 新增 `record`、`temporal` 与 `frames` 动作，P2-E 新增 `engine`、`game`、`probe`/`traverse` 动作与 `type: probe` 检查项，P0 适配器加入 `type: api | cli`、`protocol`/`metric` 检查项与 `api`/`cli` 配置块；`gate.risk_budget.max_autonomous_high_issues`、`max_chaos_high_issues` 与 `gate.coverage.required_states` 均已生效：
 
 ```yaml
 project: my-project
@@ -386,13 +439,90 @@ explorer:                      # P2-A/P2-B 自主探索；用 eyeguard explore �
       max_tokens: 60000
 ```
 
+API 适配器配置（完整示例见 `examples/api-demo/eyeguard.yaml`）：
+
+```yaml
+project: api-demo
+type: api
+api:
+  base_url: http://127.0.0.1:5204
+  timeout_ms: 10000
+  headers:                  # 公共请求头；产物不会保存请求头
+    x-eyeguard-client: acceptance
+start_command: node server.mjs   # 可选；运行前启动、结束后回收
+ready_wait_ms: 15000
+scenes:
+  - name: catalog
+    actions:
+      - request: /health
+      - request:
+          name: list
+          url: /api/products
+          query: { page: 1 }
+    checks:
+      - type: protocol
+        expr: "request('list').status === 200 && header('content-type').includes('json')"
+        description: 商品列表返回 200 与 JSON
+      - type: deterministic
+        expr: "matchesSchema(body, { type: 'object', required: ['items'] })"
+        description: 响应结构包含 items
+      - type: metric
+        expr: "latencyP95() < 1000"
+        description: p95 延迟低于 1 秒
+```
+
+CLI 适配器配置（完整示例见 `examples/cli-demo/eyeguard.yaml`）：
+
+```yaml
+project: cli-demo
+type: cli
+cli:
+  cwd: .                    # 相对配置文件目录
+  timeout_ms: 15000
+  watch_files:              # 用于计算 changedFiles 的文件，最多 20 项
+    - data/tasks.json
+scenes:
+  - name: task-lifecycle
+    actions:
+      - exec:
+          name: add
+          command: node tools/task-cli.mjs add "写验收报告"
+          expect_exit: 0     # 可选；非 0 记为动作失败
+          env: { TZ: UTC }   # 产物只记录键名，不记录值
+    checks:
+      - type: deterministic
+        expr: "exitCode === 0 && stdout.includes('created task')"
+        description: 命令成功并输出创建结果
+      - type: protocol
+        expr: "lastExec.changedFiles.includes('data/tasks.json')"
+        description: 任务文件被写入
+      - type: metric
+        expr: "durationMs < 5000"
+        description: 命令在 5 秒内完成
+```
+
+API 检查上下文：`status`、`headers`、`body`、`text`、`latencyMs`、`requests`，以及 `header(name)`、`request(name)`、`get(value, path)`、`matchesSchema(value, schema)`、`p95(values)`、`latencyP95()`、`allRequestsOk()`。最新请求填充顶层字段，`request(name)` 用于回看之前的请求。
+
+CLI 检查上下文：`exitCode`、`stdout`、`stderr`、`durationMs`、`executions`、`lastExec`，以及 `fileExists(path)`、`fileText(path)`、`fileHash(path)`、`execution(name)`、`unchanged()`、`p95`、`get`；路径相对配置文件目录解析。
+
+适配器边界：
+
+- `api` 只支持 `request` 与 `wait` 动作；`cli` 只支持 `exec` 与 `wait` 动作；`web` 的 `goto`/`click` 等动作不会被 API/CLI 接受，加载配置时直接报错。
+- API/CLI 的 `vision`、`probe`、`traverse`、`frames`、控制台与网络采集均为 `not_applicable`，不会伪装成通过。
+- 两种适配器都不使用截图基线，`baseline` 与 `diff` 标记为不适用。
+- API 的 `request` 可写 `body`（字符串）或 `json`（对象）二选一；相对 URL 必须配置 `api.base_url` 或顶层 `base_url`。
+- CLI 的 `exec` 通过 shell 执行，**配置文件与代码同等可信，不要运行来路不明的配置**。
+
 检查项类型：
 
-- `deterministic`：`expr` 或内置短语（`无控制台 error`、`无资源 404` 等）；
-- `vision`：`text` 描述要判断的内容，交给视觉模型；
-- `probe`：`expr` 对最近一次探针快照求值（P2-E）；
+- `deterministic`：`expr` 或内置短语（`无控制台 error`、`无资源 404` 等，仅 Web）；
+- `protocol`：`expr` 对 API/CLI 协议契约求值，失败计为阻断；
+- `metric`：`expr` 对延迟、时长等指标求值，失败计为阻断；
+- `vision`：`text` 描述要判断的内容，交给视觉模型（仅 Web）；
+- `probe`：`expr` 对最近一次探针快照求值（P2-E，仅 Web）；
 - `subjective`：只列入人工项，不参与自动结论；
-- 无法识别的检查项编译为 `uncompiled`，按 `require_all_checks_compiled` 处理。
+- 无法识别的检查项编译为 `uncompiled`，按 `require_all_checks_compiled` 处理；
+- 当前适配器不支持的检查项标为 `not_applicable`，不计入通过。
 
 内置确定性短语：`无控制台 error` / `无控制台报错` / 无未捕获异常；`无资源 404` / 无网络失败。
 
@@ -593,11 +723,11 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 
 | 结论 | 触发条件 |
 | --- | --- |
-| **可发布** | 确定性检查全过；探针检查全过；游历无高严重度发现且可走格子全部访问；视觉检查全部一致通过；无控制台/网络错误；基线已批准；差异未超阈值；无 unknown/uncompiled；界面评审已完成且无中高严重度问题、无低分、无评分冲突；覆盖率达标；未超风险预算；探索正常结束且无确定性发现 |
-| **需复核** | 首次运行的候选基线；差异超阈值；基线不一致或缺失；未采集截图；视觉低/中严重度失败；视觉冲突或模型 unknown；`allow_unknown: true` 时无法评估的检查；界面评审低分、评分冲突、仅规则层、模型全部失败或无截图；探索有自主发现；探索预算耗尽或探索失败；混沌发现；混沌预算耗尽、被安全策略拒绝或执行异常；游历步数耗尽但仍有可走格子未访问 |
-| **阻断** | 确定性断言失败；探针检查失败；游历发现 `stuck` / `inside_wall` / `out_of_map` / `waypoint_blocked` / `probe_error`；视觉高严重度失败；控制台错误/未捕获异常；网络失败/4xx/5xx；uncompiled 检查项；`allow_unknown: false` 时无法评估的检查；覆盖率不达标；风险预算超限；场景执行失败；探索发现确定性异常或不变式违反。界面评审本身永不进入此列 |
+| **可发布** | 确定性检查全过；协议与指标检查全过；API 请求全部成功；CLI 退出码与文件变更符合预期；探针检查全过；游历无高严重度发现且可走格子全部访问；视觉检查全部一致通过；无控制台/网络错误；基线已批准（Web）；差异未超阈值（Web）；无 unknown/uncompiled；界面评审已完成且无中高严重度问题、无低分、无评分冲突；覆盖率达标；未超风险预算；探索正常结束且无确定性发现 |
+| **需复核** | 首次运行的候选基线（Web）；差异超阈值（Web）；基线不一致或缺失（Web）；未采集截图（Web）；视觉低/中严重度失败；视觉冲突或模型 unknown；`allow_unknown: true` 时无法评估的检查；界面评审低分、评分冲突、仅规则层、模型全部失败或无截图；探索有自主发现；探索预算耗尽或探索失败；混沌发现；混沌预算耗尽、被安全策略拒绝或执行异常；游历步数耗尽但仍有可走格子未访问 |
+| **阻断** | 确定性断言失败；协议或指标断言失败；API 请求失败/超时/可达性错误；CLI 动作失败/超时/退出码不符；探针检查失败；游历发现 `stuck` / `inside_wall` / `out_of_map` / `waypoint_blocked` / `probe_error`；视觉高严重度失败；控制台错误/未捕获异常；网络失败/4xx/5xx；uncompiled 检查项；`allow_unknown: false` 时无法评估的检查；覆盖率不达标；风险预算超限；场景执行失败；探索发现确定性异常或不变式违反。界面评审本身永不进入此列 |
 
-`subjective` 主观项永远列为「人工」，不参与自动通过，也不单独阻断。
+`subjective` 主观项永远列为「人工」，不参与自动通过，也不单独阻断。API/CLI 不支持视觉与探针，相关检查项标为 `not_applicable`，不进入上述任何结论。
 
 覆盖率与风险预算是**整体门禁**：即使所有场景都通过，只要门禁未满足，整体结论也是阻断。
 
@@ -669,11 +799,12 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 
 | 工具 | 作用 |
 | --- | --- |
-| `run_check { project?, scene? }` | 运行预设场景，返回三态结论、短摘要、问题 Top 10、覆盖率/风险、引擎探针与 2D 游历摘要、报告路径 |
-| `run_explore { project?, budget?, max_steps?, chaos? }` | 运行自主探索，返回探索状态、步数/状态/迁移、发现、Bug 单、混沌实验与产物路径；`chaos=true` 可强制开启混沌（仍受生产安全策略与独立预算约束） |
-| `get_report { run_id }` | 按运行 ID 返回同样的摘要结构（含探索与探针/游历摘要） |
-| `approve_baseline { scene, run_id?, project?, force? }` | 人工批准基线；省略 `run_id` 时取最近一次包含该场景的运行 |
-| `list_projects {}` | 列出当前配置的项目、场景、视觉状态、探索配置、引擎探针与游历配置与运行数 |
+| `run_check { project?, scene? }` | 按 `type` 路由适配器运行预设场景，返回三态结论、短摘要、问题 Top 10、覆盖率/风险、协议/指标计数、API 请求或 CLI 执行证据、报告路径 |
+| `run_explore { project?, budget?, max_steps?, chaos? }` | 运行自主探索（仅 Web），返回探索状态、步数/状态/迁移、发现、Bug 单、混沌实验与产物路径；`chaos=true` 可强制开启混沌（仍受生产安全策略与独立预算约束） |
+| `get_report { run_id }` | 按运行 ID 返回同样的摘要结构（含适配器声明、探索与探针/游历摘要） |
+| `approve_baseline { scene, run_id?, project?, force? }` | 人工批准基线；省略 `run_id` 时取最近一次包含该场景的运行（仅 Web） |
+| `list_projects {}` | 列出当前配置的项目、适配器声明、场景、视觉状态、探索配置、引擎探针与游历配置与运行数 |
+| `list_adapters {}` | 列出全部适配器的可用状态、输入、能力、限制、判定可靠性、可靠性说明与人工介入点 |
 
 设计约束：
 
@@ -702,6 +833,10 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
       current.png
       baseline.png               # 有基线时
       diff.png                   # 有基线时
+      requests/
+        01-<name>.json           # API 请求与响应证据（schema eyeguard.request/1，不含请求头）
+      execs/
+        01-<name>.json           # CLI 执行证据（schema eyeguard.exec/1，仅记录环境变量键名）
       vision.json                # 本场景投票汇总
       vision-<provider>.json     # 各 provider 原始返回
       critic.json                # P2-C 本场景评审汇总
@@ -731,13 +866,34 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
       BUG-001.json               # 可复现 Bug 单（含路径、最小步骤、验证状态、截图）
 ```
 
-`result.json` 的 schema 版本为 `eyeguard.p2e/1`，包含运行信息、三态结论、逐场景检查、视觉投票、界面评审、录屏与帧间结果、探针快照与游历结果、成本、覆盖率、风险预算、采集结果、差异统计、动作序列、探索与混沌摘要、证据路径与环境信息。HTML 报告提供统计卡片、覆盖率/风险门禁、视觉对照表、布局与美观评审、录屏与帧间检查、引擎探针与 2D 游历、三图并排、状态图、动作轨迹、混沌实验、发现与 Bug 单明细。
+`result.json` 的 schema 版本为 `eyeguard.p0-adapters/1`，包含运行信息、适配器声明（名称、能力、可靠性、可靠性说明、人工介入点）、三态结论、逐场景检查、协议/指标计数、API 请求与 CLI 执行证据、视觉投票、界面评审、录屏与帧间结果、探针快照与游历结果、成本、覆盖率、风险预算、采集结果、差异统计、动作序列、探索与混沌摘要、证据路径与环境信息。HTML 报告提供适配器声明、统计卡片、覆盖率/风险门禁、API 请求表 / CLI 执行表、视觉对照表、布局与美观评审、录屏与帧间检查、引擎探针与 2D 游历、三图并排、状态图、动作轨迹、混沌实验、发现与 Bug 单明细。
 
 ---
 
 ## 11. 验收记录（2026-11-15）
 
-本轮 P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E 分套件串行回归合计 **527/527 通过**，全程串行执行，验收后演示站点与 mock 服务均已回收。
+本轮 P0 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E 分套件串行回归合计 **656/656 通过**，全程串行执行，验收后演示站点与 mock 服务均已回收。这里的数字是**验收检查项**，不是单元测试用例数；各套件内部按功能维度展开，失败分类见各节。
+
+### P0 适配器（API / CLI）
+
+执行 `node scripts/acceptance-adapters.mjs`，结果 **129/129 通过**（API 演示服务端口 5204 + 临时 CLI 工作目录，不产生模型费用，全程串行）：
+
+| 分组 | 覆盖内容 |
+| --- | --- |
+| 适配器声明 | CLI 版本 0.8.0、`adapters` 输出可用/计划中清单、可靠性等级、人工介入点 |
+| API 通过 | 4 场景 8 请求、协议/指标/确定性检查、请求证据落盘且不含请求头、Markdown/HTML/控制台摘要、基线不适用 |
+| API 故障 | `bug=error` 与 `bug=shape` 双场景阻断、协议/确定性失败计数、问题计数不重复 |
+| API 人工项 | `subjective` 单列为人工、不改变可发布结论 |
+| API 未编译 | `require_all_checks_compiled=false` 时降为需复核、退出码 1 |
+| API 不可达 | 连接失败即阻断、失败请求证据、检查项未执行 |
+| CLI 通过 | 退出码/文件变更/幂等断言、6 次执行、证据落盘、不保存环境变量值、双报告 |
+| CLI 假成功 | stdout 通过但文件未变更时阻断、证据显示 `changed_files=[]` |
+| CLI 人工项 | 主观项单列、结论仍可发布 |
+| CLI 超时 | 动作超时、`timed_out=true`、阻断、退出码 2 |
+| 配置校验 | 适配器不匹配的动作/检查、相对 URL 缺 base_url、body/json 冲突、非法方法、vision 越界、超时越界、CLI 禁止字段、watch_files 超限等 13 项全部拒绝 |
+| 演示配置 | 6 份随仓库交付的 API/CLI 配置均可加载 |
+| MCP | 工具清单含 `list_adapters`、9 个适配器声明、`run_check`/`get_report`/`list_projects` 的适配器与请求证据 |
+| 端口 | 5204 无残留、5299 未占用 |
 
 ### P2-E
 
@@ -745,7 +901,7 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| CLI 版本 | `--version` 输出 0.7.0 |
+| CLI 版本 | `--version` 输出 0.8.0 |
 | 随机游历通过 | 30 步游历、3 个探针检查、快照与游历产物落盘、覆盖率、控制台/Markdown/HTML |
 | 脚本路径 | 9 步走完 4 个路径点、访问 10 格、覆盖率 10/22 |
 | 过程截图 | 6 张逐步截图 |
@@ -857,8 +1013,17 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 
 ---
 
-## 12. 已知限制（P2-E）
+## 12. 已知限制（统一门禁）
 
+- **适配器覆盖是分阶段的**：Web / API / CLI 已可用；桌面、Game2D 之外的 3D、库、嵌入式、性能适配器仍是“计划中”，`eyeguard adapters` 会明确标注，未实现的能力不会静默通过。
+- **API 适配器只验证协议契约**：状态码、响应头、JSON 结构、请求序列与延迟不等于业务语义正确；鉴权失败是环境问题还是缺陷、写操作能否触碰真实数据、延迟阈值定多少，都需要人工判断。
+- **API 产物不保存请求头**：这是刻意的秘密卫生设计；需要排查鉴权时请用配置中的非敏感请求头或本地日志，不要把真实 Token 写进配置。
+- **API 请求体可能有敏感数据**：响应体会落盘用于证据；涉及个人信息的接口请使用测试数据，或只断言 `text` 长度/字段而不落盘完整响应。
+- **CLI 适配器执行 shell 命令**：配置文件与代码同等可信；不要运行来路不明的配置。命令超时后会终止进程树，但外部遗留的副作用（远程部署、数据库写入）无法自动回滚。
+- **CLI 文件变更只覆盖声明路径**：只有 `cli.watch_files` 里的文件参与哈希比较；未声明的文件系统副作用需要人工确认。
+- **CLI 文本断言易受本地化影响**：stdout/stderr 的格式、语言、颜色控制符都可能变化，断言应尽量依赖退出码与结构化输出。
+- **API/CLI 无视觉与探针**：`vision`、`probe`、`traverse`、`frames` 在这些适配器下标记为不适用，不会产生截图或基线。
+- **适配器可靠性是声明不是保证**：`high` / `medium` / `low` 用来提示哪类结论更可信，不能替代人工终审。
 - **录屏依赖 ffmpeg**：优先用 `record.ffmpeg_path`，否则查 PATH 与 Playwright 缓存；都找不到时只降级为需复核，不会自动下载。
 - **帧间检测是粗粒度筛查**：按 2 像素步长抽样，只判断相邻帧的整体变化、闪白/闪黑与纯色帧，不做逐像素动画差异、不测帧率、不分析音频。
 - **录屏只覆盖主页面**：探索中的组合/重放实验使用临时页面，不单独保留视频；需要证据时仍有逐步截图与 Bug 单截图。
@@ -880,7 +1045,7 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 - **探针快照是离散采样**：两次采样之间的瞬时异常（一帧穿墙、短暂出界）不会记录，需要缩小轮询间隔或在游戏内埋点。
 - **探针检查在 `node:vm` 里对快照求值**：只能访问快照对象本身，1 秒超时；不能调用页面函数或读取引擎内部状态。
 - **HTTP 探针端点不做鉴权**：默认按受信任的本机端点处理，不要把未鉴权的内网端点暴露到公网。
-- **桌面窗口与 3D 引擎探针尚未实现**：当前只覆盖浏览器内 2D 网格游戏；桌面窗口、3D 场景图/骨骼/材质探针属于后续阶段。
+- **桌面窗口、3D 与其余适配器尚未实现**：当前覆盖浏览器 Web、HTTP 接口、CLI 命令与浏览器内 2D 网格游戏；桌面窗口、3D 场景图/骨骼/材质探针、库/嵌入式/性能适配器属于后续阶段。
 - **只有 OpenAI 兼容协议**：决策模型与视觉模型都需要兼容网关。
 - **视觉交叉投票必须两个 provider**：单模型结论一律 unknown，这是刻意的防误报设计。
 - **成本取决于 provider 返回的 usage**：接口不返回 usage 时成本为空；单价需要自己填写。
@@ -901,9 +1066,11 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 
 ## 13. 可信边界
 
+P0 适配器能做到：用同一套三态门禁处理 Web 页面、HTTP 接口与 CLI 命令；每个适配器明确声明能力、限制、判定可靠性与人工介入点；API 请求序列、状态码、响应结构、延迟与 CLI 退出码、文件哈希变更、幂等性可做确定性断言并阻断发布；请求/执行证据可追溯且默认不落敏感头与环境变量值。
+
 P2-E 能做到：确定性回归高置信、控制台/网络/资源错误可阻断、基线差异可追踪、视觉缺陷可交叉验证、模型冲突不冒充通过、覆盖率与风险预算可硬约束、MCP 可被 Agent 直接调用、AI 可自主走通未知路径并给出状态图与可复现 Bug 单、组合动作与混沌策略能在预算内暴露重复提交/状态竞争、Critic 能用规则层抓可量化的布局问题并用多模型评分暴露低分与分歧、录屏与连续采帧能抓住稳定截图看不到的瞬时闪白/突变、引擎探针能对游戏内部状态做确定性断言、2D 网格游历能发现卡死/穿墙/出界并给出证据与覆盖率，且这些主观信号永远不会单独阻断发布。
 
-P2-E 不能做到：替代人工审美终审；在规格写错时给出正确结论；保证截图在任意动态页面上零误报；保证自主探索或混沌策略覆盖所有分支；保证所有 Bug 都能在动态环境中重放；保证 LLM 假设一定命中真实缺陷；保证 Critic 的规则层覆盖 Canvas、背景图或 iframe 内容；保证帧间检测捕获极短（小于采样间隔）的闪烁或局部小面积动画；保证探针契约与真实游戏状态完全一致；保证随机或脚本游历穷尽所有地图分支；覆盖桌面窗口与 3D 引擎内部状态；保证模型对“美观”的判断与你的品牌标准一致。
+P0/P2-E 不能做到：替代人工审美终审；在规格写错时给出正确结论；保证截图在任意动态页面上零误报；保证 API 断言覆盖业务语义；保证 CLI 断言不受本地化与环境污染；保证自主探索或混沌策略覆盖所有分支；保证所有 Bug 都能在动态环境中重放；保证 LLM 假设一定命中真实缺陷；保证 Critic 的规则层覆盖 Canvas、背景图或 iframe 内容；保证帧间检测捕获极短（小于采样间隔）的闪烁或局部小面积动画；保证探针契约与真实游戏状态完全一致；保证随机或脚本游历穷尽所有地图分支；覆盖桌面窗口、3D 引擎内部状态、库/嵌入式/性能场景；保证模型对“美观”的判断与你的品牌标准一致。
 
 使用原则：**「可发布」才允许自动放行；「需复核」必须人工看证据；「阻断」必须先修复。**
 
@@ -914,6 +1081,7 @@ P2-E 不能做到：替代人工审美终审；在规格写错时给出正确结
 ```
 src/
   cli/            命令入口（薄层）
+  adapters/       适配器路由：Web / API / CLI 能力声明、请求执行、命令执行与断言上下文
   config/         YAML 加载、校验、init 模板
   checks/         检查项编译器
   assertions/     确定性断言执行
@@ -935,6 +1103,7 @@ src/
   mcp/            MCP Server 与工具实现
   run.ts          编排与产物落盘
 scripts/
+  acceptance-adapters.mjs   API/CLI 适配器验收
   acceptance-p0.mjs
   acceptance-p1.mjs
   acceptance-p2a.mjs
@@ -945,6 +1114,16 @@ scripts/
   mock-vision-server.mjs     视觉检查与 Critic 评分 mock
   mock-explorer-server.mjs   探索决策与混沌假设 mock
   mock-probe-server.mjs      引擎 HTTP 探针 mock
+examples/api-demo/
+  server.mjs      API 演示服务（商品、下单、删除、校验与 bug 注入）
+  eyeguard.yaml   API 正常演示配置
+  eyeguard.bug.yaml      接口故障演示配置
+  eyeguard.review.yaml   人工主观项演示配置
+examples/cli-demo/
+  tools/task-cli.mjs     任务 CLI（reset/add/list/done）
+  eyeguard.yaml          CLI 正常演示配置
+  eyeguard.bug.yaml      假成功（打印成功但不落盘）演示配置
+  eyeguard.review.yaml   人工主观项演示配置
 examples/demo-site/
   server.mjs      静态服务
   critic.html     Critic 规则问题演示页
@@ -968,4 +1147,4 @@ examples/game2d-site/
 
 构建：`.\build.cmd`（或把 `.tools/node` 加入 PATH 后 `npm run build`）。
 
-P2-E 已完成引擎探针与 2D 网格游历。下一步：3D 场景图/骨骼/材质探针与桌面窗口探针。
+P0 适配器已完成：统一门禁内核已能路由 Web / API / CLI，并在结果、报告、CLI 与 MCP 中声明能力、可靠性、限制与人工介入点。下一步（按最终规划）：P1 桌面与 Game3D 基础适配器，P2 库/嵌入式/性能适配器与全类型探索/混沌，P3 高级能力。

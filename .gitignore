@@ -5,3 +5,5 @@ dist/
 .eyeguard/
 examples/demo-site/.eyeguard/
 *.log
+
+examples/cli-demo/data/

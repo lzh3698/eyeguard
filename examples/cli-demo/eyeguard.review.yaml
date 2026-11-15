@@ -1,0 +1,33 @@
+# 火眼 EyeGuard CLI 适配器人工主观项演示（结论仍为可发布，人工项单列）
+# 运行：node dist/cli/index.js run cli-demo-review --config examples/cli-demo/eyeguard.review.yaml
+project: cli-demo-review
+type: cli
+cli:
+  cwd: .
+  timeout_ms: 15000
+  watch_files:
+    - data/tasks.json
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+scenes:
+  - name: list-format
+    actions:
+      - exec:
+          name: reset
+          command: node tools/task-cli.mjs reset
+      - exec:
+          name: add
+          command: node tools/task-cli.mjs add review-copy
+      - exec:
+          name: list
+          command: node tools/task-cli.mjs list
+    checks:
+      - type: deterministic
+        expr: "execution('list').exitCode === 0 && execution('list').stdoutPreview.includes('review-copy')"
+        description: "列表输出包含新任务"
+      - type: subjective
+        text: "人工确认列表输出文案是否清晰"

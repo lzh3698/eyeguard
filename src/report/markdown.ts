@@ -14,6 +14,7 @@ const CHECK_STATUS_LABEL: Record<CheckStatus, string> = {
   manual: '人工',
   uncompiled: '未编译',
   not_run: '未执行',
+  not_applicable: '不适用',
 };
 
 const VISION_LABEL: Record<VisionVerdict, string> = {
@@ -46,6 +47,9 @@ function renderChecks(scene: SceneResult): string {
 }
 
 function renderCapture(scene: SceneResult): string {
+  if (scene.requests || scene.executions) {
+    return '（API/CLI 适配器不采集浏览器控制台与网络，协议结果见场景检查项与请求/执行序列）';
+  }
   const parts: string[] = [];
   parts.push(`- 控制台错误：${scene.capture.consoleErrors.length} 条`);
   parts.push(`- 未捕获异常：${scene.capture.pageErrors.length} 条`);
@@ -65,6 +69,9 @@ function renderCapture(scene: SceneResult): string {
 }
 
 function renderDiff(scene: SceneResult): string {
+  if (scene.baseline.status === 'not_applicable' || scene.diff.status === 'not_applicable') {
+    return `- 截图基线与像素差异：不适用（${scene.diff.message ?? scene.baseline.message ?? '适配器不采集截图'}）`;
+  }
   const lines: string[] = [];
   lines.push(`- 基线状态：${scene.baseline.status}${scene.baseline.approvedAt ? `（批准于 ${scene.baseline.approvedAt}）` : ''}`);
   if (scene.baseline.message) lines.push(`- 基线说明：${scene.baseline.message}`);
@@ -87,6 +94,41 @@ function renderEvidence(scene: SceneResult): string {
     images.push(`- [截图](${shot})`);
   }
   return images.length > 0 ? images.join('\n') : '（无截图证据）';
+}
+
+function renderAdapterEvidence(scene: SceneResult): string {
+  const lines: string[] = [];
+  if (scene.requests && scene.requests.length > 0) {
+    lines.push('#### API 请求序列');
+    lines.push('');
+    lines.push('| # | 名称 | 方法 | URL | 状态 | 耗时 | 数据 |');
+    lines.push('| --- | --- | --- | --- | --- | --- | --- |');
+    for (const request of scene.requests) {
+      const status = request.ok
+        ? String(request.status ?? '-')
+        : truncate(request.error ?? '失败', 80);
+      lines.push(
+        `| ${request.index} | ${markdownCell(request.name)} | ${request.method} | ${markdownCell(truncate(request.url, 100))} | ${markdownCell(status)} | ${request.latencyMs}ms | \`${request.artifact}\` |`,
+      );
+    }
+    lines.push('');
+  }
+  if (scene.executions && scene.executions.length > 0) {
+    lines.push('#### CLI 执行序列');
+    lines.push('');
+    lines.push('| # | 名称 | 命令 | 退出码 | 耗时 | 变更文件 | 数据 |');
+    lines.push('| --- | --- | --- | --- | --- | --- | --- |');
+    for (const exec of scene.executions) {
+      const changed = exec.changedFiles.length > 0
+        ? markdownCell(truncate(exec.changedFiles.join('、'), 120))
+        : '-';
+      lines.push(
+        `| ${exec.index} | ${markdownCell(exec.name)} | ${markdownCell(truncate(exec.command, 100))} | ${exec.exitCode ?? 'null'}${exec.signal ? `（${exec.signal}）` : ''} | ${exec.durationMs}ms | ${changed} | \`${exec.artifact}\` |`,
+      );
+    }
+    lines.push('');
+  }
+  return lines.length > 0 ? lines.join('\n') : '（无请求或执行记录）';
 }
 
 function renderVision(scene: SceneResult): string {
@@ -454,15 +496,24 @@ function renderProbesAndTraversals(scene: SceneResult): string {
   return lines.length > 0 ? lines.join('\n') : '（本场景没有探针或游历数据）';
 }
 
+const RELIABILITY_LABEL: Record<string, string> = {
+  high: '高',
+  medium: '中',
+  low: '低',
+};
+
 export function renderMarkdown(result: RunResult): string {
   const lines: string[] = [];
-  lines.push(`# 火眼 P2-E 引擎探针与 2D 游历报告：${result.project}`);
+  lines.push(`# 火眼验收报告：${result.project}`);
   lines.push('');
   lines.push(`**结论：${result.verdictLabel}**`);
   lines.push('');
   lines.push(`- 运行 ID：\`${result.runId}\``);
   lines.push(`- 开始时间：${result.createdAt}`);
   lines.push(`- 结束时间：${result.finishedAt ?? '-'}`);
+  lines.push(`- 适配器：${result.adapter.name}（${result.type}）· 判定可靠性：${RELIABILITY_LABEL[result.adapter.reliability] ?? result.adapter.reliability}`);
+  for (const note of result.adapter.reliability_notes) lines.push(`  - 可靠性说明：${note}`);
+  for (const point of result.adapter.human_in_loop) lines.push(`  - 人工介入点：${point}`);
   lines.push(`- 配置快照：\`${result.artifacts.configSnapshot}\``);
   lines.push(`- 环境：Node ${result.environment.node} · ${result.environment.platform} · ${result.environment.browser} · ${result.environment.viewport[0]}x${result.environment.viewport[1]}`);
   lines.push('');
@@ -470,6 +521,15 @@ export function renderMarkdown(result: RunResult): string {
   lines.push('');
   lines.push(`- 场景：${result.summary.sceneCount}（通过 ${result.summary.passed} / 需复核 ${result.summary.needsReview} / 阻断 ${result.summary.blocked}）`);
   lines.push(`- 确定性失败：${result.summary.deterministicFailures}`);
+  if (result.summary.protocolChecks > 0 || result.summary.metricChecks > 0) {
+    lines.push(`- 协议/指标检查：协议 ${result.summary.protocolChecks}（失败 ${result.summary.protocolFailures}）/ 指标 ${result.summary.metricChecks}（失败 ${result.summary.metricFailures}）`);
+  }
+  if (result.summary.apiRequests > 0) {
+    lines.push(`- API 请求：${result.summary.apiRequests} 次（失败 ${result.summary.apiRequestFailures}）`);
+  }
+  if (result.summary.cliExecs > 0) {
+    lines.push(`- CLI 执行：${result.summary.cliExecs} 次（失败 ${result.summary.cliFailures}）`);
+  }
   lines.push(`- 控制台错误：${result.summary.consoleErrors}`);
   lines.push(`- 网络失败：${result.summary.networkFailures}`);
   lines.push(`- 未编译检查项：${result.summary.uncompiled}`);
@@ -514,6 +574,7 @@ export function renderMarkdown(result: RunResult): string {
   if (exploreSection) lines.push(exploreSection);
   lines.push('## 场景详情');
   lines.push('');
+  const isWeb = result.type === 'web';
   for (const scene of result.scenes) {
     lines.push(sceneHeading(scene));
     lines.push('');
@@ -528,10 +589,12 @@ export function renderMarkdown(result: RunResult): string {
     lines.push('');
     lines.push(renderChecks(scene));
     lines.push('');
-    lines.push('### 视觉交叉投票');
-    lines.push('');
-    lines.push(renderVision(scene));
-    lines.push('');
+    if (isWeb) {
+      lines.push('### 视觉交叉投票');
+      lines.push('');
+      lines.push(renderVision(scene));
+      lines.push('');
+    }
     if (scene.critic) {
       lines.push('### 布局与美观评审');
       lines.push('');
@@ -558,10 +621,17 @@ export function renderMarkdown(result: RunResult): string {
     lines.push('');
     lines.push(renderDiff(scene));
     lines.push('');
-    lines.push('### 证据');
-    lines.push('');
-    lines.push(renderEvidence(scene));
-    lines.push('');
+    if (isWeb) {
+      lines.push('### 证据');
+      lines.push('');
+      lines.push(renderEvidence(scene));
+      lines.push('');
+    } else {
+      lines.push('### 请求/执行证据');
+      lines.push('');
+      lines.push(renderAdapterEvidence(scene));
+      lines.push('');
+    }
     lines.push('### 动作序列');
     lines.push('');
     if (scene.actions.length === 0) {
@@ -578,9 +648,9 @@ export function renderMarkdown(result: RunResult): string {
 
   lines.push('---');
   lines.push('');
-  lines.push('P2-D 范围：在 P2-C 基础上增加场景/探索录屏（WebM）、关键帧抽取与帧间异常检测（突变/闪白/闪黑/纯色块进需复核）；桌面/游戏探针仍待后续实现。');
+  lines.push('P0 适配器范围：统一门禁内核 + Web/API/CLI 适配器。Web 走浏览器与视觉链路；API/CLI 不启动浏览器，以协议/指标表达式与请求/执行产物取证，视觉、控制台、截图类检查标记为不适用。');
   lines.push('');
-  lines.push('可发布 = 确定性检查全过 + 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 界面评审无中高严重度问题且评分不冲突 + 录屏成功且无帧间异常 + 覆盖率达标 + 风险预算内 + 探索无确定性异常、无自主发现；需复核 = 基线候选、差异超阈值、视觉冲突/unknown、界面评审低分或评分冲突、录屏失败、帧间异常、比对异常、自主发现异常、混沌发现、混沌预算耗尽或执行异常、探索预算耗尽或未完成；阻断 = 断言失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、探索确定性异常/不变式失败、覆盖率不达标、风险预算熔断、运行失败。');
+  lines.push('可发布 = 确定性/协议/指标检查全过 + Web 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 界面评审无中高严重度问题且评分不冲突 + 录屏成功且无帧间异常 + 覆盖率达标 + 风险预算内 + 探索无确定性异常、无自主发现；需复核 = 基线候选、差异超阈值、视觉冲突/unknown、界面评审低分或评分冲突、录屏失败、帧间异常、比对异常、自主发现异常、混沌发现、混沌预算耗尽或执行异常、探索预算耗尽或未完成；阻断 = 断言失败、协议/指标失败、请求/执行动作失败、Web 控制台/网络错误、未编译检查项、视觉一致高严重度失败、探索确定性异常/不变式失败、覆盖率不达标、风险预算熔断、运行失败。');
   lines.push('');
   return lines.join('\n');
 }

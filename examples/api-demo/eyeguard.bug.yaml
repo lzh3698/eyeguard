@@ -1,0 +1,35 @@
+# 火眼 EyeGuard API 适配器注入 bug 演示（预期 blocked）
+# 运行：node dist/cli/index.js run api-demo-bug --config examples/api-demo/eyeguard.bug.yaml
+project: api-demo-bug
+type: api
+api:
+  base_url: http://127.0.0.1:5204
+  timeout_ms: 10000
+start_command: node server.mjs
+ready_wait_ms: 15000
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+scenes:
+  - name: broken-catalog
+    actions:
+      - request:
+          name: failing-list
+          url: /api/products?bug=error
+    checks:
+      - type: protocol
+        expr: "status === 200"
+        description: "商品列表应返回 200（实际 500）"
+
+  - name: broken-shape
+    actions:
+      - request:
+          name: malformed-list
+          url: /api/products?bug=shape
+    checks:
+      - type: deterministic
+        expr: "matchesSchema(body, { type: 'object', required: ['items'], properties: { items: { type: 'array', items: { type: 'object', required: ['id', 'name', 'price'] } } } })"
+        description: "商品项必须包含价格（实际缺 price）"

@@ -3,11 +3,13 @@ import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import type {
   ActionConfig,
+  ApiConfig,
   BaselineConfig,
   CaptureConfig,
   ChaosConfig,
   ChaosStrategy,
   CheckConfig,
+  CliConfig,
   Config,
   CoverageConfig,
   CriticConfig,
@@ -18,6 +20,7 @@ import type {
   GameConfig,
   GateConfig,
   IgnoreRegion,
+  ProjectType,
   RecordConfig,
   RiskBudgetConfig,
   SceneConfig,
@@ -82,6 +85,33 @@ function asBool(value: unknown, label: string): boolean {
 function asStringArray(value: unknown, label: string): string[] {
   if (!Array.isArray(value)) throw new ConfigError(`${label} 必须是字符串数组`);
   return value.map((item, i) => asString(item, `${label}[${i}]`));
+}
+
+function parseStringMap(value: unknown, label: string): Record<string, string> {
+  if (value === undefined || value === null) return {};
+  const obj = asObject(value, label);
+  const result: Record<string, string> = {};
+  for (const [key, item] of Object.entries(obj)) {
+    if (typeof item !== 'string') throw new ConfigError(`${label}.${key} 必须是字符串`);
+    result[key] = item;
+  }
+  return result;
+}
+
+function optionalRawString(value: unknown, label: string): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'string') throw new ConfigError(`${label} 必须是字符串`);
+  return value;
+}
+
+function assertHttpUrl(value: string | undefined, label: string): void {
+  if (value === undefined) return;
+  try {
+    const parsed = new URL(value);
+    if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('protocol');
+  } catch {
+    throw new ConfigError(`${label} 必须是合法的 http(s) URL`);
+  }
 }
 
 function parseViewport(value: unknown): Viewport {
@@ -196,6 +226,34 @@ function parseEngine(value: unknown): EngineConfig {
     probeTimeoutMs: obj.probe_timeout_ms === undefined
       ? 2000
       : asInt(obj.probe_timeout_ms, 'engine.probe_timeout_ms', 100, 30000),
+  };
+}
+
+function parseApi(value: unknown): ApiConfig {
+  const obj = isObject(value) ? value : {};
+  const baseUrl = optionalString(obj.base_url, 'api.base_url');
+  assertHttpUrl(baseUrl, 'api.base_url');
+  return {
+    baseUrl,
+    timeoutMs: obj.timeout_ms === undefined
+      ? 15000
+      : asInt(obj.timeout_ms, 'api.timeout_ms', 100, 300000),
+    headers: parseStringMap(obj.headers, 'api.headers'),
+  };
+}
+
+function parseCli(value: unknown): CliConfig {
+  const obj = isObject(value) ? value : {};
+  const watchRaw = obj.watch_files === undefined ? [] : obj.watch_files;
+  if (!Array.isArray(watchRaw)) throw new ConfigError('cli.watch_files 必须是字符串数组');
+  if (watchRaw.length > 20) throw new ConfigError('cli.watch_files 最多 20 项');
+  return {
+    cwd: optionalString(obj.cwd, 'cli.cwd'),
+    env: parseStringMap(obj.env, 'cli.env'),
+    timeoutMs: obj.timeout_ms === undefined
+      ? 60000
+      : asInt(obj.timeout_ms, 'cli.timeout_ms', 100, 600000),
+    watchFiles: watchRaw.map((item, i) => asString(item, `cli.watch_files[${i}]`)),
   };
 }
 
@@ -535,6 +593,62 @@ function parseExplorer(value: unknown): ExplorerConfig {
   };
 }
 
+const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
+
+function parseRequestAction(value: unknown, label: string): ActionConfig {
+  if (typeof value === 'string') {
+    const text = asString(value, label);
+    const match = /^([A-Za-z]+)\s+(.+)$/.exec(text);
+    if (!match) return { kind: 'request', method: 'GET', url: text };
+    const method = match[1]!.toUpperCase();
+    if (!HTTP_METHODS.includes(method)) {
+      throw new ConfigError(`${label} 不支持 HTTP 方法 ${method}`);
+    }
+    return { kind: 'request', method, url: asString(match[2], label) };
+  }
+  const obj = asObject(value, label);
+  const method = (optionalString(obj.method, `${label}.method`) ?? 'GET').toUpperCase();
+  if (!HTTP_METHODS.includes(method)) {
+    throw new ConfigError(`${label}.method 不支持 ${method}（可用：${HTTP_METHODS.join('、')}）`);
+  }
+  const headers = parseStringMap(obj.headers, `${label}.headers`);
+  const body = optionalRawString(obj.body, `${label}.body`);
+  const hasJson = obj.json !== undefined;
+  if (body !== undefined && hasJson) {
+    throw new ConfigError(`${label}.body 与 ${label}.json 只能二选一`);
+  }
+  return {
+    kind: 'request',
+    name: optionalString(obj.name, `${label}.name`),
+    method,
+    url: asString(obj.url, `${label}.url`),
+    ...(Object.keys(headers).length > 0 ? { headers } : {}),
+    ...(body !== undefined ? { body } : {}),
+    ...(hasJson ? { json: obj.json } : {}),
+    ...(obj.timeout_ms === undefined
+      ? {}
+      : { timeoutMs: asInt(obj.timeout_ms, `${label}.timeout_ms`, 100, 600000) }),
+  };
+}
+
+function parseExecAction(value: unknown, label: string): ActionConfig {
+  if (typeof value === 'string') {
+    return { kind: 'exec', command: asString(value, label) };
+  }
+  const obj = asObject(value, label);
+  const env = parseStringMap(obj.env, `${label}.env`);
+  return {
+    kind: 'exec',
+    name: optionalString(obj.name, `${label}.name`),
+    command: asString(obj.command, `${label}.command`),
+    cwd: optionalString(obj.cwd, `${label}.cwd`),
+    ...(Object.keys(env).length > 0 ? { env } : {}),
+    ...(obj.timeout_ms === undefined
+      ? {}
+      : { timeoutMs: asInt(obj.timeout_ms, `${label}.timeout_ms`, 100, 600000) }),
+  };
+}
+
 function parseAction(raw: unknown, index: number): ActionConfig {
   const label = `scenes.actions[${index}]`;
   const obj = asObject(raw, label);
@@ -564,6 +678,8 @@ function parseAction(raw: unknown, index: number): ActionConfig {
       selector: optionalString(scroll.selector, `${label}.scroll.selector`),
     };
   }
+  if ('request' in obj) return parseRequestAction(obj.request, `${label}.request`);
+  if ('exec' in obj) return parseExecAction(obj.exec, `${label}.exec`);
   if ('frames' in obj) {
     if (typeof obj.frames === 'number') {
       return { kind: 'frames', count: asInt(obj.frames, `${label}.frames`, 2, 10) };
@@ -670,6 +786,47 @@ function parseScene(raw: unknown, index: number): SceneConfig {
   };
 }
 
+function validateAdapterScenes(type: ProjectType, scenes: SceneConfig[]): void {
+  for (const scene of scenes) {
+    scene.actions.forEach((action, index) => {
+      const where = `场景「${scene.name}」的动作 ${index + 1}`;
+      if (type === 'web') {
+        if (action.kind === 'request') {
+          throw new ConfigError(`${where} 是 request 动作，仅 api 适配器支持（当前 type: web）`);
+        }
+        if (action.kind === 'exec') {
+          throw new ConfigError(`${where} 是 exec 动作，仅 cli 适配器支持（当前 type: web）`);
+        }
+        return;
+      }
+      if (type === 'api' && action.kind !== 'request' && action.kind !== 'wait') {
+        throw new ConfigError(`${where} 不属于 api 适配器（仅支持 request / wait）`);
+      }
+      if (type === 'cli' && action.kind !== 'exec' && action.kind !== 'wait') {
+        throw new ConfigError(`${where} 不属于 cli 适配器（仅支持 exec / wait）`);
+      }
+    });
+    scene.checks.forEach((check, index) => {
+      const where = `场景「${scene.name}」的检查项 ${index + 1}`;
+      if (type === 'web') {
+        if (check.type === 'protocol' || check.type === 'metric') {
+          throw new ConfigError(`${where} 使用 ${check.type} 检查，仅 api/cli 适配器支持（当前 type: web）`);
+        }
+        return;
+      }
+      if (check.type === 'vision' || check.type === 'probe') {
+        throw new ConfigError(`${where} 使用 ${check.type} 检查，${type} 适配器不支持（需要页面或引擎探针）`);
+      }
+      if (
+        (check.type === 'deterministic' || check.type === 'protocol' || check.type === 'metric')
+        && !check.expr
+      ) {
+        throw new ConfigError(`${where} 的 ${check.type} 检查必须提供 expr 表达式`);
+      }
+    });
+  }
+}
+
 export async function loadConfig(configPathInput: string): Promise<Config> {
   const configPath = path.resolve(configPathInput);
   const configDir = path.dirname(configPath);
@@ -689,21 +846,55 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
   if (!isObject(raw)) throw new ConfigError('配置文件根节点必须是对象');
 
   const project = asString(raw.project, 'project');
-  const type = optionalString(raw.type, 'type') ?? 'web';
-  if (type !== 'web') {
-    throw new ConfigError(`P0 仅支持 type: web，当前为 ${type}`);
+  const typeRaw = optionalString(raw.type, 'type') ?? 'web';
+  if (typeRaw !== 'web' && typeRaw !== 'api' && typeRaw !== 'cli') {
+    throw new ConfigError(`type 只支持 web、api、cli，当前为 ${typeRaw}`);
   }
-  const baseUrl = asString(raw.base_url, 'base_url');
-  try {
-    const parsed = new URL(baseUrl);
-    if (!['http:', 'https:', 'file:'].includes(parsed.protocol)) {
-      throw new Error('protocol');
+  const type: ProjectType = typeRaw;
+
+  const baseUrlRaw = optionalString(raw.base_url, 'base_url');
+  let baseUrl: string;
+  if (type === 'web') {
+    if (!baseUrlRaw) throw new ConfigError('type: web 时必须提供 base_url');
+    baseUrl = baseUrlRaw;
+    try {
+      const parsed = new URL(baseUrl);
+      if (!['http:', 'https:', 'file:'].includes(parsed.protocol)) throw new Error('protocol');
+    } catch {
+      throw new ConfigError('base_url 必须是合法的 http(s) 或 file URL');
     }
-  } catch {
-    throw new ConfigError('base_url 必须是合法的 http(s) 或 file URL');
+  } else if (type === 'api') {
+    baseUrl = baseUrlRaw ?? '';
+    assertHttpUrl(baseUrlRaw, 'base_url');
+  } else {
+    if (baseUrlRaw) {
+      throw new ConfigError('type: cli 不使用 base_url；命令请在 exec 动作中指定');
+    }
+    baseUrl = '';
   }
 
   const explorer = parseExplorer(raw.explorer);
+  if (type !== 'web') {
+    const unsupported: string[] = [];
+    if (explorer.enabled) unsupported.push('explorer');
+    if (raw.vision !== undefined && isObject(raw.vision) && raw.vision.enabled === true) {
+      unsupported.push('vision');
+    }
+    if (raw.critic !== undefined && isObject(raw.critic) && raw.critic.enabled === true) {
+      unsupported.push('critic');
+    }
+    if (raw.record !== undefined && isObject(raw.record) && raw.record.video === true) {
+      unsupported.push('record.video');
+    }
+    if (unsupported.length > 0) {
+      throw new ConfigError(
+        `${unsupported.join('、')} 目前仅 web 适配器支持（当前 type: ${type}）`,
+      );
+    }
+    if (type === 'cli' && typeof raw.start_command === 'string' && raw.start_command.trim() !== '') {
+      throw new ConfigError('type: cli 不支持 start_command；请在 exec 动作中启动或管理进程');
+    }
+  }
   if (explorer.chaos.enabled && !explorer.chaos.allowOnProduction && !isLocalUrl(baseUrl)) {
     throw new ConfigError(
       `base_url「${baseUrl}」不是本机地址；混沌探索默认禁止在非本地环境运行，确需运行时设置 explorer.chaos.allow_on_production: true`,
@@ -722,6 +913,25 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
     if (names.has(scene.name)) throw new ConfigError(`场景名重复：${scene.name}`);
     names.add(scene.name);
   }
+  validateAdapterScenes(type, scenes);
+
+  const api = parseApi(raw.api);
+  const cli = parseCli(raw.cli);
+  const game = parseGame(raw.game);
+  if (type !== 'web' && game.probeChecks.length > 0) {
+    throw new ConfigError('game.probe_checks 仅 web 适配器支持（当前项目不是游戏页面）');
+  }
+  if (type === 'api' && !baseUrl && !api.baseUrl) {
+    for (const scene of scenes) {
+      for (const [index, action] of scene.actions.entries()) {
+        if (action.kind === 'request' && !/^https?:\/\//i.test(action.url)) {
+          throw new ConfigError(
+            `场景「${scene.name}」的动作 ${index + 1} 使用相对 URL「${action.url}」，请配置 base_url 或 api.base_url`,
+          );
+        }
+      }
+    }
+  }
 
   const browser = optionalString(raw.browser, 'browser') ?? 'msedge';
   if (browser !== 'msedge' && browser !== 'chromium') {
@@ -732,7 +942,7 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
 
   return {
     project,
-    type: 'web',
+    type,
     baseUrl,
     startCommand: optionalString(raw.start_command, 'start_command'),
     readyWaitMs: raw.ready_wait_ms === undefined ? 5000 : asInt(raw.ready_wait_ms, 'ready_wait_ms', 0, 600000),
@@ -745,7 +955,9 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
     record: parseRecord(raw.record),
     temporal: parseTemporal(raw.temporal),
     engine: parseEngine(raw.engine),
-    game: parseGame(raw.game),
+    game,
+    api,
+    cli,
     gate: parseGate(raw.gate),
     vision,
     critic,
@@ -757,12 +969,13 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
   };
 }
 
-export const CONFIG_TEMPLATE = `# 火眼 EyeGuard P2-E 配置（基线 + 视觉 + 自主/混沌探索 + Critic + 录屏 + 引擎探针与 2D 游历）
+export const CONFIG_TEMPLATE = `# 火眼 EyeGuard 配置（统一门禁内核 + Web/API/CLI 适配器）
 # 运行：eyeguard run <project> --config <本文件>
 # 探索：eyeguard explore <project> --config <本文件> --budget 10m --max-steps 30
 # 混沌：eyeguard explore <project> --config <本文件> --chaos
+# 适配器：eyeguard adapters 查看能力、可靠性与人工介入点
 project: my-project
-type: web
+type: web                # web（浏览器）| api（HTTP 接口）| cli（命令行进程）
 base_url: http://127.0.0.1:5173
 # start_command: npm run dev
 ready_wait_ms: 5000

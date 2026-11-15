@@ -1,0 +1,113 @@
+# 火眼 EyeGuard P0 API 适配器演示
+# 运行：node dist/cli/index.js run api-demo --config examples/api-demo/eyeguard.yaml
+# 注入 bug：使用 eyeguard.bug.yaml（接口 500 / 响应结构缺字段）
+# 需人工复核：使用 eyeguard.review.yaml（含 subjective 主观项）
+project: api-demo
+type: api
+api:
+  base_url: http://127.0.0.1:5204
+  timeout_ms: 10000
+  headers:
+    x-eyeguard-client: acceptance
+start_command: node server.mjs
+ready_wait_ms: 15000
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+scenes:
+  - name: catalog
+    actions:
+      - request:
+          name: health
+          url: /health
+      - request:
+          name: list
+          url: /api/products
+    checks:
+      - type: protocol
+        expr: "request('health').status === 200 && header('x-service') === 'eyeguard-api-demo'"
+        description: "健康检查 200 且服务标识正确"
+      - type: deterministic
+        expr: "matchesSchema(body, { type: 'object', required: ['items', 'total'], properties: { items: { type: 'array', minLength: 3 }, total: { type: 'number', min: 3 } } })"
+        description: "商品列表结构完整"
+      - type: metric
+        expr: "latencyP95() < 1000"
+        description: "请求 p95 延迟低于 1 秒"
+      - type: deterministic
+        expr: "allRequestsOk()"
+        description: "全部请求成功"
+
+  - name: create-order
+    actions:
+      - request:
+          name: create
+          method: POST
+          url: /api/orders
+          json:
+            sku: p-1
+            qty: 2
+    checks:
+      - type: protocol
+        expr: "status === 201 && header('location') === '/api/orders/order-2'"
+        description: "创建订单返回 201 与 Location"
+      - type: deterministic
+        expr: "body.status === 'created' && body.sku === 'p-1' && body.qty === 2 && Math.abs(body.total - 599.8) < 0.001"
+        description: "订单状态、数量与金额正确"
+      - type: deterministic
+        expr: "/^order-\\d+$/.test(body.id)"
+        description: "订单号格式正确"
+      - type: metric
+        expr: "latencyMs < 1000"
+        description: "创建订单延迟低于 1 秒"
+
+  - name: delete-idempotency
+    actions:
+      - request:
+          name: delete-first
+          method: DELETE
+          url: /api/orders/order-1
+      - request:
+          name: delete-second
+          method: DELETE
+          url: /api/orders/order-1
+    checks:
+      - type: protocol
+        expr: "request('delete-first').status === 204 && request('delete-second').status === 404"
+        description: "重复删除先 204 再 404"
+      - type: deterministic
+        expr: "status === 404 && body.error === 'not_found'"
+        description: "二次删除返回 not_found"
+
+  - name: validation
+    actions:
+      - request:
+          name: zero-qty
+          method: POST
+          url: /api/orders
+          json:
+            sku: p-1
+            qty: 0
+      - request:
+          name: unknown-sku
+          method: POST
+          url: /api/orders
+          json:
+            sku: p-404
+            qty: 1
+      - request:
+          name: out-of-stock
+          method: POST
+          url: /api/orders
+          json:
+            sku: p-2
+            qty: 1
+    checks:
+      - type: deterministic
+        expr: "request('zero-qty').status === 400 && request('unknown-sku').status === 422 && request('out-of-stock').status === 409"
+        description: "非法数量、未知商品、缺货分别返回 400/422/409"
+      - type: protocol
+        expr: "body.error === 'out_of_stock' && body.sku === 'p-2'"
+        description: "缺货响应带错误码与商品号"

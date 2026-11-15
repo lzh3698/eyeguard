@@ -1,0 +1,70 @@
+# 火眼 EyeGuard P0 CLI 适配器演示
+# 运行：node dist/cli/index.js run cli-demo --config examples/cli-demo/eyeguard.yaml
+# 注入 bug：使用 eyeguard.bug.yaml（add 假成功但未落盘）
+# 需人工复核：使用 eyeguard.review.yaml（含 subjective 主观项）
+project: cli-demo
+type: cli
+cli:
+  cwd: .
+  timeout_ms: 15000
+  watch_files:
+    - data/tasks.json
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+scenes:
+  - name: task-lifecycle
+    actions:
+      - exec:
+          name: reset
+          command: node tools/task-cli.mjs reset
+      - exec:
+          name: add
+          command: node tools/task-cli.mjs add write-acceptance-report
+      - exec:
+          name: list
+          command: node tools/task-cli.mjs list
+      - exec:
+          name: done
+          command: node tools/task-cli.mjs done 1
+      - exec:
+          name: done-again
+          command: node tools/task-cli.mjs done 1
+    checks:
+      - type: deterministic
+        expr: "execution('reset').exitCode === 0 && execution('add').exitCode === 0 && execution('done').exitCode === 0"
+        description: "reset/add/done 全部退出码 0"
+      - type: protocol
+        expr: "execution('add').changedFiles.includes('data/tasks.json') && execution('done').changedFiles.includes('data/tasks.json')"
+        description: "add 与 done 都写入任务文件"
+      - type: protocol
+        expr: "execution('done-again').changedFiles.length === 0 && unchanged() && stdout.includes('already done')"
+        description: "重复完成任务不产生文件变更"
+      - type: deterministic
+        expr: "execution('list').stdoutPreview.includes('total=1 open=1')"
+        description: "列表在完成前显示 1 个待办"
+      - type: deterministic
+        expr: "fileText('data/tasks.json').includes('\"done\": true') && fileText('data/tasks.json').includes('write-acceptance-report')"
+        description: "任务文件记录标题与完成状态"
+      - type: metric
+        expr: "durationMs < 10000"
+        description: "单次命令耗时低于 10 秒"
+
+  - name: failure-contract
+    actions:
+      - exec:
+          name: unknown
+          command: node tools/task-cli.mjs fail
+    checks:
+      - type: deterministic
+        expr: "exitCode === 2 && stderr.includes('unknown command')"
+        description: "未知命令退出码 2 且错误信息明确"
+      - type: protocol
+        expr: "execution('unknown').changedFiles.length === 0"
+        description: "失败命令不产生文件变更"
+      - type: metric
+        expr: "durationMs < 5000"
+        description: "失败路径快速返回"

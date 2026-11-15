@@ -58,7 +58,12 @@ export function evaluateSceneVerdict(input: SceneVerdictInput): SceneVerdict {
   }
 
   const deterministicFailed = input.checks.filter(
-    (check) => (check.type === 'deterministic' || check.type === 'probe') && check.status === 'fail',
+    (check) => (
+      check.type === 'deterministic'
+      || check.type === 'protocol'
+      || check.type === 'metric'
+      || check.type === 'probe'
+    ) && check.status === 'fail',
   );
   if (deterministicFailed.length > 0) {
     const sample = deterministicFailed.slice(0, 3)
@@ -66,7 +71,9 @@ export function evaluateSceneVerdict(input: SceneVerdictInput): SceneVerdict {
       .join('；');
     const label = deterministicFailed.some((check) => check.type === 'probe')
       ? '确定性/探针检查失败'
-      : '确定性检查失败';
+      : deterministicFailed.some((check) => check.type === 'protocol' || check.type === 'metric')
+        ? '协议/指标/确定性检查失败'
+        : '确定性检查失败';
     reasons.push(`${label} ${deterministicFailed.length} 项：${truncate(sample, 500)}`);
     verdict = 'blocked';
   }
@@ -211,7 +218,9 @@ export function evaluateSceneVerdict(input: SceneVerdictInput): SceneVerdict {
     }
   }
 
-  if (input.baseline.status === 'candidate') {
+  if (input.baseline.status === 'not_applicable') {
+    // 非 web 适配器不使用截图基线
+  } else if (input.baseline.status === 'candidate') {
     reasons.push(input.baseline.message ?? '首次运行已生成候选基线，等待人工批准');
     verdict = worst(verdict, 'needs_review');
   } else if (input.baseline.status === 'mismatch') {
@@ -222,7 +231,9 @@ export function evaluateSceneVerdict(input: SceneVerdictInput): SceneVerdict {
     verdict = worst(verdict, 'needs_review');
   }
 
-  if (input.diff.status === 'no_screenshot') {
+  if (input.diff.status === 'not_applicable') {
+    // 非 web 适配器不采集截图，跳过基线比对结论
+  } else if (input.diff.status === 'no_screenshot') {
     reasons.push('本场景没有截图，无法进行基线比对');
     verdict = worst(verdict, 'needs_review');
   } else if (input.diff.status === 'no_baseline') {

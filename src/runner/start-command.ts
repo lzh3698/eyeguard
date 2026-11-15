@@ -73,7 +73,10 @@ export async function startProjectServer(config: Config, runDir: string): Promis
   });
 
   const deadline = Date.now() + config.readyWaitMs;
-  const isHttp = /^https?:/i.test(config.baseUrl);
+  const readyUrl = config.type === 'api'
+    ? (config.api.baseUrl ?? config.baseUrl)
+    : config.baseUrl;
+  const isHttp = /^https?:/i.test(readyUrl);
   while (Date.now() <= deadline) {
     if (exited) {
       logStream.end();
@@ -83,7 +86,7 @@ export async function startProjectServer(config: Config, runDir: string): Promis
       await delay(Math.max(0, deadline - Date.now()));
       break;
     }
-    if (await probe(config.baseUrl)) {
+    if (await probe(readyUrl)) {
       return {
         logPath,
         stop: async () => {
@@ -106,7 +109,7 @@ export async function startProjectServer(config: Config, runDir: string): Promis
 
   await stopChild(child, exited);
   logStream.end();
-  throw new Error(`等待 ${config.baseUrl} 就绪超时（${config.readyWaitMs}ms）\n${tail}`.trim());
+  throw new Error(`等待 ${readyUrl} 就绪超时（${config.readyWaitMs}ms）\n${tail}`.trim());
 }
 
 async function stopChild(child: ChildProcess, exited: boolean): Promise<void> {

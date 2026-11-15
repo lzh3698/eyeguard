@@ -264,7 +264,7 @@ function recordBasics(label, run, expected) {
   if (!run) return false;
   record(`${label} 退出码`, run.proc.status === expected.exit, `实际 ${run.proc.status}`);
   record(`${label} 总结论`, run.result.verdict === expected.verdict, run.result.verdict);
-  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p2e/1', String(run.result.schemaVersion));
+  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p0-adapters/1', String(run.result.schemaVersion));
   return true;
 }
 
@@ -354,7 +354,7 @@ async function scenarioRandomPass() {
     && output.includes('探针产物：'), tail(output, 400));
   record('random-pass 风险预算', result.risk.passed === true, JSON.stringify(result.risk.reasons));
   const md = await readFile(path.join(runDir, 'report.md'), 'utf8');
-  record('random-pass Markdown 摘要', md.includes('# 火眼 P2-E 引擎探针与 2D 游历报告')
+  record('random-pass Markdown 摘要', md.includes('# 火眼验收报告')
     && md.includes('- 引擎探针：3 个检查（失败 0）')
     && md.includes('- 2D 游历：30 步'));
   record('random-pass Markdown 场景章节', md.includes('### 引擎探针与 2D 游历')
@@ -362,7 +362,7 @@ async function scenarioRandomPass() {
     && md.includes('scenes/home/traverse-1.json')
     && md.includes('随机游历'));
   const html = await readFile(path.join(runDir, 'report.html'), 'utf8');
-  record('random-pass HTML 章节', html.includes('P2-E 引擎探针与 2D 游历报告')
+  record('random-pass HTML 章节', html.includes('火眼验收报告')
     && html.includes('引擎探针与 2D 游历')
     && html.includes('snapshot.json')
     && html.includes('traverse-1.json')
@@ -766,7 +766,7 @@ async function scenarioMcp() {
     ]);
     const tools = await client.listTools();
     const names = tools.tools.map((tool) => tool.name).sort();
-    record('MCP 工具清单', names.join(',') === 'approve_baseline,get_report,list_projects,run_check,run_explore',
+    record('MCP 工具清单', names.join(',') === 'approve_baseline,get_report,list_adapters,list_projects,run_check,run_explore',
       names.join(','));
 
     const response = await client.callTool(
@@ -853,7 +853,7 @@ async function main() {
     }
   }
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', String(version.stdout).trim() === '0.7.0', String(version.stdout).trim());
+  record('CLI 版本', String(version.stdout).trim() === '0.8.0', String(version.stdout).trim());
   await startProbeMock();
 
   try {

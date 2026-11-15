@@ -336,7 +336,7 @@ function recordBasics(label, run, expected) {
   if (!run) return false;
   record(`${label} 退出码`, run.proc.status === expected.exit, `实际 ${run.proc.status}`);
   record(`${label} 总结论`, run.result.verdict === expected.verdict, run.result.verdict);
-  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p2e/1', String(run.result.schemaVersion));
+  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p0-adapters/1', String(run.result.schemaVersion));
   return true;
 }
 
@@ -629,7 +629,7 @@ async function scenarioMcp() {
     ]);
     const tools = await client.listTools();
     const names = tools.tools.map((tool) => tool.name).sort();
-    record('MCP 工具清单', names.join(',') === 'approve_baseline,get_report,list_projects,run_check,run_explore',
+    record('MCP 工具清单', names.join(',') === 'approve_baseline,get_report,list_adapters,list_projects,run_check,run_explore',
       names.join(','));
 
     const runCheck = async () => {

@@ -21,7 +21,12 @@ export function evaluateRiskBudget(
   const usage = {
     deterministicFailures: scenes.reduce(
       (sum, scene) => sum + scene.checks.filter(
-        (check) => (check.type === 'deterministic' || check.type === 'probe') && check.status === 'fail',
+        (check) => (
+          check.type === 'deterministic'
+          || check.type === 'protocol'
+          || check.type === 'metric'
+          || check.type === 'probe'
+        ) && check.status === 'fail',
       ).length,
       0,
     ) + deterministicFindings,

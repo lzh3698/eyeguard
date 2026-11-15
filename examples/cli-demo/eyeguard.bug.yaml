@@ -1,0 +1,33 @@
+# 火眼 EyeGuard CLI 适配器注入 bug 演示（预期 blocked）
+# 运行：node dist/cli/index.js run cli-demo-bug --config examples/cli-demo/eyeguard.bug.yaml
+project: cli-demo-bug
+type: cli
+cli:
+  cwd: .
+  timeout_ms: 15000
+  watch_files:
+    - data/tasks.json
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+scenes:
+  - name: false-success
+    actions:
+      - exec:
+          name: reset
+          command: node tools/task-cli.mjs reset
+      - exec:
+          name: add
+          command: node tools/task-cli.mjs add silent-loss
+          env:
+            BUG: no-write
+    checks:
+      - type: deterministic
+        expr: "stdout.includes('created task')"
+        description: "命令自报创建成功"
+      - type: protocol
+        expr: "execution('add').changedFiles.length > 0"
+        description: "任务文件应发生变化（实际未落盘）"

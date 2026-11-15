@@ -97,19 +97,26 @@ export function compileScene(scene: SceneConfig): CompiledCheck[] {
       return;
     }
 
-    if (declaredType === 'deterministic' || (declaredType === undefined && check.expr)) {
+    if (
+      declaredType === 'deterministic'
+      || declaredType === 'protocol'
+      || declaredType === 'metric'
+      || (declaredType === undefined && check.expr)
+    ) {
       if (check.expr) {
         compiled.push({
           id,
           source: 'check',
-          type: 'deterministic',
+          type: declaredType === 'protocol' || declaredType === 'metric'
+            ? declaredType
+            : 'deterministic',
           kind: 'expr',
           description,
           expr: check.expr,
         });
         return;
       }
-      if (check.text) {
+      if (check.text && (declaredType === undefined || declaredType === 'deterministic')) {
         const phrase = matchPhrase(check.text);
         if (phrase) {
           compiled.push({
@@ -128,7 +135,9 @@ export function compileScene(scene: SceneConfig): CompiledCheck[] {
         type: 'uncompiled',
         kind: 'uncompiled',
         description,
-        reason: '无法把该检查项编译为确定性断言（缺少 expr，且不在内置短语表内）',
+        reason: declaredType === 'protocol' || declaredType === 'metric'
+          ? `${declaredType} 检查项缺少 expr 表达式`
+          : '无法把该检查项编译为确定性断言（缺少 expr，且不在内置短语表内）',
       });
       return;
     }
