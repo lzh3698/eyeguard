@@ -1,8 +1,8 @@
 {
   "name": "eyeguard",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
-  "description": "火眼 EyeGuard：AI 自主验收 QA Agent（P2-A 自主探索、状态图与 Bug 单）",
+  "description": "火眼 EyeGuard：AI 自主验收 QA Agent（P2-B 组合动作与混沌探索）",
   "type": "module",
   "bin": {
     "eyeguard": "./dist/cli/index.js"
@@ -11,10 +11,11 @@
     "build": "tsc -p tsconfig.json",
     "dev": "tsx src/cli/index.ts",
     "start": "node dist/cli/index.js",
-    "acceptance": "node scripts/acceptance-p0.mjs && node scripts/acceptance-p1.mjs && node scripts/acceptance-p2a.mjs",
+    "acceptance": "node scripts/acceptance-p0.mjs && node scripts/acceptance-p1.mjs && node scripts/acceptance-p2a.mjs && node scripts/acceptance-p2b.mjs",
     "acceptance:p0": "node scripts/acceptance-p0.mjs",
     "acceptance:p1": "node scripts/acceptance-p1.mjs",
-    "acceptance:p2a": "node scripts/acceptance-p2a.mjs"
+    "acceptance:p2a": "node scripts/acceptance-p2a.mjs",
+    "acceptance:p2b": "node scripts/acceptance-p2b.mjs"
   },
   "engines": {
     "node": ">=20"

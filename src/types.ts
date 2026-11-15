@@ -107,6 +107,16 @@ export interface ExplorerBudgetConfig {
   maxTokens: number;
 }
 
+export type ChaosStrategy = 'mutation' | 'chaos_mode' | 'seam_probe' | 'llm_hypothesis';
+
+export interface ChaosConfig {
+  enabled: boolean;
+  budget: ExplorerBudgetConfig;
+  strategies: ChaosStrategy[];
+  maxHypotheses: number;
+  allowOnProduction: boolean;
+}
+
 export interface ExplorerConfig {
   enabled: boolean;
   goal: string;
@@ -119,6 +129,7 @@ export interface ExplorerConfig {
   maxElements: number;
   invariantChecks: string[];
   verifyRepro: boolean;
+  chaos: ChaosConfig;
 }
 
 export interface ExplorerElement {
@@ -131,7 +142,7 @@ export interface ExplorerElement {
   value?: string;
 }
 
-export type ExplorerActionKind = 'click' | 'fill' | 'press' | 'scroll' | 'wait' | 'goto' | 'finish';
+export type ExplorerActionKind = 'click' | 'dblclick' | 'fill' | 'press' | 'scroll' | 'wait' | 'goto' | 'finish';
 
 export interface ExplorerAction {
   kind: ExplorerActionKind;
@@ -201,7 +212,7 @@ export interface ExplorerStateEdge {
   stepIndex: number;
 }
 
-export type FindingSource = 'autonomous' | 'deterministic' | 'invariant';
+export type FindingSource = 'autonomous' | 'deterministic' | 'invariant' | 'chaos';
 
 export interface ExplorerFinding {
   id: string;
@@ -239,6 +250,39 @@ export interface ExploreBudgetUsage {
   tokens: number;
 }
 
+export type ChaosExperimentKind = ChaosStrategy | 'composer';
+
+export interface ChaosExperiment {
+  id: string;
+  strategy: ChaosExperimentKind;
+  title: string;
+  stateId?: string;
+  stateLabel: string;
+  actions: string[];
+  ok: boolean;
+  error?: string;
+  durationMs: number;
+  url: string;
+  screenshot?: string;
+  findingCount: number;
+}
+
+export interface ChaosResult {
+  enabled: boolean;
+  status: 'ran' | 'budget_exhausted' | 'skipped' | 'refused' | 'error';
+  reason?: string;
+  budget: ExplorerBudgetConfig;
+  usage: ExploreBudgetUsage;
+  strategies: ChaosStrategy[];
+  composer: boolean;
+  hypotheses: number;
+  hypothesisErrors: number;
+  tokens: number;
+  costUsd?: number;
+  experiments: ChaosExperiment[];
+  findings: number;
+}
+
 export interface ExploreResult {
   enabled: boolean;
   status: 'explored' | 'budget_exhausted' | 'failed' | 'disabled';
@@ -258,6 +302,7 @@ export interface ExploreResult {
   plannerErrors: number;
   plannerTokens: number;
   plannerCostUsd?: number;
+  chaos?: ChaosResult;
   coverage: CoverageReport;
   verdict: Verdict;
   reasons: string[];
@@ -546,6 +591,8 @@ export interface RunSummary {
   exploreBugs: number;
   autonomousFindings: number;
   invariantFailures: number;
+  chaosExperiments: number;
+  chaosFindings: number;
 }
 
 export interface RunEnvironment {
@@ -568,6 +615,7 @@ export interface RunArtifacts {
   actionTracesJson?: string;
   findingsJson?: string;
   bugsDir?: string;
+  chaosTracesJson?: string;
 }
 
 export interface RunResult {

@@ -4,7 +4,7 @@ import type { RunResult } from '../types.js';
 export function renderConsoleSummary(result: RunResult, runDir: string): string {
   const lines: string[] = [];
   lines.push('');
-  lines.push('=== 火眼 EyeGuard · P2-A ===');
+  lines.push('=== 火眼 EyeGuard · P2-B ===');
   lines.push(`项目：${result.project}`);
   lines.push(`结论：${result.verdictLabel}`);
   if (result.summary.sceneCount > 0) {
@@ -37,6 +37,21 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
     lines.push(
       `探索决策：${result.explore.plannerCalls} 次调用（错误 ${result.explore.plannerErrors}）· ${result.explore.plannerTokens} tokens · 成本 ${cost}`,
     );
+    if (result.explore.chaos) {
+      const chaos = result.explore.chaos;
+      const chaosStatus = {
+        ran: '完成',
+        budget_exhausted: '预算耗尽',
+        skipped: '跳过',
+        refused: '拒绝执行',
+        error: '执行异常',
+      }[chaos.status];
+      const costText = chaos.costUsd === undefined ? '未配置单价' : `$${chaos.costUsd.toFixed(6)}`;
+      lines.push(
+        `混沌：${chaosStatus} · ${chaos.experiments.length} 个实验 · ${chaos.findings} 个发现 · 组合动作 ${chaos.composer ? '开' : '关'} · 假设 ${chaos.hypotheses}（错误 ${chaos.hypothesisErrors}）· ${chaos.tokens} tokens · 成本 ${costText}`,
+      );
+      lines.push(`混沌产物：${path.join(runDir, 'explore', 'chaos-traces.json')}`);
+    }
     lines.push(`探索产物：${path.join(runDir, 'explore')} · bug 单：${path.join(runDir, 'bugs')}`);
   }
   if (result.vision.enabled || result.summary.visionChecks > 0) {

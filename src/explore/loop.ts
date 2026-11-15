@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { BrowserContext, Page } from 'playwright';
 import type {
+  ChaosResult,
   Config,
   ExplorerBudgetConfig,
   ExploreBug,
@@ -18,6 +19,7 @@ import { evaluateCoverage } from '../coverage/engine.js';
 import { ensureDir, nowIso, relativeTo, truncate, writeJson } from '../util.js';
 import { attachActivity, type ActivityMonitor } from './activity.js';
 import { describeExplorerAction, executeExplorerAction } from './actions.js';
+import { runChaos } from './chaos.js';
 import { evaluateInvariants } from './invariants.js';
 import { prepareExplorerPage, screenshotBuffer, settle } from './page.js';
 import { planNextStep, type PlannerHistoryItem } from './planner.js';
@@ -27,6 +29,7 @@ import { bufferHash, snapshotPage } from './snapshot.js';
 export interface RunExplorerOptions {
   runId: string;
   budgetOverride?: Partial<ExplorerBudgetConfig>;
+  chaos?: boolean;
   onProgress?: (message: string) => void;
 }
 
@@ -45,8 +48,13 @@ function verdictFor(
   status: ExploreResult['status'],
   findings: ExplorerFinding[],
   reason?: string,
+  chaos?: ChaosResult,
 ): { verdict: Verdict; reasons: string[] } {
-  const deterministic = findings.filter((finding) => finding.source !== 'autonomous');
+  const deterministic = findings.filter(
+    (finding) => finding.source === 'deterministic' || finding.source === 'invariant',
+  );
+  const chaosFindings = findings.filter((finding) => finding.source === 'chaos').length;
+  const autonomousFindings = findings.filter((finding) => finding.source === 'autonomous').length;
   const reasons: string[] = [];
   if (deterministic.length > 0) {
     reasons.push(`探索发现 ${deterministic.length} 个确定性异常（控制台/页面异常/网络失败/不变式）`);
@@ -54,14 +62,23 @@ function verdictFor(
   }
   if (status === 'budget_exhausted') {
     reasons.push(`探索预算耗尽${reason ? `：${reason}` : ''}，覆盖面可能不足`);
-    return { verdict: 'needs_review', reasons };
   }
   if (status === 'failed') {
     reasons.push(`探索未能正常完成${reason ? `：${reason}` : ''}`);
-    return { verdict: 'needs_review', reasons };
   }
-  if (findings.length > 0) {
-    reasons.push(`自主探索发现 ${findings.length} 个异常，需人工复核`);
+  if (autonomousFindings > 0) {
+    reasons.push(`自主探索发现 ${autonomousFindings} 个异常，需人工复核`);
+  }
+  if (chaosFindings > 0) {
+    reasons.push(`混沌探索发现 ${chaosFindings} 个异常，最高只需人工复核`);
+  }
+  if (chaos?.status === 'budget_exhausted') {
+    reasons.push(`混沌探索预算耗尽${chaos.reason ? `：${chaos.reason}` : ''}`);
+  }
+  if (chaos?.status === 'error' || chaos?.status === 'refused') {
+    reasons.push(`混沌探索未正常执行${chaos.reason ? `：${chaos.reason}` : ''}`);
+  }
+  if (reasons.length > 0) {
     return { verdict: 'needs_review', reasons };
   }
   return { verdict: 'pass', reasons: [] };
@@ -104,12 +121,14 @@ export async function runExplorer(
     finding: Omit<ExplorerFinding, 'id'>,
     trigger: FindingTrigger | undefined,
     dedupeKey: string,
+    extra?: Pick<InternalFinding, 'sequence' | 'stateLabel' | 'screenshot'>,
   ): void => {
     if (findingKeys.has(dedupeKey)) return;
     findingKeys.add(dedupeKey);
     internalFindings.push({
       finding: { ...finding, id: `F-${String(internalFindings.length + 1).padStart(3, '0')}` },
       trigger,
+      ...extra,
     });
   };
 
@@ -558,6 +577,48 @@ export async function runExplorer(
     reason = reason ?? '决策模型主动结束探索';
   }
 
+  const chaosRequested = options.chaos ?? explorer.chaos.enabled;
+  const chaosActive = (chaosRequested || explorer.allowCombinations) && status !== 'failed';
+  let chaos: ChaosResult | undefined;
+  if (chaosActive) {
+    try {
+      const output = await runChaos({
+        config,
+        context,
+        runDir,
+        enabled: chaosRequested,
+        steps,
+        onProgress: options.onProgress,
+      });
+      chaos = output.result;
+      for (const draft of output.drafts) {
+        addFinding(draft.finding, draft.trigger, draft.dedupeKey, {
+          sequence: draft.sequence,
+          stateLabel: draft.stateLabel,
+          screenshot: draft.screenshot,
+        });
+      }
+      options.onProgress?.(
+        `混沌探索：${output.result.experiments.length} 个实验 / ${output.result.findings} 个发现 / 状态 ${output.result.status}`,
+      );
+    } catch (error) {
+      chaos = {
+        enabled: true,
+        status: 'error',
+        reason: `混沌探索内部错误：${truncate((error as Error).message, 300)}`,
+        budget: explorer.chaos.budget,
+        usage: { steps: 0, minutes: 0, tokens: 0 },
+        strategies: explorer.chaos.strategies,
+        composer: explorer.allowCombinations,
+        hypotheses: 0,
+        hypothesisErrors: 1,
+        tokens: 0,
+        experiments: [],
+        findings: 0,
+      };
+    }
+  }
+
   const findings = internalFindings.map((item) => item.finding);
   let bugs: ExploreBug[] = [];
   if (internalFindings.length > 0) {
@@ -576,7 +637,7 @@ export async function runExplorer(
     }
   }
 
-  const { verdict, reasons } = verdictFor(status, findings, reason);
+  const { verdict, reasons } = verdictFor(status, findings, reason, chaos);
   const coverage = evaluateCoverage(config, [], { states });
   const finishedAt = nowIso();
 
@@ -615,6 +676,7 @@ export async function runExplorer(
     plannerErrors,
     plannerTokens,
     plannerCostUsd,
+    chaos,
     coverage,
     verdict,
     reasons,

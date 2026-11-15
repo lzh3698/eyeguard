@@ -36,6 +36,9 @@ export interface FindingTrigger {
 export interface InternalFinding {
   finding: ExplorerFinding;
   trigger?: FindingTrigger;
+  sequence?: ExplorerAction[];
+  stateLabel?: string;
+  screenshot?: string;
 }
 
 export interface BuildBugsInput {
@@ -55,6 +58,7 @@ interface ReproBudget {
 type ReproResult = 'reproduced' | 'not_reproduced' | 'budget';
 
 const MAX_PATH = 12;
+const MAX_SEQUENCE = 20;
 const MAX_VERIFIED_BUGS = 8;
 const REPLAY_BUDGET = 24;
 
@@ -224,6 +228,80 @@ async function attemptReplay(input: {
   }
 }
 
+async function attemptSequenceReplay(input: {
+  config: Config;
+  context: BrowserContext;
+  sequence: ExplorerAction[];
+  trigger: FindingTrigger;
+  budget: ReproBudget;
+}): Promise<ReproResult> {
+  if (input.budget.remaining <= 0) return 'budget';
+  input.budget.remaining -= 1;
+  if (input.sequence.length === 0 || input.sequence.length > MAX_SEQUENCE) return 'not_reproduced';
+
+  const { config, context, trigger } = input;
+  const replaySettle = Math.min(config.explorer.settleMs, 300);
+  const page = await context.newPage();
+  const pagesBefore = new Set(context.pages());
+  page.setDefaultTimeout(config.capture.timeoutMs);
+  await prepareExplorerPage(page);
+  const monitor = attachActivity(page, config.capture);
+
+  try {
+    await page.goto(config.baseUrl, { waitUntil: 'load', timeout: config.capture.timeoutMs });
+    await settle(page, 150);
+
+    for (const action of input.sequence) {
+      if (action.kind === 'finish') continue;
+      try {
+        await executeExplorerAction(page, action, config.capture.timeoutMs);
+      } catch {
+        return 'not_reproduced';
+      }
+      await settle(page, replaySettle);
+    }
+
+    if (trigger.signal === 'console_error') {
+      const match = trigger.matchText ?? '';
+      return monitor.result().consoleErrors.some((item) => item.text.includes(match))
+        ? 'reproduced'
+        : 'not_reproduced';
+    }
+    if (trigger.signal === 'page_error') {
+      const match = trigger.matchText ?? '';
+      return monitor.result().pageErrors.some((item) => item.text.includes(match))
+        ? 'reproduced'
+        : 'not_reproduced';
+    }
+    if (trigger.signal === 'network_failure') {
+      const match = trigger.matchText ?? '';
+      return monitor.result().networkFailures.some((item) => item.url.includes(match))
+        ? 'reproduced'
+        : 'not_reproduced';
+    }
+    if (trigger.signal === 'dialog') {
+      const match = trigger.matchText ?? '';
+      return monitor.dialogs().some((item) => item.message.includes(match))
+        ? 'reproduced'
+        : 'not_reproduced';
+    }
+    if (trigger.signal === 'invariant' && trigger.check) {
+      const violations = await evaluateInvariants(page, [trigger.check]);
+      return violations.length > 0 ? 'reproduced' : 'not_reproduced';
+    }
+
+    return 'not_reproduced';
+  } catch {
+    return 'not_reproduced';
+  } finally {
+    monitor.dispose();
+    for (const item of context.pages()) {
+      if (!pagesBefore.has(item)) await item.close().catch(() => undefined);
+    }
+    await page.close().catch(() => undefined);
+  }
+}
+
 function stepDescription(step: ExplorerStep | undefined, action: ExplorerAction): string {
   return step ? `${step.action}` : describeExplorerAction(action);
 }
@@ -238,7 +316,7 @@ export async function buildBugs(input: BuildBugsInput): Promise<ExploreBug[]> {
   let verifiedCount = 0;
 
   for (const [index, cluster] of clusters.entries()) {
-    const { finding, trigger } = cluster;
+    const { finding, trigger, sequence } = cluster;
     const id = `BUG-${String(index + 1).padStart(3, '0')}`;
     const sourceStep = input.steps.find((step) => step.index === finding.stepIndex);
     const originalSteps: string[] = [];
@@ -247,7 +325,62 @@ export async function buildBugs(input: BuildBugsInput): Promise<ExploreBug[]> {
     let verification = 'no_trigger';
     let attempts = 0;
 
-    if (trigger) {
+    if (trigger && sequence && sequence.length > 0) {
+      originalSteps.push(...sequence.map((action) => describeExplorerAction(action)));
+      if (!input.config.explorer.verifyRepro) {
+        verification = 'disabled';
+      } else if (trigger.signal === 'visual') {
+        verification = 'visual_only';
+      } else if (sequence.length > MAX_SEQUENCE) {
+        verification = 'path_truncated';
+      } else if (verifiedCount >= MAX_VERIFIED_BUGS) {
+        verification = 'verification_capped';
+      } else {
+        verifiedCount += 1;
+        const first = await attemptSequenceReplay({
+          config: input.config,
+          context: input.context,
+          sequence,
+          trigger,
+          budget,
+        });
+        attempts += 1;
+        if (first === 'budget') {
+          verification = 'budget_exhausted';
+        } else if (first === 'not_reproduced') {
+          verification = 'not_reproduced';
+        } else {
+          reproducible = true;
+          verification = 'reproduced';
+          let current = [...sequence];
+          let changed = true;
+          while (changed) {
+            changed = false;
+            for (let position = 0; position < current.length; position += 1) {
+              const candidate = [...current.slice(0, position), ...current.slice(position + 1)];
+              if (candidate.length === 0) continue;
+              const result = await attemptSequenceReplay({
+                config: input.config,
+                context: input.context,
+                sequence: candidate,
+                trigger,
+                budget,
+              });
+              attempts += 1;
+              if (result === 'reproduced') {
+                current = candidate;
+                changed = true;
+                break;
+              }
+              if (result === 'budget') break;
+            }
+            if (budget.remaining <= 0) break;
+          }
+          minimizedSteps = current.map((action) => describeExplorerAction(action));
+        }
+        input.onProgress?.(`复现验证 ${id}：${verification}（${attempts} 次重放）`);
+      }
+    } else if (trigger) {
       const probe = trigger.signal === 'dead_button' || trigger.signal === 'action_failed'
         ? executedSteps[trigger.actionDepth]?.actionJson
         : undefined;
@@ -323,13 +456,13 @@ export async function buildBugs(input: BuildBugsInput): Promise<ExploreBug[]> {
       source: finding.source,
       type: finding.type,
       description: finding.description,
-      stateLabel: sourceStep?.stateLabel ?? '未知状态',
+      stateLabel: cluster.stateLabel ?? sourceStep?.stateLabel ?? '未知状态',
       originalSteps,
       minimizedSteps,
       reproducible,
       verification,
       attempts,
-      screenshot: sourceStep?.screenshot ?? sourceStep?.beforeScreenshot,
+      screenshot: cluster.screenshot ?? sourceStep?.screenshot ?? sourceStep?.beforeScreenshot,
       artifact: `bugs/${id}.json`,
       createdAt: nowIso(),
     };

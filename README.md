@@ -1,6 +1,6 @@
-# 火眼 EyeGuard · P2-A
+# 火眼 EyeGuard · P2-B
 
-火眼是一个独立的验收 QA 工具。P0 完成了**确定性基线闭环**，P1 加入**视觉交叉投票、覆盖率门禁、风险预算、成本统计与 MCP Server**，P2-A 再加入**AI 自主探索**：
+火眼是一个独立的验收 QA 工具。P0 完成了**确定性基线闭环**，P1 加入**视觉交叉投票、覆盖率门禁、风险预算、成本统计与 MCP Server**，P2-A 加入**AI 自主探索**，P2-B 再加入**Composer 组合动作与混沌探索**：
 
 - 页面确定性断言（表达式 + 内置短语）；
 - 控制台错误 / 未捕获异常；
@@ -11,9 +11,12 @@
 - 覆盖率不足、风险预算超限时强制阻断；
 - AI 自主探索：看页面 → 决策 → 操作 → 评估，输出状态图、动作轨迹、缺陷与可复现 Bug 单；
 - 探索发现：死按钮、控制台/页面异常、网络失败、布局溢出、视觉缺陷；
+- Composer 组合动作：快速双击、开合切换，暴露重复提交与状态竞争；
+- 混沌探索：输入变异、混沌模式、接缝探测、LLM 破坏性假设，默认关闭、独立预算、发现最高只进入需复核；
+- 混沌轨迹精确重放与贪心最小化，产出可复现 Bug 单；
 - MCP 工具：`run_check` / `run_explore` / `get_report` / `approve_baseline` / `list_projects`。
 
-混沌探索（P2-B）、录屏与游戏/桌面探针（P2-C）尚未实现；在配置里开启会被明确拒绝。
+录屏与游戏/桌面探针（P2-C）尚未实现；在配置里开启 `record_video` 会被明确拒绝。
 
 ---
 
@@ -116,6 +119,7 @@ node scripts\mock-explorer-server.mjs
 | `console` | 结算页提交订单触发控制台错误 | 阻断 |
 | `overflow` | 购物车页面出现横向溢出 | 阻断（不变式违反） |
 | `visual` | 首页出现视觉缺陷 | 需复核（视觉类只做证据登记，不重放） |
+| `chaos` | 探索立即结束，交给混沌策略 | 需复核（配合 1.6 的混沌配置） |
 
 切换方式（两个命令要分开执行，`<mode>` 换成上表第一列）：
 
@@ -126,16 +130,37 @@ curl -X POST http://127.0.0.1:5201/control -H "content-type: application/json" -
 
 > 真实项目把 `explorer.provider` 换成兼容 OpenAI 协议的模型即可；探索会产生真实的 token 费用，建议先设 `budget.max_tokens`。
 
-### 1.6 一键验收
+### 1.6 跑混沌探索演示（P2-B）
+
+演示站点首页有一个“领取优惠券”按钮：领券回调延迟 180ms，且没有进行中锁。快速双击会重复计数，违反“每人限领 1 张”的不变式。
+
+先启动 mock 决策服务（若已启动则复用），把 mock 切到 `chaos` 模式，再用混沌配置运行：
+
+```bat
+curl -X POST http://127.0.0.1:5201/control -H "content-type: application/json" -d "{\"mode\":\"chaos\"}"
+.\eyeguard.cmd explore explorer-site --config examples\explorer-site\eyeguard.chaos.yaml
+```
+
+预期结果 **需复核**（退出码 1），控制台与报告会给出：
+
+- 5 个混沌实验：快速双击、开合切换、接缝探测、混沌模式、LLM 假设；
+- 1 个混沌发现：`invariant_failed`，违反 `coupon-count <= 1`；
+- 1 个可复现 Bug 单，最小步骤为 **双击 #btn-coupon**；
+- 混沌状态 `ran`，默认预算 20 个动作、3 分钟、60000 tokens；
+- 产物 `explore/chaos-traces.json` 与 `explore/chaos/*.png`。
+
+混沌发现即使严重度为 high，也**只进入需复核，不会单独阻断**；真正阻断仍由确定性断言、控制台/网络错误、不变式与门禁负责。
+
+### 1.7 一键验收
 
 ```bat
 .\eyeguard.cmd --version
 npm run acceptance
 ```
 
-（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`。
+（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`。
 
-`acceptance:p1` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`），都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
+`acceptance:p1` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`），都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
 
 ---
 
@@ -145,7 +170,7 @@ npm run acceptance
 | --- | --- |
 | `eyeguard init [--dir <dir>] [--force]` | 生成 `eyeguard.yaml` 与 `.eyeguard/` 目录 |
 | `eyeguard run <project> [--config <path>] [--scene <name>]` | 跑预设场景、出三态结论与报告 |
-| `eyeguard explore <project> [--budget 10m] [--max-steps 20] [--max-tokens 200000]` | AI 自主探索页面，输出状态图、Bug 单与报告 |
+| `eyeguard explore <project> [--budget 10m] [--max-steps 20] [--max-tokens 200000] [--chaos]` | AI 自主探索页面，可选 Composer / 混沌探索，输出状态图、Bug 单与报告 |
 | `eyeguard approve <run_id> <scene> [--force]` | 人工把某次运行的截图批准为新基线 |
 | `eyeguard report <run_id>` | 打印运行摘要与报告路径 |
 | `eyeguard list` | 列出最近的运行记录 |
@@ -155,9 +180,9 @@ npm run acceptance
 
 ---
 
-## 3. 配置（P2-A）
+## 3. 配置（P2-B）
 
-P0/P1 的字段全部保留，P2-A 新增 `explorer`；`gate.risk_budget.max_autonomous_high_issues` 与 `gate.coverage.required_states` 从 P2-A 起真正生效：
+P0/P1 的字段全部保留，P2-A 新增 `explorer`，P2-B 新增 `explorer.chaos`；`gate.risk_budget.max_autonomous_high_issues`、`max_chaos_high_issues` 与 `gate.coverage.required_states` 均已生效：
 
 ```yaml
 project: my-project
@@ -194,7 +219,7 @@ gate:
     max_unknown: 0
     max_visual_conflicts: 0
     max_autonomous_high_issues: 0   # 探索器自主发现的高严重度问题
-    max_chaos_high_issues: 0        # P2-B 预留，当前恒为 0
+    max_chaos_high_issues: 0        # 混沌发现的高严重度问题；省略不熔断，显式写 0 = 零容忍
   coverage:
     required_scenes: [home]
     required_check_types: [deterministic, vision]
@@ -209,11 +234,11 @@ vision:
     dir: .eyeguard/cache/vision
   providers: []
 
-explorer:                      # P2-A 自主探索；用 eyeguard explore 运行
+explorer:                      # P2-A/P2-B 自主探索；用 eyeguard explore 运行
   enabled: false               # true 时必须配置 provider
   goal: 探索核心业务流程，发现死按钮、交互异常与界面缺陷
-  strategy: state-machine      # P2-A 只支持 state-machine
-  allow_combinations: false    # P2-B；为 true 会被拒绝
+  strategy: state-machine      # P2-A/P2-B 只支持 state-machine
+  allow_combinations: true     # Composer 组合动作；为 true 时即使 chaos.enabled=false 也会运行组合实验
   record_video: false          # P2-C；为 true 会被拒绝
   settle_ms: 300               # 每次操作后等待稳定与采集的时长
   max_elements: 40             # 每步喂给决策模型的可交互元素上限
@@ -235,6 +260,15 @@ explorer:                      # P2-A 自主探索；用 eyeguard explore 运行
     pricing:                   # 可选；用于统计探索成本
       input_per_million: 0.15
       output_per_million: 0.6
+  chaos:                       # P2-B 混沌探索；默认关闭
+    enabled: false
+    strategies: [mutation, chaos_mode, seam_probe, llm_hypothesis]
+    max_hypotheses: 2          # 0~5；0 关闭 LLM 假设
+    allow_on_production: false # 非本机 base_url 默认拒绝，必须显式允许
+    budget:
+      max_steps: 20
+      max_minutes: 3
+      max_tokens: 60000
 ```
 
 检查项类型：
@@ -315,6 +349,28 @@ Bug 单：同类问题自动聚类，在全新页面按原路径重放，并做�
 
 `explore` 只做自主探索，不跑 `scenes`；`run` 只跑预设场景，不探索。状态覆盖 `required_states` 按探索实际走过的状态标签统计。
 
+### 5.1 Composer 与混沌探索（P2-B）
+
+Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页和探索结束状态分别开新页，必要时重放探索前缀，再单独执行破坏性实验。每个实验都有独立截图、动作记录与前后采集增量。
+
+| 策略 | 做什么 | 上限（每次运行） |
+| --- | --- | --- |
+| `composer` | 对“领取/提交/加入/切换”等高危按钮快速双击；对非高危按钮做开合切换 | 2 个组合实验 |
+| `seam_probe` | 间隔 120ms 连续点击接缝按钮，暴露重复提交与竞态 | 2 个目标 |
+| `chaos_mode` | 对最后一个可交互元素连续快速点击 3 次 | 1 个目标 |
+| `mutation` | 输入框写入超长电话、超长文本与 `<script>` 片段等边界值 | 2 个输入框 |
+| `llm_hypothesis` | 让决策模型基于截图与元素快照提出至多 `max_hypotheses` 条破坏性假设 | 1 次调用 |
+
+规则与边界：
+
+- 混沌**默认关闭**；`explorer.chaos.enabled=true` 或 CLI `explore --chaos` 开启。Composer 由 `allow_combinations` 单独控制，不依赖 `chaos.enabled`。
+- 混沌有**独立预算**（`chaos.budget`），与探索预算分开计算；`max_steps` 按实际执行动作计数，等待动作也计入。
+- 非本机 `base_url` 默认拒绝混沌运行；确需在生产预发环境运行时显式设置 `allow_on_production: true`。
+- 任何混沌发现的 `source` 都是 `chaos`，**最高只进入需复核**，不会单独把结论变成阻断；若配置了 `max_chaos_high_issues`，超限仍会触发风险熔断。
+- 混沌动作禁止 goto、删除数据、支付、退出登录、上传文件与离开当前站点；LLM 假设的 selector 必须来自页面快照。
+- 每个混沌发现都带完整动作序列；Bug 单用全新页面精确重放，再做贪心最小化，验证状态与 P2-A 相同。
+- 轨迹写入 `explore/chaos-traces.json`，实验截图写入 `explore/chaos/`。
+
 ---
 
 ## 6. 三态规则
@@ -322,14 +378,14 @@ Bug 单：同类问题自动聚类，在全新页面按原路径重放，并做�
 | 结论 | 触发条件 |
 | --- | --- |
 | **可发布** | 确定性检查全过；视觉检查全部一致通过；无控制台/网络错误；基线已批准；差异未超阈值；无 unknown/uncompiled；覆盖率达标；未超风险预算；探索正常结束且无确定性发现 |
-| **需复核** | 首次运行的候选基线；差异超阈值；基线不一致或缺失；未采集截图；视觉低/中严重度失败；视觉冲突或模型 unknown；`allow_unknown: true` 时无法评估的检查；探索有自主发现；探索预算耗尽或探索失败 |
+| **需复核** | 首次运行的候选基线；差异超阈值；基线不一致或缺失；未采集截图；视觉低/中严重度失败；视觉冲突或模型 unknown；`allow_unknown: true` 时无法评估的检查；探索有自主发现；探索预算耗尽或探索失败；混沌发现；混沌预算耗尽、被安全策略拒绝或执行异常 |
 | **阻断** | 确定性断言失败；视觉高严重度失败；控制台错误/未捕获异常；网络失败/4xx/5xx；uncompiled 检查项；`allow_unknown: false` 时无法评估的检查；覆盖率不达标；风险预算超限；场景执行失败；探索发现确定性异常或不变式违反 |
 
 `subjective` 主观项永远列为「人工」，不参与自动通过，也不单独阻断。
 
 覆盖率与风险预算是**整体门禁**：即使所有场景都通过，只要门禁未满足，整体结论也是阻断。
 
-自主探索的结论按「探索器发现 + 探索状态」合成：正常结束且无确定性发现为可发布；有自主发现、预算耗尽或探索内部失败为需复核；任何确定性发现或不变式违反为阻断。
+自主探索的结论按「探索器发现 + 探索状态」合成：正常结束且无确定性发现为可发布；有自主发现、预算耗尽或探索内部失败为需复核；任何确定性发现或不变式违反为阻断。混沌发现单独归入需复核；只有确定性来源（`deterministic` / `invariant`）和预设场景的确定性失败会进入阻断路径。
 
 ---
 
@@ -398,7 +454,7 @@ Bug 单：同类问题自动聚类，在全新页面按原路径重放，并做�
 | 工具 | 作用 |
 | --- | --- |
 | `run_check { project?, scene? }` | 运行预设场景，返回三态结论、短摘要、问题 Top 10、覆盖率/风险、报告路径 |
-| `run_explore { project?, budget?, max_steps? }` | 运行自主探索，返回探索状态、步数/状态/迁移、发现、Bug 单与产物路径；`chaos=true` 会被拒绝（P2-B） |
+| `run_explore { project?, budget?, max_steps?, chaos? }` | 运行自主探索，返回探索状态、步数/状态/迁移、发现、Bug 单、混沌实验与产物路径；`chaos=true` 可强制开启混沌（仍受生产安全策略与独立预算约束） |
 | `get_report { run_id }` | 按运行 ID 返回同样的摘要结构（含探索摘要） |
 | `approve_baseline { scene, run_id?, project?, force? }` | 人工批准基线；省略 `run_id` 时取最近一次包含该场景的运行 |
 | `list_projects {}` | 列出当前配置的项目、场景、视觉状态、探索配置与运行数 |
@@ -434,7 +490,10 @@ Bug 单：同类问题自动聚类，在全新页面按原路径重放，并做�
     explore/
       state-graph.json           # 探索状态图
       action-traces.json         # 每步动作、决策与前后变化
-      findings.json              # 探索发现
+      findings.json              # 探索发现（含混沌发现）
+      chaos-traces.json          # P2-B 混沌实验、预算、假设与发现序列
+      chaos/
+        ch-001-after.png         # 每个混沌实验的落地截图
       steps/
         step-XXX-before.png
         step-XXX-after.png
@@ -442,15 +501,31 @@ Bug 单：同类问题自动聚类，在全新页面按原路径重放，并做�
       BUG-001.json               # 可复现 Bug 单（含路径、最小步骤、验证状态、截图）
 ```
 
-`result.json` 的 schema 版本为 `eyeguard.p2a/1`，包含运行信息、三态结论、逐场景检查、视觉投票、成本、覆盖率、风险预算、采集结果、差异统计、动作序列、探索摘要、证据路径与环境信息。HTML 报告提供统计卡片、覆盖率/风险门禁、视觉对照表、三图并排、状态图、动作轨迹、发现与 Bug 单明细。
+`result.json` 的 schema 版本为 `eyeguard.p2b/1`，包含运行信息、三态结论、逐场景检查、视觉投票、成本、覆盖率、风险预算、采集结果、差异统计、动作序列、探索与混沌摘要、证据路径与环境信息。HTML 报告提供统计卡片、覆盖率/风险门禁、视觉对照表、三图并排、状态图、动作轨迹、混沌实验、发现与 Bug 单明细。
 
 ---
 
-## 11. 验收记录（2026-11-14）
+## 11. 验收记录（2026-11-15）
+
+本轮 P0 / P1 / P2-A / P2-B 全量回归合计 **190/190 通过**，全程串行执行，验收后演示站点与 mock 服务均已回收。
+
+### P2-B
+
+执行 `node scripts/acceptance-p2b.mjs`，结果 **62/62 通过**（本地 mock 决策服务，不产生模型费用）：
+
+| 分组 | 验收项数 | 覆盖内容 |
+| --- | --- | --- |
+| 默认关闭 | 9 | 无 chaos 结果、摘要计数为 0、无混沌产物、报告无混沌章节、覆盖率仍通过 |
+| 混沌运行 | 28 | 5 个实验、4 种策略、LLM 假设、预算用量、chaos 发现与风险用量、可复现 Bug、最小步骤“双击 #btn-coupon”、轨迹结构与发现序列、HTML/Markdown/控制台输出 |
+| 混沌预算 | 9 | `--chaos` 强制开启、4 动作上限、`budget_exhausted`、仍产出 finding、不调用假设模型 |
+| 生产安全 | 3 | 非本机默认拒绝、显式允许、CLI `--chaos` 拦截 |
+| 配置校验 | 3 | 非法策略、`max_hypotheses` 越界、混沌预算越界 |
+| MCP | 8 | 工具清单、`run_explore { chaos: true }`、chaos 摘要、Bug 最小步骤、轨迹绝对路径、`get_report`、`list_projects`、运行落盘 |
+| 进程与端口 | 2 | 站点与 mock 决策服务全部回收 |
 
 ### P2-A
 
-执行 `node scripts/acceptance-p2a.mjs`，结果 **93/93 通过**（本地 mock 决策服务，不产生模型费用，全程串行）：
+执行 `node scripts/acceptance-p2a.mjs`，结果 **91/91 通过**（本地 mock 决策服务，不产生模型费用，全程串行）：
 
 | 分组 | 验收项数 | 覆盖内容 |
 | --- | --- | --- |
@@ -461,9 +536,9 @@ Bug 单：同类问题自动聚类，在全新页面按原路径重放，并做�
 | 视觉缺陷 | 8 | 自主发现、`visual_only`、不做重放 |
 | 决策 JSON 重试 | 9 | 首次非法 JSON 自动重试、token 计数、后续单次调用 |
 | 预算耗尽 | 5 | `budget_exhausted`、需复核、步数上限 |
-| 配置校验 | 4 | 无 provider、`allow_combinations`、`record_video`、`strategy` 被拒绝 |
+| 配置校验 | 3 | 无 provider、`record_video`、`strategy` 被拒绝 |
 | CLI 参数与开关 | 3 | 非法步数、不产生运行、未启用 explorer 被拒绝 |
-| MCP | 8 | 工具列表、chaos 拒绝、`run_explore`、产物绝对路径、`get_report`、`list_projects` |
+| MCP | 7 | 工具列表、`run_explore`、产物绝对路径、`get_report`、`list_projects`、运行落盘 |
 | 进程与端口 | 2 | 站点与 mock 决策服务全部回收 |
 
 ### P1
@@ -495,15 +570,18 @@ Bug 单：同类问题自动聚类，在全新页面按原路径重放，并做�
 
 ### P0 回归
 
-执行 `node scripts/acceptance-p0.mjs`，结果 **17/17 通过**：`init` 三条、候选基线/批准/零误报/三图/报告齐全/改色报差异、控制台/404/uncompiled/unknown 四条阻断、`list`/`report`、忽略区域、端口回收。P1 与 P2-A 改动未破坏 P0 行为。
+执行 `node scripts/acceptance-p0.mjs`，结果 **17/17 通过**：`init` 三条、候选基线/批准/零误报/三图/报告齐全/改色报差异、控制台/404/uncompiled/unknown 四条阻断、`list`/`report`、忽略区域、端口回收。P1、P2-A 与 P2-B 改动未破坏 P0 行为。
 
 ---
 
-## 12. 已知限制（P2-A）
+## 12. 已知限制（P2-B）
 
 - **预设场景的视觉只看最终截图**：没有多帧、悬停/展开等中间态；探索器会给每步前后截图，但仍是离散帧，没有视频级连续性判断。
-- **探索动作有限**：click / fill / press / scroll / wait / goto / finish；没有拖拽、上传、多标签页与 iframe 内操作。
-- **混沌探索未实现**：`allow_combinations=true`、MCP `chaos=true` 会被拒绝（计划 P2-B）。
+- **探索动作有限**：click / dblclick / fill / press / scroll / wait / goto / finish；没有拖拽、上传、多标签页与 iframe 内操作。
+- **混沌是启发式且有上限**：Composer、接缝探测、混沌模式各有固定上限；LLM 假设只调用一次，selector 必须来自快照；预算耗尽会提前停止并把探索结论降为需复核。
+- **混沌发现永不单独阻断**：`source=chaos` 最高只进入需复核，避免把探索噪声当成确定性失败；需要硬约束时配置 `gate.risk_budget.max_chaos_high_issues`。
+- **混沌等待动作也计入预算**：`chaos.budget.max_steps` 统计所有执行动作（含 wait），预算偏小时可能来不及跑到 LLM 假设。
+- **生产环境默认禁止混沌**：非本机 `base_url` 必须显式设置 `allow_on_production: true`；这不能替代备份、灰度与权限控制。
 - **录屏与游戏/桌面探针未实现**：`record_video=true` 会被拒绝（计划 P2-C）。
 - **只有 OpenAI 兼容协议**：决策模型与视觉模型都需要兼容网关。
 - **视觉交叉投票必须两个 provider**：单模型结论一律 unknown，这是刻意的防误报设计。
@@ -511,7 +589,7 @@ Bug 单：同类问题自动聚类，在全新页面按原路径重放，并做�
 - **Bug 最小化是贪心算法**：不保证全局最小；依赖路径可重放，动态数据可能 `not_reproduced`。
 - **死按钮是启发式**：异步慢接口可能误判，可通过调大 `settle_ms` 缓解。
 - **状态指纹不看像素**：同 URL、同 DOM 但内容由 Canvas 绘制的变化可能被合并为一个状态。
-- **探索有真实费用**：每步一次决策调用，建议先设 `budget.max_tokens`。
+- **探索有真实费用**：每步一次决策调用，混沌假设还会额外调用一次；建议先设 `budget.max_tokens` 与 `chaos.budget.max_tokens`。
 - **MCP 一次绑定一个默认配置**：多项目可传 `project` 参数，但没有跨项目聚合视图。
 - **只支持 Web**：桌面窗口、2D/3D 游戏、引擎探针尚未实现。
 - **`expr` 依赖页面 eval**：严格 CSP 的站点会失败（会报错，不会假通过）。
@@ -525,9 +603,9 @@ Bug 单：同类问题自动聚类，在全新页面按原路径重放，并做�
 
 ## 13. 可信边界
 
-P2-A 能做到：确定性回归高置信、控制台/网络/资源错误可阻断、基线差异可追踪、视觉缺陷可交叉验证、模型冲突不冒充通过、覆盖率与风险预算可硬约束、MCP 可被 Agent 直接调用、AI 可自主走通未知路径并给出状态图与可复现 Bug 单。
+P2-B 能做到：确定性回归高置信、控制台/网络/资源错误可阻断、基线差异可追踪、视觉缺陷可交叉验证、模型冲突不冒充通过、覆盖率与风险预算可硬约束、MCP 可被 Agent 直接调用、AI 可自主走通未知路径并给出状态图与可复现 Bug 单、组合动作与混沌策略能在预算内暴露重复提交/状态竞争并给出可最小化的证据。
 
-P2-A 不能做到：替代人工审美终审；在规格写错时给出正确结论；保证截图在任意动态页面上零误报；保证自主探索覆盖所有分支（预算内尽量走新路径）；验证所有 Bug 都能在动态环境中重放。
+P2-B 不能做到：替代人工审美终审；在规格写错时给出正确结论；保证截图在任意动态页面上零误报；保证自主探索或混沌策略覆盖所有分支；保证所有 Bug 都能在动态环境中重放；保证 LLM 假设一定命中真实缺陷。
 
 使用原则：**「可发布」才允许自动放行；「需复核」必须人工看证据；「阻断」必须先修复。**
 
@@ -546,7 +624,7 @@ src/
   diff/           pixelmatch 与忽略区域
   baseline/       基线存储、批准、历史与审批日志
   vision/         Prompt、JSON 校验、provider、缓存、投票
-  explore/        自主探索：快照、决策、动作、状态图、不变式、重放与 Bug 单
+  explore/        自主探索与混沌：快照、决策、动作、状态图、不变式、安全、重放与 Bug 单
   coverage/       覆盖率门禁
   risk/           风险预算
   verdict/        三态结论引擎
@@ -557,17 +635,19 @@ scripts/
   acceptance-p0.mjs
   acceptance-p1.mjs
   acceptance-p2a.mjs
+  acceptance-p2b.mjs
   mock-vision-server.mjs
-  mock-explorer-server.mjs   探索决策模型 mock
+  mock-explorer-server.mjs   探索决策与混沌假设 mock
 examples/demo-site/
   server.mjs      静态服务
   eyeguard.yaml   正常演示配置
   eyeguard.selftest.yaml  阻断路径演示
 examples/explorer-site/
   server.mjs      轻舟小店演示站点
-  eyeguard.yaml   自主探索演示配置
+  eyeguard.yaml   自主探索演示配置（混沌默认关闭）
+  eyeguard.chaos.yaml  混沌探索演示配置（含优惠券接缝 bug）
 ```
 
 构建：`.\build.cmd`（或把 `.tools/node` 加入 PATH 后 `npm run build`）。
 
-下一步 P2-B / P2-C：混沌探索与动作组合、录屏、游戏/桌面探针、多帧视觉与 Critic。
+下一步 P2-C：录屏、游戏/桌面探针、多帧视觉与 Critic。

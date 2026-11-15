@@ -50,6 +50,7 @@ export interface RunProjectOptions {
   sceneName?: string;
   exploreOnly?: boolean;
   explorerBudget?: Partial<ExplorerBudgetConfig>;
+  chaos?: boolean;
   onProgress?: (message: string) => void;
 }
 
@@ -556,6 +557,7 @@ export async function runProject(
           explore = await runExplorer(config, context, runDir, {
             runId,
             budgetOverride: options.explorerBudget,
+            chaos: options.chaos,
             onProgress: options.onProgress,
           });
           options.onProgress?.(
@@ -615,7 +617,9 @@ export async function runProject(
       (sum, scene) => sum + scene.checks.filter((check) => check.status === 'fail').length,
       0,
     ) + (explore
-      ? explore.findings.filter((finding) => finding.source !== 'autonomous').length
+      ? explore.findings.filter(
+        (finding) => finding.source === 'deterministic' || finding.source === 'invariant',
+      ).length
       : 0),
     consoleErrors: sceneResults.reduce(
       (sum, scene) => sum + scene.capture.consoleErrors.length + scene.capture.pageErrors.length,
@@ -666,9 +670,11 @@ export async function runProject(
       ? explore.findings.filter((finding) => finding.source === 'autonomous').length
       : 0,
     invariantFailures: explore
-      ? explore.findings.filter(
-        (finding) => finding.type === 'horizontal_overflow' || finding.type === 'invariant_failed',
-      ).length
+      ? explore.findings.filter((finding) => finding.source === 'invariant').length
+      : 0,
+    chaosExperiments: explore?.chaos?.experiments.length ?? 0,
+    chaosFindings: explore
+      ? explore.findings.filter((finding) => finding.source === 'chaos').length
       : 0,
   };
 
@@ -681,7 +687,7 @@ export async function runProject(
   }
 
   const result: RunResult = {
-    schemaVersion: 'eyeguard.p2a/1',
+    schemaVersion: 'eyeguard.p2b/1',
     runId,
     project: config.project,
     createdAt,
@@ -716,6 +722,9 @@ export async function runProject(
           actionTracesJson: 'explore/action-traces.json',
           findingsJson: 'explore/findings.json',
           bugsDir: 'bugs',
+          ...(explore.chaos
+            ? { chaosTracesJson: 'explore/chaos-traces.json' }
+            : {}),
         }
         : {}),
     },

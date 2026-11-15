@@ -134,4 +134,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const strip = document.querySelector('#overflow-strip');
     if (strip) strip.hidden = false;
   }
+
+  const couponButton = document.querySelector('#btn-coupon');
+  const couponCount = document.querySelector('#coupon-count');
+  if (couponButton && couponCount) {
+    let claims = 0;
+    couponButton.addEventListener('click', () => {
+      // 领券请求模拟 180ms 延迟；缺少进行中锁，快速双击会重复计数
+      setTimeout(() => {
+        claims += 1;
+        couponCount.textContent = String(claims);
+      }, 180);
+    });
+  }
 });

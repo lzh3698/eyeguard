@@ -216,6 +216,23 @@ const SOURCE_LABEL: Record<string, string> = {
   autonomous: '自主发现',
   deterministic: '确定性',
   invariant: '不变式',
+  chaos: '混沌发现',
+};
+
+const CHAOS_STRATEGY_LABEL: Record<string, string> = {
+  composer: '组合动作',
+  mutation: '输入变异',
+  chaos_mode: '混沌模式',
+  seam_probe: '接缝探测',
+  llm_hypothesis: 'LLM 假设',
+};
+
+const CHAOS_STATUS_LABEL: Record<string, string> = {
+  ran: '已完成',
+  budget_exhausted: '预算耗尽',
+  skipped: '跳过',
+  refused: '拒绝执行',
+  error: '执行异常',
 };
 
 const EXPLORE_STATUS_LABEL: Record<string, string> = {
@@ -311,6 +328,42 @@ function renderExplore(result: RunResult): string {
     .map((step) => `<a href="${escapeHtml(step.screenshot!)}" target="_blank">第 ${step.index} 步</a>`)
     .join(' · ');
 
+  const chaosHtml = explore.chaos
+    ? (() => {
+      const chaos = explore.chaos;
+      const chaosClass = chaos.status === 'ran'
+        ? 'ok'
+        : chaos.status === 'budget_exhausted' || chaos.status === 'skipped'
+          ? 'warn'
+          : 'bad';
+      const experimentRows = chaos.experiments.length > 0
+        ? chaos.experiments.map((experiment) => `
+          <tr class="${experiment.ok ? '' : 'failed'}">
+            <td class="mono">${escapeHtml(experiment.id)}</td>
+            <td>${escapeHtml(CHAOS_STRATEGY_LABEL[experiment.strategy] ?? experiment.strategy)}</td>
+            <td>${escapeHtml(experiment.title)}</td>
+            <td>${experiment.ok ? escapeHtml(experiment.stateLabel) : `失败：${escapeHtml(truncate(experiment.error ?? '', 160))}`}</td>
+            <td>${escapeHtml(experiment.actions.join(' → ') || '-')}</td>
+            <td>${experiment.findingCount}</td>
+            <td>${experiment.screenshot ? `<a href="${escapeHtml(experiment.screenshot)}" target="_blank">截图</a>` : '-'}</td>
+          </tr>`).join('')
+        : '<tr><td colspan="7" class="muted">没有执行混沌实验。</td></tr>';
+      return `
+    <h3>混沌探索 <span class="chip ${chaosClass}">${escapeHtml(CHAOS_STATUS_LABEL[chaos.status] ?? chaos.status)}</span></h3>
+    ${chaos.reason ? `<p class="muted">${escapeHtml(chaos.reason)}</p>` : ''}
+    <div class="explore-facts">
+      <div><span class="label">预算</span><span>${chaos.usage.steps} / ${chaos.budget.maxSteps} 个动作 · ${chaos.usage.minutes} / ${chaos.budget.maxMinutes} 分钟 · ${chaos.usage.tokens} / ${chaos.budget.maxTokens} tokens</span></div>
+      <div><span class="label">策略</span><span>${escapeHtml(chaos.strategies.map((strategy) => CHAOS_STRATEGY_LABEL[strategy] ?? strategy).join('、') || '无')}${chaos.composer ? ' · 组合动作' : ''}</span></div>
+      <div><span class="label">假设</span><span>${chaos.hypotheses} 条（失败 ${chaos.hypothesisErrors}） · ${chaos.tokens} tokens · ${formatCost(chaos.costUsd)}</span></div>
+      <div><span class="label">结论</span><span>混沌发现 ${chaos.findings} 项，最高只进入需复核</span></div>
+    </div>
+    <table class="checks">
+      <thead><tr><th>ID</th><th>策略</th><th>实验</th><th>状态</th><th>动作</th><th>新发现</th><th>证据</th></tr></thead>
+      <tbody>${experimentRows}</tbody>
+    </table>`;
+    })()
+    : '';
+
   return `
   <section class="explore">
     <header class="explore-head">
@@ -325,7 +378,8 @@ function renderExplore(result: RunResult): string {
       <div><span class="label">状态图</span><span>${explore.states.length} 节点 · ${explore.edges.length} 迁移 · ${explore.steps.length} 步动作</span></div>
       <div><span class="label">决策</span><span>${explore.plannerCalls} 次调用（失败 ${explore.plannerErrors}） · ${formatCost(explore.plannerCostUsd)}</span></div>
       <div><span class="label">发现</span><span>${explore.findings.length} 项问题 · ${explore.bugs.length} 个 bug 单（可复现 ${reproducible}）</span></div>
-      <div><span class="label">产物</span><span><code>explore/state-graph.json</code> · <code>explore/action-traces.json</code> · <code>bugs/</code></span></div>
+      ${explore.chaos ? `<div><span class="label">混沌</span><span>${explore.chaos.experiments.length} 个实验 · ${explore.chaos.findings} 个发现 · 假设 ${explore.chaos.hypotheses}（失败 ${explore.chaos.hypothesisErrors}）</span></div>` : ''}
+      <div><span class="label">产物</span><span><code>explore/state-graph.json</code> · <code>explore/action-traces.json</code>${explore.chaos ? ' · <code>explore/chaos-traces.json</code>' : ''} · <code>bugs/</code></span></div>
     </div>
     ${explore.reasons.length > 0 ? `<ul class="reasons">${explore.reasons.map((reason) => `<li>${escapeHtml(reason)}</li>`).join('')}</ul>` : ''}
     <h3>Bug 单</h3>
@@ -349,6 +403,7 @@ function renderExplore(result: RunResult): string {
       </table>
       ${shotLinks ? `<p class="muted">截图：${shotLinks}</p>` : ''}
     </details>
+    ${chaosHtml}
   </section>`;
 }
 
@@ -416,6 +471,13 @@ export function renderHtml(result: RunResult): string {
       { label: '探索 Bug', value: `${result.explore.bugs.length}（可复现 ${result.explore.bugs.filter((bug) => bug.reproducible).length}）` },
       { label: '自主发现', value: String(result.explore.findings.length) },
     );
+    if (result.explore.chaos) {
+      stats.push({
+        label: '混沌实验 / 发现',
+        value: `${result.summary.chaosExperiments} / ${result.summary.chaosFindings}`,
+        hint: '混沌发现最高需复核',
+      });
+    }
   }
   const statCards = stats.map((stat) => `
     <div class="stat">
@@ -435,7 +497,7 @@ export function renderHtml(result: RunResult): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>火眼 P2-A 报告 · ${escapeHtml(result.project)} · ${result.verdictLabel}</title>
+<title>火眼 P2-B 报告 · ${escapeHtml(result.project)} · ${result.verdictLabel}</title>
 <style>
 :root{
   --bg:#f5f6f7;--card:#ffffff;--ink:#1f2933;--muted:#6b7280;--line:#e4e7eb;
@@ -561,13 +623,13 @@ footer p{margin:6px 0}
 <body>
 <header class="top">
   <div class="wrap">
-    <div class="brand">火眼 <span>EyeGuard · P2-A</span></div>
+    <div class="brand">火眼 <span>EyeGuard · P2-B</span></div>
     <div class="run" title="${escapeHtml(result.runId)}">${escapeHtml(result.runId)}</div>
   </div>
 </header>
 <main class="wrap">
   <section class="hero ${verdictClass(result.verdict)}">
-    <div class="kicker">确定性基线 + 视觉交叉投票 + 自主探索验收报告</div>
+    <div class="kicker">确定性基线 + 视觉交叉投票 + 自主探索 + 混沌探索验收报告</div>
     <h1>${escapeHtml(result.project)}</h1>
     <div class="verdict ${verdictClass(result.verdict)}">${result.verdictLabel}</div>
     <p class="meta">
@@ -586,8 +648,8 @@ footer p{margin:6px 0}
 <footer>
   <div class="wrap">
     <p>可发布 = 确定性检查全过 + 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 覆盖率达标 + 风险预算内 + 自主探索无确定性/不变式问题且未超预算。</p>
-    <p>需复核 = 候选基线、差异超阈值、视觉冲突/unknown、比对异常、自主发现、探索预算耗尽/失败；阻断 = 断言失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、探索确定性/不变式问题、覆盖率不达标、风险预算熔断、运行失败。</p>
-    <p>P2-A 已包含 AI 自主探索（状态机策略、状态图、异常复现）；未包含混沌探索、Critic 审美评分与桌面/游戏/视频/2D/3D 探针。视觉模型只做筛查，不参与主观审美终审；报告中的「人工」项需人工终审。</p>
+    <p>需复核 = 候选基线、差异超阈值、视觉冲突/unknown、比对异常、自主发现、混沌发现、混沌/探索预算耗尽或执行异常；阻断 = 断言失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、探索确定性/不变式问题、覆盖率不达标、风险预算熔断、运行失败。</p>
+    <p>P2-B 已包含 AI 自主探索、Composer 组合动作与四层混沌探索（默认关闭、独立预算、非本机需显式允许、发现最高需复核）；未包含 Critic 审美评分与桌面/游戏/视频/2D/3D 探针。视觉模型只做筛查，不参与主观审美终审；报告中的「人工」项需人工终审。</p>
   </div>
 </footer>
 </body>

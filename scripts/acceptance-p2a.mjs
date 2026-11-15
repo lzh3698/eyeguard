@@ -227,7 +227,7 @@ function checkBasics(label, run, expected) {
   const { result, proc } = run;
   record(`${label} 退出码`, proc.status === expected.exit, `实际 ${proc.status}`);
   record(`${label} 总结论`, result.verdict === expected.verdict, result.verdict);
-  record(`${label} schema`, result.schemaVersion === 'eyeguard.p2a/1', String(result.schemaVersion));
+  record(`${label} schema`, result.schemaVersion === 'eyeguard.p2b/1', String(result.schemaVersion));
   record(`${label} 探索状态`, result.explore?.status === expected.status, String(result.explore?.status));
   record(`${label} 探索结论`, result.explore?.verdict === expected.exploreVerdict, String(result.explore?.verdict));
   return true;
@@ -380,23 +380,6 @@ scenes: []
       expect: '必须配置 explorer.provider',
     },
     {
-      name: 'allow-combinations',
-      yaml: `project: invalid-allow-combinations
-type: web
-base_url: ${siteUrl}
-explorer:
-  enabled: true
-  allow_combinations: true
-  provider:
-    name: mock
-    kind: openai-compatible
-    model: mock
-    base_url: ${mockBase}
-scenes: []
-`,
-      expect: 'allow_combinations',
-    },
-    {
       name: 'record-video',
       yaml: `project: invalid-record-video
 type: web
@@ -471,10 +454,6 @@ async function scenarioMcp() {
     const names = tools.tools.map((tool) => tool.name).sort();
     record('MCP 暴露 run_explore', names.includes('run_explore'), names.join(', '));
 
-    const chaos = await client.callTool({ name: 'run_explore', arguments: { chaos: true } });
-    record('MCP 拒绝 chaos', chaos.isError === true && String(chaos.content?.[0]?.text).includes('P2-B'),
-      tail(chaos.content?.[0]?.text, 120));
-
     const response = await client.callTool(
       { name: 'run_explore', arguments: { max_steps: 6 } },
       undefined,
@@ -504,7 +483,9 @@ async function scenarioMcp() {
     const project = projectPayload.projects?.[0] ?? {};
     record('MCP list_projects 含 explorer', project.explorer_enabled === true
       && project.explorer_strategy === 'state-machine'
-      && project.explorer_budget?.maxSteps === 12, JSON.stringify(project.explorer_budget));
+      && project.explorer_budget?.maxSteps === 12
+      && project.allow_combinations === false
+      && project.chaos_enabled === false, JSON.stringify(project.explorer_budget));
 
     const after = await listRunDirs();
     record('MCP run_explore 产生运行', after.filter((name) => !before.has(name)).length === 1);

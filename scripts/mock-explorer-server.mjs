@@ -26,6 +26,29 @@ function extractUserText(body) {
   return chunks.join('\n');
 }
 
+function extractSystemText(body) {
+  const chunks = [];
+  for (const message of body?.messages ?? []) {
+    if (message.role !== 'system') continue;
+    if (typeof message.content === 'string') chunks.push(message.content);
+  }
+  return chunks.join('\n');
+}
+
+function hypothesisResponse(text) {
+  if (!text.includes('selector=#btn-coupon')) return { hypotheses: [] };
+  return {
+    hypotheses: [{
+      title: '重复领取新客券',
+      reason: '领券按钮带延迟回调，快速双击可能重复计数',
+      actions: [
+        { type: 'dblclick', selector: '#btn-coupon' },
+        { type: 'wait', ms: 400 },
+      ],
+    }],
+  };
+}
+
 function parsePrompt(text) {
   const url = text.match(/当前 URL：(.+)/)?.[1]?.trim() ?? '';
   const selectors = new Set([...text.matchAll(/selector=(\S+)/g)].map((match) => match[1]));
@@ -86,6 +109,10 @@ function plan(mode, prompt) {
   const finish = (extra = {}) => ({ action: { type: 'finish' }, state_label: stateLabel, ...extra });
 
   const effective = mode === 'malformed' ? 'happy' : mode;
+
+  if (effective === 'chaos') {
+    return finish();
+  }
 
   if (effective === 'dead') {
     if ((pathname === '/' || pathname === '/index.html')
@@ -200,6 +227,13 @@ const server = http.createServer((req, res) => {
       }
       const text = extractUserText(body);
       state.lastUrl = text.match(/当前 URL：(.+)/)?.[1]?.trim() ?? '';
+
+      if (extractSystemText(body).includes('混沌假设生成器')) {
+        state.lastAction = 'chaos-hypothesis';
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(completion(JSON.stringify(hypothesisResponse(text)))));
+        return;
+      }
 
       if (state.mode === 'malformed' && !state.malformedSent) {
         state.malformedSent = true;

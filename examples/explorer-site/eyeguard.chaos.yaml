@@ -1,0 +1,75 @@
+# 火眼 EyeGuard · 混沌探索演示项目（P2-B）
+# 启动 mock 决策服务：node scripts/mock-explorer-server.mjs
+# 切换 mock 到混沌模式：curl -X POST http://127.0.0.1:5201/control -H "content-type: application/json" -d "{\"mode\":\"chaos\"}"
+# 运行：node dist/cli/index.js explore explorer-site --config examples/explorer-site/eyeguard.chaos.yaml
+# 预期：需复核；发现优惠券可重复领取，Bug 最小步骤为「双击 #btn-coupon」
+
+project: explorer-site
+type: web
+base_url: http://127.0.0.1:5183
+start_command: node server.mjs
+ready_wait_ms: 60000
+browser: msedge
+headless: true
+viewport:
+  width: 1280
+  height: 720
+
+baseline:
+  dir: .eyeguard/baselines
+  require_approval: true
+  drift_alert_runs: 3
+
+diff:
+  pixel_threshold: 0.001
+  pixelmatch_threshold: 0.1
+  ignore_regions: []
+
+capture:
+  console_errors: true
+  network_failures: true
+  ignore_network_patterns: []
+  full_page: false
+  stabilize: true
+  timeout_ms: 45000
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+explorer:
+  enabled: true
+  goal: 用组合动作与混沌策略暴露状态竞争、重复提交与边界输入问题
+  strategy: state-machine
+  allow_combinations: true
+  record_video: false
+  settle_ms: 300
+  max_elements: 40
+  verify_repro: true
+  invariant_checks:
+    - no_horizontal_overflow
+    - "expr:Number(document.querySelector('#coupon-count')?.textContent||0)<=1"
+  budget:
+    max_steps: 12
+    max_minutes: 5
+    max_tokens: 100000
+  provider:
+    name: explorer-mock
+    kind: openai-compatible
+    model: mock-explorer
+    base_url: http://127.0.0.1:5201
+    timeout_ms: 30000
+    max_tokens: 800
+    temperature: 0
+  chaos:
+    enabled: true
+    strategies: [mutation, chaos_mode, seam_probe, llm_hypothesis]
+    max_hypotheses: 2
+    allow_on_production: false
+    budget:
+      max_steps: 40
+      max_minutes: 4
+      max_tokens: 60000
+
+scenes: []

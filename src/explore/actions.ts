@@ -11,6 +11,9 @@ export async function executeExplorerAction(
     case 'click':
       await page.locator(action.selector!).first().click({ timeout: timeoutMs });
       return;
+    case 'dblclick':
+      await page.locator(action.selector!).first().dblclick({ timeout: timeoutMs });
+      return;
     case 'fill':
       await page.locator(action.selector!).first().fill(action.value ?? '', { timeout: timeoutMs });
       return;
@@ -37,6 +40,8 @@ export function describeExplorerAction(action: ExplorerAction): string {
   switch (action.kind) {
     case 'click':
       return `点击 ${action.selector}`;
+    case 'dblclick':
+      return `双击 ${action.selector}`;
     case 'fill':
       return `填写 ${action.selector} = "${truncate(action.value ?? '', 40)}"`;
     case 'press':

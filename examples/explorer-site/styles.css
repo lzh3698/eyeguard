@@ -103,6 +103,19 @@ p { margin: 0 0 14px; }
   padding: 18px 20px;
 }
 
+.coupon {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px dashed var(--line);
+  font-size: 14px;
+}
+
+.coupon b { color: var(--warn); }
+
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));

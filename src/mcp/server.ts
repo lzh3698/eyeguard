@@ -6,11 +6,12 @@ import { z } from 'zod';
 import { loadConfig } from '../config/load.js';
 import { runProject } from '../run.js';
 import { parseBudgetDuration } from '../explore/budget.js';
+import { chaosSafetyError } from '../explore/safety.js';
 import { approveSceneBaseline, readRunResult } from '../baseline/approve.js';
 import type { Config, ExplorerBudgetConfig, RunResult } from '../types.js';
 import { fileExists, truncate } from '../util.js';
 
-const VERSION = '0.3.0';
+const VERSION = '0.4.0';
 
 function toolText(payload: unknown): { content: Array<{ type: 'text'; text: string }> } {
   return { content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }] };
@@ -110,13 +111,40 @@ function summarizeRun(result: RunResult, runDir: string): Record<string, unknown
             id: bug.id,
             title: bug.title,
             severity: bug.severity,
+            source: bug.source,
             reproducible: bug.reproducible,
             verification: bug.verification,
             attempts: bug.attempts,
-            steps: bug.minimizedSteps,
+            original_steps: bug.originalSteps,
+            minimized_steps: bug.minimizedSteps,
             artifact: path.join(runDir, bug.artifact),
             screenshot: bug.screenshot ? path.join(runDir, bug.screenshot) : null,
           })),
+          chaos: result.explore.chaos
+            ? {
+                enabled: result.explore.chaos.enabled,
+                status: result.explore.chaos.status,
+                reason: result.explore.chaos.reason ?? null,
+                composer: result.explore.chaos.composer,
+                strategies: result.explore.chaos.strategies,
+                experiments: result.explore.chaos.experiments.length,
+                findings: result.explore.chaos.findings,
+                hypotheses: result.explore.chaos.hypotheses,
+                hypothesis_errors: result.explore.chaos.hypothesisErrors,
+                tokens: result.explore.chaos.tokens,
+                cost_usd: result.explore.chaos.costUsd ?? null,
+                usage: result.explore.chaos.usage,
+                budget: result.explore.chaos.budget,
+                top_experiments: result.explore.chaos.experiments.slice(0, 10).map((experiment) => ({
+                  id: experiment.id,
+                  strategy: experiment.strategy,
+                  title: experiment.title,
+                  actions: experiment.actions,
+                  finding_count: experiment.findingCount,
+                  screenshot: experiment.screenshot ? path.join(runDir, experiment.screenshot) : null,
+                })),
+              }
+            : null,
           reasons: result.explore.reasons.slice(0, 8).map((reason) => truncate(reason, 300)),
           artifacts: {
             explore_dir: path.join(runDir, 'explore'),
@@ -124,6 +152,9 @@ function summarizeRun(result: RunResult, runDir: string): Record<string, unknown
             action_traces: path.join(runDir, 'explore', 'action-traces.json'),
             findings: path.join(runDir, 'explore', 'findings.json'),
             bugs_dir: path.join(runDir, 'bugs'),
+            ...(result.explore.chaos
+              ? { chaos_traces: path.join(runDir, 'explore', 'chaos-traces.json') }
+              : {}),
           },
         }
       : null,
@@ -210,22 +241,23 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
     'run_explore',
     {
       title: '运行 AI 自主探索',
-      description: '以状态机策略自主探索 Web 应用，返回状态图规模、探索发现、可复现 bug 单和证据路径。需要在 eyeguard.yaml 中启用 explorer。P2-A 不支持混沌探索。',
+      description: '以状态机策略自主探索 Web 应用，可选组合动作与四层混沌探索，返回状态图规模、探索发现、可复现 bug 单和证据路径。需要在 eyeguard.yaml 中启用 explorer。',
       inputSchema: {
         project: z.string().optional().describe('项目名或 eyeguard.yaml 路径；省略则使用 MCP 启动时的配置'),
         budget: z.string().optional().describe('探索时长预算，如 10m / 90s；省略则用配置值'),
         max_steps: z.number().int().min(1).max(1000).optional().describe('最多探索步数；省略则用配置值'),
-        chaos: z.boolean().optional().describe('混沌探索；P2-A 未实现，传 true 会报错'),
+        chaos: z.boolean().optional().describe('开启混沌探索；省略则读取 explorer.chaos.enabled；传 false 强制关闭'),
       },
     },
     async ({ project, budget, max_steps, chaos }) => {
       try {
-        if (chaos === true) {
-          throw new Error('P2-A 尚未实现混沌探索（计划 P2-B）；请省略 chaos 或传 false');
-        }
         const config = await resolveConfig(defaultConfig, project);
         if (!config.explorer.enabled) {
           throw new Error('当前项目未启用自主探索：请在 eyeguard.yaml 中设置 explorer.enabled: true 并配置 provider');
+        }
+        if (chaos === true) {
+          const safety = chaosSafetyError(config, true);
+          if (safety) throw new Error(safety);
         }
         const explorerBudget: Partial<ExplorerBudgetConfig> = {};
         if (budget) explorerBudget.maxMinutes = parseBudgetDuration(budget);
@@ -233,6 +265,7 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
         const { result, runDir } = await serialize(() => runProject(config, {
           exploreOnly: true,
           explorerBudget: Object.keys(explorerBudget).length > 0 ? explorerBudget : undefined,
+          chaos,
           onProgress: (message) => console.error(`[eyeguard] ${message}`),
         }));
         return toolText(summarizeRun(result, runDir));
@@ -318,6 +351,10 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
             explorer_enabled: defaultConfig.explorer.enabled,
             explorer_strategy: defaultConfig.explorer.strategy,
             explorer_budget: defaultConfig.explorer.enabled ? defaultConfig.explorer.budget : null,
+            allow_combinations: defaultConfig.explorer.allowCombinations,
+            chaos_enabled: defaultConfig.explorer.chaos.enabled,
+            chaos_strategies: defaultConfig.explorer.chaos.strategies,
+            chaos_budget: defaultConfig.explorer.chaos.enabled ? defaultConfig.explorer.chaos.budget : null,
             runs: runCount,
           }],
         });

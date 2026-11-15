@@ -14,7 +14,9 @@ export function evaluateRiskBudget(
 ): RiskBudgetReport {
   const limits = config.gate.riskBudget;
   const deterministicFindings = explore
-    ? explore.findings.filter((finding) => finding.source !== 'autonomous').length
+    ? explore.findings.filter(
+      (finding) => finding.source === 'deterministic' || finding.source === 'invariant',
+    ).length
     : 0;
   const usage = {
     deterministicFailures: scenes.reduce(
@@ -33,7 +35,11 @@ export function evaluateRiskBudget(
         (finding) => finding.source === 'autonomous' && finding.severity === 'high',
       ).length
       : 0,
-    chaosHighIssues: 0,
+    chaosHighIssues: explore
+      ? explore.findings.filter(
+        (finding) => finding.source === 'chaos' && finding.severity === 'high',
+      ).length
+      : 0,
   };
 
   const reasons: string[] = [];

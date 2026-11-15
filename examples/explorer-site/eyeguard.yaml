@@ -1,7 +1,8 @@
-# 火眼 EyeGuard · 自主探索演示项目（P2-A）
+# 火眼 EyeGuard · 自主探索演示项目（P2-A / P2-B 基础）
 # 启动演示站点：node examples/explorer-site/server.mjs
 # 启动 mock 决策服务：node scripts/mock-explorer-server.mjs
 # 运行探索：node dist/cli/index.js explore explorer-site --config examples/explorer-site/eyeguard.yaml
+# 混沌探索演示：改用 eyeguard.chaos.yaml，并把 mock 切到 chaos 模式
 
 project: explorer-site
 type: web
@@ -66,5 +67,14 @@ explorer:
     timeout_ms: 30000
     max_tokens: 800
     temperature: 0
+  chaos:
+    enabled: false
+    strategies: [mutation, chaos_mode, seam_probe, llm_hypothesis]
+    max_hypotheses: 2
+    allow_on_production: false
+    budget:
+      max_steps: 20
+      max_minutes: 3
+      max_tokens: 60000
 
 scenes: []

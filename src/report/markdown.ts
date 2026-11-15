@@ -177,6 +177,15 @@ const FINDING_SOURCE_LABEL: Record<string, string> = {
   autonomous: '自主发现',
   deterministic: '确定性',
   invariant: '不变式',
+  chaos: '混沌发现',
+};
+
+const CHAOS_STRATEGY_LABEL: Record<string, string> = {
+  composer: '组合动作',
+  mutation: '输入变异',
+  chaos_mode: '混沌模式',
+  seam_probe: '接缝探测',
+  llm_hypothesis: 'LLM 假设',
 };
 
 const VERIFICATION_LABEL: Record<string, string> = {
@@ -221,9 +230,10 @@ function renderExplore(result: RunResult): string {
   const autonomous = explore.findings.filter((finding) => finding.source === 'autonomous').length;
   const deterministic = explore.findings.filter((finding) => finding.source === 'deterministic').length;
   const invariant = explore.findings.filter((finding) => finding.source === 'invariant').length;
+  const chaosFindings = explore.findings.filter((finding) => finding.source === 'chaos').length;
   const reproducible = explore.bugs.filter((bug) => bug.reproducible).length;
-  lines.push(`- 发现：${explore.findings.length} 个（自主 ${autonomous} / 确定性 ${deterministic} / 不变式 ${invariant}）· bug 单 ${explore.bugs.length} 个（可复现 ${reproducible}）`);
-  lines.push(`- 产物：\`explore/state-graph.json\` · \`explore/action-traces.json\` · \`explore/findings.json\` · \`bugs/\``);
+  lines.push(`- 发现：${explore.findings.length} 个（自主 ${autonomous} / 确定性 ${deterministic} / 不变式 ${invariant} / 混沌 ${chaosFindings}）· bug 单 ${explore.bugs.length} 个（可复现 ${reproducible}）`);
+  lines.push(`- 产物：\`explore/state-graph.json\` · \`explore/action-traces.json\` · \`explore/findings.json\`${explore.chaos ? ' · `explore/chaos-traces.json`' : ''} · \`bugs/\``);
   if (explore.reasons.length > 0) {
     lines.push('- 探索结论原因：');
     for (const reason of explore.reasons) lines.push(`  - ${reason}`);
@@ -272,6 +282,37 @@ function renderExplore(result: RunResult): string {
   }
   lines.push('');
 
+  if (explore.chaos) {
+    const chaos = explore.chaos;
+    const statusLabel = {
+      ran: '已完成',
+      budget_exhausted: '预算耗尽',
+      skipped: '跳过',
+      refused: '拒绝执行',
+      error: '执行异常',
+    }[chaos.status] ?? chaos.status;
+    lines.push('### 混沌探索');
+    lines.push('');
+    lines.push(`- 状态：${statusLabel}${chaos.reason ? `（${chaos.reason}）` : ''}`);
+    lines.push(`- 预算用量：${chaos.usage.steps} / ${chaos.budget.maxSteps} 个动作 · ${chaos.usage.minutes} / ${chaos.budget.maxMinutes} 分钟 · ${chaos.usage.tokens} / ${chaos.budget.maxTokens} tokens`);
+    lines.push(`- 策略：${chaos.strategies.map((strategy) => CHAOS_STRATEGY_LABEL[strategy] ?? strategy).join('、') || '无'}${chaos.composer ? ' · 组合动作已开启' : ''}`);
+    lines.push(`- LLM 假设：${chaos.hypotheses} 条（生成失败 ${chaos.hypothesisErrors}）· ${chaos.tokens} tokens · 成本 ${formatCost(chaos.costUsd)}`);
+    lines.push(`- 结论上限：混沌发现只进入需复核，不直接阻断`);
+    lines.push('');
+    if (chaos.experiments.length === 0) {
+      lines.push('（没有执行混沌实验）');
+    } else {
+      lines.push('| ID | 策略 | 实验 | 状态 | 动作 | 新发现 | 截图 |');
+      lines.push('| --- | --- | --- | --- | --- | --- | --- |');
+      for (const experiment of chaos.experiments) {
+        lines.push(
+          `| ${experiment.id} | ${CHAOS_STRATEGY_LABEL[experiment.strategy] ?? experiment.strategy} | ${markdownCell(experiment.title)} | ${experiment.ok ? `${experiment.stateLabel}` : `失败：${markdownCell(truncate(experiment.error ?? '', 120))}`} | ${experiment.actions.map(markdownCell).join(' → ') || '-'} | ${experiment.findingCount} | ${experiment.screenshot ? `[截图](${experiment.screenshot})` : '-'} |`,
+        );
+      }
+    }
+    lines.push('');
+  }
+
   lines.push('### 探索发现');
   lines.push('');
   if (explore.findings.length === 0) {
@@ -310,7 +351,7 @@ function renderExplore(result: RunResult): string {
 
 export function renderMarkdown(result: RunResult): string {
   const lines: string[] = [];
-  lines.push(`# 火眼 P2-A 报告：${result.project}`);
+  lines.push(`# 火眼 P2-B 报告：${result.project}`);
   lines.push('');
   lines.push(`**结论：${result.verdictLabel}**`);
   lines.push('');
@@ -335,6 +376,9 @@ export function renderMarkdown(result: RunResult): string {
   lines.push(`- 待人工主观项：${result.summary.manualChecks}`);
   if (result.explore) {
     lines.push(`- 自主探索：${result.summary.exploreSteps} 步 / ${result.summary.exploreStates} 个状态 / ${result.summary.exploreBugs} 个 bug 单 / 自主发现 ${result.summary.autonomousFindings} 项`);
+    if (result.explore.chaos) {
+      lines.push(`- 混沌探索：${result.summary.chaosExperiments} 个实验 / ${result.summary.chaosFindings} 个发现（最高需复核）`);
+    }
   }
   lines.push('');
 
@@ -396,9 +440,9 @@ export function renderMarkdown(result: RunResult): string {
 
   lines.push('---');
   lines.push('');
-  lines.push('P2-A 范围：在 P1 基础上增加 Web Explorer 自主探索（看-想-做-评）、DOM 状态图、动作轨迹、死按钮/控制台/网络/不变式检测、异常聚类、重放验证与贪心最小化、bug 单、CLI explore 与 MCP run_explore。组合动作、Critic、混沌探索、桌面/游戏探针、录屏、2D/3D 遍历尚未实现。');
+  lines.push('P2-B 范围：在 P2-A 基础上增加 Composer 组合动作（快速重复、开合切换）与混沌探索（输入变异、混沌模式、接缝探测、LLM 破坏性假设）；混沌默认关闭、有独立预算、仅在非本机环境显式允许时运行，所有混沌发现最高只进入需复核，并对轨迹做重放与贪心最小化。Critic、桌面/游戏探针、录屏、2D/3D 遍历尚未实现。');
   lines.push('');
-  lines.push('可发布 = 确定性检查全过 + 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 覆盖率达标 + 风险预算内 + 探索无确定性异常、无自主发现；需复核 = 基线候选、差异超阈值、视觉冲突/unknown、比对异常、自主发现异常、探索预算耗尽或未完成；阻断 = 断言失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、探索确定性异常/不变式失败、覆盖率不达标、风险预算熔断、运行失败。');
+  lines.push('可发布 = 确定性检查全过 + 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 覆盖率达标 + 风险预算内 + 探索无确定性异常、无自主发现；需复核 = 基线候选、差异超阈值、视觉冲突/unknown、比对异常、自主发现异常、混沌发现、混沌预算耗尽或执行异常、探索预算耗尽或未完成；阻断 = 断言失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、探索确定性异常/不变式失败、覆盖率不达标、风险预算熔断、运行失败。');
   lines.push('');
   return lines.join('\n');
 }

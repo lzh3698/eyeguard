@@ -7,10 +7,11 @@ import { runProject } from '../run.js';
 import { approveSceneBaseline } from '../baseline/approve.js';
 import { renderConsoleSummary } from '../report/summary.js';
 import { parseBudgetDuration } from '../explore/budget.js';
+import { chaosSafetyError } from '../explore/safety.js';
 import type { ExplorerBudgetConfig, RunResult } from '../types.js';
 import { ensureDir, fileExists, readJson } from '../util.js';
 
-const VERSION = '0.3.0';
+const VERSION = '0.4.0';
 
 async function guard(action: () => Promise<void>): Promise<void> {
   try {
@@ -37,7 +38,7 @@ async function main(): Promise<void> {
   const program = new Command();
   program
     .name('eyeguard')
-    .description('火眼 EyeGuard · P2-A 确定性基线 + 视觉交叉投票 + 自主探索')
+    .description('火眼 EyeGuard · P2-B 确定性基线 + 视觉交叉投票 + 自主探索 + 混沌探索')
     .version(VERSION);
 
   program
@@ -89,16 +90,18 @@ async function main(): Promise<void> {
 
   program
     .command('explore <project>')
-    .description('自主探索 Web 页面：看-想-做-评，输出状态图、动作轨迹、finding 与 bug 单')
+    .description('自主探索 Web 页面：看-想-做-评 + 组合动作与混沌探索，输出状态图、轨迹、finding 与 bug 单')
     .option('-c, --config <path>', '配置文件路径', 'eyeguard.yaml')
     .option('--budget <duration>', '时间预算，如 10m、90s、0.5h')
     .option('--max-steps <n>', '最大探索步数（1~1000）')
     .option('--max-tokens <n>', '决策模型 token 上限')
+    .option('--chaos', '启用混沌探索（默认关闭；非本机 base_url 需 allow_on_production）')
     .action(async (project: string, options: {
       config: string;
       budget?: string;
       maxSteps?: string;
       maxTokens?: string;
+      chaos?: boolean;
     }) => {
       await guard(async () => {
         const config = await loadConfig(options.config);
@@ -107,6 +110,10 @@ async function main(): Promise<void> {
         }
         if (!config.explorer.enabled) {
           throw new Error('配置中 explorer.enabled 未开启');
+        }
+        if (options.chaos) {
+          const safety = chaosSafetyError(config, true);
+          if (safety) throw new Error(safety);
         }
         const explorerBudget: Partial<ExplorerBudgetConfig> = {};
         if (options.budget) explorerBudget.maxMinutes = parseBudgetDuration(options.budget);
@@ -127,6 +134,7 @@ async function main(): Promise<void> {
         const { result, runDir } = await runProject(config, {
           exploreOnly: true,
           explorerBudget,
+          chaos: options.chaos ? true : undefined,
           onProgress: (message) => console.log(`· ${message}`),
         });
         console.log(renderConsoleSummary(result, runDir));
