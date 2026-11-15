@@ -306,7 +306,13 @@ async function runScene(label, options, timeout = 180000) {
     return null;
   }
   const loaded = await loadRun(created[0]);
-  return { ...loaded, config, proc, output: `${proc.stdout ?? ''}\n${proc.stderr ?? ''}` };
+  const run = { ...loaded, config, proc, output: `${proc.stdout ?? ''}\n${proc.stderr ?? ''}` };
+  if ((run.result.scenes ?? []).length === 0) {
+    record(`${label} 场景结果`, false,
+      `result.json 无 scenes；verdict=${run.result.verdict}；${tail(run.output)}`);
+    return null;
+  }
+  return run;
 }
 
 async function runExplore(label, configPath) {
