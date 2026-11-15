@@ -14,6 +14,7 @@ import type {
   CoverageConfig,
   CriticConfig,
   CriticDesignRulesConfig,
+  DesktopConfig,
   DiffConfig,
   EngineConfig,
   ExplorerConfig,
@@ -257,13 +258,51 @@ function parseCli(value: unknown): CliConfig {
   };
 }
 
-function parseGame(value: unknown): GameConfig {
+function parseDesktop(value: unknown, required: boolean): DesktopConfig {
   const obj = isObject(value) ? value : {};
-  const dimension = optionalString(obj.dimension, 'game.dimension') ?? '2d';
-  if (dimension !== '2d') {
-    throw new ConfigError(`game.dimension 目前只支持 2d，当前为 ${dimension}（3D 在后续阶段实现）`);
+  const windowTitle = optionalString(obj.window_title, 'desktop.window_title');
+  const processName = optionalString(obj.process_name, 'desktop.process_name');
+  if (required && !windowTitle && !processName) {
+    throw new ConfigError('desktop 适配器需要 desktop.window_title 或 desktop.process_name 至少一项');
+  }
+  if (windowTitle) {
+    try {
+      new RegExp(windowTitle);
+    } catch {
+      throw new ConfigError('desktop.window_title 必须是合法的正则表达式');
+    }
+  }
+  const logsRaw = obj.logs === undefined ? [] : obj.logs;
+  if (!Array.isArray(logsRaw)) throw new ConfigError('desktop.logs 必须是字符串数组');
+  if (logsRaw.length > 20) throw new ConfigError('desktop.logs 最多 20 项');
+  return {
+    windowTitle,
+    processName,
+    logs: logsRaw.map((item, i) => asString(item, `desktop.logs[${i}]`)),
+    timeoutMs: obj.timeout_ms === undefined
+      ? 8000
+      : asInt(obj.timeout_ms, 'desktop.timeout_ms', 500, 60000),
+  };
+}
+
+function parseGame(value: unknown, type: ProjectType): GameConfig {
+  const obj = isObject(value) ? value : {};
+  const expectedDimension = type === 'game3d' ? '3d' : '2d';
+  const dimension = optionalString(obj.dimension, 'game.dimension') ?? expectedDimension;
+  if (dimension !== '2d' && dimension !== '3d') {
+    throw new ConfigError(`game.dimension 只支持 2d 或 3d，当前为 ${dimension}`);
+  }
+  if (dimension !== expectedDimension) {
+    throw new ConfigError(
+      `game.dimension: ${dimension} 与 type: ${type} 不匹配（game3d 使用 3d，其余类型使用 2d）`,
+    );
   }
   const traversal = isObject(obj.traversal) ? obj.traversal : {};
+  if (dimension === '3d') {
+    if (traversal.script_paths !== undefined || traversal.navmesh_random !== undefined) {
+      throw new ConfigError('3D 导航网格游历与脚本路径在 P2 实现；当前 game3d 仅支持探针、截图与视觉检查');
+    }
+  }
   const keys = isObject(traversal.keys) ? traversal.keys : {};
   const pathsRaw = traversal.script_paths === undefined ? [] : traversal.script_paths;
   if (!Array.isArray(pathsRaw)) throw new ConfigError('game.traversal.script_paths 必须是数组');
@@ -294,7 +333,7 @@ function parseGame(value: unknown): GameConfig {
   const checksRaw = obj.probe_checks === undefined ? [] : obj.probe_checks;
   if (!Array.isArray(checksRaw)) throw new ConfigError('game.probe_checks 必须是字符串数组');
   return {
-    dimension: '2d',
+    dimension,
     traversal: {
       keys: {
         up: optionalString(keys.up, 'game.traversal.keys.up') ?? 'ArrowUp',
@@ -786,16 +825,31 @@ function parseScene(raw: unknown, index: number): SceneConfig {
   };
 }
 
+const BROWSER_TYPES: ProjectType[] = ['web', 'game2d', 'game3d'];
+
 function validateAdapterScenes(type: ProjectType, scenes: SceneConfig[]): void {
+  const isBrowser = BROWSER_TYPES.includes(type);
   for (const scene of scenes) {
     scene.actions.forEach((action, index) => {
       const where = `场景「${scene.name}」的动作 ${index + 1}`;
-      if (type === 'web') {
+      if (isBrowser) {
         if (action.kind === 'request') {
-          throw new ConfigError(`${where} 是 request 动作，仅 api 适配器支持（当前 type: web）`);
+          throw new ConfigError(`${where} 是 request 动作，仅 api 适配器支持（当前 type: ${type}）`);
         }
         if (action.kind === 'exec') {
-          throw new ConfigError(`${where} 是 exec 动作，仅 cli 适配器支持（当前 type: web）`);
+          throw new ConfigError(`${where} 是 exec 动作，仅 cli 适配器支持（当前 type: ${type}）`);
+        }
+        if (type === 'game3d' && action.kind === 'traverse') {
+          throw new ConfigError(`${where} 是 3D 游历动作，导航网格游历在 P2 实现；当前请使用 probe / screenshot / vision 检查`);
+        }
+        return;
+      }
+      if (type === 'desktop') {
+        const allowed = ['wait', 'screenshot', 'click', 'fill', 'press'];
+        if (!allowed.includes(action.kind)) {
+          throw new ConfigError(
+            `${where} 是 ${action.kind} 动作，desktop 适配器仅支持 wait / screenshot / click / fill / press（控件名）`,
+          );
         }
         return;
       }
@@ -808,9 +862,18 @@ function validateAdapterScenes(type: ProjectType, scenes: SceneConfig[]): void {
     });
     scene.checks.forEach((check, index) => {
       const where = `场景「${scene.name}」的检查项 ${index + 1}`;
-      if (type === 'web') {
+      if (isBrowser) {
         if (check.type === 'protocol' || check.type === 'metric') {
-          throw new ConfigError(`${where} 使用 ${check.type} 检查，仅 api/cli 适配器支持（当前 type: web）`);
+          throw new ConfigError(`${where} 使用 ${check.type} 检查，仅 api/cli 适配器支持（当前 type: ${type}）`);
+        }
+        return;
+      }
+      if (type === 'desktop') {
+        if (check.type === 'probe' || check.type === 'protocol' || check.type === 'metric') {
+          throw new ConfigError(`${where} 使用 ${check.type} 检查，desktop 适配器不支持（可用 deterministic / vision / subjective）`);
+        }
+        if (check.type === 'deterministic' && !check.expr) {
+          throw new ConfigError(`${where} 的 deterministic 检查必须提供 expr 表达式（可使用 window / process / control() / logText() 等）`);
         }
         return;
       }
@@ -847,15 +910,32 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
 
   const project = asString(raw.project, 'project');
   const typeRaw = optionalString(raw.type, 'type') ?? 'web';
-  if (typeRaw !== 'web' && typeRaw !== 'api' && typeRaw !== 'cli') {
-    throw new ConfigError(`type 只支持 web、api、cli，当前为 ${typeRaw}`);
+  const TYPE_ALIASES: Record<string, ProjectType> = {
+    web: 'web',
+    api: 'api',
+    cli: 'cli',
+    desktop: 'desktop',
+    game2d: 'game2d',
+    'game-2d': 'game2d',
+    game3d: 'game3d',
+    'game-3d': 'game3d',
+  };
+  const type = TYPE_ALIASES[typeRaw.toLowerCase()];
+  if (!type) {
+    throw new ConfigError(
+      `type 只支持 web、api、cli、desktop、game2d（game-2d）、game3d（game-3d），当前为 ${typeRaw}`,
+    );
   }
-  const type: ProjectType = typeRaw;
+  const adapterRaw = optionalString(raw.adapter, 'adapter');
+  if (adapterRaw && TYPE_ALIASES[adapterRaw.toLowerCase()] !== type) {
+    throw new ConfigError(`adapter「${adapterRaw}」与 type「${type}」不一致；省略 adapter 时按 type 自动路由`);
+  }
+  const isBrowser = BROWSER_TYPES.includes(type);
 
   const baseUrlRaw = optionalString(raw.base_url, 'base_url');
   let baseUrl: string;
-  if (type === 'web') {
-    if (!baseUrlRaw) throw new ConfigError('type: web 时必须提供 base_url');
+  if (isBrowser) {
+    if (!baseUrlRaw) throw new ConfigError(`type: ${type} 时必须提供 base_url`);
     baseUrl = baseUrlRaw;
     try {
       const parsed = new URL(baseUrl);
@@ -868,7 +948,11 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
     assertHttpUrl(baseUrlRaw, 'base_url');
   } else {
     if (baseUrlRaw) {
-      throw new ConfigError('type: cli 不使用 base_url；命令请在 exec 动作中指定');
+      throw new ConfigError(
+        type === 'desktop'
+          ? 'type: desktop 不使用 base_url；请通过 start_command 启动应用并在 desktop.window_title 中匹配窗口'
+          : 'type: cli 不使用 base_url；命令请在 exec 动作中指定',
+      );
     }
     baseUrl = '';
   }
@@ -876,7 +960,9 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
   const explorer = parseExplorer(raw.explorer);
   if (type !== 'web') {
     const unsupported: string[] = [];
-    if (explorer.enabled) unsupported.push('explorer');
+    if (explorer.enabled) {
+      throw new ConfigError('自主探索目前仅 web 适配器支持；游戏/桌面探索在 P2 实现');
+    }
     if (raw.vision !== undefined && isObject(raw.vision) && raw.vision.enabled === true) {
       unsupported.push('vision');
     }
@@ -886,9 +972,12 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
     if (raw.record !== undefined && isObject(raw.record) && raw.record.video === true) {
       unsupported.push('record.video');
     }
-    if (unsupported.length > 0) {
+    const allowed = isBrowser ? ['record.video'] : [];
+    if (type === 'desktop') allowed.push('vision', 'critic');
+    const blocked = unsupported.filter((item) => !allowed.includes(item));
+    if (blocked.length > 0) {
       throw new ConfigError(
-        `${unsupported.join('、')} 目前仅 web 适配器支持（当前 type: ${type}）`,
+        `${blocked.join('、')} 不支持当前适配器（type: ${type}）；${type === 'desktop' ? '桌面录屏在 P2 实现' : '请移除相关配置'}`,
       );
     }
     if (type === 'cli' && typeof raw.start_command === 'string' && raw.start_command.trim() !== '') {
@@ -917,9 +1006,10 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
 
   const api = parseApi(raw.api);
   const cli = parseCli(raw.cli);
-  const game = parseGame(raw.game);
-  if (type !== 'web' && game.probeChecks.length > 0) {
-    throw new ConfigError('game.probe_checks 仅 web 适配器支持（当前项目不是游戏页面）');
+  const desktop = parseDesktop(raw.desktop, type === 'desktop');
+  const game = parseGame(raw.game, type);
+  if (!isBrowser && game.probeChecks.length > 0) {
+    throw new ConfigError('game.probe_checks 仅 web / game2d / game3d 适配器支持（当前项目不是游戏页面）');
   }
   if (type === 'api' && !baseUrl && !api.baseUrl) {
     for (const scene of scenes) {
@@ -958,6 +1048,7 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
     game,
     api,
     cli,
+    desktop,
     gate: parseGate(raw.gate),
     vision,
     critic,
@@ -969,13 +1060,13 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
   };
 }
 
-export const CONFIG_TEMPLATE = `# 火眼 EyeGuard 配置（统一门禁内核 + Web/API/CLI 适配器）
+export const CONFIG_TEMPLATE = `# 火眼 EyeGuard 配置（统一门禁内核 + Web/API/CLI/Desktop/游戏适配器）
 # 运行：eyeguard run <project> --config <本文件>
 # 探索：eyeguard explore <project> --config <本文件> --budget 10m --max-steps 30
 # 混沌：eyeguard explore <project> --config <本文件> --chaos
 # 适配器：eyeguard adapters 查看能力、可靠性与人工介入点
 project: my-project
-type: web                # web（浏览器）| api（HTTP 接口）| cli（命令行进程）
+type: web                # web | api | cli | desktop | game2d（game-2d）| game3d（game-3d）
 base_url: http://127.0.0.1:5173
 # start_command: npm run dev
 ready_wait_ms: 5000
@@ -1020,12 +1111,19 @@ engine:                       # 引擎探针：游戏必须有探针，Web 页�
   probe_timeout_ms: 2000
 
 game:
-  dimension: 2d               # P2-E 仅支持 2d；3D 在后续阶段
+  dimension: 2d               # game3d 固定为 3d；其余类型为 2d
   probe_checks: []            # 全局探针断言，如 "player.visible === true"
-  traversal:
+  traversal:                  # 仅 2D；3D 导航网格游历在 P2 实现
     step_timeout_ms: 1200     # 每次按键后等待角色移动的时间
     keys: { up: ArrowUp, down: ArrowDown, left: ArrowLeft, right: ArrowRight }
     script_paths: []          # 例：{ name: main-route, waypoints: [[1,1],[5,1],[5,4]] }
+
+# 桌面适配器（type: desktop）：
+# desktop:
+#   window_title: "记事本"      # 窗口标题正则；与 process_name 至少一项
+#   process_name: notepad       # 进程名（不含 .exe），用于崩溃与响应检测
+#   logs: [demo.log]            # 相对配置文件目录的日志文件，供 logText()/logHasError() 断言
+#   timeout_ms: 8000            # 等待窗口出现的超时
 
 gate:
   allow_unknown: false        # 视觉引擎未执行等无法评估的 unknown：false 阻断，true 降为需复核

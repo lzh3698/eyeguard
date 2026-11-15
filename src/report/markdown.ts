@@ -47,6 +47,17 @@ function renderChecks(scene: SceneResult): string {
 }
 
 function renderCapture(scene: SceneResult): string {
+  if (scene.desktop) {
+    const { window, process, controls, logs } = scene.desktop;
+    const lines = [
+      `- 窗口：${window.title}（${window.bounds.width}x${window.bounds.height}，${window.enabled ? '可用' : '不可用'}）`,
+      `- 进程：${process.name || '-'}（PID ${process.pid}）· ${process.alive && process.responding ? '存活且响应' : '已退出或无响应'}`,
+      `- 控件：${controls.length} 个`,
+      `- 日志：${logs.length} 个文件${logs.some((log) => log.error) ? '（存在读取失败）' : ''}`,
+    ];
+    lines.push(`- 快照：\`${scene.desktop.snapshot}\``);
+    return lines.join('\n');
+  }
   if (scene.requests || scene.executions) {
     return '（API/CLI 适配器不采集浏览器控制台与网络，协议结果见场景检查项与请求/执行序列）';
   }
@@ -94,6 +105,32 @@ function renderEvidence(scene: SceneResult): string {
     images.push(`- [截图](${shot})`);
   }
   return images.length > 0 ? images.join('\n') : '（无截图证据）';
+}
+
+function renderDesktop(scene: SceneResult): string {
+  if (!scene.desktop) return '（本场景没有桌面快照）';
+  const { window, process, controls, logs } = scene.desktop;
+  const lines: string[] = [];
+  lines.push(`- 窗口：${window.title} · 类名 ${window.className ?? '-'} · 位置 ${window.bounds.x},${window.bounds.y} · 尺寸 ${window.bounds.width}x${window.bounds.height}`);
+  lines.push(`- 进程：${process.name || '-'}（PID ${process.pid}）· 响应：${process.responding ? '是' : '否'} · 存活：${process.alive ? '是' : '否'}`);
+  lines.push(`- 快照文件：\`${scene.desktop.snapshot}\``);
+  lines.push('');
+  lines.push('| # | 控件名称 | 类型 | 启用 | 可见 | 边界 | 模式 |');
+  lines.push('| --- | --- | --- | --- | --- | --- | --- |');
+  controls.slice(0, 40).forEach((control, index) => {
+    lines.push(
+      `| ${index + 1} | ${markdownCell(control.name || '-')} | ${control.type} | ${control.enabled ? '是' : '否'} | ${control.offscreen ? '否' : '是'} | ${control.bounds.x},${control.bounds.y} ${control.bounds.width}x${control.bounds.height} | ${markdownCell(control.patterns.slice(0, 3).join('、') || '-')} |`,
+    );
+  });
+  if (controls.length > 40) lines.push(`| ... | 其余 ${controls.length - 40} 个控件见快照 | | | | | |`);
+  if (logs.length > 0) {
+    lines.push('');
+    lines.push('#### 日志');
+    for (const log of logs) {
+      lines.push(`- ${log.path}：${log.error ? log.error : `${log.text.length} 字符`}`);
+    }
+  }
+  return lines.join('\n');
 }
 
 function renderAdapterEvidence(scene: SceneResult): string {
@@ -498,6 +535,7 @@ function renderProbesAndTraversals(scene: SceneResult): string {
 
 const RELIABILITY_LABEL: Record<string, string> = {
   high: '高',
+  'medium-high': '中高',
   medium: '中',
   low: '低',
 };
@@ -574,7 +612,10 @@ export function renderMarkdown(result: RunResult): string {
   if (exploreSection) lines.push(exploreSection);
   lines.push('## 场景详情');
   lines.push('');
-  const isWeb = result.type === 'web';
+  const isVisual = result.type === 'web'
+    || result.type === 'game2d'
+    || result.type === 'game3d'
+    || result.type === 'desktop';
   for (const scene of result.scenes) {
     lines.push(sceneHeading(scene));
     lines.push('');
@@ -589,7 +630,7 @@ export function renderMarkdown(result: RunResult): string {
     lines.push('');
     lines.push(renderChecks(scene));
     lines.push('');
-    if (isWeb) {
+    if (isVisual) {
       lines.push('### 视觉交叉投票');
       lines.push('');
       lines.push(renderVision(scene));
@@ -613,6 +654,12 @@ export function renderMarkdown(result: RunResult): string {
       lines.push(renderProbesAndTraversals(scene));
       lines.push('');
     }
+    if (scene.desktop) {
+      lines.push('### 桌面窗口与控件树');
+      lines.push('');
+      lines.push(renderDesktop(scene));
+      lines.push('');
+    }
     lines.push('### 采集');
     lines.push('');
     lines.push(renderCapture(scene));
@@ -621,7 +668,7 @@ export function renderMarkdown(result: RunResult): string {
     lines.push('');
     lines.push(renderDiff(scene));
     lines.push('');
-    if (isWeb) {
+    if (isVisual) {
       lines.push('### 证据');
       lines.push('');
       lines.push(renderEvidence(scene));

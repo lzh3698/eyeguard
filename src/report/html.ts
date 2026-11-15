@@ -65,7 +65,39 @@ function renderGallery(scene: SceneResult): string {
   return `<div class="gallery">${figures.join('')}</div>`;
 }
 
+function renderDesktop(scene: SceneResult): string {
+  if (!scene.desktop) return '<p class="muted">本场景没有桌面快照。</p>';
+  const { window, process, controls, logs } = scene.desktop;
+  const rows = controls.slice(0, 40).map((control, index) => `
+    <tr>
+      <td class="mono">${index + 1}</td>
+      <td>${escapeHtml(control.name || '-')}</td>
+      <td>${escapeHtml(control.type)}</td>
+      <td>${control.enabled ? '是' : '否'}</td>
+      <td>${control.offscreen ? '否' : '是'}</td>
+      <td class="mono">${control.bounds.x},${control.bounds.y} ${control.bounds.width}x${control.bounds.height}</td>
+      <td>${escapeHtml(control.patterns.slice(0, 3).join('、') || '-')}</td>
+    </tr>`).join('');
+  const logItems = logs.map((log) => `<li>${escapeHtml(log.path)}：${log.error ? escapeHtml(log.error) : `${log.text.length} 字符`}</li>`).join('');
+  return `
+    <div class="capture">
+      <div class="counts">
+        <span>窗口 <b>${escapeHtml(window.title)}</b></span>
+        <span>尺寸 <b>${window.bounds.width}x${window.bounds.height}</b></span>
+        <span>进程 <b>${escapeHtml(process.name || '-')} · PID ${process.pid}</b></span>
+        <span>控件 <b>${controls.length}</b></span>
+      </div>
+      <p class="muted">进程${process.alive && process.responding ? '存活且响应' : '已退出或无响应'} · 快照 <a href="${escapeHtml(scene.desktop.snapshot)}">desktop.json</a></p>
+      <table class="checks">
+        <thead><tr><th>#</th><th>控件名称</th><th>类型</th><th>启用</th><th>可见</th><th>边界</th><th>模式</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      ${logs.length > 0 ? `<ul class="issues">${logItems}</ul>` : ''}
+    </div>`;
+}
+
 function renderCapture(scene: SceneResult): string {
+  if (scene.desktop) return renderDesktop(scene);
   if (scene.requests || scene.executions) {
     return '<p class="muted">API/CLI 适配器不采集浏览器控制台与网络；协议结果见检查项与请求/执行证据。</p>';
   }
@@ -600,7 +632,7 @@ function renderExplore(result: RunResult): string {
   </section>`;
 }
 
-function renderScene(scene: SceneResult, isWeb: boolean): string {
+function renderScene(scene: SceneResult, isVisual: boolean): string {
   const reasons = scene.reasons.length > 0
     ? `<ul class="reasons">${scene.reasons.map((reason) => `<li>${escapeHtml(reason)}</li>`).join('')}</ul>`
     : '';
@@ -632,13 +664,13 @@ function renderScene(scene: SceneResult, isWeb: boolean): string {
     </div>
     <h3>检查项</h3>
     ${renderChecks(scene)}
-    ${isWeb ? `<h3>视觉交叉投票</h3>${renderVision(scene)}` : ''}
+    ${isVisual ? `<h3>视觉交叉投票</h3>${renderVision(scene)}` : ''}
     ${scene.critic ? `<h3>布局与美观评审</h3>${renderCritic(scene)}` : ''}
     ${scene.recording || scene.temporal ? `<h3>录屏与帧间检查</h3>${renderRecordingAndTemporal(scene)}` : ''}
     ${scene.probes || scene.traversals ? `<h3>引擎探针与 2D 游历</h3>${renderProbesAndTraversals(scene)}` : ''}
     <h3>采集</h3>
     ${renderCapture(scene)}
-    ${isWeb ? `<h3>三图对比</h3>${renderGallery(scene)}` : renderAdapterEvidence(scene)}
+    ${isVisual ? `<h3>三图对比</h3>${renderGallery(scene)}` : renderAdapterEvidence(scene)}
     <details class="actions-wrap">
       <summary>动作序列（${scene.actions.length} 步）</summary>
       ${renderActions(scene)}
@@ -647,7 +679,10 @@ function renderScene(scene: SceneResult, isWeb: boolean): string {
 }
 
 export function renderHtml(result: RunResult): string {
-  const isWeb = result.type === 'web';
+  const isVisual = result.type === 'web'
+    || result.type === 'game2d'
+    || result.type === 'game3d'
+    || result.type === 'desktop';
   const reasons = result.reasons.length > 0
     ? `<section class="reasons-panel"><h2>${result.verdict === 'pass' ? '说明' : '结论原因'}</h2><ul class="reasons">${result.reasons.map((reason) => `<li>${escapeHtml(reason)}</li>`).join('')}</ul></section>`
     : '';
@@ -657,7 +692,7 @@ export function renderHtml(result: RunResult): string {
     { label: '未编译 / unknown', value: `${result.summary.uncompiled} / ${result.summary.unknown}` },
     { label: '待人工主观项', value: String(result.summary.manualChecks) },
   ];
-  if (isWeb) {
+  if (isVisual) {
     stats.splice(2, 0,
       { label: '控制台错误', value: String(result.summary.consoleErrors) },
       { label: '网络失败', value: String(result.summary.networkFailures) },
@@ -737,7 +772,7 @@ export function renderHtml(result: RunResult): string {
     </div>`).join('');
 
   const sceneHtml = result.scenes.length > 0
-    ? result.scenes.map((scene) => renderScene(scene, isWeb)).join('')
+    ? result.scenes.map((scene) => renderScene(scene, isVisual)).join('')
     : result.explore
       ? ''
       : '<section class="scene"><p class="muted">本次运行没有完成任何场景。</p></section>';

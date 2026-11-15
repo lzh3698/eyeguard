@@ -12,7 +12,7 @@ import { chaosSafetyError } from '../explore/safety.js';
 import type { ExplorerBudgetConfig, RunResult } from '../types.js';
 import { ensureDir, fileExists, readJson } from '../util.js';
 
-const VERSION = '0.8.0';
+const VERSION = '0.9.0';
 
 async function guard(action: () => Promise<void>): Promise<void> {
   try {
@@ -39,7 +39,7 @@ async function main(): Promise<void> {
   const program = new Command();
   program
     .name('eyeguard')
-    .description('火眼 EyeGuard · 统一门禁内核 + 多适配器：Web/API/CLI 确定性断言、视觉交叉投票、自主/混沌探索、界面评审、录屏与帧间、引擎探针')
+    .description('火眼 EyeGuard · 统一门禁内核 + 多适配器：Web/API/CLI/桌面/2D/3D 游戏，确定性断言、视觉交叉投票、自主/混沌探索、界面评审、录屏与帧间、引擎探针')
     .version(VERSION);
 
   program

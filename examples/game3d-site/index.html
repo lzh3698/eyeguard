@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>3D 骨骼材质演示</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main>
+    <header>
+      <h1>3D 骨骼材质演示</h1>
+      <p class="hint">伪 3D 场景；探针暴露在 <code>window.__EYEGUARD_PROBE__</code></p>
+    </header>
+    <section class="stage">
+      <canvas id="scene" width="560" height="380"></canvas>
+    </section>
+    <p id="hud" class="hud">相机就绪 · 骨骼 7 根 · 材质 3 个</p>
+    <p id="bug-badge" class="badge" hidden></p>
+  </main>
+  <script src="scene.js"></script>
+</body>
+</html>

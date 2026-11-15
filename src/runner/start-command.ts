@@ -84,7 +84,17 @@ export async function startProjectServer(config: Config, runDir: string): Promis
     }
     if (!isHttp) {
       await delay(Math.max(0, deadline - Date.now()));
-      break;
+      if (exited) {
+        logStream.end();
+        throw new Error(`${exitInfo}\n${tail}`.trim());
+      }
+      return {
+        logPath,
+        stop: async () => {
+          await stopChild(child, exited);
+          logStream.end();
+        },
+      };
     }
     if (await probe(readyUrl)) {
       return {

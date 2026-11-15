@@ -74,3 +74,7 @@ canvas {
   color: #8a3b0c;
   font-size: 13px;
 }
+
+.badge[hidden] {
+  display: none;
+}

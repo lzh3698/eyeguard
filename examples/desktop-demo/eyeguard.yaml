@@ -1,0 +1,55 @@
+# 火眼 EyeGuard DesktopAdapter 演示（WinForms）
+# 运行：node dist/cli/index.js run desktop-demo --config examples/desktop-demo/eyeguard.yaml
+# 首次运行生成截图基线；再次运行会与基线比对（原生窗口存在光标闪烁等渲染噪声）。
+project: desktop-demo
+type: desktop
+start_command: powershell -NoProfile -ExecutionPolicy Bypass -File app.ps1
+ready_wait_ms: 2500
+baseline:
+  dir: .eyeguard/baselines
+  require_approval: false
+  drift_alert_runs: 3
+
+diff:
+  pixel_threshold: 0.005
+  pixelmatch_threshold: 0.1
+  ignore_regions: []
+
+desktop:
+  window_title: EyeGuard Desktop Demo
+  process_name: powershell
+  logs: [demo.log]
+  timeout_ms: 10000
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+scenes:
+  - name: 保存流程
+    actions:
+      - fill:
+          selector: nameBox
+          value: 火眼验收
+      - click: saveButton
+      - wait_ms: 400
+      - screenshot: saved
+    checks:
+      - type: deterministic
+        expr: "controlExists('saveButton') && control('saveButton').enabled"
+        description: "保存按钮存在且启用"
+      - type: deterministic
+        expr: "controlsOfType('Button').length >= 2"
+        description: "按钮控件不少于两个"
+      - type: deterministic
+        expr: "windowSize().width >= 500 && windowSize().height >= 300"
+        description: "窗口尺寸符合预期"
+      - type: deterministic
+        expr: "noCrash()"
+        description: "进程存活且响应"
+      - type: deterministic
+        expr: "logText.includes('saved') && !logHasError()"
+        description: "保存日志写入且无错误"
+      - type: subjective
+        text: "表单排版与文案符合产品审美"

@@ -264,7 +264,7 @@ function recordBasics(label, run, expected) {
   if (!run) return false;
   record(`${label} 退出码`, run.proc.status === expected.exit, `实际 ${run.proc.status}`);
   record(`${label} 总结论`, run.result.verdict === expected.verdict, run.result.verdict);
-  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p0-adapters/1', String(run.result.schemaVersion));
+  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p1-adapters/1', String(run.result.schemaVersion));
   return true;
 }
 
@@ -684,7 +684,7 @@ async function scenarioConfigErrors() {
     {
       name: 'dimension-3d',
       yaml: base.replace('  dimension: 2d', '  dimension: 3d'),
-      expect: 'game.dimension 目前只支持 2d',
+      expect: 'game.dimension: 3d 与 type: web 不匹配',
     },
     {
       name: 'duplicate-path',
@@ -853,7 +853,7 @@ async function main() {
     }
   }
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', String(version.stdout).trim() === '0.8.0', String(version.stdout).trim());
+  record('CLI 版本', String(version.stdout).trim() === '0.9.0', String(version.stdout).trim());
   await startProbeMock();
 
   try {

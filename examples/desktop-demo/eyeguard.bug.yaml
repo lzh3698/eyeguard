@@ -1,0 +1,46 @@
+# 桌面适配器 bug 注入演示：错误日志与缺失控件都会阻断
+project: desktop-demo-bug
+type: desktop
+start_command: powershell -NoProfile -ExecutionPolicy Bypass -File app.ps1
+ready_wait_ms: 2500
+baseline:
+  dir: .eyeguard/baselines
+  require_approval: false
+  drift_alert_runs: 3
+
+diff:
+  pixel_threshold: 0.001
+  pixelmatch_threshold: 0.1
+  ignore_regions: []
+
+desktop:
+  window_title: EyeGuard Desktop Demo
+  process_name: powershell
+  logs: [demo.log]
+  timeout_ms: 10000
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+scenes:
+  - name: 错误日志
+    actions:
+      - click: errorButton
+      - wait_ms: 300
+    checks:
+      - type: deterministic
+        expr: "controlExists('errorButton')"
+        description: "错误按钮存在"
+      - type: deterministic
+        expr: "!logHasError()"
+        description: "日志不应包含错误"
+
+  - name: 缺失控件
+    actions:
+      - wait_ms: 100
+    checks:
+      - type: deterministic
+        expr: "controlExists('missingButton')"
+        description: "不存在的控件应被检出"

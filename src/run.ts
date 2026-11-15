@@ -2,6 +2,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from 'playwrig
 import { copyFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type {
+  ActionTrace,
   BaselineInfo,
   CaptureResult,
   CheckResult,
@@ -9,6 +10,7 @@ import type {
   Config,
   CriticIssue,
   CriticResult,
+  DesktopLogInfo,
   DiffResult,
   ExploreResult,
   ExplorerBudgetConfig,
@@ -50,6 +52,18 @@ import { analyzeFrames } from './temporal/detector.js';
 import { captureProbe } from './probe/capture.js';
 import { runGridTraversal } from './game/traverse.js';
 import { runAdapterScene } from './adapters/run.js';
+import {
+  buildDesktopContext,
+  desktopCapture,
+  desktopClick,
+  desktopFill,
+  desktopKeys,
+  desktopScreenshot,
+  ensureDesktopHelper,
+  evaluateDesktopCheck,
+  readDesktopLogs,
+  type DesktopSnapshot,
+} from './adapters/desktop.js';
 import { adapterDeclaration, getAdapter } from './adapters/registry.js';
 import { renderMarkdown } from './report/markdown.js';
 import { renderHtml } from './report/html.js';
@@ -581,6 +595,301 @@ async function runScene(
   };
 }
 
+function desktopScreenshotName(rawName: string, counts: Map<string, number>): string {
+  const name = safeSegment(rawName || 'screenshot');
+  const count = counts.get(name) ?? 0;
+  counts.set(name, count + 1);
+  return count === 0 ? name : `${name}-${count + 1}`;
+}
+
+async function runDesktopScene(
+  config: Config,
+  scene: SceneConfig,
+  runDir: string,
+  runId: string,
+): Promise<SceneResult> {
+  const sceneDir = path.join(runDir, 'scenes', safeSegment(scene.name));
+  await ensureDir(sceneDir);
+  const helper = await ensureDesktopHelper(runDir);
+  const startedAt = nowIso();
+  const start = Date.now();
+  const actions: ActionTrace[] = [];
+  const screenshots: string[] = [];
+  const screenshotCounts = new Map<string, number>();
+  let lastScreenshotAbs: string | null = null;
+  let sceneError: string | undefined;
+  let snapshot: DesktopSnapshot | null = null;
+  const compiled = compileScene(scene);
+
+  const recordAction = (index: number, label: string, ok: boolean, startedAtMs: number, error?: string): void => {
+    actions.push({
+      index,
+      action: label,
+      ok,
+      durationMs: Date.now() - startedAtMs,
+      ...(error ? { error } : {}),
+    });
+  };
+
+  try {
+    const initialName = desktopScreenshotName('initial', screenshotCounts);
+    const initialAbs = path.join(sceneDir, `${initialName}.png`);
+    const initial = await desktopScreenshot(
+      config,
+      helper,
+      path.join(sceneDir, 'desktop-initial.json'),
+      initialAbs,
+    );
+    snapshot = initial.snapshot;
+    lastScreenshotAbs = initialAbs;
+    screenshots.push(relativeTo(runDir, initialAbs));
+  } catch (error) {
+    sceneError = `桌面窗口采集失败：${truncate((error as Error).message, 1000)}`;
+  }
+
+  if (!sceneError) {
+    for (let index = 0; index < scene.actions.length; index += 1) {
+      const action = scene.actions[index]!;
+      const actionStart = Date.now();
+      if (action.kind === 'wait') {
+        await new Promise((resolve) => setTimeout(resolve, action.ms));
+        recordAction(index + 1, `wait ${action.ms}ms`, true, actionStart);
+        continue;
+      }
+      try {
+        if (action.kind === 'screenshot') {
+          const name = desktopScreenshotName(action.name, screenshotCounts);
+          const absolute = path.join(sceneDir, `${name}.png`);
+          const outcome = await desktopScreenshot(
+            config,
+            helper,
+            path.join(sceneDir, `desktop-shot-${name}.json`),
+            absolute,
+          );
+          snapshot = outcome.snapshot;
+          lastScreenshotAbs = absolute;
+          screenshots.push(relativeTo(runDir, absolute));
+          recordAction(index + 1, `screenshot ${action.name}`, true, actionStart);
+          continue;
+        }
+        if (action.kind === 'click') {
+          const outcome = await desktopClick(
+            config,
+            helper,
+            path.join(sceneDir, `desktop-action-${index + 1}.json`),
+            action.selector,
+          );
+          snapshot = outcome.snapshot;
+          recordAction(index + 1, `click 控件 ${action.selector}（${outcome.method ?? 'uia'}）`, true, actionStart);
+          continue;
+        }
+        if (action.kind === 'fill') {
+          const outcome = await desktopFill(
+            config,
+            helper,
+            path.join(sceneDir, `desktop-action-${index + 1}.json`),
+            action.selector,
+            action.value,
+          );
+          snapshot = outcome.snapshot;
+          recordAction(index + 1, `fill 控件 ${action.selector}（${outcome.method ?? 'uia'}）`, true, actionStart);
+          continue;
+        }
+        if (action.kind === 'press') {
+          const outcome = await desktopKeys(
+            config,
+            helper,
+            path.join(sceneDir, `desktop-action-${index + 1}.json`),
+            action.key,
+          );
+          snapshot = outcome.snapshot;
+          recordAction(index + 1, `press ${action.key}`, true, actionStart);
+          continue;
+        }
+        throw new Error(`desktop 适配器不支持动作：${action.kind}`);
+      } catch (error) {
+        const message = truncate((error as Error).message ?? String(error), 1000);
+        recordAction(index + 1, `${action.kind}`, false, actionStart, message);
+        sceneError = `动作 ${index + 1}（${action.kind}）失败：${message}`;
+        break;
+      }
+    }
+  }
+
+  let logs: DesktopLogInfo[] = [];
+  let desktopInfo: SceneResult['desktop'];
+  if (!sceneError && snapshot) {
+    try {
+      const finalName = desktopScreenshotName('final', screenshotCounts);
+      const finalAbs = path.join(sceneDir, `${finalName}.png`);
+      const final = await desktopScreenshot(
+        config,
+        helper,
+        path.join(sceneDir, 'desktop-final.json'),
+        finalAbs,
+      );
+      snapshot = final.snapshot;
+      lastScreenshotAbs = finalAbs;
+      screenshots.push(relativeTo(runDir, finalAbs));
+      logs = await readDesktopLogs(config);
+      const artifactAbs = path.join(sceneDir, 'desktop.json');
+      await writeJson(artifactAbs, {
+        schema_version: 'eyeguard.desktop/1',
+        scene: scene.name,
+        captured_at: nowIso(),
+        window: snapshot.window,
+        process: snapshot.process,
+        controls: snapshot.controls,
+        logs,
+      });
+      desktopInfo = desktopCapture(snapshot, logs, relativeTo(runDir, artifactAbs));
+    } catch (error) {
+      sceneError = `桌面窗口终态采集失败：${truncate((error as Error).message, 1000)}`;
+    }
+  }
+
+  const checkMap = new Map<string, CheckResult>();
+  if (sceneError) {
+    for (const check of compiled) {
+      checkMap.set(check.id, {
+        id: check.id,
+        source: check.source,
+        type: check.type,
+        kind: check.kind,
+        description: check.description,
+        status: check.type === 'uncompiled' ? 'uncompiled' : 'not_run',
+        detail: check.type === 'uncompiled'
+          ? (check.reason ?? '无法编译')
+          : '场景执行失败，检查项未执行',
+        expr: check.expr,
+      });
+    }
+  } else if (snapshot) {
+    const context = buildDesktopContext(config, snapshot, logs);
+    for (const check of compiled) {
+      if (check.type === 'vision') continue;
+      checkMap.set(check.id, evaluateDesktopCheck(check, context));
+    }
+  }
+
+  let currentAbs: string | null = lastScreenshotAbs;
+  if (currentAbs && currentAbs !== path.join(sceneDir, 'current.png')) {
+    const copyPath = path.join(sceneDir, 'current.png');
+    await copyFile(currentAbs, copyPath);
+    currentAbs = copyPath;
+  }
+
+  const viewport: [number, number] | undefined = snapshot
+    && snapshot.window.bounds.width > 0
+    && snapshot.window.bounds.height > 0
+    ? [snapshot.window.bounds.width, snapshot.window.bounds.height]
+    : undefined;
+  const { baseline, diff } = await evaluateBaselineAndDiff(
+    config,
+    scene.name,
+    sceneDir,
+    runDir,
+    currentAbs,
+    runId,
+    viewport,
+  );
+
+  const visionChecks = compiled.filter((check) => check.type === 'vision');
+  let sceneVision: SceneVisionResult | undefined;
+  if (!sceneError && visionChecks.length > 0) {
+    try {
+      const outcome = await judgeSceneVision({
+        config,
+        sceneName: scene.name,
+        checks: visionChecks,
+        currentAbs,
+        diff,
+        sceneDir,
+      });
+      sceneVision = outcome.vision;
+      for (const result of outcome.results) checkMap.set(result.id, result);
+    } catch (error) {
+      const detail = `视觉检查内部错误：${truncate((error as Error).message, 400)}`;
+      sceneVision = { status: 'all_failed', reason: detail, outputs: [], votes: [] };
+      for (const check of visionChecks) {
+        checkMap.set(check.id, {
+          id: check.id,
+          source: check.source,
+          type: check.type,
+          kind: check.kind,
+          description: check.description,
+          status: 'unknown',
+          detail,
+          evaluated: false,
+        });
+      }
+    }
+  }
+
+  const checks = compiled
+    .map((check) => checkMap.get(check.id))
+    .filter((check): check is CheckResult => check !== undefined);
+
+  let critic: CriticResult | undefined;
+  if (config.critic.enabled) {
+    try {
+      critic = await judgeSceneCritic({
+        config,
+        sceneName: scene.name,
+        currentAbs,
+        ruleIssues: [],
+        sceneDir,
+        runDir,
+      });
+    } catch (error) {
+      critic = {
+        enabled: true,
+        status: 'error',
+        reason: `界面评审内部错误：${truncate((error as Error).message, 400)}`,
+        providers: config.critic.providers,
+        outputs: [],
+        ruleIssues: [],
+        issues: [],
+        conflict: false,
+        summary: '界面评审内部错误',
+        tokens: 0,
+      };
+    }
+  }
+
+  const verdict = evaluateSceneVerdict({
+    checks,
+    capture: emptyCapture(),
+    diff,
+    baseline,
+    error: sceneError,
+    gate: config.gate,
+    consoleErrorsEnabled: false,
+    networkFailuresEnabled: false,
+    vision: sceneVision,
+    critic,
+  });
+
+  return {
+    name: scene.name,
+    verdict: verdict.verdict,
+    reasons: verdict.reasons,
+    startedAt,
+    durationMs: Date.now() - start,
+    actions,
+    checks,
+    capture: emptyCapture(),
+    diff,
+    baseline,
+    screenshots,
+    currentImage: currentAbs ? relativeTo(runDir, currentAbs) : undefined,
+    error: sceneError,
+    desktop: desktopInfo,
+    vision: sceneVision,
+    critic,
+  };
+}
+
 async function evaluateBaselineAndDiff(
   config: Config,
   sceneName: string,
@@ -588,6 +897,7 @@ async function evaluateBaselineAndDiff(
   runDir: string,
   currentAbs: string | null,
   runId: string,
+  viewport: [number, number] = [config.viewport.width, config.viewport.height],
 ): Promise<{ baseline: BaselineInfo; diff: DiffResult }> {
   const threshold = config.diff.pixelThreshold;
   const baselineAbs = baselineImagePath(config, sceneName);
@@ -625,7 +935,7 @@ async function evaluateBaselineAndDiff(
     const installed = await installBaseline(config, sceneName, {
       sourceImage: currentAbs,
       runId,
-      viewport: [config.viewport.width, config.viewport.height],
+      viewport,
       approvedBy: 'auto (require_approval=false)',
     });
     const baselineCopy = path.join(sceneDir, 'baseline.png');
@@ -673,8 +983,8 @@ async function evaluateBaselineAndDiff(
       message: '基线图片存在但缺少 meta.json，无法确认已经过人工批准',
     };
   } else if (
-    meta.viewport[0] !== config.viewport.width
-    || meta.viewport[1] !== config.viewport.height
+    meta.viewport[0] !== viewport[0]
+    || meta.viewport[1] !== viewport[1]
   ) {
     baselineInfo = {
       status: 'mismatch',
@@ -682,7 +992,7 @@ async function evaluateBaselineAndDiff(
       approvedBy: meta.approvedBy,
       runId: meta.runId,
       viewport: meta.viewport,
-      message: `基线分辨率 ${meta.viewport[0]}x${meta.viewport[1]} 与当前视口 ${config.viewport.width}x${config.viewport.height} 不一致`,
+      message: `基线分辨率 ${meta.viewport[0]}x${meta.viewport[1]} 与当前视口 ${viewport[0]}x${viewport[1]} 不一致`,
     };
   } else {
     baselineInfo = {
@@ -791,11 +1101,12 @@ export async function runProject(
     : config.scenes;
   const runScenes = options.exploreOnly ? [] : sceneConfigs;
   const shouldExplore = options.exploreOnly === true && !options.sceneName && config.type === 'web';
+  const browserType = config.type === 'web' || config.type === 'game2d' || config.type === 'game3d';
   if (options.sceneName && sceneConfigs.length === 0) {
     fatalReasons.push(`找不到场景：${options.sceneName}`);
   }
   if (options.exploreOnly && config.type !== 'web') {
-    fatalReasons.push('自主探索仅支持 web 适配器');
+    fatalReasons.push('自主探索目前仅支持 web 适配器（游戏/桌面探索在 P2 实现）');
   }
   if (options.exploreOnly && config.type === 'web' && !config.explorer.enabled) {
     fatalReasons.push('explorer 未启用：请先在配置中设置 explorer.enabled=true');
@@ -816,7 +1127,7 @@ export async function runProject(
         options.onProgress?.(`启动项目：${config.startCommand}`);
         server = await startProjectServer(config, runDir);
       }
-      if (config.type === 'web') {
+      if (browserType) {
         const wantsVideo = (runScenes.length > 0 && config.record.video)
           || (shouldExplore && config.explorer.recordVideo);
         if (wantsVideo) {
@@ -897,6 +1208,20 @@ export async function runProject(
         await context.close();
         if (videoRuntime.enabled) {
           await rm(path.join(runDir, 'videos'), { recursive: true, force: true }).catch(() => undefined);
+        }
+      } else if (config.type === 'desktop') {
+        options.onProgress?.(`使用 ${getAdapter(config.type).name}（连接桌面窗口）`);
+        for (const scene of runScenes) {
+          options.onProgress?.(`运行场景：${scene.name}`);
+          try {
+            const result = await runDesktopScene(config, scene, runDir, runId);
+            sceneResults.push(result);
+            options.onProgress?.(`场景 ${scene.name}：${verdictLabel(result.verdict)}`);
+          } catch (error) {
+            const failed = fallbackScene(scene, error, config.diff.pixelThreshold);
+            sceneResults.push(failed);
+            options.onProgress?.(`场景 ${scene.name}：阻断（内部错误）`);
+          }
         }
       } else {
         options.onProgress?.(`使用 ${getAdapter(config.type).name}（不启动浏览器）`);
@@ -1119,7 +1444,7 @@ export async function runProject(
   }
 
   const result: RunResult = {
-    schemaVersion: 'eyeguard.p0-adapters/1',
+    schemaVersion: 'eyeguard.p1-adapters/1',
     runId,
     project: config.project,
     type: config.type,
@@ -1138,7 +1463,7 @@ export async function runProject(
     environment: {
       node: process.version,
       platform: `${process.platform}-${process.arch}`,
-      browser: config.type === 'web' ? config.browser : 'none',
+      browser: browserType ? config.browser : 'none',
       viewport: [config.viewport.width, config.viewport.height],
     },
     artifacts: {

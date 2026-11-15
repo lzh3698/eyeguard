@@ -1,11 +1,12 @@
 # 火眼 EyeGuard · 统一门禁内核 + 多适配器
 
-火眼是一个独立的验收 QA 工具：**统一的三态门禁内核**（可发布 / 需复核 / 阻断）+ **多适配器**（Web / API / CLI 已可用，桌面 / 3D / 库 / 嵌入式 / 性能在后续阶段）。P0 完成确定性基线闭环与 API/CLI 适配器，P1 加入**视觉交叉投票、覆盖率门禁、风险预算、成本统计与 MCP Server**，P2-A 加入**AI 自主探索**，P2-B 加入**Composer 组合动作与混沌探索**，P2-C 加入**Critic 界面评审**，P2-D 加入**录屏与帧间异常检查**，P2-E 加入**引擎探针与 2D 游戏网格游历**：
+火眼是一个独立的验收 QA 工具：**统一的三态门禁内核**（可发布 / 需复核 / 阻断）+ **多适配器**（Web / API / CLI / 桌面 / 2D / 3D 游戏已可用，库 / 嵌入式 / 性能在后续阶段）。P0 完成确定性基线闭环与 API/CLI 适配器，P1 加入**视觉交叉投票、覆盖率门禁、风险预算、成本统计与 MCP Server**，P2-A 加入**AI 自主探索**，P2-B 加入**Composer 组合动作与混沌探索**，P2-C 加入**Critic 界面评审**，P2-D 加入**录屏与帧间异常检查**，P2-E 加入**引擎探针与 2D 游戏网格游历**，P1 适配器阶段加入**桌面窗口适配器（UI Automation）**与**2D/3D 游戏适配器**：
 
-- 适配器路由：`type: web | api | cli` 选择适配器，每个适配器声明输入、能力、限制、判定可靠性与人工介入点；
+- 适配器路由：`type: web | api | cli | desktop | game2d | game3d`（也接受 `game-2d` / `game-3d` 别名）选择适配器，每个适配器声明输入、能力、限制、判定可靠性与人工介入点；
 - 页面确定性断言（表达式 + 内置短语）、控制台错误 / 未捕获异常、资源 404 / 网络请求失败、基线像素差异；
 - API 接口断言：请求序列、状态码、响应头、JSON 结构、业务字段、延迟 p95，产物保留请求/响应证据；
 - CLI 命令断言：退出码、stdout/stderr、执行时长、文件哈希变更与幂等性，产物保留执行证据；
+- 桌面断言：PowerShell + UI Automation 采集窗口截图、控件树、进程状态与日志，按控件名 click/fill、按快捷键 press；
 - 检查项能否编译；
 - 两个及以上视觉模型对截图交叉判断，冲突交给人工；
 - 覆盖率不足、风险预算超限时强制阻断；
@@ -18,9 +19,10 @@
 - 录屏与帧间检查：场景与探索过程可录 WebM，自动抽关键帧；`frames` 动作连续采帧，抓闪白/闪黑、突变与纯色帧，最高只进需复核；
 - 引擎探针：页面内 `window.__EYEGUARD_PROBE__` 或 HTTP 端点按需采集游戏状态快照；`probe` 动作落盘快照，`type: probe` 检查项对快照做断言；
 - 2D 网格游历：`traverse` 动作按随机或脚本路径驱动键盘走格子，检测卡死、走进墙里、走出地图与路径点不可达，证据截图与覆盖率自动落盘；
+- 3D 探针断言：对相机、骨骼挂载、材质加载、节点可见与动画状态做确定性校验；导航网格游历在 P2 实现；
 - MCP 工具：`run_check` / `run_explore` / `get_report` / `approve_baseline` / `list_projects` / `list_adapters`。
 
-`eyeguard adapters` 与 MCP `list_adapters` 会列出全部适配器的可用状态、输入类型、能力、限制、判定可靠性与人工介入点。桌面窗口探针、3D 场景图/骨骼探针、库/嵌入式/性能适配器尚未实现；对未实现的适配器，工具会明确标注“计划中”，不会假装支持。录屏需要 ffmpeg（PATH、Playwright 缓存或 `record.ffmpeg_path` 三选一），找不到时只降级为需复核，不会崩溃。
+`eyeguard adapters` 与 MCP `list_adapters` 会列出全部适配器的可用状态、输入类型、能力、限制、判定可靠性与人工介入点。库/嵌入式/性能适配器尚未实现；对未实现的适配器，工具会明确标注“计划中”，不会假装支持。桌面适配器目前仅支持 Windows，3D 导航网格游历与桌面探索/录屏在 P2 提供。录屏需要 ffmpeg（PATH、Playwright 缓存或 `record.ffmpeg_path` 三选一），找不到时只降级为需复核，不会崩溃。
 
 ---
 
@@ -277,16 +279,70 @@ ffmpeg 会自动从 PATH 或 Playwright 缓存查找；也可以设置 `record.f
 
 `eyeguard.bug.yaml` 里的工具会打印“创建成功”但不落盘，stdout 断言通过、文件变更断言失败，结论 **阻断**；`review.yaml` 则用于展示人工主观项单列。
 
-### 1.12 一键验收
+### 1.12 跑桌面应用验收演示（P1 适配器）
+
+演示应用 `examples/desktop-demo/app.ps1` 是一个 WinForms 窗口（标题 `EyeGuard Desktop Demo`），包含输入框 `nameBox`、保存按钮 `saveButton`、报错按钮 `errorButton` 与状态标签，保存时写入 `demo.log`。**仅支持 Windows**，依赖系统自带的 Windows PowerShell 5.1 与 UI Automation，不需要安装额外依赖：
+
+```bat
+.\eyeguard.cmd run desktop-demo --config examples\desktop-demo\eyeguard.yaml
+```
+
+预期结果 **可发布**：
+
+- `desktop` 适配器采集窗口截图、窗口尺寸、进程存活/响应、13 个控件的名称/类型/边界/启用状态与日志；
+- `fill: { selector: nameBox }` 与 `click: saveButton` 按控件名操作，动作记录包含 `value` / `invoke` 方式；
+- 确定性断言可使用 `window`、`process`、`control('nameBox')`、`controlExists()`、`controlsOfType()`、`windowSize()`、`alive()`、`noCrash()`、`logText()`、`logHasError()`；
+- 证据落在 `scenes/保存流程/desktop.json`（schema `eyeguard.desktop/1`）、`desktop-*.json` 动作快照与 `initial/saved/final/current.png`；
+- 报告新增「桌面窗口与控件树」章节，列出进程、窗口边界与控件表。
+
+故障注入演示（两个场景都应 **阻断**，退出码 2）：
+
+```bat
+.\eyeguard.cmd run desktop-demo-bug --config examples\desktop-demo\eyeguard.bug.yaml
+```
+
+`错误日志` 场景点击 `errorButton` 后断言 `!logHasError()` 失败；`缺失控件` 场景断言不存在的 `missingButton` 被检出。桌面原生窗口存在光标闪烁等渲染噪声，示例把 `diff.pixel_threshold` 设为 0.5%；实际项目请按窗口动态区域配置基线阈值或忽略区域。
+
+### 1.13 跑 2D/3D 游戏适配器演示（P1 适配器）
+
+`examples/game3d-site` 是一个纯 Canvas 伪 3D 场景，通过 `window.__EYEGUARD_PROBE__` 暴露相机、骨骼、材质、角色与渲染字段，契约与 Three.js / Babylon.js 项目一致：
+
+```bat
+.\eyeguard.cmd run game3d-demo --config examples\game3d-site\eyeguard.yaml
+```
+
+预期结果 **可发布**：4 个引擎探针检查（`camera.valid/visible`、`skeleton.mounted/missing`、`materials.status/missing`、`player.visible`）全部通过，探针快照落在 `scenes/smoke-3d/probes/final.json`，报告包含「引擎探针与 2D 游历」章节。
+
+三个故障注入场景（都应 **阻断**，退出码 2）：
+
+```bat
+.\eyeguard.cmd run game3d-demo-bug --config examples\game3d-site\eyeguard.bug.yaml
+```
+
+| bug 参数 | 注入效果 | 预期失败断言 |
+| --- | --- | --- |
+| `?bug=bone` | 右臂缺失、骨骼未挂载 | `skeleton.mounted === true && skeleton.missing.length === 0` |
+| `?bug=material` | 装饰材质缺失、项圈/护甲变洋红线框 | `materials.status === 'ready' && materials.missing.length === 0` |
+| `?bug=camera` | 相机位置与 fov 非法、画面丢失 | `camera.valid === true && camera.visible === true` |
+
+`type: game2d` 与 `type: game3d` 行为一致地复用浏览器通道；3D 的 `traverse` 动作与 `game.traversal.script_paths` 在加载配置时会被明确拒绝（导航网格游历在 P2 实现），不会静默降级：
+
+```bat
+.\eyeguard.cmd run game2d-type-demo --config examples\game2d-site\eyeguard.game2d.yaml
+```
+
+该配置把 P2-E 的 2D 演示切换为 `type: game2d`，脚本路径 7 步走完，断言与 `type: web` 时一致。
+
+### 1.14 一键验收
 
 ```bat
 .\eyeguard.cmd --version
 npm run acceptance
 ```
 
-（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`、`npm run acceptance:p2c`、`npm run acceptance:p2d`、`npm run acceptance:p2e`、`npm run acceptance:adapters`。
+（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`、`npm run acceptance:p2c`、`npm run acceptance:p2d`、`npm run acceptance:p2e`、`npm run acceptance:adapters`、`npm run acceptance:desktop-game3d`。
 
-`acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`），`acceptance:p2e` 使用游戏演示站点与本地 mock 探针服务（`scripts/mock-probe-server.mjs`），`acceptance:adapters` 使用 API 演示服务（端口 5204）与临时 CLI 工作目录，都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
+`acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`），`acceptance:p2e` 使用游戏演示站点与本地 mock 探针服务（`scripts/mock-probe-server.mjs`），`acceptance:adapters` 使用 API 演示服务（端口 5204）与临时 CLI 工作目录，`acceptance:desktop-game3d` 使用 Windows UI Automation 桌面演示、3D/2D 游戏站点（端口 5206 / 5184）与 `.tmp` 临时副本，都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
 
 ---
 
@@ -295,7 +351,7 @@ npm run acceptance
 | 命令 | 作用 |
 | --- | --- |
 | `eyeguard init [--dir <dir>] [--force]` | 生成 `eyeguard.yaml` 与 `.eyeguard/` 目录 |
-| `eyeguard run <project> [--config <path>] [--scene <name>]` | 跑预设场景、出三态结论与报告（按 `type` 路由到 web / api / cli 适配器） |
+| `eyeguard run <project> [--config <path>] [--scene <name>]` | 跑预设场景、出三态结论与报告（按 `type` 路由到 web / api / cli / desktop / game2d / game3d 适配器） |
 | `eyeguard adapters` | 列出适配器能力、限制、判定可靠性、人工介入点与可用状态 |
 | `eyeguard explore <project> [--budget 10m] [--max-steps 20] [--max-tokens 200000] [--chaos]` | AI 自主探索页面，可选 Composer / 混沌探索，输出状态图、Bug 单与报告 |
 | `eyeguard approve <run_id> <scene> [--force]` | 人工把某次运行的截图批准为新基线 |
@@ -309,7 +365,7 @@ npm run acceptance
 
 ## 3. 配置（统一门禁）
 
-`type` 决定适配器：`web` 使用浏览器采集，`api` 使用 HTTP 请求，`cli` 使用命令执行。不同适配器的可用动作、检查类型与产物不同；`eyeguard adapters` 会打印完整声明。P0/P1 的字段全部保留，P2-A 新增 `explorer`，P2-B 新增 `explorer.chaos`，P2-C 新增 `critic`，P2-D 新增 `record`、`temporal` 与 `frames` 动作，P2-E 新增 `engine`、`game`、`probe`/`traverse` 动作与 `type: probe` 检查项，P0 适配器加入 `type: api | cli`、`protocol`/`metric` 检查项与 `api`/`cli` 配置块；`gate.risk_budget.max_autonomous_high_issues`、`max_chaos_high_issues` 与 `gate.coverage.required_states` 均已生效：
+`type` 决定适配器：`web` 使用浏览器采集，`api` 使用 HTTP 请求，`cli` 使用命令执行，`desktop` 使用 Windows UI Automation，`game2d` / `game3d` 在浏览器通道上启用引擎探针与（2D）网格游历。不同适配器的可用动作、检查类型与产物不同；`eyeguard adapters` 会打印完整声明。P0/P1 的字段全部保留，P2-A 新增 `explorer`，P2-B 新增 `explorer.chaos`，P2-C 新增 `critic`，P2-D 新增 `record`、`temporal` 与 `frames` 动作，P2-E 新增 `engine`、`game`、`probe`/`traverse` 动作与 `type: probe` 检查项，P0 适配器加入 `type: api | cli`、`protocol`/`metric` 检查项与 `api`/`cli` 配置块，P1 适配器加入 `type: desktop | game2d | game3d`、`desktop` 配置块与 3D 探针约定；`gate.risk_budget.max_autonomous_high_issues`、`max_chaos_high_issues` 与 `gate.coverage.required_states` 均已生效：
 
 ```yaml
 project: my-project
@@ -505,11 +561,44 @@ API 检查上下文：`status`、`headers`、`body`、`text`、`latencyMs`、`re
 
 CLI 检查上下文：`exitCode`、`stdout`、`stderr`、`durationMs`、`executions`、`lastExec`，以及 `fileExists(path)`、`fileText(path)`、`fileHash(path)`、`execution(name)`、`unchanged()`、`p95`、`get`；路径相对配置文件目录解析。
 
+桌面适配器配置（完整示例见 `examples/desktop-demo/eyeguard.yaml`，仅 Windows）：
+
+```yaml
+project: desktop-demo
+type: desktop
+start_command: powershell -NoProfile -ExecutionPolicy Bypass -File app.ps1
+ready_wait_ms: 2500
+desktop:
+  window_title: EyeGuard Desktop Demo   # 匹配窗口标题（正则或原生标题）
+  process_name: powershell              # 可选；进一步限定进程
+  logs: [demo.log]                      # 相对配置文件目录；日志进入 logText()/logHasError()
+  timeout_ms: 10000                     # 每次 UIA 操作超时
+scenes:
+  - name: 保存流程
+    actions:
+      - fill:
+          selector: nameBox
+          value: 火眼验收
+      - click: saveButton
+      - wait_ms: 400
+      - screenshot: saved
+    checks:
+      - type: deterministic
+        expr: "controlExists('saveButton') && control('saveButton').enabled"
+        description: 保存按钮存在且启用
+      - type: deterministic
+        expr: "logText().includes('saved') && !logHasError()"
+        description: 保存日志写入且无错误
+```
+
+桌面检查上下文：`window`、`process`、`controls`、`logs`、`logText()`、`logHasError()`、`control(name)`、`controlExists(name)`、`controlCount()`、`controlsOfType(type)`、`windowSize()`、`alive()`、`noCrash()`、`fileExists()`、`fileText()`、`get()`。桌面只支持 `wait` / `screenshot` / `click` / `fill` / `press` 动作与 `deterministic` / `vision` / `subjective` 检查；`probe`、`protocol`、`metric` 会被拒绝。UI Automation 辅助脚本每次运行生成在运行目录的 `desktop-helper.ps1`。桌面基线按实际窗口尺寸记录 viewport，高 DPI 或不同显示器建议单独基线。
+
 适配器边界：
 
-- `api` 只支持 `request` 与 `wait` 动作；`cli` 只支持 `exec` 与 `wait` 动作；`web` 的 `goto`/`click` 等动作不会被 API/CLI 接受，加载配置时直接报错。
-- API/CLI 的 `vision`、`probe`、`traverse`、`frames`、控制台与网络采集均为 `not_applicable`，不会伪装成通过。
-- 两种适配器都不使用截图基线，`baseline` 与 `diff` 标记为不适用。
+- `api` 只支持 `request` 与 `wait` 动作；`cli` 只支持 `exec` 与 `wait` 动作；`desktop` 只支持 `wait` / `screenshot` / `click` / `fill` / `press`；`web` 的 `goto`/`click` 等动作不会被 API/CLI 接受，加载配置时直接报错。
+- `game2d` / `game3d` 复用浏览器通道；`game3d` 必须写 `game.dimension: 3d`，且不能配置 `game.traversal` 或 `traverse` 动作（P2 实现）；其余类型使用 `game.dimension: 2d`。
+- API/CLI 的 `vision`、`probe`、`traverse`、`frames`、控制台与网络采集均为 `not_applicable`，不会伪装成通过；桌面与游戏页面的适用性见各自声明。
+- API/CLI 不使用截图基线，`baseline` 与 `diff` 标记为不适用；桌面使用原生窗口截图建立基线，并按窗口实际尺寸记录 viewport。
 - API 的 `request` 可写 `body`（字符串）或 `json`（对象）二选一；相对 URL 必须配置 `api.base_url` 或顶层 `base_url`。
 - CLI 的 `exec` 通过 shell 执行，**配置文件与代码同等可信，不要运行来路不明的配置**。
 
@@ -553,6 +642,28 @@ actions:
 ```
 
 `walkable` 可以是布尔或 1/0，`player.col/row` 必须是整数，坐标索引为 `walkable[row][col]`。配置 `engine.probe_endpoint` 后改用 HTTP GET 采集（返回 JSON 快照），优先级高于页面表达式；页面内默认读取 `window.__EYEGUARD_PROBE__`。
+
+3D 游戏（`type: game3d`）只要求探针快照是 JSON 对象，字段语义由 `game.probe_checks` 自行约定；随仓库交付的演示使用以下契约（完整示例见 `examples/game3d-site/eyeguard.yaml`）：
+
+```json
+{
+  "player": { "visible": true, "x": 0, "y": 0, "z": 0 },
+  "camera": { "x": 0, "y": 2.4, "z": 7.2, "fov": 55, "valid": true, "visible": true },
+  "skeleton": { "root": "root", "mounted": true, "missing": [] },
+  "materials": { "status": "ready", "loaded": ["armor", "trim", "visor"], "missing": [] }
+}
+```
+
+```yaml
+game:
+  dimension: 3d
+  probe_checks:
+    - "camera.valid === true && camera.visible === true"
+    - "skeleton.mounted === true && skeleton.missing.length === 0"
+    - "materials.status === 'ready' && materials.missing.length === 0"
+```
+
+3D 的 `probe_checks` 会附加到每个场景，检查失败计入确定性失败与风险预算；`traverse`、`game.traversal.script_paths`、桌面的 `explore` / `record.video` 在加载配置时直接拒绝并说明 P2 计划，不会静默跳过。`vision`、`critic` 与录屏对游戏页面与桌面可用（录制仅限浏览器场景）。
 
 游历发现与结论：
 
@@ -866,13 +977,29 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
       BUG-001.json               # 可复现 Bug 单（含路径、最小步骤、验证状态、截图）
 ```
 
-`result.json` 的 schema 版本为 `eyeguard.p0-adapters/1`，包含运行信息、适配器声明（名称、能力、可靠性、可靠性说明、人工介入点）、三态结论、逐场景检查、协议/指标计数、API 请求与 CLI 执行证据、视觉投票、界面评审、录屏与帧间结果、探针快照与游历结果、成本、覆盖率、风险预算、采集结果、差异统计、动作序列、探索与混沌摘要、证据路径与环境信息。HTML 报告提供适配器声明、统计卡片、覆盖率/风险门禁、API 请求表 / CLI 执行表、视觉对照表、布局与美观评审、录屏与帧间检查、引擎探针与 2D 游历、三图并排、状态图、动作轨迹、混沌实验、发现与 Bug 单明细。
+`result.json` 的 schema 版本为 `eyeguard.p1-adapters/1`，包含运行信息、适配器声明（名称、能力、可靠性、可靠性说明、人工介入点）、三态结论、逐场景检查、协议/指标计数、API 请求与 CLI 执行证据、视觉投票、界面评审、录屏与帧间结果、探针快照与游历结果、成本、覆盖率、风险预算、采集结果、差异统计、动作序列、探索与混沌摘要、证据路径与环境信息。HTML 报告提供适配器声明、统计卡片、覆盖率/风险门禁、API 请求表 / CLI 执行表、视觉对照表、布局与美观评审、录屏与帧间检查、引擎探针与 2D 游历、三图并排、状态图、动作轨迹、混沌实验、发现与 Bug 单明细。
 
 ---
 
 ## 11. 验收记录（2026-11-15）
 
-本轮 P0 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E 分套件串行回归合计 **656/656 通过**，全程串行执行，验收后演示站点与 mock 服务均已回收。这里的数字是**验收检查项**，不是单元测试用例数；各套件内部按功能维度展开，失败分类见各节。
+本轮 P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E 分套件串行回归合计 **742/742 通过**，全程串行执行，验收后演示站点与 mock 服务均已回收。这里的数字是**验收检查项**，不是单元测试用例数；各套件内部按功能维度展开，失败分类见各节。
+
+### P1 适配器（桌面 / 2D / 3D）
+
+执行 `node scripts/acceptance-desktop-game3d.mjs`，结果 **86/86 通过**（本机 PowerShell + UI Automation 与 3D/2D 演示页面，端口 5206/5184，不产生模型费用，全程串行）：
+
+| 分组 | 覆盖内容 |
+| --- | --- |
+| 适配器声明 | CLI 版本 0.9.0、六类可用适配器、计划中仅库/嵌入式/性能、可靠性等级 |
+| 演示配置加载 | 随仓库交付的桌面、3D、2D 配置均可加载，`game-3d` 别名可用 |
+| 配置校验 | 桌面 target/goto/base_url/录屏与探针越界、3D 游历与维度、适配器不匹配等 11 项全部拒绝 |
+| 桌面通过 | 控件树、按名 fill/click、日志断言、截图基线自动批准、二次运行像素差异在 0.5% 阈值内 |
+| 桌面故障 | 日志错误与状态文本断言失败，结论阻断、问题计数 2 |
+| 3D 通过 | 4 个探针检查、探针产物字段、截图与控制台采集 |
+| 3D 故障 | 骨骼缺失/材质缺失/相机丢失 3 个场景、9 个探针检查中 3 个失败、结论阻断 |
+| 2D 类型 | `type: game2d` 探针检查 + 7 步脚本路径游历、覆盖率达标 |
+| 进程与端口 | 5206/5184 无残留 |
 
 ### P0 适配器（API / CLI）
 
@@ -880,7 +1007,7 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| 适配器声明 | CLI 版本 0.8.0、`adapters` 输出可用/计划中清单、可靠性等级、人工介入点 |
+| 适配器声明 | CLI 版本 0.9.0、`adapters` 输出可用/计划中清单、可靠性等级、人工介入点 |
 | API 通过 | 4 场景 8 请求、协议/指标/确定性检查、请求证据落盘且不含请求头、Markdown/HTML/控制台摘要、基线不适用 |
 | API 故障 | `bug=error` 与 `bug=shape` 双场景阻断、协议/确定性失败计数、问题计数不重复 |
 | API 人工项 | `subjective` 单列为人工、不改变可发布结论 |
@@ -901,7 +1028,7 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| CLI 版本 | `--version` 输出 0.8.0 |
+| CLI 版本 | `--version` 输出 0.9.0 |
 | 随机游历通过 | 30 步游历、3 个探针检查、快照与游历产物落盘、覆盖率、控制台/Markdown/HTML |
 | 脚本路径 | 9 步走完 4 个路径点、访问 10 格、覆盖率 10/22 |
 | 过程截图 | 6 张逐步截图 |
@@ -1015,7 +1142,7 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 
 ## 12. 已知限制（统一门禁）
 
-- **适配器覆盖是分阶段的**：Web / API / CLI 已可用；桌面、Game2D 之外的 3D、库、嵌入式、性能适配器仍是“计划中”，`eyeguard adapters` 会明确标注，未实现的能力不会静默通过。
+- **适配器覆盖是分阶段的**：Web / API / CLI / 桌面 / 2D / 3D 游戏已可用；库、嵌入式、性能适配器仍是“计划中”，`eyeguard adapters` 会明确标注，未实现的能力不会静默通过。
 - **API 适配器只验证协议契约**：状态码、响应头、JSON 结构、请求序列与延迟不等于业务语义正确；鉴权失败是环境问题还是缺陷、写操作能否触碰真实数据、延迟阈值定多少，都需要人工判断。
 - **API 产物不保存请求头**：这是刻意的秘密卫生设计；需要排查鉴权时请用配置中的非敏感请求头或本地日志，不要把真实 Token 写进配置。
 - **API 请求体可能有敏感数据**：响应体会落盘用于证据；涉及个人信息的接口请使用测试数据，或只断言 `text` 长度/字段而不落盘完整响应。
@@ -1045,7 +1172,8 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 - **探针快照是离散采样**：两次采样之间的瞬时异常（一帧穿墙、短暂出界）不会记录，需要缩小轮询间隔或在游戏内埋点。
 - **探针检查在 `node:vm` 里对快照求值**：只能访问快照对象本身，1 秒超时；不能调用页面函数或读取引擎内部状态。
 - **HTTP 探针端点不做鉴权**：默认按受信任的本机端点处理，不要把未鉴权的内网端点暴露到公网。
-- **桌面窗口、3D 与其余适配器尚未实现**：当前覆盖浏览器 Web、HTTP 接口、CLI 命令与浏览器内 2D 网格游戏；桌面窗口、3D 场景图/骨骼/材质探针、库/嵌入式/性能适配器属于后续阶段。
+- **桌面适配器只覆盖 Windows**：依赖 PowerShell 5.1 与 UI Automation；自绘控件、缺少无障碍名称的控件可能无法发现或操作，系统对话框、文件选择器与权限弹窗需要人工介入；高 DPI 与多显示器会改变坐标和截图尺寸，需要分基线。桌面自主探索与录屏在 P2 实现。
+- **3D 适配器不做导航网格游历**：`traverse` 与 `game.traversal` 在 `type: game3d` 下会被明确拒绝（P2 提供）；无探针时 3D 只能做截图与视觉判断，确定性能力低，穿模、姿势自然度与美术风格仍需人工终审。
 - **只有 OpenAI 兼容协议**：决策模型与视觉模型都需要兼容网关。
 - **视觉交叉投票必须两个 provider**：单模型结论一律 unknown，这是刻意的防误报设计。
 - **成本取决于 provider 返回的 usage**：接口不返回 usage 时成本为空；单价需要自己填写。
@@ -1054,7 +1182,7 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 - **状态指纹不看像素**：同 URL、同 DOM 但内容由 Canvas 绘制的变化可能被合并为一个状态。
 - **探索有真实费用**：每步一次决策调用，混沌假设还会额外调用一次；建议先设 `budget.max_tokens` 与 `chaos.budget.max_tokens`。
 - **MCP 一次绑定一个默认配置**：多项目可传 `project` 参数，但没有跨项目聚合视图。
-- **浏览器内游戏需要 Web 页面承载**：原生客户端游戏目前只能通过自身暴露的 HTTP 探针间接接入，桌面窗口截图与输入自动化尚未实现。
+- **浏览器内游戏需要 Web 页面承载**：原生客户端游戏仍只能通过自身暴露的 HTTP 探针间接接入；桌面窗口截图与输入自动化目前仅覆盖 Windows UI Automation，不做内存注入或引擎内部 API 读取。
 - **`expr` 依赖页面 eval**：严格 CSP 的站点会失败（会报错，不会假通过）。
 - **截图稳定性**依赖固定视口、禁用动画；强动态页面需要配置忽略区域。
 - **基线只按视口区分**，尚未按平台/主题分基线。
@@ -1068,9 +1196,11 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 
 P0 适配器能做到：用同一套三态门禁处理 Web 页面、HTTP 接口与 CLI 命令；每个适配器明确声明能力、限制、判定可靠性与人工介入点；API 请求序列、状态码、响应结构、延迟与 CLI 退出码、文件哈希变更、幂等性可做确定性断言并阻断发布；请求/执行证据可追溯且默认不落敏感头与环境变量值。
 
+P1 适配器能做到：把同一套三态门禁扩展到 Windows 桌面窗口（UI Automation 控件树、截图、进程/日志）与 2D/3D 游戏页面（引擎探针断言、2D 网格游历）；桌面可断言控件存在/启用、窗口尺寸、进程存活与日志错误；3D 可断言相机、骨骼、材质与角色可见性，失败与确定性检查一样阻断；不支持的动作与检查在配置加载阶段明确拒绝，不会静默通过。
+
 P2-E 能做到：确定性回归高置信、控制台/网络/资源错误可阻断、基线差异可追踪、视觉缺陷可交叉验证、模型冲突不冒充通过、覆盖率与风险预算可硬约束、MCP 可被 Agent 直接调用、AI 可自主走通未知路径并给出状态图与可复现 Bug 单、组合动作与混沌策略能在预算内暴露重复提交/状态竞争、Critic 能用规则层抓可量化的布局问题并用多模型评分暴露低分与分歧、录屏与连续采帧能抓住稳定截图看不到的瞬时闪白/突变、引擎探针能对游戏内部状态做确定性断言、2D 网格游历能发现卡死/穿墙/出界并给出证据与覆盖率，且这些主观信号永远不会单独阻断发布。
 
-P0/P2-E 不能做到：替代人工审美终审；在规格写错时给出正确结论；保证截图在任意动态页面上零误报；保证 API 断言覆盖业务语义；保证 CLI 断言不受本地化与环境污染；保证自主探索或混沌策略覆盖所有分支；保证所有 Bug 都能在动态环境中重放；保证 LLM 假设一定命中真实缺陷；保证 Critic 的规则层覆盖 Canvas、背景图或 iframe 内容；保证帧间检测捕获极短（小于采样间隔）的闪烁或局部小面积动画；保证探针契约与真实游戏状态完全一致；保证随机或脚本游历穷尽所有地图分支；覆盖桌面窗口、3D 引擎内部状态、库/嵌入式/性能场景；保证模型对“美观”的判断与你的品牌标准一致。
+P0/P2-E 不能做到：替代人工审美终审；在规格写错时给出正确结论；保证截图在任意动态页面上零误报；保证 API 断言覆盖业务语义；保证 CLI 断言不受本地化与环境污染；保证自主探索或混沌策略覆盖所有分支；保证所有 Bug 都能在动态环境中重放；保证 LLM 假设一定命中真实缺陷；保证 Critic 的规则层覆盖 Canvas、背景图或 iframe 内容；保证帧间检测捕获极短（小于采样间隔）的闪烁或局部小面积动画；保证探针契约与真实游戏状态完全一致；保证随机或脚本游历穷尽所有地图分支；保证桌面控件在任意无障碍实现下都可发现、可操作；保证 3D 探针字段与引擎内部真实状态完全一致；覆盖库/嵌入式/性能场景；保证模型对“美观”的判断与你的品牌标准一致。
 
 使用原则：**「可发布」才允许自动放行；「需复核」必须人工看证据；「阻断」必须先修复。**
 
@@ -1081,7 +1211,7 @@ P0/P2-E 不能做到：替代人工审美终审；在规格写错时给出正确
 ```
 src/
   cli/            命令入口（薄层）
-  adapters/       适配器路由：Web / API / CLI 能力声明、请求执行、命令执行与断言上下文
+  adapters/       适配器路由：Web / API / CLI / 桌面能力声明、请求与命令执行、UI Automation 助手脚本与断言上下文
   config/         YAML 加载、校验、init 模板
   checks/         检查项编译器
   assertions/     确定性断言执行
@@ -1104,6 +1234,7 @@ src/
   run.ts          编排与产物落盘
 scripts/
   acceptance-adapters.mjs   API/CLI 适配器验收
+  acceptance-desktop-game3d.mjs   桌面 / 3D / 2D 适配器验收
   acceptance-p0.mjs
   acceptance-p1.mjs
   acceptance-p2a.mjs
@@ -1136,15 +1267,26 @@ examples/explorer-site/
   server.mjs      轻舟小店演示站点
   eyeguard.yaml   自主探索演示配置（混沌默认关闭）
   eyeguard.chaos.yaml  混沌探索演示配置（含优惠券接缝 bug）
+examples/desktop-demo/
+  app.ps1         WinForms 桌面演示程序（输入、保存、错误按钮）
+  eyeguard.yaml   桌面窗口、控件树与截图基线的演示配置
 examples/game2d-site/
   server.mjs      2D 网格游戏静态服务
   index.html      游戏页面
   game.js         网格移动、bug 注入与 window.__EYEGUARD_PROBE__
   styles.css      游戏样式
   eyeguard.yaml   探针与游历演示配置
+  eyeguard.game2d.yaml   type: game2d 的探针与脚本路径演示配置
   eyeguard.endpoint.yaml  HTTP 端点探针演示配置（配 scripts/mock-probe-server.mjs）
+examples/game3d-site/
+  server.mjs      3D 演示静态服务
+  index.html      3D 场景页面
+  scene.js        相机/骨骼/材质探针与 bug 注入
+  styles.css      场景样式
+  eyeguard.yaml   3D 探针正常演示配置
+  eyeguard.bug.yaml      骨骼、材质、相机故障演示配置
 ```
 
 构建：`.\build.cmd`（或把 `.tools/node` 加入 PATH 后 `npm run build`）。
 
-P0 适配器已完成：统一门禁内核已能路由 Web / API / CLI，并在结果、报告、CLI 与 MCP 中声明能力、可靠性、限制与人工介入点。下一步（按最终规划）：P1 桌面与 Game3D 基础适配器，P2 库/嵌入式/性能适配器与全类型探索/混沌，P3 高级能力。
+P1 适配器已完成：统一门禁内核已能路由 Web / API / CLI / 桌面 / 2D / 3D 游戏，并在结果、报告、CLI 与 MCP 中声明能力、可靠性、限制与人工介入点。下一步（按最终规划）：P2 库/嵌入式/性能适配器、桌面自主探索与录屏、3D 导航网格游历，P3 高级能力。

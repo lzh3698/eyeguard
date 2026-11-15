@@ -1,0 +1,76 @@
+# 火眼 EyeGuard Game2DAdapter 类型演示（type: game2d）
+# 运行：node dist/cli/index.js run game2d-type-demo --config examples/game2d-site/eyeguard.game2d.yaml
+project: game2d-type-demo
+type: game2d
+base_url: http://127.0.0.1:5184
+start_command: node server.mjs
+ready_wait_ms: 8000
+browser: msedge
+headless: true
+viewport:
+  width: 1280
+  height: 720
+
+baseline:
+  dir: .eyeguard/baselines-game2d
+  require_approval: false
+  drift_alert_runs: 3
+
+diff:
+  pixel_threshold: 0.001
+  pixelmatch_threshold: 0.1
+  ignore_regions: []
+
+capture:
+  console_errors: true
+  network_failures: true
+  ignore_network_patterns: []
+  full_page: false
+  stabilize: true
+  timeout_ms: 15000
+
+engine:
+  kind: custom
+  probe_timeout_ms: 2000
+
+game:
+  dimension: 2d
+  probe_checks:
+    - "tiles.walkable[player.row]?.[player.col] === true"
+  traversal:
+    step_timeout_ms: 1200
+    keys:
+      up: ArrowUp
+      down: ArrowDown
+      left: ArrowLeft
+      right: ArrowRight
+    script_paths:
+      - name: main-route
+        waypoints: [[0, 0], [0, 3], [4, 3]]
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+vision:
+  enabled: false
+  providers: []
+
+critic:
+  enabled: false
+
+scenes:
+  - name: path-route
+    actions:
+      - goto: /
+      - wait_ms: 200
+      - traverse: main-route
+      - probe: final
+      - screenshot: final
+    checks:
+      - type: deterministic
+        expr: "document.title.includes('2D')"
+        description: "游戏页面已渲染"
+      - type: deterministic
+        text: "无控制台 error"

@@ -1,0 +1,71 @@
+# 火眼 EyeGuard Game3DAdapter 演示（纯 Canvas 伪 3D，探针契约与 Three.js 项目一致）
+# 运行：node dist/cli/index.js run game3d-demo --config examples/game3d-site/eyeguard.yaml
+# 注入 bug 演示：goto 路径后加 ?bug=bone（骨骼缺失）、?bug=material（材质缺失）、?bug=camera（相机失效）
+project: game3d-demo
+type: game3d
+base_url: http://127.0.0.1:5206
+start_command: node server.mjs
+ready_wait_ms: 8000
+browser: msedge
+headless: true
+viewport:
+  width: 1280
+  height: 720
+
+baseline:
+  dir: .eyeguard/baselines
+  require_approval: false
+  drift_alert_runs: 3
+
+diff:
+  pixel_threshold: 0.001
+  pixelmatch_threshold: 0.1
+  ignore_regions: []
+
+capture:
+  console_errors: true
+  network_failures: true
+  ignore_network_patterns: []
+  full_page: false
+  stabilize: true
+  timeout_ms: 15000
+
+engine:
+  kind: custom
+  probe_timeout_ms: 2000
+
+game:
+  dimension: 3d
+  probe_checks:
+    - "camera.valid === true && camera.visible === true"
+    - "skeleton.mounted === true && skeleton.missing.length === 0"
+    - "materials.status === 'ready' && materials.missing.length === 0"
+    - "player.visible === true"
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+vision:
+  enabled: false
+  providers: []
+
+critic:
+  enabled: false
+
+scenes:
+  - name: smoke-3d
+    actions:
+      - goto: /
+      - wait_ms: 300
+      - probe: final
+      - screenshot: final
+    checks:
+      - type: deterministic
+        expr: "document.title.includes('3D')"
+        description: "3D 页面已渲染"
+      - type: deterministic
+        text: "无控制台 error"
+      - type: deterministic
+        text: "无资源 404"

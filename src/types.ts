@@ -1,10 +1,10 @@
 export type Verdict = 'pass' | 'needs_review' | 'blocked';
 
-export type ProjectType = 'web' | 'api' | 'cli';
+export type ProjectType = 'web' | 'api' | 'cli' | 'desktop' | 'game2d' | 'game3d';
 
 export type AdapterId = ProjectType;
 
-export type AdapterReliabilityLevel = 'high' | 'medium' | 'low';
+export type AdapterReliabilityLevel = 'high' | 'medium-high' | 'medium' | 'low';
 
 export interface AdapterDeclaration {
   id: AdapterId;
@@ -178,9 +178,66 @@ export interface GameTraversalConfig {
 }
 
 export interface GameConfig {
-  dimension: '2d';
+  dimension: '2d' | '3d';
   traversal: GameTraversalConfig;
   probeChecks: string[];
+}
+
+export interface DesktopBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface DesktopWindowInfo {
+  title: string;
+  className?: string;
+  processId?: number;
+  bounds: DesktopBounds;
+  enabled: boolean;
+  offscreen: boolean;
+}
+
+export interface DesktopControlInfo {
+  name: string;
+  type: string;
+  automationId?: string;
+  className?: string;
+  bounds: DesktopBounds;
+  enabled: boolean;
+  offscreen: boolean;
+  patterns: string[];
+}
+
+export interface DesktopProcessInfo {
+  name: string;
+  pid: number;
+  responding: boolean;
+  alive: boolean;
+  mainWindowTitle?: string;
+}
+
+export interface DesktopLogInfo {
+  path: string;
+  exists: boolean;
+  text: string;
+  error?: string;
+}
+
+export interface DesktopCapture {
+  window: DesktopWindowInfo;
+  process: DesktopProcessInfo;
+  controls: DesktopControlInfo[];
+  logs: DesktopLogInfo[];
+  snapshot: string;
+}
+
+export interface DesktopConfig {
+  windowTitle?: string;
+  processName?: string;
+  logs: string[];
+  timeoutMs: number;
 }
 
 export type ProbeSource = 'page' | 'endpoint';
@@ -632,6 +689,7 @@ export interface Config {
   game: GameConfig;
   api: ApiConfig;
   cli: CliConfig;
+  desktop: DesktopConfig;
   gate: GateConfig;
   vision: VisionConfig;
   critic: CriticConfig;
@@ -892,6 +950,7 @@ export interface SceneResult {
   traversals?: TraversalResult[];
   requests?: ApiRequestRecord[];
   executions?: CliExecRecord[];
+  desktop?: DesktopCapture;
   vision?: SceneVisionResult;
   critic?: CriticResult;
 }

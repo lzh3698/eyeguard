@@ -132,23 +132,21 @@ function recordBasics(label, run, expected) {
   if (!run?.result) return false;
   record(`${label} 退出码`, run.proc.status === expected.exit, `实际 ${run.proc.status}`);
   record(`${label} 总结论`, run.result.verdict === expected.verdict, String(run.result.verdict));
-  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p0-adapters/1',
+  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p1-adapters/1',
     String(run.result.schemaVersion));
   return true;
 }
 
 async function scenarioRegistry() {
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', String(version.stdout).trim() === '0.8.0', String(version.stdout).trim());
+  record('CLI 版本', String(version.stdout).trim() === '0.9.0', String(version.stdout).trim());
   const adapters = runCli(['adapters'], 60000);
   const text = `${adapters.stdout ?? ''}\n${adapters.stderr ?? ''}`;
   record('adapters 命令退出码', adapters.status === 0, String(adapters.status));
   record('adapters 可用清单', text.includes('● web · Web 页面适配器（可用）')
     && text.includes('● api · API 接口适配器（可用）')
     && text.includes('● cli · CLI 命令适配器（可用）'), tail(text, 300));
-  record('adapters 计划清单', text.includes('○ desktop · 桌面应用适配器（计划中）')
-    && text.includes('○ game3d · 3D 游戏适配器（计划中）')
-    && text.includes('○ library · 库适配器（计划中）')
+  record('adapters 计划清单', text.includes('○ library · 库适配器（计划中）')
     && text.includes('○ embedded · 嵌入式适配器（计划中）')
     && text.includes('○ perf · 性能适配器（计划中）'));
   record('adapters 可靠性声明', text.includes('API 接口适配器') && text.includes('可靠性 high')
@@ -589,7 +587,7 @@ scenes:
     {
       name: 'api-vision-enabled',
       yaml: `${baseApi}vision:\n  enabled: true\n  providers: []\n`,
-      expect: '仅 web 适配器支持',
+      expect: 'vision 不支持当前适配器',
     },
     {
       name: 'api-timeout-range',
@@ -614,7 +612,7 @@ scenes:
     {
       name: 'cli-game-probe',
       yaml: `${baseCli}game:\n  probe_checks:\n    - "player.visible === true"\n`,
-      expect: 'game.probe_checks 仅 web 适配器支持',
+      expect: 'game.probe_checks 仅 web / game2d / game3d 适配器支持',
     },
     {
       name: 'cli-watch-too-many',
@@ -670,7 +668,7 @@ async function scenarioMcp() {
     const adaptersResponse = await client.callTool({ name: 'list_adapters', arguments: {} });
     const adapters = JSON.parse(adaptersResponse.content?.[0]?.text ?? '{}').adapters ?? [];
     record('MCP list_adapters 清单', adapters.length === 9
-      && adapters.filter((adapter) => adapter.status === 'available').map((adapter) => adapter.id).join(',') === 'web,api,cli',
+      && adapters.filter((adapter) => adapter.status === 'available').map((adapter) => adapter.id).join(',') === 'web,api,cli,game2d,desktop,game3d',
     `${adapters.length} 个`);
     const apiAdapter = adapters.find((adapter) => adapter.id === 'api');
     record('MCP list_adapters 声明', apiAdapter?.reliability === 'high'
