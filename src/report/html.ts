@@ -7,6 +7,7 @@ import type {
   Verdict,
   VisionVerdict,
 } from '../types.js';
+import path from 'node:path';
 import { escapeHtml, formatPercent, truncate, verdictLabel } from '../util.js';
 
 const STATUS_LABEL: Record<CheckStatus, string> = {
@@ -277,6 +278,37 @@ function renderRecordingAndTemporal(scene: SceneResult): string {
     }
   }
   return parts.length > 0 ? parts.join('') : '<p class="muted">本场景未开启录屏或帧间检查。</p>';
+}
+
+function renderProbesAndTraversals(scene: SceneResult): string {
+  const parts: string[] = [];
+  const probes = scene.probes ?? [];
+  if (probes.length > 0) {
+    parts.push(`<div class="facts">${probes.map((probe) => `
+      <div><span class="label">探针 ${escapeHtml(probe.name)}</span><span>${probe.status === 'sampled'
+        ? `${escapeHtml(probe.summary)}${probe.artifact ? ` · <a href="${escapeHtml(probe.artifact)}">snapshot.json</a>` : ''}`
+        : `失败：${escapeHtml(probe.error ?? '未知原因')}`}</span></div>`).join('')}
+    </div>`);
+  }
+  for (const traversal of scene.traversals ?? []) {
+    const modeLabel = traversal.mode === 'path'
+      ? `脚本路径 ${escapeHtml(traversal.pathName ?? '-')}`
+      : '随机游历';
+    parts.push(`
+    <div class="facts">
+      <div><span class="label">2D 游历</span><span>${modeLabel} · ${traversal.status === 'completed' ? '完成' : '失败'}</span></div>
+      <div><span class="label">步数 / 访问</span><span>${traversal.steps.length} 步 / ${traversal.visited} 个可走瓦片</span></div>
+      <div><span class="label">覆盖</span><span>${formatPercent(traversal.coverage)}</span></div>
+    </div>
+    <p class="muted">${escapeHtml(traversal.summary)}</p>`);
+    if (traversal.findings.length > 0) {
+      parts.push(`<ul class="reasons traverse-findings">${traversal.findings.map((finding) => `<li><span class="tag ${finding.severity === 'high' ? 'fail' : 'warn'}">${finding.severity}</span>${escapeHtml(finding.kind)}：${escapeHtml(finding.description)}${finding.screenshot ? ` · <a href="${escapeHtml(finding.screenshot)}">证据截图</a>` : ''}</li>`).join('')}</ul>`);
+    }
+    if (traversal.artifact) {
+      parts.push(`<p class="muted">游历数据：<a href="${escapeHtml(traversal.artifact)}">${escapeHtml(path.basename(traversal.artifact))}</a></p>`);
+    }
+  }
+  return parts.length > 0 ? parts.join('') : '<p class="muted">本场景没有探针或游历数据。</p>';
 }
 
 function renderGates(result: RunResult): string {
@@ -554,6 +586,7 @@ function renderScene(scene: SceneResult): string {
     ${renderVision(scene)}
     ${scene.critic ? `<h3>布局与美观评审</h3>${renderCritic(scene)}` : ''}
     ${scene.recording || scene.temporal ? `<h3>录屏与帧间检查</h3>${renderRecordingAndTemporal(scene)}` : ''}
+    ${scene.probes || scene.traversals ? `<h3>引擎探针与 2D 游历</h3>${renderProbesAndTraversals(scene)}` : ''}
     <h3>采集</h3>
     ${renderCapture(scene)}
     <h3>三图对比</h3>
@@ -605,6 +638,23 @@ export function renderHtml(result: RunResult): string {
       hint: '最高只进需复核',
     });
   }
+  if (result.summary.probeChecks > 0 || result.summary.probeScenes > 0) {
+    stats.push({
+      label: '引擎探针',
+      value: `${result.summary.probeChecks}（失败 ${result.summary.probeFailures}）`,
+      hint: `${result.summary.probeScenes} 个场景采样`,
+    });
+  }
+  if (result.scenes.some((scene) => scene.traversals)) {
+    stats.push(
+      { label: '2D 游历步数', value: String(result.summary.traversalSteps) },
+      {
+        label: '游历问题',
+        value: `${result.summary.traversalFindings}${result.summary.traversalCoverage === undefined ? '' : ` · 覆盖 ${formatPercent(result.summary.traversalCoverage)}`}`,
+        hint: '高严重度直接阻断',
+      },
+    );
+  }
   if (result.explore) {
     stats.push(
       { label: '探索步数', value: `${result.explore.usage.steps} / ${result.explore.budget.maxSteps}`, hint: '已用 / 预算' },
@@ -638,7 +688,7 @@ export function renderHtml(result: RunResult): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>火眼 P2-D 录屏与时序报告 · ${escapeHtml(result.project)} · ${result.verdictLabel}</title>
+<title>火眼 P2-E 引擎探针与 2D 游历报告 · ${escapeHtml(result.project)} · ${result.verdictLabel}</title>
 <style>
 :root{
   --bg:#f5f6f7;--card:#ffffff;--ink:#1f2933;--muted:#6b7280;--line:#e4e7eb;
@@ -773,13 +823,13 @@ footer p{margin:6px 0}
 <body>
 <header class="top">
   <div class="wrap">
-    <div class="brand">火眼 <span>EyeGuard · P2-D 录屏与时序</span></div>
+    <div class="brand">火眼 <span>EyeGuard · P2-E 引擎探针与 2D 游历</span></div>
     <div class="run" title="${escapeHtml(result.runId)}">${escapeHtml(result.runId)}</div>
   </div>
 </header>
 <main class="wrap">
   <section class="hero ${verdictClass(result.verdict)}">
-    <div class="kicker">确定性基线 + 视觉交叉投票 + 界面评审 + 自主/混沌探索 + 录屏与帧间检查验收报告</div>
+    <div class="kicker">确定性基线 + 视觉交叉投票 + 界面评审 + 自主/混沌探索 + 录屏与帧间 + 引擎探针与 2D 游历</div>
     <h1>${escapeHtml(result.project)}</h1>
     <div class="verdict ${verdictClass(result.verdict)}">${result.verdictLabel}</div>
     <p class="meta">
@@ -797,9 +847,9 @@ footer p{margin:6px 0}
 </main>
 <footer>
   <div class="wrap">
-    <p>可发布 = 确定性检查全过 + 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 界面评审无中高严重度问题且评分不冲突 + 录屏成功且无帧间异常 + 覆盖率达标 + 风险预算内 + 自主探索无确定性/不变式问题且未超预算。</p>
-    <p>需复核 = 候选基线、差异超阈值、视觉冲突/unknown、界面评审低分或评分冲突、录屏失败、帧间异常、比对异常、自主发现、混沌发现、混沌/探索预算耗尽或执行异常；阻断 = 断言失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、探索确定性/不变式问题、覆盖率不达标、风险预算熔断、运行失败。</p>
-    <p>P2-D 已包含录屏（WebM）与帧间异常检查（闪白/闪黑、突跳变、纯色帧，最高只进需复核，不直接阻断）；桌面/游戏与 2D/3D 探针仍待后续实现。录屏与抽帧依赖 ffmpeg，视觉模型只做筛查，不参与主观审美终审；报告中的「人工」项需人工终审。</p>
+    <p>可发布 = 确定性检查全过 + 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 界面评审无中高严重度问题且评分不冲突 + 录屏成功且无帧间异常 + 引擎探针检查全过且 2D 游历无卡地形/穿墙/出界 + 覆盖率达标 + 风险预算内 + 自主探索无确定性/不变式问题且未超预算。</p>
+    <p>需复核 = 候选基线、差异超阈值、视觉冲突/unknown、界面评审低分或评分冲突、录屏失败、帧间异常、2D 游历未完成、比对异常、自主发现、混沌发现、混沌/探索预算耗尽或执行异常；阻断 = 断言/探针检查失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、2D 游历卡地形/穿墙/出界/航点不可走、探索确定性/不变式问题、覆盖率不达标、风险预算熔断、运行失败。</p>
+    <p>P2-E 已包含引擎探针（页面表达式或 HTTP 端点）与 2D 瓦片网格游历（随机/脚本路径，抓卡地形、穿墙、出界、航点不可走）；3D 场景图/骨骼探针与桌面窗口探针仍待后续实现。录屏与抽帧依赖 ffmpeg，视觉模型只做筛查，不参与主观审美终审；报告中的「人工」项需人工终审。</p>
   </div>
 </footer>
 </body>

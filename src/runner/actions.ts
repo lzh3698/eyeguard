@@ -35,6 +35,12 @@ export function describeAction(action: ActionConfig): string {
       return `断言动作：${action.text}`;
     case 'frames':
       return `采样 ${action.count ?? '默认'} 帧（间隔 ${action.intervalMs ?? '默认'}ms）`;
+    case 'probe':
+      return `采集引擎探针${action.name ? ` ${action.name}` : ''}`;
+    case 'traverse':
+      return action.mode === 'path'
+        ? `脚本路径游历 ${action.path ?? ''}（最多 ${action.steps} 步）`
+        : `2D 网格随机游历 ${action.steps} 步`;
     case 'unsupported':
       return `不支持的动作：${action.reason}`;
   }
@@ -119,6 +125,10 @@ export async function executeAction(page: Page, action: ActionConfig, context: A
       return {};
     case 'frames':
       throw new Error('frames 动作由场景运行器直接处理');
+    case 'probe':
+      throw new Error('probe 动作由场景运行器直接处理');
+    case 'traverse':
+      throw new Error('traverse 动作由场景运行器直接处理');
     case 'unsupported':
       throw new Error(action.reason);
   }

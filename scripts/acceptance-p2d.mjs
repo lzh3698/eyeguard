@@ -336,7 +336,7 @@ function recordBasics(label, run, expected) {
   if (!run) return false;
   record(`${label} 退出码`, run.proc.status === expected.exit, `实际 ${run.proc.status}`);
   record(`${label} 总结论`, run.result.verdict === expected.verdict, run.result.verdict);
-  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p2d/1', String(run.result.schemaVersion));
+  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p2e/1', String(run.result.schemaVersion));
   return true;
 }
 
@@ -412,7 +412,7 @@ async function scenarioSceneVideo() {
 async function scenarioTemporalFlash() {
   const run = await runScene('temporal-flash', {
     project: 'p2d-flash',
-    pagePath: '/temporal.html?flash_start=1600&flash_ms=1500',
+    pagePath: '/temporal.html?flash_start=800&flash_ms=200&flash_repeat_ms=400',
     initialWait: 600,
     frames: { count: 6, intervalMs: 250 },
     postWait: 100,
@@ -605,7 +605,7 @@ async function scenarioExplorerVideo() {
 async function scenarioMcp() {
   const config = await writeConfig('mcp.yaml', demoConfigYaml({
     project: 'p2d-mcp',
-    pagePath: '/temporal.html?flash_start=1600&flash_ms=1500',
+    pagePath: '/temporal.html?flash_start=800&flash_ms=200&flash_repeat_ms=400',
     initialWait: 600,
     frames: { count: 5, intervalMs: 250 },
     postWait: 100,
@@ -632,12 +632,20 @@ async function scenarioMcp() {
     record('MCP 工具清单', names.join(',') === 'approve_baseline,get_report,list_projects,run_check,run_explore',
       names.join(','));
 
-    const response = await client.callTool(
-      { name: 'run_check', arguments: { scene: 'home' } },
-      undefined,
-      { timeout: 600000 },
-    );
-    const payload = JSON.parse(response.content?.[0]?.text ?? '{}');
+    const runCheck = async () => {
+      const response = await client.callTool(
+        { name: 'run_check', arguments: { scene: 'home' } },
+        undefined,
+        { timeout: 600000 },
+      );
+      return JSON.parse(response.content?.[0]?.text ?? '{}');
+    };
+    let payload = await runCheck();
+    if (payload.verdict === 'blocked'
+      && (payload.reasons ?? []).some((reason) => String(reason).includes('ERR_ABORTED'))) {
+      console.log('MCP run_check 首次导航被浏览器中止（ERR_ABORTED），重试一次');
+      payload = await runCheck();
+    }
     record('MCP run_check 结论', payload.verdict === 'needs_review', String(payload.verdict));
     record('MCP 录屏摘要', payload.recording?.scenes_recorded === 1
       && payload.recording?.keyframes === 2

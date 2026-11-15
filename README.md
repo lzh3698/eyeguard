@@ -1,6 +1,6 @@
-# 火眼 EyeGuard · P2-D
+# 火眼 EyeGuard · P2-E
 
-火眼是一个独立的验收 QA 工具。P0 完成了**确定性基线闭环**，P1 加入**视觉交叉投票、覆盖率门禁、风险预算、成本统计与 MCP Server**，P2-A 加入**AI 自主探索**，P2-B 加入**Composer 组合动作与混沌探索**，P2-C 加入**Critic 界面评审**，P2-D 再加入**录屏与帧间异常检查**：
+火眼是一个独立的验收 QA 工具。P0 完成了**确定性基线闭环**，P1 加入**视觉交叉投票、覆盖率门禁、风险预算、成本统计与 MCP Server**，P2-A 加入**AI 自主探索**，P2-B 加入**Composer 组合动作与混沌探索**，P2-C 加入**Critic 界面评审**，P2-D 加入**录屏与帧间异常检查**，P2-E 再加入**引擎探针与 2D 游戏网格游历**：
 
 - 页面确定性断言（表达式 + 内置短语）；
 - 控制台错误 / 未捕获异常；
@@ -16,9 +16,11 @@
 - 混沌轨迹精确重放与贪心最小化，产出可复现 Bug 单；
 - Critic 界面评审：设计规则查重叠/溢出/低对比度/过窄间距，两个视觉模型打布局与美观分，低分和评分冲突只进需复核；
 - 录屏与帧间检查：场景与探索过程可录 WebM，自动抽关键帧；`frames` 动作连续采帧，抓闪白/闪黑、突变与纯色帧，最高只进需复核；
+- 引擎探针：页面内 `window.__EYEGUARD_PROBE__` 或 HTTP 端点按需采集游戏状态快照；`probe` 动作落盘快照，`type: probe` 检查项对快照做断言；
+- 2D 网格游历：`traverse` 动作按随机或脚本路径驱动键盘走格子，检测卡死、走进墙里、走出地图与路径点不可达，证据截图与覆盖率自动落盘；
 - MCP 工具：`run_check` / `run_explore` / `get_report` / `approve_baseline` / `list_projects`。
 
-桌面/游戏窗口、2D/3D 探针尚未实现。录屏需要 ffmpeg（PATH、Playwright 缓存或 `record.ffmpeg_path` 三选一），找不到时只降级为需复核，不会崩溃。
+桌面窗口探针与 3D 场景图/骨骼探针尚未实现。录屏需要 ffmpeg（PATH、Playwright 缓存或 `record.ffmpeg_path` 三选一），找不到时只降级为需复核，不会崩溃。
 
 ---
 
@@ -188,16 +190,51 @@ node scripts\mock-vision-server.mjs
 
 ffmpeg 会自动从 PATH 或 Playwright 缓存查找；也可以设置 `record.ffmpeg_path`。缺失时录屏标记失败并升级为需复核，运行本身不会中断。
 
-### 1.9 一键验收
+采样窗口很窄或机器较慢时，可用 `?flash_start=800&flash_ms=200&flash_repeat_ms=400` 让闪白周期重复，避免首帧耗时过长而错过一次性闪白。
+
+### 1.9 跑引擎探针与 2D 游历演示（P2-E）
+
+演示站点 `examples/game2d-site` 是一个 6×4 网格的 Canvas 小游戏，角色用方向键移动，并通过 `window.__EYEGUARD_PROBE__` 暴露角色坐标、步数与地图可行走格：
+
+```bat
+.\eyeguard.cmd run game2d-demo --config examples\game2d-site\eyeguard.yaml --scene random-walk
+```
+
+预期结果 **可发布**：
+
+- `traverse` 随机走 30 步，游历产物 `scenes/random-walk/traverse.json`，含步数、访问格子与覆盖率；
+- `probe` 落盘 `scenes/random-walk/probes/final.json`（schema `eyeguard.probe/1`）；
+- `type: probe` 检查项对快照断言“角色在可行走格上”“坐标不越界”，与确定性检查一起计入结论；
+- 报告新增「引擎探针与 2D 游历」章节。
+
+脚本路径游历：
+
+```bat
+.\eyeguard.cmd run game2d-demo --config examples\game2d-site\eyeguard.yaml --scene path-route
+```
+
+用 URL 参数注入 bug 可以看三种阻断路径（把场景 actions 里的 `goto: /` 改成 `goto: /?bug=...`）：
+
+| bug | 触发方式 | 预期发现 |
+| --- | --- | --- |
+| `stuck` | 方向键完全无响应 | `stuck`（角色原地不动），证据截图 `traverse/evidence-*.png` |
+| `wall` | 可走进墙里 | `inside_wall`（角色坐标落在不可行走格） |
+| `oob` | 第一次移动后瞬移出地图 | `out_of_map`（坐标超出 6×4 地图） |
+
+三种都是高严重度，结论 **阻断**（退出码 2）。改完 `goto` 后重跑对应场景即可复现。
+
+探针也支持 HTTP 端点：配置 `engine.probe_endpoint` 后改用请求采集（优先级高于页面表达式），适合非浏览器或跨进程引擎。本地演示可先启动 `node scripts\mock-probe-server.mjs`（端口 5203）再跑 `examples\game2d-site\eyeguard.endpoint.yaml`。
+
+### 1.10 一键验收
 
 ```bat
 .\eyeguard.cmd --version
 npm run acceptance
 ```
 
-（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`、`npm run acceptance:p2c`、`npm run acceptance:p2d`。
+（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`、`npm run acceptance:p2c`、`npm run acceptance:p2d`、`npm run acceptance:p2e`。
 
-`acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`），都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
+`acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`），`acceptance:p2e` 使用游戏演示站点与本地 mock 探针服务（`scripts/mock-probe-server.mjs`），都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
 
 ---
 
@@ -217,9 +254,9 @@ npm run acceptance
 
 ---
 
-## 3. 配置（P2-D）
+## 3. 配置（P2-E）
 
-P0/P1 的字段全部保留，P2-A 新增 `explorer`，P2-B 新增 `explorer.chaos`，P2-C 新增 `critic`，P2-D 新增 `record`、`temporal` 与 `frames` 动作；`gate.risk_budget.max_autonomous_high_issues`、`max_chaos_high_issues` 与 `gate.coverage.required_states` 均已生效：
+P0/P1 的字段全部保留，P2-A 新增 `explorer`，P2-B 新增 `explorer.chaos`，P2-C 新增 `critic`，P2-D 新增 `record`、`temporal` 与 `frames` 动作，P2-E 新增 `engine`、`game`、`probe`/`traverse` 动作与 `type: probe` 检查项；`gate.risk_budget.max_autonomous_high_issues`、`max_chaos_high_issues` 与 `gate.coverage.required_states` 均已生效：
 
 ```yaml
 project: my-project
@@ -257,6 +294,27 @@ temporal:                      # P2-D frames 动作默认值
   frame_count: 4               # 2~10 帧
   interval_ms: 250             # 50~5000ms
   change_threshold: 0.45       # 0.01~1；相邻帧变化像素占比超过此值记为突变
+
+engine:                        # P2-E 引擎探针；游戏必须有探针，普通 Web 页面可不配
+  kind: custom
+  probe_expr: "window.__EYEGUARD_PROBE__"   # 页面内取快照（对象或返回对象的函数）
+  # probe_endpoint: http://127.0.0.1:5203/probe  # 原生引擎 HTTP 探针；配置后端点优先
+  probe_timeout_ms: 2000       # 100~30000ms
+
+game:                          # P2-E 仅支持 2D 网格游戏
+  dimension: 2d                # 3D 在后续阶段
+  probe_checks:                # 全局探针断言，每个场景都会跑
+    - "tiles.walkable[player.row]?.[player.col] === true"
+  traversal:
+    step_timeout_ms: 1200      # 100~10000ms
+    keys:                      # 自定义移动键
+      up: ArrowUp
+      down: ArrowDown
+      left: ArrowLeft
+      right: ArrowRight
+    script_paths:              # traverse 按名字引用；最多 100 个路径点
+      - name: main-route
+        waypoints: [[0, 0], [0, 3], [4, 3], [4, 1]]
 
 gate:
   allow_unknown: false          # 仅影响“无法评估”的 unknown（引擎未启用/无截图/全部模型失败）
@@ -332,6 +390,7 @@ explorer:                      # P2-A/P2-B 自主探索；用 eyeguard explore �
 
 - `deterministic`：`expr` 或内置短语（`无控制台 error`、`无资源 404` 等）；
 - `vision`：`text` 描述要判断的内容，交给视觉模型；
+- `probe`：`expr` 对最近一次探针快照求值（P2-E）；
 - `subjective`：只列入人工项，不参与自动结论；
 - 无法识别的检查项编译为 `uncompiled`，按 `require_all_checks_compiled` 处理。
 
@@ -339,7 +398,46 @@ explorer:                      # P2-A/P2-B 自主探索；用 eyeguard explore �
 
 `expr` 在页面上下文中求值，返回真值即通过。注意：它通过页面 `eval` 执行，**配置文件与代码同等可信，不要运行来路不明的配置**；开启 CSP 的站点可能拒绝求值，此时断言会明确失败而不是静默通过。
 
-`probe` 动作仍未实现，出现时会编译失败并阻断。
+引擎探针与游历动作（P2-E）：
+
+```yaml
+actions:
+  - goto: /
+  - traverse: 30          # 随机游历 30 步
+  - traverse: main-route  # 按 script_paths 名字走脚本路径
+  - probe: final          # 采集快照写入 scenes/<scene>/probes/final.json
+  - screenshot: final
+```
+
+`type: probe` 检查项用 `expr` 对**最近一次 `probe` 动作的快照**求值（Node 侧 `node:vm`，不受页面 CSP 影响）。2D 快照约定：
+
+```json
+{
+  "player": { "col": 2, "row": 1 },
+  "tiles": {
+    "cols": 3,
+    "rows": 2,
+    "walkable": [[1, 0, 1], [1, 1, 1]]
+  }
+}
+```
+
+`walkable` 可以是布尔或 1/0，`player.col/row` 必须是整数，坐标索引为 `walkable[row][col]`。配置 `engine.probe_endpoint` 后改用 HTTP GET 采集（返回 JSON 快照），优先级高于页面表达式；页面内默认读取 `window.__EYEGUARD_PROBE__`。
+
+游历发现与结论：
+
+| 发现 | 判定 | 严重度与结论 |
+| --- | --- | --- |
+| `stuck` | 按方向键后 `player.col/row` 在 `step_timeout_ms` 内没有变化 | high → 阻断 |
+| `inside_wall` | 角色坐标落在 `walkable[row][col] === false` 的格子 | high → 阻断 |
+| `out_of_map` | 角色坐标超出 `tiles.cols × tiles.rows` | high → 阻断 |
+| `waypoint_blocked` | 脚本路径的路径点在步数预算内无法到达 | high → 阻断 |
+| `probe_error` | 探针未配置、超时、返回非对象或缺少坐标/地图字段 | high → 阻断 |
+
+- 每步移动前采集快照，移动后轮询到坐标变化或超时；证据截图写入 `scenes/<scene>/traverse/evidence-NN-<kind>.png`；
+- 随机游历用场景名做固定种子，同一场景每次走同一条路线，便于复现；
+- 游历因步数上限结束但仍有可走格子未访问时，结论进**需复核**；覆盖率 = 已访问可走格子 / 可走格子总数，随 `traverse.json` 落盘；
+- `probe` 动作只采集落盘，不改变结论；探针检查失败与确定性检查失败一样计入风险预算。
 
 帧间采样动作（P2-D）：
 
@@ -495,9 +593,9 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 
 | 结论 | 触发条件 |
 | --- | --- |
-| **可发布** | 确定性检查全过；视觉检查全部一致通过；无控制台/网络错误；基线已批准；差异未超阈值；无 unknown/uncompiled；界面评审已完成且无中高严重度问题、无低分、无评分冲突；覆盖率达标；未超风险预算；探索正常结束且无确定性发现 |
-| **需复核** | 首次运行的候选基线；差异超阈值；基线不一致或缺失；未采集截图；视觉低/中严重度失败；视觉冲突或模型 unknown；`allow_unknown: true` 时无法评估的检查；界面评审低分、评分冲突、仅规则层、模型全部失败或无截图；探索有自主发现；探索预算耗尽或探索失败；混沌发现；混沌预算耗尽、被安全策略拒绝或执行异常 |
-| **阻断** | 确定性断言失败；视觉高严重度失败；控制台错误/未捕获异常；网络失败/4xx/5xx；uncompiled 检查项；`allow_unknown: false` 时无法评估的检查；覆盖率不达标；风险预算超限；场景执行失败；探索发现确定性异常或不变式违反。界面评审本身永不进入此列 |
+| **可发布** | 确定性检查全过；探针检查全过；游历无高严重度发现且可走格子全部访问；视觉检查全部一致通过；无控制台/网络错误；基线已批准；差异未超阈值；无 unknown/uncompiled；界面评审已完成且无中高严重度问题、无低分、无评分冲突；覆盖率达标；未超风险预算；探索正常结束且无确定性发现 |
+| **需复核** | 首次运行的候选基线；差异超阈值；基线不一致或缺失；未采集截图；视觉低/中严重度失败；视觉冲突或模型 unknown；`allow_unknown: true` 时无法评估的检查；界面评审低分、评分冲突、仅规则层、模型全部失败或无截图；探索有自主发现；探索预算耗尽或探索失败；混沌发现；混沌预算耗尽、被安全策略拒绝或执行异常；游历步数耗尽但仍有可走格子未访问 |
+| **阻断** | 确定性断言失败；探针检查失败；游历发现 `stuck` / `inside_wall` / `out_of_map` / `waypoint_blocked` / `probe_error`；视觉高严重度失败；控制台错误/未捕获异常；网络失败/4xx/5xx；uncompiled 检查项；`allow_unknown: false` 时无法评估的检查；覆盖率不达标；风险预算超限；场景执行失败；探索发现确定性异常或不变式违反。界面评审本身永不进入此列 |
 
 `subjective` 主观项永远列为「人工」，不参与自动通过，也不单独阻断。
 
@@ -571,11 +669,11 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 
 | 工具 | 作用 |
 | --- | --- |
-| `run_check { project?, scene? }` | 运行预设场景，返回三态结论、短摘要、问题 Top 10、覆盖率/风险、报告路径 |
+| `run_check { project?, scene? }` | 运行预设场景，返回三态结论、短摘要、问题 Top 10、覆盖率/风险、引擎探针与 2D 游历摘要、报告路径 |
 | `run_explore { project?, budget?, max_steps?, chaos? }` | 运行自主探索，返回探索状态、步数/状态/迁移、发现、Bug 单、混沌实验与产物路径；`chaos=true` 可强制开启混沌（仍受生产安全策略与独立预算约束） |
-| `get_report { run_id }` | 按运行 ID 返回同样的摘要结构（含探索摘要） |
+| `get_report { run_id }` | 按运行 ID 返回同样的摘要结构（含探索与探针/游历摘要） |
 | `approve_baseline { scene, run_id?, project?, force? }` | 人工批准基线；省略 `run_id` 时取最近一次包含该场景的运行 |
-| `list_projects {}` | 列出当前配置的项目、场景、视觉状态、探索配置与运行数 |
+| `list_projects {}` | 列出当前配置的项目、场景、视觉状态、探索配置、引擎探针与游历配置与运行数 |
 
 设计约束：
 
@@ -612,6 +710,11 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
       keyframes/
         key-01.png               # P2-D 关键帧
       temporal.json              # P2-D 帧间采样、异常与阈值
+      probes/
+        <name>.json              # P2-E 探针快照（schema eyeguard.probe/1）
+      traverse-1.json            # P2-E 第 1 次游历摘要（schema eyeguard.traverse/1）
+      traverse/
+        evidence-01-stuck.png    # P2-E 高严重度发现的证据截图
     explore/
       video.webm                 # P2-D 探索主页面录屏（record_video=true 时）
       keyframes/
@@ -628,13 +731,33 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
       BUG-001.json               # 可复现 Bug 单（含路径、最小步骤、验证状态、截图）
 ```
 
-`result.json` 的 schema 版本为 `eyeguard.p2d/1`，包含运行信息、三态结论、逐场景检查、视觉投票、界面评审、录屏与帧间结果、成本、覆盖率、风险预算、采集结果、差异统计、动作序列、探索与混沌摘要、证据路径与环境信息。HTML 报告提供统计卡片、覆盖率/风险门禁、视觉对照表、布局与美观评审、录屏与帧间检查、三图并排、状态图、动作轨迹、混沌实验、发现与 Bug 单明细。
+`result.json` 的 schema 版本为 `eyeguard.p2e/1`，包含运行信息、三态结论、逐场景检查、视觉投票、界面评审、录屏与帧间结果、探针快照与游历结果、成本、覆盖率、风险预算、采集结果、差异统计、动作序列、探索与混沌摘要、证据路径与环境信息。HTML 报告提供统计卡片、覆盖率/风险门禁、视觉对照表、布局与美观评审、录屏与帧间检查、引擎探针与 2D 游历、三图并排、状态图、动作轨迹、混沌实验、发现与 Bug 单明细。
 
 ---
 
 ## 11. 验收记录（2026-11-15）
 
-本轮 P0 / P1 / P2-A / P2-B / P2-C / P2-D 全量回归合计 **400/400 通过**，全程串行执行，验收后演示站点与 mock 服务均已回收。
+本轮 P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E 分套件串行回归合计 **527/527 通过**，全程串行执行，验收后演示站点与 mock 服务均已回收。
+
+### P2-E
+
+执行 `node scripts/acceptance-p2e.mjs`，结果 **127/127 通过**（游戏演示站点 + 本地 mock 探针服务，不产生模型费用，全程串行）：
+
+| 分组 | 覆盖内容 |
+| --- | --- |
+| CLI 版本 | `--version` 输出 0.7.0 |
+| 随机游历通过 | 30 步游历、3 个探针检查、快照与游历产物落盘、覆盖率、控制台/Markdown/HTML |
+| 脚本路径 | 9 步走完 4 个路径点、访问 10 格、覆盖率 10/22 |
+| 过程截图 | 6 张逐步截图 |
+| 卡死注入 | `stuck` 高严重度、证据截图、结论阻断、退出码 2、问题计数 |
+| 出界注入 | `out_of_map`、坐标 tile [7,1] |
+| 穿墙注入 | `inside_wall`、坐标 tile [1,0]、脚本路径 `cross-wall` |
+| 探针断言失败 | 全局检查失败、失败计数、确定性计数、风险预算用量 |
+| 探针缺失 | 未配置 `engine` 时场景报错“未配置引擎探针”、阻断 |
+| HTTP 端点 | mock 端点采集、`source=endpoint`、快照键完整、无游历摘要 |
+| 配置校验 | 3D、重复路径名、路径点越界、引用不存在的路径、traverse 0 步、`probe: false`、非 http 端点、探针超时与步进超时越界共 9 项全部拒绝 |
+| MCP | `run_check` 探针/游历摘要、`get_report`、引擎与游历配置、游历发现明细与绝对路径 |
+| 进程与端口 | 5184/5203/5173/5183/5199/5201/5202 全部无残留 |
 
 ### P2-D
 
@@ -734,7 +857,7 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 
 ---
 
-## 12. 已知限制（P2-D）
+## 12. 已知限制（P2-E）
 
 - **录屏依赖 ffmpeg**：优先用 `record.ffmpeg_path`，否则查 PATH 与 Playwright 缓存；都找不到时只降级为需复核，不会自动下载。
 - **帧间检测是粗粒度筛查**：按 2 像素步长抽样，只判断相邻帧的整体变化、闪白/闪黑与纯色帧，不做逐像素动画差异、不测帧率、不分析音频。
@@ -750,7 +873,14 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 - **混沌发现永不单独阻断**：`source=chaos` 最高只进入需复核，避免把探索噪声当成确定性失败；需要硬约束时配置 `gate.risk_budget.max_chaos_high_issues`。
 - **混沌等待动作也计入预算**：`chaos.budget.max_steps` 统计所有执行动作（含 wait），预算偏小时可能来不及跑到 LLM 假设。
 - **生产环境默认禁止混沌**：非本机 `base_url` 必须显式设置 `allow_on_production: true`；这不能替代备份、灰度与权限控制。
-- **桌面/游戏与 2D/3D 探针未实现**：当前只支持 Web 页面；桌面窗口、游戏截图与引擎探针属于后续阶段。
+- **2D 游历只驱动键盘移动**：默认方向键，可改键位，但不支持鼠标点击寻路、摇杆/手柄或触屏滑动；斜向移动、连续移动类游戏需要自行适配或改用脚本路径。
+- **游历依赖探针契约**：角色坐标必须是整数 `col/row`，地图必须是 `tiles.walkable[row][col]` 的网格；分区加载、滚动地图或浮点坐标游戏需要先做一层快照适配。
+- **随机游历不保证穷尽**：固定种子保证可复现，但步数耗尽时可能仍有未访问格子，此时只会进**需复核**，不会误判为可发布，也不会伪装成通过。
+- **步进判定按快照轮询**：移动动画慢于 `step_timeout_ms` 时可能把“正常慢”误判为 `stuck`，需要调大超时；反之超时过大会拖慢长游历。
+- **探针快照是离散采样**：两次采样之间的瞬时异常（一帧穿墙、短暂出界）不会记录，需要缩小轮询间隔或在游戏内埋点。
+- **探针检查在 `node:vm` 里对快照求值**：只能访问快照对象本身，1 秒超时；不能调用页面函数或读取引擎内部状态。
+- **HTTP 探针端点不做鉴权**：默认按受信任的本机端点处理，不要把未鉴权的内网端点暴露到公网。
+- **桌面窗口与 3D 引擎探针尚未实现**：当前只覆盖浏览器内 2D 网格游戏；桌面窗口、3D 场景图/骨骼/材质探针属于后续阶段。
 - **只有 OpenAI 兼容协议**：决策模型与视觉模型都需要兼容网关。
 - **视觉交叉投票必须两个 provider**：单模型结论一律 unknown，这是刻意的防误报设计。
 - **成本取决于 provider 返回的 usage**：接口不返回 usage 时成本为空；单价需要自己填写。
@@ -759,7 +889,7 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 - **状态指纹不看像素**：同 URL、同 DOM 但内容由 Canvas 绘制的变化可能被合并为一个状态。
 - **探索有真实费用**：每步一次决策调用，混沌假设还会额外调用一次；建议先设 `budget.max_tokens` 与 `chaos.budget.max_tokens`。
 - **MCP 一次绑定一个默认配置**：多项目可传 `project` 参数，但没有跨项目聚合视图。
-- **只支持 Web**：桌面窗口、2D/3D 游戏、引擎探针尚未实现。
+- **浏览器内游戏需要 Web 页面承载**：原生客户端游戏目前只能通过自身暴露的 HTTP 探针间接接入，桌面窗口截图与输入自动化尚未实现。
 - **`expr` 依赖页面 eval**：严格 CSP 的站点会失败（会报错，不会假通过）。
 - **截图稳定性**依赖固定视口、禁用动画；强动态页面需要配置忽略区域。
 - **基线只按视口区分**，尚未按平台/主题分基线。
@@ -771,9 +901,9 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 
 ## 13. 可信边界
 
-P2-D 能做到：确定性回归高置信、控制台/网络/资源错误可阻断、基线差异可追踪、视觉缺陷可交叉验证、模型冲突不冒充通过、覆盖率与风险预算可硬约束、MCP 可被 Agent 直接调用、AI 可自主走通未知路径并给出状态图与可复现 Bug 单、组合动作与混沌策略能在预算内暴露重复提交/状态竞争、Critic 能用规则层抓可量化的布局问题并用多模型评分暴露低分与分歧、录屏与连续采帧能抓住稳定截图看不到的瞬时闪白/突变，且这些主观信号永远不会单独阻断发布。
+P2-E 能做到：确定性回归高置信、控制台/网络/资源错误可阻断、基线差异可追踪、视觉缺陷可交叉验证、模型冲突不冒充通过、覆盖率与风险预算可硬约束、MCP 可被 Agent 直接调用、AI 可自主走通未知路径并给出状态图与可复现 Bug 单、组合动作与混沌策略能在预算内暴露重复提交/状态竞争、Critic 能用规则层抓可量化的布局问题并用多模型评分暴露低分与分歧、录屏与连续采帧能抓住稳定截图看不到的瞬时闪白/突变、引擎探针能对游戏内部状态做确定性断言、2D 网格游历能发现卡死/穿墙/出界并给出证据与覆盖率，且这些主观信号永远不会单独阻断发布。
 
-P2-D 不能做到：替代人工审美终审；在规格写错时给出正确结论；保证截图在任意动态页面上零误报；保证自主探索或混沌策略覆盖所有分支；保证所有 Bug 都能在动态环境中重放；保证 LLM 假设一定命中真实缺陷；保证 Critic 的规则层覆盖 Canvas、背景图或 iframe 内容；保证帧间检测捕获极短（小于采样间隔）的闪烁或局部小面积动画；保证模型对“美观”的判断与你的品牌标准一致。
+P2-E 不能做到：替代人工审美终审；在规格写错时给出正确结论；保证截图在任意动态页面上零误报；保证自主探索或混沌策略覆盖所有分支；保证所有 Bug 都能在动态环境中重放；保证 LLM 假设一定命中真实缺陷；保证 Critic 的规则层覆盖 Canvas、背景图或 iframe 内容；保证帧间检测捕获极短（小于采样间隔）的闪烁或局部小面积动画；保证探针契约与真实游戏状态完全一致；保证随机或脚本游历穷尽所有地图分支；覆盖桌面窗口与 3D 引擎内部状态；保证模型对“美观”的判断与你的品牌标准一致。
 
 使用原则：**「可发布」才允许自动放行；「需复核」必须人工看证据；「阻断」必须先修复。**
 
@@ -795,6 +925,8 @@ src/
   critic/         界面评审：设计规则、评分 prompt、JSON 校验、缓存、双模型合成
   record/         ffmpeg 探测、录屏保存、关键帧抽取
   temporal/       连续采帧与帧间异常检测
+  probe/          引擎探针采集与快照断言
+  game/           2D 网格游历：地图推断、移动、发现与证据
   explore/        自主探索与混沌：快照、决策、动作、状态图、不变式、安全、重放与 Bug 单
   coverage/       覆盖率门禁
   risk/           风险预算
@@ -809,8 +941,10 @@ scripts/
   acceptance-p2b.mjs
   acceptance-p2c.mjs
   acceptance-p2d.mjs
+  acceptance-p2e.mjs
   mock-vision-server.mjs     视觉检查与 Critic 评分 mock
   mock-explorer-server.mjs   探索决策与混沌假设 mock
+  mock-probe-server.mjs      引擎 HTTP 探针 mock
 examples/demo-site/
   server.mjs      静态服务
   critic.html     Critic 规则问题演示页
@@ -823,8 +957,15 @@ examples/explorer-site/
   server.mjs      轻舟小店演示站点
   eyeguard.yaml   自主探索演示配置（混沌默认关闭）
   eyeguard.chaos.yaml  混沌探索演示配置（含优惠券接缝 bug）
+examples/game2d-site/
+  server.mjs      2D 网格游戏静态服务
+  index.html      游戏页面
+  game.js         网格移动、bug 注入与 window.__EYEGUARD_PROBE__
+  styles.css      游戏样式
+  eyeguard.yaml   探针与游历演示配置
+  eyeguard.endpoint.yaml  HTTP 端点探针演示配置（配 scripts/mock-probe-server.mjs）
 ```
 
 构建：`.\build.cmd`（或把 `.tools/node` 加入 PATH 后 `npm run build`）。
 
-P2-D 已完成录屏与帧间检查。下一步：桌面窗口、2D/3D 游戏与引擎探针。
+P2-E 已完成引擎探针与 2D 网格游历。下一步：3D 场景图/骨骼/材质探针与桌面窗口探针。

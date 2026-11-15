@@ -4,7 +4,7 @@ import type { RunResult } from '../types.js';
 export function renderConsoleSummary(result: RunResult, runDir: string): string {
   const lines: string[] = [];
   lines.push('');
-  lines.push('=== 火眼 EyeGuard · P2-D 录屏与时序 ===');
+  lines.push('=== 火眼 EyeGuard · P2-E 引擎探针与 2D 游历 ===');
   lines.push(`项目：${result.project}`);
   lines.push(`结论：${result.verdictLabel}`);
   if (result.summary.sceneCount > 0) {
@@ -18,7 +18,8 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
     + result.summary.consoleErrors
     + result.summary.networkFailures
     + result.summary.uncompiled
-    + result.summary.diffExceeded;
+    + result.summary.diffExceeded
+    + result.summary.traversalFindings;
   lines.push(`问题：${issueCount} 项 · 待人工主观项 ${result.summary.manualChecks} 项`);
   if (result.explore) {
     const statusLabel = {
@@ -74,6 +75,23 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
     if (result.artifacts.criticJson) {
       lines.push(`界面评审产物：${path.join(runDir, result.artifacts.criticJson)}`);
     }
+  }
+  if (result.summary.probeChecks > 0 || result.summary.probeScenes > 0) {
+    lines.push(
+      `引擎探针：${result.summary.probeChecks} 个检查（失败 ${result.summary.probeFailures}）· ${result.summary.probeScenes} 个场景采样成功`,
+    );
+  }
+  if (result.scenes.some((scene) => scene.traversals)) {
+    const coverage = result.summary.traversalCoverage;
+    lines.push(
+      `2D 游历：${result.summary.traversalSteps} 步 · 问题 ${result.summary.traversalFindings} 个${coverage === undefined ? '' : ` · 平均覆盖 ${(coverage * 100).toFixed(1)}%`} · 高严重度直接阻断`,
+    );
+    for (const traversal of result.artifacts.traversals ?? []) {
+      lines.push(`游历产物：${path.join(runDir, traversal)}`);
+    }
+  }
+  for (const probe of result.artifacts.probes ?? []) {
+    lines.push(`探针产物：${path.join(runDir, probe)}`);
   }
   const hasTemporal = result.scenes.some((scene) => scene.temporal);
   const recordingErrors = result.scenes.filter((scene) => scene.recording?.status === 'error').length

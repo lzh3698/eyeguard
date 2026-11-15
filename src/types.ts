@@ -1,6 +1,6 @@
 export type Verdict = 'pass' | 'needs_review' | 'blocked';
 
-export type CheckType = 'deterministic' | 'vision' | 'subjective' | 'uncompiled';
+export type CheckType = 'deterministic' | 'vision' | 'subjective' | 'probe' | 'uncompiled';
 
 export type CheckStatus = 'pass' | 'fail' | 'unknown' | 'manual' | 'uncompiled' | 'not_run';
 
@@ -12,6 +12,7 @@ export type CheckKind =
   | 'expr'
   | 'console_errors_absent'
   | 'no_network_failures'
+  | 'probe_expr'
   | 'vision_pending'
   | 'subjective_manual'
   | 'uncompiled';
@@ -112,6 +113,83 @@ export interface TemporalResult {
   samples: TemporalSample[];
   frames: number;
   anomalies: TemporalAnomaly[];
+  summary: string;
+  reason?: string;
+  artifact?: string;
+}
+
+export interface EngineConfig {
+  kind: string;
+  probeExpr?: string;
+  probeEndpoint?: string;
+  probeTimeoutMs: number;
+}
+
+export interface GameScriptPath {
+  name: string;
+  waypoints: Array<[number, number]>;
+}
+
+export interface GameTraversalConfig {
+  keys: { up: string; down: string; left: string; right: string };
+  stepTimeoutMs: number;
+  scriptPaths: GameScriptPath[];
+}
+
+export interface GameConfig {
+  dimension: '2d';
+  traversal: GameTraversalConfig;
+  probeChecks: string[];
+}
+
+export type ProbeSource = 'page' | 'endpoint';
+
+export interface ProbeCapture {
+  name: string;
+  status: 'sampled' | 'error';
+  source?: ProbeSource;
+  capturedAt: string;
+  artifact?: string;
+  keys?: string[];
+  preview?: string;
+  error?: string;
+  summary: string;
+}
+
+export type TraversalFindingKind =
+  | 'stuck'
+  | 'inside_wall'
+  | 'out_of_map'
+  | 'waypoint_blocked'
+  | 'probe_error';
+
+export interface TraversalFinding {
+  kind: TraversalFindingKind;
+  severity: IssueSeverity;
+  description: string;
+  stepIndex?: number;
+  tile?: [number, number];
+  screenshot?: string;
+}
+
+export interface TraversalStep {
+  index: number;
+  direction: 'up' | 'down' | 'left' | 'right';
+  from: [number, number];
+  to: [number, number] | null;
+  ok: boolean;
+  durationMs: number;
+  note?: string;
+}
+
+export interface TraversalResult {
+  mode: 'random' | 'path';
+  pathName?: string;
+  status: 'completed' | 'failed';
+  steps: TraversalStep[];
+  visited: number;
+  coverage: number;
+  findings: TraversalFinding[];
   summary: string;
   reason?: string;
   artifact?: string;
@@ -456,6 +534,8 @@ export type ActionConfig =
   | { kind: 'scroll'; x: number; y: number; selector?: string }
   | { kind: 'assert'; text: string }
   | { kind: 'frames'; count?: number; intervalMs?: number }
+  | { kind: 'probe'; name?: string }
+  | { kind: 'traverse'; mode: 'random' | 'path'; steps: number; path?: string; screenshots: boolean }
   | { kind: 'unsupported'; raw: unknown; reason: string };
 
 export interface CheckConfig {
@@ -485,6 +565,8 @@ export interface Config {
   capture: CaptureConfig;
   record: RecordConfig;
   temporal: TemporalConfig;
+  engine: EngineConfig;
+  game: GameConfig;
   gate: GateConfig;
   vision: VisionConfig;
   critic: CriticConfig;
@@ -709,6 +791,8 @@ export interface SceneResult {
   error?: string;
   recording?: RecordingResult;
   temporal?: TemporalResult;
+  probes?: ProbeCapture[];
+  traversals?: TraversalResult[];
   vision?: SceneVisionResult;
   critic?: CriticResult;
 }
@@ -746,6 +830,12 @@ export interface RunSummary {
   keyframes: number;
   temporalAnomalies: number;
   temporalHighAnomalies: number;
+  probeChecks: number;
+  probeFailures: number;
+  probeScenes: number;
+  traversalSteps: number;
+  traversalFindings: number;
+  traversalCoverage?: number;
 }
 
 export interface RunEnvironment {
@@ -771,6 +861,8 @@ export interface RunArtifacts {
   chaosTracesJson?: string;
   criticJson?: string;
   videos?: string[];
+  probes?: string[];
+  traversals?: string[];
 }
 
 export interface RunResult {

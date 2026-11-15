@@ -429,9 +429,34 @@ function renderRecordingAndTemporal(scene: SceneResult): string {
   return lines.length > 0 ? lines.join('\n') : '（本场景未开启录屏或帧间检查）';
 }
 
+function renderProbesAndTraversals(scene: SceneResult): string {
+  const lines: string[] = [];
+  for (const probe of scene.probes ?? []) {
+    if (probe.status === 'sampled') {
+      lines.push(`- 探针 \`${probe.name}\`：${probe.summary}${probe.artifact ? ` · 数据：\`${probe.artifact}\`` : ''}`);
+      if (probe.preview) lines.push(`  - 预览：\`${truncate(probe.preview, 300)}\``);
+    } else {
+      lines.push(`- 探针 \`${probe.name}\` 失败：${probe.error ?? '未知原因'}`);
+    }
+  }
+  for (const traversal of scene.traversals ?? []) {
+    const label = traversal.mode === 'path'
+      ? `脚本路径「${traversal.pathName ?? '-'}」`
+      : '随机游历';
+    lines.push(`- ${label}：${traversal.status === 'completed' ? '完成' : '失败'} · ${traversal.summary}`);
+    if (traversal.artifact) lines.push(`  - 数据：\`${traversal.artifact}\``);
+    for (const finding of traversal.findings) {
+      lines.push(
+        `  - [${finding.severity}] ${finding.kind}：${finding.description}${finding.screenshot ? `（证据：\`${finding.screenshot}\`）` : ''}`,
+      );
+    }
+  }
+  return lines.length > 0 ? lines.join('\n') : '（本场景没有探针或游历数据）';
+}
+
 export function renderMarkdown(result: RunResult): string {
   const lines: string[] = [];
-  lines.push(`# 火眼 P2-D 录屏与时序报告：${result.project}`);
+  lines.push(`# 火眼 P2-E 引擎探针与 2D 游历报告：${result.project}`);
   lines.push('');
   lines.push(`**结论：${result.verdictLabel}**`);
   lines.push('');
@@ -458,6 +483,15 @@ export function renderMarkdown(result: RunResult): string {
   }
   if (result.summary.recordedScenes > 0 || result.scenes.some((scene) => scene.temporal)) {
     lines.push(`- 录屏与帧间：${result.summary.recordedScenes} 个场景录屏 / ${result.summary.keyframes} 张关键帧 / 帧间异常 ${result.summary.temporalAnomalies} 个（高 ${result.summary.temporalHighAnomalies}，最高只进需复核）`);
+  }
+  if (result.summary.probeChecks > 0 || result.summary.probeScenes > 0) {
+    lines.push(`- 引擎探针：${result.summary.probeChecks} 个检查（失败 ${result.summary.probeFailures}）/ ${result.summary.probeScenes} 个场景采样成功`);
+  }
+  if (result.scenes.some((scene) => scene.traversals)) {
+    const coverage = result.summary.traversalCoverage;
+    lines.push(
+      `- 2D 游历：${result.summary.traversalSteps} 步 / 发现问题 ${result.summary.traversalFindings} 个${coverage === undefined ? '' : ` / 平均覆盖 ${formatPercent(coverage)}`}（高严重度直接阻断）`,
+    );
   }
   lines.push(`- 待人工主观项：${result.summary.manualChecks}`);
   if (result.explore) {
@@ -508,6 +542,12 @@ export function renderMarkdown(result: RunResult): string {
       lines.push('### 录屏与帧间检查');
       lines.push('');
       lines.push(renderRecordingAndTemporal(scene));
+      lines.push('');
+    }
+    if (scene.probes || scene.traversals) {
+      lines.push('### 引擎探针与 2D 游历');
+      lines.push('');
+      lines.push(renderProbesAndTraversals(scene));
       lines.push('');
     }
     lines.push('### 采集');

@@ -11,7 +11,7 @@ import { approveSceneBaseline, readRunResult } from '../baseline/approve.js';
 import type { Config, ExplorerBudgetConfig, RunResult } from '../types.js';
 import { fileExists, truncate } from '../util.js';
 
-const VERSION = '0.6.0';
+const VERSION = '0.7.0';
 
 function toolText(payload: unknown): { content: Array<{ type: 'text'; text: string }> } {
   return { content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }] };
@@ -127,6 +127,45 @@ function summarizeRun(result: RunResult, runDir: string): Record<string, unknown
       explore_video: result.explore?.recording?.status === 'recorded' && result.explore.recording.video
         ? path.join(runDir, result.explore.recording.video)
         : null,
+    },
+    probes: {
+      checks: result.summary.probeChecks,
+      failures: result.summary.probeFailures,
+      scenes: result.summary.probeScenes,
+      details: result.scenes.flatMap((scene) => (scene.probes ?? []).map((probe) => ({
+        scene: scene.name,
+        name: probe.name,
+        status: probe.status,
+        source: probe.source ?? null,
+        keys: probe.keys ?? [],
+        preview: probe.preview ?? null,
+        error: probe.error ?? null,
+        artifact: probe.artifact ? path.join(runDir, probe.artifact) : null,
+      }))),
+    },
+    traversals: {
+      steps: result.summary.traversalSteps,
+      findings: result.summary.traversalFindings,
+      coverage: result.summary.traversalCoverage ?? null,
+      details: result.scenes.flatMap((scene) => (scene.traversals ?? []).map((traversal) => ({
+        scene: scene.name,
+        mode: traversal.mode,
+        path: traversal.pathName ?? null,
+        status: traversal.status,
+        steps: traversal.steps.length,
+        visited: traversal.visited,
+        coverage: traversal.coverage,
+        summary: traversal.summary,
+        artifact: traversal.artifact ? path.join(runDir, traversal.artifact) : null,
+        findings: traversal.findings.map((finding) => ({
+          kind: finding.kind,
+          severity: finding.severity,
+          description: truncate(finding.description, 300),
+          step: finding.stepIndex ?? null,
+          tile: finding.tile ?? null,
+          screenshot: finding.screenshot ? path.join(runDir, finding.screenshot) : null,
+        })),
+      }))),
     },
     temporal: {
       scenes_checked: result.scenes.filter((scene) => scene.temporal !== undefined).length,
@@ -289,7 +328,7 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
     'run_check',
     {
       title: '运行预设场景检查',
-      description: '运行 EyeGuard 预设场景，返回三态结论、阻断原因、问题摘要和报告路径。不返回完整日志。',
+      description: '运行 EyeGuard 预设场景，返回三态结论、阻断原因、问题摘要、探针与 2D 游历计数和报告路径。不返回完整日志。',
       inputSchema: {
         project: z.string().optional().describe('项目名或 eyeguard.yaml 路径；省略则使用 MCP 启动时的配置'),
         scene: z.string().optional().describe('只运行指定场景'),
@@ -351,7 +390,7 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
     'get_report',
     {
       title: '读取运行报告摘要',
-      description: '按 run_id 返回人话摘要、三态结论、阻断原因、覆盖率、风险预算和证据路径。',
+      description: '按 run_id 返回人话摘要、三态结论、阻断原因、覆盖率、风险预算、探针/2D 游历摘要和证据路径。',
       inputSchema: {
         run_id: z.string().describe('运行 ID（eyeguard list 可查看）'),
       },
@@ -401,7 +440,7 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
     'list_projects',
     {
       title: '列出已配置项目',
-      description: '列出当前 MCP 配置对应的项目、场景、视觉支持状态和最近运行数。',
+      description: '列出当前 MCP 配置对应的项目、场景、视觉支持状态、引擎探针与 2D 游历配置和最近运行数。',
       inputSchema: {},
     },
     async () => {
@@ -431,6 +470,21 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
             chaos_budget: defaultConfig.explorer.chaos.enabled ? defaultConfig.explorer.chaos.budget : null,
             record_video: defaultConfig.record.video,
             record_keyframes: defaultConfig.record.keyframes,
+            engine: {
+              kind: defaultConfig.engine.kind,
+              probe_expr: defaultConfig.engine.probeExpr ?? null,
+              probe_endpoint: defaultConfig.engine.probeEndpoint ?? null,
+              probe_timeout_ms: defaultConfig.engine.probeTimeoutMs,
+            },
+            game: {
+              dimension: defaultConfig.game.dimension,
+              probe_checks: defaultConfig.game.probeChecks,
+              traversal: {
+                keys: defaultConfig.game.traversal.keys,
+                step_timeout_ms: defaultConfig.game.traversal.stepTimeoutMs,
+                script_paths: defaultConfig.game.traversal.scriptPaths.map((item) => item.name),
+              },
+            },
             temporal: {
               frame_count: defaultConfig.temporal.frameCount,
               interval_ms: defaultConfig.temporal.intervalMs,

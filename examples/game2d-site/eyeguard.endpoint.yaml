@@ -1,0 +1,70 @@
+# 火眼 EyeGuard P2-E HTTP 端点探针演示
+# 先启动 mock 探针服务：node scripts/mock-probe-server.mjs
+# 运行：node dist/cli/index.js run game2d-endpoint --config examples/game2d-site/eyeguard.endpoint.yaml
+# 端点探针优先级高于页面表达式，适合非浏览器或跨进程引擎。
+project: game2d-endpoint
+type: web
+base_url: http://127.0.0.1:5184
+start_command: node server.mjs
+ready_wait_ms: 8000
+browser: msedge
+headless: true
+viewport:
+  width: 1280
+  height: 720
+
+baseline:
+  dir: .eyeguard/baselines
+  require_approval: false
+
+diff:
+  pixel_threshold: 0.001
+  pixelmatch_threshold: 0.1
+  ignore_regions: []
+
+capture:
+  console_errors: true
+  network_failures: true
+  ignore_network_patterns: []
+  full_page: false
+  stabilize: true
+  timeout_ms: 15000
+
+engine:
+  kind: custom
+  probe_endpoint: http://127.0.0.1:5203/probe
+  probe_timeout_ms: 2000
+
+game:
+  dimension: 2d
+  probe_checks:
+    - "player.health === 100"
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+vision:
+  enabled: false
+  providers: []
+
+critic:
+  enabled: false
+
+scenes:
+  - name: endpoint-probe
+    actions:
+      - goto: /
+      - wait_ms: 200
+      - probe: snapshot
+      - screenshot: final
+    checks:
+      - type: probe
+        expr: "camera.zoom === 1 && engine === 'mock-2d'"
+        description: "端点快照里的相机与引擎标识正常"
+      - type: deterministic
+        expr: "document.title.includes('2D')"
+        description: "游戏页面已渲染"
+      - type: deterministic
+        text: "无控制台 error"

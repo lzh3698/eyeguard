@@ -5,12 +5,14 @@ import type {
   BaselineInfo,
   CaptureResult,
   CheckResult,
+  CompiledCheck,
   Config,
   CriticIssue,
   CriticResult,
   DiffResult,
   ExploreResult,
   ExplorerBudgetConfig,
+  ProbeCapture,
   RecordingResult,
   RunResult,
   SceneConfig,
@@ -18,6 +20,7 @@ import type {
   SceneVisionResult,
   TemporalResult,
   TemporalSample,
+  TraversalResult,
   Verdict,
   VideoRuntime,
   VisionRunSummary,
@@ -44,6 +47,8 @@ import { resolveFfmpeg } from './record/ffmpeg.js';
 import { finalizePageVideo } from './record/video.js';
 import { sampleFrames } from './temporal/sample.js';
 import { analyzeFrames } from './temporal/detector.js';
+import { captureProbe } from './probe/capture.js';
+import { runGridTraversal } from './game/traverse.js';
 import { renderMarkdown } from './report/markdown.js';
 import { renderHtml } from './report/html.js';
 import {
@@ -163,11 +168,25 @@ async function runScene(
   const screenshots: string[] = [];
   let lastScreenshotAbs: string | null = null;
   let sceneError: string | undefined;
-  const compiled = compileScene(scene);
+  const gameChecks: CompiledCheck[] = config.game.probeChecks.map((expr, index) => ({
+    id: `g${index + 1}`,
+    source: 'check',
+    type: 'probe',
+    kind: 'probe_expr',
+    description: `引擎探针：${expr}`,
+    expr,
+  }));
+  const compiled = [...compileScene(scene), ...gameChecks];
   const screenshotCounts = new Map<string, number>();
   const temporalSamples: TemporalSample[] = [];
   const temporalErrors: string[] = [];
   let temporalFrames = 0;
+  const probes: ProbeCapture[] = [];
+  const traversals: TraversalResult[] = [];
+  let lastProbeSnapshot: unknown;
+  let probeCount = 0;
+  let traversalCount = 0;
+  const probeNames = new Set<string>();
 
   for (let index = 0; index < scene.actions.length; index += 1) {
     const action = scene.actions[index]!;
@@ -195,6 +214,103 @@ async function runScene(
         });
         if (analyzed.sample) temporalSamples.push(analyzed.sample);
         if (analyzed.error) temporalErrors.push(analyzed.error);
+        actionTraces.push({
+          index: index + 1,
+          action: describeAction(action),
+          ok: true,
+          durationMs: Date.now() - actionStart,
+        });
+      } catch (error) {
+        const message = truncate((error as Error).message ?? String(error), 1000);
+        actionTraces.push({
+          index: index + 1,
+          action: describeAction(action),
+          ok: false,
+          durationMs: Date.now() - actionStart,
+          error: message,
+        });
+        sceneError = `动作 ${index + 1}（${describeAction(action)}）失败：${message}`;
+        break;
+      }
+      continue;
+    }
+    if (action.kind === 'probe') {
+      probeCount += 1;
+      const baseName = safeSegment(action.name ?? `probe-${probeCount}`);
+      let name = baseName;
+      for (let suffix = 2; probeNames.has(name); suffix += 1) name = `${baseName}-${suffix}`;
+      probeNames.add(name);
+      try {
+        const snapshot = await captureProbe(page, config.engine);
+        lastProbeSnapshot = snapshot.data;
+        const probesDir = path.join(sceneDir, 'probes');
+        await ensureDir(probesDir);
+        const artifactAbs = path.join(probesDir, `${name}.json`);
+        await writeJson(artifactAbs, {
+          schema_version: 'eyeguard.probe/1',
+          scene: scene.name,
+          name,
+          source: snapshot.source,
+          captured_at: snapshot.capturedAt,
+          snapshot: snapshot.data,
+        });
+        const keys = Object.keys(snapshot.data);
+        probes.push({
+          name,
+          status: 'sampled',
+          source: snapshot.source,
+          capturedAt: snapshot.capturedAt,
+          artifact: relativeTo(runDir, artifactAbs),
+          keys,
+          preview: truncate(JSON.stringify(snapshot.data), 800),
+          summary: `${snapshot.source === 'endpoint' ? 'HTTP 端点' : '页面'}探针，${keys.length} 个字段：${keys.slice(0, 8).join('、') || '无'}`,
+        });
+        actionTraces.push({
+          index: index + 1,
+          action: describeAction(action),
+          ok: true,
+          durationMs: Date.now() - actionStart,
+        });
+      } catch (error) {
+        const message = truncate((error as Error).message ?? String(error), 1000);
+        probes.push({
+          name,
+          status: 'error',
+          capturedAt: nowIso(),
+          error: message,
+          summary: `探针读取失败：${message}`,
+        });
+        actionTraces.push({
+          index: index + 1,
+          action: describeAction(action),
+          ok: false,
+          durationMs: Date.now() - actionStart,
+          error: message,
+        });
+        sceneError = `动作 ${index + 1}（${describeAction(action)}）失败：${message}`;
+        break;
+      }
+      continue;
+    }
+    if (action.kind === 'traverse') {
+      traversalCount += 1;
+      const artifactAbs = path.join(sceneDir, `traverse-${traversalCount}.json`);
+      try {
+        const result = await runGridTraversal({
+          page,
+          engine: config.engine,
+          game: config.game,
+          mode: action.mode,
+          steps: action.steps,
+          pathName: action.path,
+          screenshots: action.screenshots,
+          sceneName: scene.name,
+          sceneDir,
+          runDir,
+          fullPage: config.capture.fullPage,
+          artifactAbs,
+        });
+        traversals.push(result);
         actionTraces.push({
           index: index + 1,
           action: describeAction(action),
@@ -272,7 +388,7 @@ async function runScene(
   } else {
     for (const check of compiled) {
       if (check.type === 'vision') continue;
-      checkMap.set(check.id, await executeCheck(page, check, capture));
+      checkMap.set(check.id, await executeCheck(page, check, capture, lastProbeSnapshot));
     }
   }
 
@@ -433,6 +549,8 @@ async function runScene(
     critic,
     temporal,
     recording,
+    probes,
+    traversals,
   });
 
   return {
@@ -453,6 +571,8 @@ async function runScene(
       error: sceneError,
       recording,
       temporal,
+      ...(probes.length > 0 ? { probes } : {}),
+      ...(traversals.length > 0 ? { traversals } : {}),
       vision: sceneVision,
       critic,
     },
@@ -911,6 +1031,32 @@ export async function runProject(
         + (scene.temporal?.anomalies.filter((item) => item.severity === 'high').length ?? 0),
       0,
     ),
+    probeChecks: sceneResults.reduce(
+      (sum, scene) => sum + scene.checks.filter((check) => check.type === 'probe').length,
+      0,
+    ),
+    probeFailures: sceneResults.reduce(
+      (sum, scene) => sum + scene.checks.filter(
+        (check) => check.type === 'probe' && check.status === 'fail',
+      ).length,
+      0,
+    ),
+    probeScenes: sceneResults.filter(
+      (scene) => scene.probes?.some((probe) => probe.status === 'sampled'),
+    ).length,
+    traversalSteps: sceneResults.reduce(
+      (sum, scene) => sum + (scene.traversals?.reduce((count, item) => count + item.steps.length, 0) ?? 0),
+      0,
+    ),
+    traversalFindings: sceneResults.reduce(
+      (sum, scene) => sum + (scene.traversals?.reduce((count, item) => count + item.findings.length, 0) ?? 0),
+      0,
+    ),
+    traversalCoverage: (() => {
+      const items = sceneResults.flatMap((scene) => scene.traversals ?? []);
+      if (items.length === 0) return undefined;
+      return items.reduce((sum, item) => sum + item.coverage, 0) / items.length;
+    })(),
   };
 
   const reasons: string[] = [...fatalReasons, ...gateReasons];
@@ -922,7 +1068,7 @@ export async function runProject(
   }
 
   const result: RunResult = {
-    schemaVersion: 'eyeguard.p2d/1',
+    schemaVersion: 'eyeguard.p2e/1',
     runId,
     project: config.project,
     createdAt,
@@ -957,6 +1103,20 @@ export async function runProject(
             ...sceneResults.flatMap((scene) => (scene.recording?.video ? [scene.recording.video] : [])),
             ...(explore?.recording?.video ? [explore.recording.video] : []),
           ],
+        }
+        : {}),
+      ...(sceneResults.some((scene) => scene.probes?.some((probe) => probe.artifact))
+        ? {
+          probes: sceneResults.flatMap((scene) => (scene.probes ?? [])
+            .filter((probe) => probe.artifact)
+            .map((probe) => probe.artifact!)),
+        }
+        : {}),
+      ...(sceneResults.some((scene) => scene.traversals?.some((item) => item.artifact))
+        ? {
+          traversals: sceneResults.flatMap((scene) => (scene.traversals ?? [])
+            .filter((item) => item.artifact)
+            .map((item) => item.artifact!)),
         }
         : {}),
       ...(explore

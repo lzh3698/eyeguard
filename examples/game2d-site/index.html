@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>2D 瓦片游历演示</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main>
+    <header>
+      <h1>2D 瓦片游历演示</h1>
+      <p class="hint">方向键移动角色；探针暴露在 <code>window.__EYEGUARD_PROBE__</code></p>
+    </header>
+    <section class="board-wrap">
+      <canvas id="board" width="540" height="360"></canvas>
+    </section>
+    <p id="hud" class="hud">角色：(0, 0) · 步数 0</p>
+    <p id="bug-badge" class="badge" hidden></p>
+  </main>
+  <script src="game.js"></script>
+</body>
+</html>

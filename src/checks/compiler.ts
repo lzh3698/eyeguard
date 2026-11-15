@@ -52,6 +52,29 @@ export function compileScene(scene: SceneConfig): CompiledCheck[] {
       return;
     }
 
+    if (declaredType === 'probe') {
+      if (!check.expr) {
+        compiled.push({
+          id,
+          source: 'check',
+          type: 'uncompiled',
+          kind: 'uncompiled',
+          description,
+          reason: 'probe 检查项缺少 expr 表达式',
+        });
+        return;
+      }
+      compiled.push({
+        id,
+        source: 'check',
+        type: 'probe',
+        kind: 'probe_expr',
+        description,
+        expr: check.expr,
+      });
+      return;
+    }
+
     if (declaredType === 'subjective') {
       if (!check.text) {
         compiled.push({

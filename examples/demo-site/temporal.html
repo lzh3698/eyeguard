@@ -51,8 +51,15 @@
     const params = new URLSearchParams(window.location.search);
     const startMs = Number(params.get('flash_start') ?? 500);
     const durationMs = Number(params.get('flash_ms') ?? 200);
-    setTimeout(() => { flash.style.background = '#ffffff'; }, startMs);
-    setTimeout(() => { flash.style.background = 'transparent'; }, startMs + durationMs);
+    const repeatMs = Number(params.get('flash_repeat_ms') ?? 0);
+    const pulse = () => {
+      flash.style.background = '#ffffff';
+      setTimeout(() => { flash.style.background = 'transparent'; }, durationMs);
+    };
+    setTimeout(() => {
+      pulse();
+      if (repeatMs > 0) setInterval(pulse, repeatMs);
+    }, startMs);
   </script>
 </body>
 </html>

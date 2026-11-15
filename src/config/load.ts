@@ -13,7 +13,9 @@ import type {
   CriticConfig,
   CriticDesignRulesConfig,
   DiffConfig,
+  EngineConfig,
   ExplorerConfig,
+  GameConfig,
   GateConfig,
   IgnoreRegion,
   RecordConfig,
@@ -169,6 +171,85 @@ function parseTemporal(value: unknown): TemporalConfig {
     frameCount: obj.frame_count === undefined ? 4 : asInt(obj.frame_count, 'temporal.frame_count', 2, 10),
     intervalMs: obj.interval_ms === undefined ? 250 : asInt(obj.interval_ms, 'temporal.interval_ms', 50, 5000),
     changeThreshold,
+  };
+}
+
+function parseEngine(value: unknown): EngineConfig {
+  const obj = isObject(value) ? value : {};
+  const probeEndpoint = optionalString(obj.probe_endpoint, 'engine.probe_endpoint');
+  if (probeEndpoint) {
+    try {
+      const parsed = new URL(probeEndpoint);
+      if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('protocol');
+    } catch {
+      throw new ConfigError('engine.probe_endpoint 必须是合法的 http(s) URL');
+    }
+  }
+  const probeExpr = optionalString(obj.probe_expr, 'engine.probe_expr');
+  const hasBlock = isObject(value);
+  return {
+    kind: optionalString(obj.kind, 'engine.kind') ?? 'custom',
+    probeEndpoint,
+    probeExpr: probeEndpoint
+      ? probeExpr
+      : (probeExpr ?? (hasBlock ? 'window.__EYEGUARD_PROBE__' : undefined)),
+    probeTimeoutMs: obj.probe_timeout_ms === undefined
+      ? 2000
+      : asInt(obj.probe_timeout_ms, 'engine.probe_timeout_ms', 100, 30000),
+  };
+}
+
+function parseGame(value: unknown): GameConfig {
+  const obj = isObject(value) ? value : {};
+  const dimension = optionalString(obj.dimension, 'game.dimension') ?? '2d';
+  if (dimension !== '2d') {
+    throw new ConfigError(`game.dimension 目前只支持 2d，当前为 ${dimension}（3D 在后续阶段实现）`);
+  }
+  const traversal = isObject(obj.traversal) ? obj.traversal : {};
+  const keys = isObject(traversal.keys) ? traversal.keys : {};
+  const pathsRaw = traversal.script_paths === undefined ? [] : traversal.script_paths;
+  if (!Array.isArray(pathsRaw)) throw new ConfigError('game.traversal.script_paths 必须是数组');
+  const names = new Set<string>();
+  const scriptPaths = pathsRaw.map((item, i) => {
+    const label = `game.traversal.script_paths[${i}]`;
+    const pathObj = asObject(item, label);
+    const name = asString(pathObj.name, `${label}.name`);
+    if (names.has(name)) throw new ConfigError(`脚本路径名重复：${name}`);
+    names.add(name);
+    if (!Array.isArray(pathObj.waypoints) || pathObj.waypoints.length === 0) {
+      throw new ConfigError(`${label}.waypoints 必须是非空数组`);
+    }
+    if (pathObj.waypoints.length > 100) {
+      throw new ConfigError(`${label}.waypoints 最多 100 个坐标`);
+    }
+    const waypoints = pathObj.waypoints.map((point, j) => {
+      if (!Array.isArray(point) || point.length !== 2) {
+        throw new ConfigError(`${label}.waypoints[${j}] 必须是 [col, row]`);
+      }
+      return [
+        asInt(point[0], `${label}.waypoints[${j}][0]`, 0, 10000),
+        asInt(point[1], `${label}.waypoints[${j}][1]`, 0, 10000),
+      ] as [number, number];
+    });
+    return { name, waypoints };
+  });
+  const checksRaw = obj.probe_checks === undefined ? [] : obj.probe_checks;
+  if (!Array.isArray(checksRaw)) throw new ConfigError('game.probe_checks 必须是字符串数组');
+  return {
+    dimension: '2d',
+    traversal: {
+      keys: {
+        up: optionalString(keys.up, 'game.traversal.keys.up') ?? 'ArrowUp',
+        down: optionalString(keys.down, 'game.traversal.keys.down') ?? 'ArrowDown',
+        left: optionalString(keys.left, 'game.traversal.keys.left') ?? 'ArrowLeft',
+        right: optionalString(keys.right, 'game.traversal.keys.right') ?? 'ArrowRight',
+      },
+      stepTimeoutMs: traversal.step_timeout_ms === undefined
+        ? 1200
+        : asInt(traversal.step_timeout_ms, 'game.traversal.step_timeout_ms', 100, 10000),
+      scriptPaths,
+    },
+    probeChecks: checksRaw.map((item, i) => asString(item, `game.probe_checks[${i}]`)),
   };
 }
 
@@ -499,9 +580,61 @@ function parseAction(raw: unknown, index: number): ActionConfig {
     };
   }
   if ('probe' in obj) {
-    return { kind: 'unsupported', raw, reason: 'P0 不支持引擎探针（计划 P2 实现）' };
+    if (obj.probe === true || obj.probe === null || obj.probe === undefined) {
+      return { kind: 'probe' };
+    }
+    if (typeof obj.probe === 'string') {
+      return { kind: 'probe', name: asString(obj.probe, `${label}.probe`) };
+    }
+    if (typeof obj.probe === 'boolean') {
+      throw new ConfigError(`${label}.probe 不能为 false；不需要探针时删除该动作`);
+    }
+    const probe = asObject(obj.probe, `${label}.probe`);
+    return { kind: 'probe', name: optionalString(probe.name, `${label}.probe.name`) };
   }
-  return { kind: 'unsupported', raw, reason: 'P0 不支持该动作' };
+  if ('traverse' in obj) {
+    if (typeof obj.traverse === 'number') {
+      return {
+        kind: 'traverse',
+        mode: 'random',
+        steps: asInt(obj.traverse, `${label}.traverse`, 1, 500),
+        screenshots: false,
+      };
+    }
+    if (typeof obj.traverse === 'string') {
+      return {
+        kind: 'traverse',
+        mode: 'path',
+        path: asString(obj.traverse, `${label}.traverse`),
+        steps: 500,
+        screenshots: false,
+      };
+    }
+    const traverse = asObject(obj.traverse, `${label}.traverse`);
+    const modeRaw = optionalString(traverse.mode, `${label}.traverse.mode`);
+    if (modeRaw !== undefined && modeRaw !== 'random' && modeRaw !== 'path') {
+      throw new ConfigError(`${label}.traverse.mode 只支持 random 或 path`);
+    }
+    const pathName = optionalString(traverse.path, `${label}.traverse.path`);
+    const mode = modeRaw === 'path' || (modeRaw === undefined && pathName !== undefined)
+      ? 'path'
+      : 'random';
+    if (mode === 'path' && pathName === undefined) {
+      throw new ConfigError(`${label}.traverse.mode=path 时必须指定 path`);
+    }
+    return {
+      kind: 'traverse',
+      mode,
+      path: pathName,
+      steps: traverse.steps === undefined
+        ? (mode === 'path' ? 500 : 20)
+        : asInt(traverse.steps, `${label}.traverse.steps`, 1, 500),
+      screenshots: traverse.screenshots === undefined
+        ? false
+        : asBool(traverse.screenshots, `${label}.traverse.screenshots`),
+    };
+  }
+  return { kind: 'unsupported', raw, reason: '不支持该动作' };
 }
 
 function parseCheck(raw: unknown, index: number): CheckConfig {
@@ -611,6 +744,8 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
     capture: parseCapture(raw.capture),
     record: parseRecord(raw.record),
     temporal: parseTemporal(raw.temporal),
+    engine: parseEngine(raw.engine),
+    game: parseGame(raw.game),
     gate: parseGate(raw.gate),
     vision,
     critic,
@@ -622,7 +757,7 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
   };
 }
 
-export const CONFIG_TEMPLATE = `# 火眼 EyeGuard P2-D 配置（基线 + 视觉 + 自主/混沌探索 + Critic + 录屏与帧间检查）
+export const CONFIG_TEMPLATE = `# 火眼 EyeGuard P2-E 配置（基线 + 视觉 + 自主/混沌探索 + Critic + 录屏 + 引擎探针与 2D 游历）
 # 运行：eyeguard run <project> --config <本文件>
 # 探索：eyeguard explore <project> --config <本文件> --budget 10m --max-steps 30
 # 混沌：eyeguard explore <project> --config <本文件> --chaos
@@ -664,6 +799,20 @@ temporal:
   frame_count: 4              # frames 动作默认采样帧数（2~10）
   interval_ms: 250            # frames 动作默认采样间隔
   change_threshold: 0.45      # 相邻帧变化像素占比超过此值记为突变
+
+engine:                       # 引擎探针：游戏必须有探针，Web 页面可不配
+  kind: custom
+  # probe_expr: "window.__EYEGUARD_PROBE__"        # 页面内取快照（对象或返回对象的函数）
+  # probe_endpoint: http://127.0.0.1:5203/probe    # 原生引擎 HTTP 探针（二选一，端点优先）
+  probe_timeout_ms: 2000
+
+game:
+  dimension: 2d               # P2-E 仅支持 2d；3D 在后续阶段
+  probe_checks: []            # 全局探针断言，如 "player.visible === true"
+  traversal:
+    step_timeout_ms: 1200     # 每次按键后等待角色移动的时间
+    keys: { up: ArrowUp, down: ArrowDown, left: ArrowLeft, right: ArrowRight }
+    script_paths: []          # 例：{ name: main-route, waypoints: [[1,1],[5,1],[5,4]] }
 
 gate:
   allow_unknown: false        # 视觉引擎未执行等无法评估的 unknown：false 阻断，true 降为需复核
@@ -756,10 +905,17 @@ scenes:
       # - frames:             # 连续采样做帧间异常检测（配合 temporal 配置）
       #     count: 4
       #     interval_ms: 250
+      # - probe: player-state # 采集引擎探针快照（游戏场景）
+      # - traverse:           # 2D 瓦片网格游历
+      #     mode: path
+      #     path: main-route
     checks:
       - type: deterministic
         expr: "document.querySelector('h1') !== null"
         description: "页面存在主标题"
+      # - type: probe         # 对最近一次探针快照求值
+      #   expr: "player.visible === true"
+      #   description: "角色精灵可见"
       - type: deterministic
         text: "无控制台 error"
       - type: deterministic

@@ -11,7 +11,7 @@ import { chaosSafetyError } from '../explore/safety.js';
 import type { ExplorerBudgetConfig, RunResult } from '../types.js';
 import { ensureDir, fileExists, readJson } from '../util.js';
 
-const VERSION = '0.6.0';
+const VERSION = '0.7.0';
 
 async function guard(action: () => Promise<void>): Promise<void> {
   try {
@@ -38,7 +38,7 @@ async function main(): Promise<void> {
   const program = new Command();
   program
     .name('eyeguard')
-    .description('火眼 EyeGuard · P2-D 确定性基线 + 视觉交叉投票 + 自主/混沌探索 + Critic 界面评审 + 录屏与帧间检查')
+    .description('火眼 EyeGuard · P2-E 确定性基线 + 视觉交叉投票 + 自主/混沌探索 + Critic 界面评审 + 录屏与帧间 + 引擎探针与 2D 游历')
     .version(VERSION);
 
   program

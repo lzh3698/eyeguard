@@ -5,9 +5,11 @@ import type {
   CriticResult,
   DiffResult,
   GateConfig,
+  ProbeCapture,
   RecordingResult,
   SceneVisionResult,
   TemporalResult,
+  TraversalResult,
   Verdict,
 } from '../types.js';
 import { formatPercent, truncate } from '../util.js';
@@ -25,6 +27,8 @@ export interface SceneVerdictInput {
   critic?: CriticResult;
   temporal?: TemporalResult;
   recording?: RecordingResult;
+  probes?: ProbeCapture[];
+  traversals?: TraversalResult[];
 }
 
 export interface SceneVerdict {
@@ -54,13 +58,16 @@ export function evaluateSceneVerdict(input: SceneVerdictInput): SceneVerdict {
   }
 
   const deterministicFailed = input.checks.filter(
-    (check) => check.type === 'deterministic' && check.status === 'fail',
+    (check) => (check.type === 'deterministic' || check.type === 'probe') && check.status === 'fail',
   );
   if (deterministicFailed.length > 0) {
     const sample = deterministicFailed.slice(0, 3)
       .map((check) => `${check.description}（${check.detail ?? '无详情'}）`)
       .join('；');
-    reasons.push(`确定性检查失败 ${deterministicFailed.length} 项：${truncate(sample, 500)}`);
+    const label = deterministicFailed.some((check) => check.type === 'probe')
+      ? '确定性/探针检查失败'
+      : '确定性检查失败';
+    reasons.push(`${label} ${deterministicFailed.length} 项：${truncate(sample, 500)}`);
     verdict = 'blocked';
   }
 
@@ -178,6 +185,27 @@ export function evaluateSceneVerdict(input: SceneVerdictInput): SceneVerdict {
       const sample = input.temporal.anomalies.slice(0, 3).map((item) => item.description).join('；');
       reasons.push(
         `帧间异常 ${input.temporal.anomalies.length} 项${high > 0 ? `（高严重度 ${high} 项）` : ''}：${truncate(sample, 400)}`,
+      );
+      verdict = worst(verdict, 'needs_review');
+    }
+  }
+
+  if (input.traversals && input.traversals.length > 0) {
+    const findings = input.traversals.flatMap((traversal) => traversal.findings);
+    if (findings.length > 0) {
+      const high = findings.filter((finding) => finding.severity === 'high').length;
+      const sample = findings.slice(0, 3).map((finding) => finding.description).join('；');
+      reasons.push(
+        `2D 游历发现 ${findings.length} 个问题${high > 0 ? `（高严重度 ${high} 个）` : ''}：${truncate(sample, 500)}`,
+      );
+      verdict = worst(verdict, high > 0 ? 'blocked' : 'needs_review');
+    }
+    const incomplete = input.traversals.filter(
+      (traversal) => traversal.status === 'failed' && traversal.findings.length === 0,
+    );
+    if (incomplete.length > 0) {
+      reasons.push(
+        `2D 游历未完成：${truncate(incomplete.map((item) => item.reason ?? item.summary).join('；'), 400)}`,
       );
       verdict = worst(verdict, 'needs_review');
     }

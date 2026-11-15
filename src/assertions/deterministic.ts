@@ -1,5 +1,6 @@
 import type { Page } from 'playwright';
 import type { CaptureResult, CheckResult, CompiledCheck } from '../types.js';
+import { evaluateProbeExpr } from '../probe/checks.js';
 import { truncate } from '../util.js';
 
 function baseResult(check: CompiledCheck): CheckResult {
@@ -18,6 +19,7 @@ export async function executeCheck(
   page: Page | null,
   check: CompiledCheck,
   capture: CaptureResult,
+  probeSnapshot?: unknown,
 ): Promise<CheckResult> {
   const result = baseResult(check);
 
@@ -29,6 +31,11 @@ export async function executeCheck(
   }
   if (check.type === 'subjective') {
     return { ...result, status: 'manual', detail: '主观项，仅列入人工复核，不参与自动结论' };
+  }
+
+  if (check.kind === 'probe_expr') {
+    const evaluation = evaluateProbeExpr(check.expr ?? '', probeSnapshot);
+    return { ...result, status: evaluation.ok ? 'pass' : 'fail', detail: evaluation.detail };
   }
 
   if (check.kind === 'console_errors_absent') {
