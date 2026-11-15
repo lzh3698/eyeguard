@@ -50,6 +50,73 @@ export interface CaptureConfig {
   timeoutMs: number;
 }
 
+export interface RecordConfig {
+  video: boolean;
+  keyframes: number;
+  ffmpegPath?: string;
+}
+
+export interface VideoRuntime {
+  enabled: boolean;
+  ffmpegPath?: string;
+  reason?: string;
+}
+
+export interface TemporalConfig {
+  frameCount: number;
+  intervalMs: number;
+  changeThreshold: number;
+}
+
+export type RecordingStatus = 'recorded' | 'error';
+
+export interface RecordingResult {
+  status: RecordingStatus;
+  video?: string;
+  keyframes: string[];
+  reason?: string;
+  warning?: string;
+}
+
+export type TemporalAnomalyKind =
+  | 'sudden_change'
+  | 'flash_white'
+  | 'flash_black'
+  | 'solid_frame';
+
+export interface TemporalFrame {
+  index: number;
+  timestampMs: number;
+  image: string;
+}
+
+export interface TemporalAnomaly {
+  kind: TemporalAnomalyKind;
+  severity: IssueSeverity;
+  description: string;
+  frameIndex: number;
+  ratio?: number;
+}
+
+export interface TemporalSample {
+  index: number;
+  frames: TemporalFrame[];
+  anomalies: TemporalAnomaly[];
+  summary: string;
+}
+
+export type TemporalStatus = 'checked' | 'insufficient_frames' | 'error';
+
+export interface TemporalResult {
+  status: TemporalStatus;
+  samples: TemporalSample[];
+  frames: number;
+  anomalies: TemporalAnomaly[];
+  summary: string;
+  reason?: string;
+  artifact?: string;
+}
+
 export interface RiskBudgetConfig {
   maxDeterministicFailures?: number;
   maxUnknown?: number;
@@ -373,6 +440,7 @@ export interface ExploreResult {
   plannerTokens: number;
   plannerCostUsd?: number;
   chaos?: ChaosResult;
+  recording?: RecordingResult;
   coverage: CoverageReport;
   verdict: Verdict;
   reasons: string[];
@@ -387,6 +455,7 @@ export type ActionConfig =
   | { kind: 'press'; key: string }
   | { kind: 'scroll'; x: number; y: number; selector?: string }
   | { kind: 'assert'; text: string }
+  | { kind: 'frames'; count?: number; intervalMs?: number }
   | { kind: 'unsupported'; raw: unknown; reason: string };
 
 export interface CheckConfig {
@@ -414,6 +483,8 @@ export interface Config {
   baseline: BaselineConfig;
   diff: DiffConfig;
   capture: CaptureConfig;
+  record: RecordConfig;
+  temporal: TemporalConfig;
   gate: GateConfig;
   vision: VisionConfig;
   critic: CriticConfig;
@@ -636,6 +707,8 @@ export interface SceneResult {
   screenshots: string[];
   currentImage?: string;
   error?: string;
+  recording?: RecordingResult;
+  temporal?: TemporalResult;
   vision?: SceneVisionResult;
   critic?: CriticResult;
 }
@@ -669,6 +742,10 @@ export interface RunSummary {
   invariantFailures: number;
   chaosExperiments: number;
   chaosFindings: number;
+  recordedScenes: number;
+  keyframes: number;
+  temporalAnomalies: number;
+  temporalHighAnomalies: number;
 }
 
 export interface RunEnvironment {
@@ -693,6 +770,7 @@ export interface RunArtifacts {
   bugsDir?: string;
   chaosTracesJson?: string;
   criticJson?: string;
+  videos?: string[];
 }
 
 export interface RunResult {

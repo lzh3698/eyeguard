@@ -16,8 +16,10 @@ import type {
   ExplorerConfig,
   GateConfig,
   IgnoreRegion,
+  RecordConfig,
   RiskBudgetConfig,
   SceneConfig,
+  TemporalConfig,
   Viewport,
   VisionConfig,
   VisionProviderConfig,
@@ -143,6 +145,30 @@ function parseCapture(value: unknown): CaptureConfig {
     fullPage: obj.full_page === undefined ? false : asBool(obj.full_page, 'capture.full_page'),
     stabilize: obj.stabilize === undefined ? true : asBool(obj.stabilize, 'capture.stabilize'),
     timeoutMs: obj.timeout_ms === undefined ? 15000 : asInt(obj.timeout_ms, 'capture.timeout_ms', 1000, 300000),
+  };
+}
+
+function parseRecord(value: unknown): RecordConfig {
+  const obj = isObject(value) ? value : {};
+  return {
+    video: obj.video === undefined ? false : asBool(obj.video, 'record.video'),
+    keyframes: obj.keyframes === undefined ? 3 : asInt(obj.keyframes, 'record.keyframes', 0, 12),
+    ffmpegPath: optionalString(obj.ffmpeg_path, 'record.ffmpeg_path'),
+  };
+}
+
+function parseTemporal(value: unknown): TemporalConfig {
+  const obj = isObject(value) ? value : {};
+  const changeThreshold = obj.change_threshold === undefined
+    ? 0.45
+    : asNumber(obj.change_threshold, 'temporal.change_threshold');
+  if (changeThreshold < 0.01 || changeThreshold > 1) {
+    throw new ConfigError('temporal.change_threshold 必须是 0.01~1 的比例');
+  }
+  return {
+    frameCount: obj.frame_count === undefined ? 4 : asInt(obj.frame_count, 'temporal.frame_count', 2, 10),
+    intervalMs: obj.interval_ms === undefined ? 250 : asInt(obj.interval_ms, 'temporal.interval_ms', 50, 5000),
+    changeThreshold,
   };
 }
 
@@ -379,9 +405,9 @@ function parseExplorer(value: unknown): ExplorerConfig {
   const allowCombinations = obj.allow_combinations === undefined
     ? false
     : asBool(obj.allow_combinations, 'explorer.allow_combinations');
-  if (obj.record_video === undefined ? false : asBool(obj.record_video, 'explorer.record_video')) {
-    throw new ConfigError('当前版本暂不支持 explorer.record_video=true（录屏尚未实现）');
-  }
+  const recordVideo = obj.record_video === undefined
+    ? false
+    : asBool(obj.record_video, 'explorer.record_video');
   const budget = isObject(obj.budget) ? obj.budget : {};
   const invariantsRaw = obj.invariant_checks === undefined
     ? ['no_horizontal_overflow']
@@ -419,7 +445,7 @@ function parseExplorer(value: unknown): ExplorerConfig {
     },
     strategy: 'state-machine',
     allowCombinations,
-    recordVideo: false,
+    recordVideo,
     settleMs: obj.settle_ms === undefined ? 600 : asInt(obj.settle_ms, 'explorer.settle_ms', 0, 10000),
     maxElements: obj.max_elements === undefined ? 40 : asInt(obj.max_elements, 'explorer.max_elements', 1, 200),
     invariantChecks,
@@ -455,6 +481,21 @@ function parseAction(raw: unknown, index: number): ActionConfig {
       x: asInt(scroll.x ?? 0, `${label}.scroll.x`, 0, 100000),
       y: asInt(scroll.y ?? 0, `${label}.scroll.y`, 0, 100000),
       selector: optionalString(scroll.selector, `${label}.scroll.selector`),
+    };
+  }
+  if ('frames' in obj) {
+    if (typeof obj.frames === 'number') {
+      return { kind: 'frames', count: asInt(obj.frames, `${label}.frames`, 2, 10) };
+    }
+    const frames = asObject(obj.frames, `${label}.frames`);
+    return {
+      kind: 'frames',
+      count: frames.count === undefined
+        ? undefined
+        : asInt(frames.count, `${label}.frames.count`, 2, 10),
+      intervalMs: frames.interval_ms === undefined
+        ? undefined
+        : asInt(frames.interval_ms, `${label}.frames.interval_ms`, 50, 5000),
     };
   }
   if ('probe' in obj) {
@@ -568,6 +609,8 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
     baseline: parseBaseline(raw.baseline),
     diff: parseDiff(raw.diff),
     capture: parseCapture(raw.capture),
+    record: parseRecord(raw.record),
+    temporal: parseTemporal(raw.temporal),
     gate: parseGate(raw.gate),
     vision,
     critic,
@@ -579,7 +622,7 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
   };
 }
 
-export const CONFIG_TEMPLATE = `# 火眼 EyeGuard P2-C 配置（确定性基线 + 视觉交叉投票 + 自主探索 + 混沌探索 + Critic 界面评审）
+export const CONFIG_TEMPLATE = `# 火眼 EyeGuard P2-D 配置（基线 + 视觉 + 自主/混沌探索 + Critic + 录屏与帧间检查）
 # 运行：eyeguard run <project> --config <本文件>
 # 探索：eyeguard explore <project> --config <本文件> --budget 10m --max-steps 30
 # 混沌：eyeguard explore <project> --config <本文件> --chaos
@@ -611,6 +654,16 @@ capture:
   full_page: false
   stabilize: true             # 截图前禁用动画、等待字体
   timeout_ms: 15000
+
+record:
+  video: false                # 场景录屏（WebM）；需 ffmpeg（Playwright 自带或系统 PATH）
+  keyframes: 3                # 每个场景从录屏均匀抽取的关键帧数量（0 = 不抽）
+  # ffmpeg_path: C:\\ffmpeg\\bin\\ffmpeg.exe
+
+temporal:
+  frame_count: 4              # frames 动作默认采样帧数（2~10）
+  interval_ms: 250            # frames 动作默认采样间隔
+  change_threshold: 0.45      # 相邻帧变化像素占比超过此值记为突变
 
 gate:
   allow_unknown: false        # 视觉引擎未执行等无法评估的 unknown：false 阻断，true 降为需复核
@@ -660,7 +713,7 @@ explorer:
   goal: 探索页面主要交互，发现死按钮、交互异常与界面缺陷
   strategy: state-machine
   allow_combinations: true    # 启用 Composer 组合动作（快速重复、开合切换）；默认关闭
-  record_video: false         # 固定 false；录屏尚未实现
+  record_video: false         # 探索过程录屏（WebM）；需 ffmpeg
   settle_ms: 600              # 每步动作后的稳定等待
   max_elements: 40            # 每次快照最多喂给决策模型的元素数
   verify_repro: true          # 发现异常后在新页面重放并贪心最小化步骤
@@ -700,6 +753,9 @@ scenes:
       - goto: /
       - wait_ms: 800
       - screenshot: home
+      # - frames:             # 连续采样做帧间异常检测（配合 temporal 配置）
+      #     count: 4
+      #     interval_ms: 250
     checks:
       - type: deterministic
         expr: "document.querySelector('h1') !== null"

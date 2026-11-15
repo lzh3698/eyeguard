@@ -1,0 +1,72 @@
+# 火眼 EyeGuard P2-D 录屏与帧间异常演示
+# 运行：node dist/cli/index.js run demo-temporal --config examples/demo-site/eyeguard.temporal.yaml
+# 首次运行会在项目目录下生成 .eyeguard/ 运行产物与基线
+project: demo-temporal
+type: web
+base_url: http://127.0.0.1:5173
+start_command: node server.mjs
+ready_wait_ms: 8000
+browser: msedge
+headless: true
+viewport:
+  width: 1280
+  height: 720
+
+baseline:
+  dir: .eyeguard/baselines
+  require_approval: false
+  drift_alert_runs: 3
+
+diff:
+  pixel_threshold: 0.001
+  pixelmatch_threshold: 0.1
+  ignore_regions: []
+
+capture:
+  console_errors: true
+  network_failures: true
+  ignore_network_patterns: []
+  full_page: false
+  stabilize: true
+  timeout_ms: 15000
+
+record:
+  video: true
+  keyframes: 3
+
+temporal:
+  frame_count: 4
+  interval_ms: 250
+  change_threshold: 0.45
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+vision:
+  enabled: false
+  cache:
+    enabled: false
+    dir: .eyeguard/cache/vision
+  providers: []
+
+critic:
+  enabled: false
+
+scenes:
+  - name: flash
+    actions:
+      - goto: /temporal.html
+      - wait_ms: 100
+      - frames: 4
+      - wait_ms: 400
+      - screenshot: flash
+    checks:
+      - type: deterministic
+        expr: "document.body !== null"
+        description: "页面已渲染"
+      - type: deterministic
+        text: "无控制台 error"
+      - type: deterministic
+        text: "无资源 404"

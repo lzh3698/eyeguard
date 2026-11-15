@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EyeGuard 帧间异常演示</title>
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #101418;
+      color: #e8edf2;
+      font: 16px/1.6 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+      display: grid;
+      place-items: center;
+    }
+    main { max-width: 640px; padding: 32px; }
+    h1 { margin: 0 0 12px; font-size: 30px; }
+    p { margin: 0; color: #9fb0bf; }
+    .badge {
+      display: inline-block;
+      margin-bottom: 18px;
+      padding: 4px 10px;
+      border: 1px solid #2a3945;
+      border-radius: 999px;
+      color: #7fd1b9;
+      font-size: 12px;
+      letter-spacing: 0.08em;
+    }
+    #flash {
+      position: fixed;
+      inset: 0;
+      background: transparent;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="flash"></div>
+  <main>
+    <span class="badge">TEMPORAL DEMO</span>
+    <h1>结算页短暂闪白</h1>
+    <p>页面加载约半秒后整屏闪白 200ms，随后恢复。稳定截图看不出问题，只有连续帧能抓到。</p>
+  </main>
+  <script>
+    const flash = document.getElementById('flash');
+    const params = new URLSearchParams(window.location.search);
+    const startMs = Number(params.get('flash_start') ?? 500);
+    const durationMs = Number(params.get('flash_ms') ?? 200);
+    setTimeout(() => { flash.style.background = '#ffffff'; }, startMs);
+    setTimeout(() => { flash.style.background = 'transparent'; }, startMs + durationMs);
+  </script>
+</body>
+</html>

@@ -1,6 +1,6 @@
-# 火眼 EyeGuard · P2-C
+# 火眼 EyeGuard · P2-D
 
-火眼是一个独立的验收 QA 工具。P0 完成了**确定性基线闭环**，P1 加入**视觉交叉投票、覆盖率门禁、风险预算、成本统计与 MCP Server**，P2-A 加入**AI 自主探索**，P2-B 加入**Composer 组合动作与混沌探索**，P2-C 再加入**Critic 界面评审**：
+火眼是一个独立的验收 QA 工具。P0 完成了**确定性基线闭环**，P1 加入**视觉交叉投票、覆盖率门禁、风险预算、成本统计与 MCP Server**，P2-A 加入**AI 自主探索**，P2-B 加入**Composer 组合动作与混沌探索**，P2-C 加入**Critic 界面评审**，P2-D 再加入**录屏与帧间异常检查**：
 
 - 页面确定性断言（表达式 + 内置短语）；
 - 控制台错误 / 未捕获异常；
@@ -15,9 +15,10 @@
 - 混沌探索：输入变异、混沌模式、接缝探测、LLM 破坏性假设，默认关闭、独立预算、发现最高只进入需复核；
 - 混沌轨迹精确重放与贪心最小化，产出可复现 Bug 单；
 - Critic 界面评审：设计规则查重叠/溢出/低对比度/过窄间距，两个视觉模型打布局与美观分，低分和评分冲突只进需复核；
+- 录屏与帧间检查：场景与探索过程可录 WebM，自动抽关键帧；`frames` 动作连续采帧，抓闪白/闪黑、突变与纯色帧，最高只进需复核；
 - MCP 工具：`run_check` / `run_explore` / `get_report` / `approve_baseline` / `list_projects`。
 
-录屏、多帧动画检查与游戏/桌面、2D/3D 探针尚未实现；在配置里开启 `record_video` 仍会被明确拒绝。
+桌面/游戏窗口、2D/3D 探针尚未实现。录屏需要 ffmpeg（PATH、Playwright 缓存或 `record.ffmpeg_path` 三选一），找不到时只降级为需复核，不会崩溃。
 
 ---
 
@@ -170,16 +171,33 @@ node scripts\mock-vision-server.mjs
 
 把同一配置的场景换成 `home`（或直接看 1.1）可以验证干净页面**没有规则误报**。Critic 的低分、评分冲突和问题最多只把结论升级为**需复核**，不会绕过确定性检查去阻断。
 
-### 1.8 一键验收
+### 1.8 跑录屏与帧间检查演示（P2-D）
+
+演示站点带一个 `temporal.html`：页面加载约半秒后整屏闪白 200ms，稳定截图看不出问题，只有连续帧能抓到。配置已开启录屏与 `frames` 动作：
+
+```bat
+.\eyeguard.cmd run demo-temporal --config examples\demo-site\eyeguard.temporal.yaml
+```
+
+预期结果 **需复核**（退出码 1）：
+
+- 场景录屏保存为 `scenes/<scene>/video.webm`，并抽出 3 张关键帧；
+- `frames` 动作连采 4 帧，检测到闪白与相邻帧突变，最高只进需复核；
+- 产物 `scenes/<scene>/temporal.json`，报告新增「录屏与帧间检查」章节；
+- 静态页面连采帧应得到 0 个异常，不会把正常页面误报成需复核。
+
+ffmpeg 会自动从 PATH 或 Playwright 缓存查找；也可以设置 `record.ffmpeg_path`。缺失时录屏标记失败并升级为需复核，运行本身不会中断。
+
+### 1.9 一键验收
 
 ```bat
 .\eyeguard.cmd --version
 npm run acceptance
 ```
 
-（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`、`npm run acceptance:p2c`。
+（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`、`npm run acceptance:p2c`、`npm run acceptance:p2d`。
 
-`acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`），都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
+`acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`），都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
 
 ---
 
@@ -199,9 +217,9 @@ npm run acceptance
 
 ---
 
-## 3. 配置（P2-C）
+## 3. 配置（P2-D）
 
-P0/P1 的字段全部保留，P2-A 新增 `explorer`，P2-B 新增 `explorer.chaos`，P2-C 新增 `critic`；`gate.risk_budget.max_autonomous_high_issues`、`max_chaos_high_issues` 与 `gate.coverage.required_states` 均已生效：
+P0/P1 的字段全部保留，P2-A 新增 `explorer`，P2-B 新增 `explorer.chaos`，P2-C 新增 `critic`，P2-D 新增 `record`、`temporal` 与 `frames` 动作；`gate.risk_budget.max_autonomous_high_issues`、`max_chaos_high_issues` 与 `gate.coverage.required_states` 均已生效：
 
 ```yaml
 project: my-project
@@ -229,6 +247,16 @@ capture:
   full_page: false
   stabilize: true
   timeout_ms: 15000
+
+record:                        # P2-D 录屏；默认关闭
+  video: false                 # true 时每个场景录 WebM，探索主页面也录
+  keyframes: 3                 # 0~12 张关键帧
+  # ffmpeg_path: C:/ffmpeg/bin/ffmpeg.exe  # 省略时依次查 PATH、Playwright 缓存
+
+temporal:                      # P2-D frames 动作默认值
+  frame_count: 4               # 2~10 帧
+  interval_ms: 250             # 50~5000ms
+  change_threshold: 0.45       # 0.01~1；相邻帧变化像素占比超过此值记为突变
 
 gate:
   allow_unknown: false          # 仅影响“无法评估”的 unknown（引擎未启用/无截图/全部模型失败）
@@ -268,7 +296,7 @@ explorer:                      # P2-A/P2-B 自主探索；用 eyeguard explore �
   goal: 探索核心业务流程，发现死按钮、交互异常与界面缺陷
   strategy: state-machine      # P2-A/P2-B 只支持 state-machine
   allow_combinations: true     # Composer 组合动作；为 true 时即使 chaos.enabled=false 也会运行组合实验
-  record_video: false          # 尚未实现；为 true 会被拒绝
+  record_video: false          # P2-D：探索主页面录屏；需要 ffmpeg
   settle_ms: 300               # 每次操作后等待稳定与采集的时长
   max_elements: 40             # 每步喂给决策模型的可交互元素上限
   verify_repro: true           # 对问题做全新页面重放与最小化
@@ -311,7 +339,19 @@ explorer:                      # P2-A/P2-B 自主探索；用 eyeguard explore �
 
 `expr` 在页面上下文中求值，返回真值即通过。注意：它通过页面 `eval` 执行，**配置文件与代码同等可信，不要运行来路不明的配置**；开启 CSP 的站点可能拒绝求值，此时断言会明确失败而不是静默通过。
 
-P2-A 仍不支持 `probe` 动作，出现时会编译失败并阻断。
+`probe` 动作仍未实现，出现时会编译失败并阻断。
+
+帧间采样动作（P2-D）：
+
+```yaml
+actions:
+  - goto: /checkout
+  - wait_ms: 300
+  - frames: 6            # 或 frames: { count: 6, interval_ms: 150 }
+  - screenshot: shot
+```
+
+`frames` 会按间隔连续截图并立即与上一帧比较，默认值来自顶层 `temporal`；动画页面建议显式写 `interval_ms`。
 
 ---
 
@@ -366,6 +406,27 @@ Critic 是独立于 `vision` 检查项的界面评审层，只看当前场景的
 - 启用 Critic 时至少要配置两个视觉 provider；只配一个会在加载配置时报错。
 - 规则层的遮挡/对比度判断基于 DOM 与计算样式，Canvas、背景图片和跨 iframe 内容不在检查范围内。
 - 每次评审落盘：`critic.json`（整次运行汇总）、`scenes/<scene>/critic.json`（单场景汇总）、`scenes/<scene>/critic-<provider>.json`（单模型原始结果）。
+
+### 4.2 录屏与帧间检查（P2-D）
+
+录屏发生在浏览器上下文层：开启 `record.video=true` 后，每个场景页面与探索主页面各生成一段 WebM；页面关闭后自动抽 `record.keyframes` 张关键帧。
+
+帧间检查由 `frames` 动作触发，逐帧比较像素：
+
+| 异常 | 判定 | 严重度 |
+| --- | --- | --- |
+| `sudden_change` | 相邻帧变化像素占比 ≥ `change_threshold` | 占比 ≥85% 为 high，否则 medium |
+| `flash_white` | 当前帧白色像素 ≥85%，上一帧 <50% | high |
+| `flash_black` | 当前帧黑色像素 ≥90%，上一帧 <50% | high |
+| `solid_frame` | 当前帧单一颜色占比 ≥98%，上一帧 <90% | medium |
+
+边界：
+
+- 录屏失败（找不到 ffmpeg、保存失败）与帧间异常**最高只进需复核**，不会阻断，也不计入风险预算；确定性检查仍可独立阻断。
+- ffmpeg 查找顺序：`record.ffmpeg_path` → 系统 PATH → Playwright 缓存；显式路径无效时不会偷偷回退，便于排查环境。
+- 每段录屏的原始临时文件在浏览器关闭后清理，只保留 `scenes/<scene>/video.webm`、`scenes/<scene>/keyframes/` 与 `explore/video.webm`。
+- 每次采样的帧与异常写入 `scenes/<scene>/temporal.json`（schema `eyeguard.temporal/1`）。
+- 检测器按 2 像素步长抽样比较，追求低误报与可解释性，不用于精确动画帧率或颜色测量。
 
 ---
 
@@ -547,7 +608,13 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
       vision-<provider>.json     # 各 provider 原始返回
       critic.json                # P2-C 本场景评审汇总
       critic-<provider>.json     # P2-C 单模型评分与问题
+      video.webm                 # P2-D 场景录屏（开启 record.video 时）
+      keyframes/
+        key-01.png               # P2-D 关键帧
+      temporal.json              # P2-D 帧间采样、异常与阈值
     explore/
+      video.webm                 # P2-D 探索主页面录屏（record_video=true 时）
+      keyframes/
       state-graph.json           # 探索状态图
       action-traces.json         # 每步动作、决策与前后变化
       findings.json              # 探索发现（含混沌发现）
@@ -561,13 +628,29 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
       BUG-001.json               # 可复现 Bug 单（含路径、最小步骤、验证状态、截图）
 ```
 
-`result.json` 的 schema 版本为 `eyeguard.p2c/1`，包含运行信息、三态结论、逐场景检查、视觉投票、界面评审、成本、覆盖率、风险预算、采集结果、差异统计、动作序列、探索与混沌摘要、证据路径与环境信息。HTML 报告提供统计卡片、覆盖率/风险门禁、视觉对照表、布局与美观评审、三图并排、状态图、动作轨迹、混沌实验、发现与 Bug 单明细。
+`result.json` 的 schema 版本为 `eyeguard.p2d/1`，包含运行信息、三态结论、逐场景检查、视觉投票、界面评审、录屏与帧间结果、成本、覆盖率、风险预算、采集结果、差异统计、动作序列、探索与混沌摘要、证据路径与环境信息。HTML 报告提供统计卡片、覆盖率/风险门禁、视觉对照表、布局与美观评审、录屏与帧间检查、三图并排、状态图、动作轨迹、混沌实验、发现与 Bug 单明细。
 
 ---
 
 ## 11. 验收记录（2026-11-15）
 
-本轮 P0 / P1 / P2-A / P2-B / P2-C 全量回归合计 **299/299 通过**，全程串行执行，验收后演示站点与 mock 服务均已回收。
+本轮 P0 / P1 / P2-A / P2-B / P2-C / P2-D 全量回归合计 **400/400 通过**，全程串行执行，验收后演示站点与 mock 服务均已回收。
+
+### P2-D
+
+执行 `node scripts/acceptance-p2d.mjs`，结果 **101/101 通过**（本地 mock 决策服务，不产生模型费用，全程串行）：
+
+| 分组 | 验收项数 | 覆盖内容 |
+| --- | --- | --- |
+| 默认关闭 | 10 | 无录屏/帧间结果、摘要计数为 0、无原始视频目录、报告无章节 |
+| 场景录屏 | 13 | WebM 魔数与体积、3 张关键帧落盘、摘要计数、产物清单、临时录像清理、控制台与双报告 |
+| 帧间闪白 | 21 | 6 帧采样、闪白与突变、高严重度、只进需复核、不占风险预算、帧图/`temporal.json`/双报告/控制台 |
+| 静态页零误报 | 9 | 4 帧采样 0 异常、结论通过、Markdown 零异常 |
+| ffmpeg 缺失 | 8 | 显式路径失效、录屏降级为需复核、无视频/关键帧、报告仍生成 |
+| 配置校验 | 6 | keyframes、frame_count、interval_ms、change_threshold、frames 帧数与间隔越界均被拒绝 |
+| 探索录屏 | 14 | `record_video=true` 录主页面、WebM/关键帧、摘要与产物、不降级、双报告 |
+| MCP | 12 | 录屏与帧间摘要、场景视频与 `temporal.json` 绝对路径、`get_report`、`list_projects` 配置、运行落盘 |
+| 进程与端口 | 5 | 5173/5183/5199/5202 全部回收，所有运行目录无原始录像残留 |
 
 ### P2-C
 
@@ -613,7 +696,7 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 | 视觉缺陷 | 8 | 自主发现、`visual_only`、不做重放 |
 | 决策 JSON 重试 | 9 | 首次非法 JSON 自动重试、token 计数、后续单次调用 |
 | 预算耗尽 | 5 | `budget_exhausted`、需复核、步数上限 |
-| 配置校验 | 3 | 无 provider、`record_video`、`strategy` 被拒绝 |
+| 配置校验 | 3 | 无 provider、非法不变式、`strategy` 被拒绝 |
 | CLI 参数与开关 | 3 | 非法步数、不产生运行、未启用 explorer 被拒绝 |
 | MCP | 7 | 工具列表、`run_explore`、产物绝对路径、`get_report`、`list_projects`、运行落盘 |
 | 进程与端口 | 2 | 站点与 mock 决策服务全部回收 |
@@ -647,12 +730,16 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 
 ### P0 回归
 
-执行 `node scripts/acceptance-p0.mjs`，结果 **17/17 通过**：`init` 三条、候选基线/批准/零误报/三图/报告齐全/改色报差异、控制台/404/uncompiled/unknown 四条阻断、`list`/`report`、忽略区域、端口回收。P1、P2-A、P2-B 与 P2-C 改动未破坏 P0 行为。
+执行 `node scripts/acceptance-p0.mjs`，结果 **17/17 通过**：`init` 三条、候选基线/批准/零误报/三图/报告齐全/改色报差异、控制台/404/uncompiled/unknown 四条阻断、`list`/`report`、忽略区域、端口回收。P1、P2-A、P2-B、P2-C 与 P2-D 改动未破坏 P0 行为。
 
 ---
 
-## 12. 已知限制（P2-C）
+## 12. 已知限制（P2-D）
 
+- **录屏依赖 ffmpeg**：优先用 `record.ffmpeg_path`，否则查 PATH 与 Playwright 缓存；都找不到时只降级为需复核，不会自动下载。
+- **帧间检测是粗粒度筛查**：按 2 像素步长抽样，只判断相邻帧的整体变化、闪白/闪黑与纯色帧，不做逐像素动画差异、不测帧率、不分析音频。
+- **录屏只覆盖主页面**：探索中的组合/重放实验使用临时页面，不单独保留视频；需要证据时仍有逐步截图与 Bug 单截图。
+- **帧间采样时机由场景控制**：`frames` 只采动作执行期间；页面加载前或场景结束后的瞬时异常需要调整等待与采样窗口。
 - **Critic 也只评最终截图**：不展开折叠菜单、不切换主题、不检查悬停/焦点态；截图之外的中间态需要靠场景动作或探索器覆盖。
 - **规则层基于 DOM 与计算样式**：Canvas、WebGL、背景图片里的文字与图形不参与对比度/重叠判断；跨 iframe 内容也不在范围内。
 - **规则层会受伪元素和复杂层叠影响**：当前只比较元素自身矩形与最近不透明背景，不能替代完整的人工可访问性审计。
@@ -663,7 +750,7 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 - **混沌发现永不单独阻断**：`source=chaos` 最高只进入需复核，避免把探索噪声当成确定性失败；需要硬约束时配置 `gate.risk_budget.max_chaos_high_issues`。
 - **混沌等待动作也计入预算**：`chaos.budget.max_steps` 统计所有执行动作（含 wait），预算偏小时可能来不及跑到 LLM 假设。
 - **生产环境默认禁止混沌**：非本机 `base_url` 必须显式设置 `allow_on_production: true`；这不能替代备份、灰度与权限控制。
-- **录屏、多帧与游戏/桌面探针未实现**：`record_video=true` 仍会被拒绝；这些属于后续阶段。
+- **桌面/游戏与 2D/3D 探针未实现**：当前只支持 Web 页面；桌面窗口、游戏截图与引擎探针属于后续阶段。
 - **只有 OpenAI 兼容协议**：决策模型与视觉模型都需要兼容网关。
 - **视觉交叉投票必须两个 provider**：单模型结论一律 unknown，这是刻意的防误报设计。
 - **成本取决于 provider 返回的 usage**：接口不返回 usage 时成本为空；单价需要自己填写。
@@ -684,9 +771,9 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 
 ## 13. 可信边界
 
-P2-C 能做到：确定性回归高置信、控制台/网络/资源错误可阻断、基线差异可追踪、视觉缺陷可交叉验证、模型冲突不冒充通过、覆盖率与风险预算可硬约束、MCP 可被 Agent 直接调用、AI 可自主走通未知路径并给出状态图与可复现 Bug 单、组合动作与混沌策略能在预算内暴露重复提交/状态竞争、Critic 能用规则层抓可量化的布局问题并用多模型评分暴露低分与分歧，且这些主观信号永远不会单独阻断发布。
+P2-D 能做到：确定性回归高置信、控制台/网络/资源错误可阻断、基线差异可追踪、视觉缺陷可交叉验证、模型冲突不冒充通过、覆盖率与风险预算可硬约束、MCP 可被 Agent 直接调用、AI 可自主走通未知路径并给出状态图与可复现 Bug 单、组合动作与混沌策略能在预算内暴露重复提交/状态竞争、Critic 能用规则层抓可量化的布局问题并用多模型评分暴露低分与分歧、录屏与连续采帧能抓住稳定截图看不到的瞬时闪白/突变，且这些主观信号永远不会单独阻断发布。
 
-P2-C 不能做到：替代人工审美终审；在规格写错时给出正确结论；保证截图在任意动态页面上零误报；保证自主探索或混沌策略覆盖所有分支；保证所有 Bug 都能在动态环境中重放；保证 LLM 假设一定命中真实缺陷；保证 Critic 的规则层覆盖 Canvas、背景图或 iframe 内容；保证模型对“美观”的判断与你的品牌标准一致。
+P2-D 不能做到：替代人工审美终审；在规格写错时给出正确结论；保证截图在任意动态页面上零误报；保证自主探索或混沌策略覆盖所有分支；保证所有 Bug 都能在动态环境中重放；保证 LLM 假设一定命中真实缺陷；保证 Critic 的规则层覆盖 Canvas、背景图或 iframe 内容；保证帧间检测捕获极短（小于采样间隔）的闪烁或局部小面积动画；保证模型对“美观”的判断与你的品牌标准一致。
 
 使用原则：**「可发布」才允许自动放行；「需复核」必须人工看证据；「阻断」必须先修复。**
 
@@ -706,6 +793,8 @@ src/
   baseline/       基线存储、批准、历史与审批日志
   vision/         Prompt、JSON 校验、provider、缓存、投票
   critic/         界面评审：设计规则、评分 prompt、JSON 校验、缓存、双模型合成
+  record/         ffmpeg 探测、录屏保存、关键帧抽取
+  temporal/       连续采帧与帧间异常检测
   explore/        自主探索与混沌：快照、决策、动作、状态图、不变式、安全、重放与 Bug 单
   coverage/       覆盖率门禁
   risk/           风险预算
@@ -719,13 +808,16 @@ scripts/
   acceptance-p2a.mjs
   acceptance-p2b.mjs
   acceptance-p2c.mjs
+  acceptance-p2d.mjs
   mock-vision-server.mjs     视觉检查与 Critic 评分 mock
   mock-explorer-server.mjs   探索决策与混沌假设 mock
 examples/demo-site/
   server.mjs      静态服务
   critic.html     Critic 规则问题演示页
+  temporal.html   瞬时闪白演示页
   eyeguard.yaml   正常演示配置
   eyeguard.critic.yaml    Critic 演示配置（使用本地 mock 视觉服务）
+  eyeguard.temporal.yaml  录屏与帧间检查演示配置
   eyeguard.selftest.yaml  阻断路径演示
 examples/explorer-site/
   server.mjs      轻舟小店演示站点
@@ -735,4 +827,4 @@ examples/explorer-site/
 
 构建：`.\build.cmd`（或把 `.tools/node` 加入 PATH 后 `npm run build`）。
 
-P2-C 已完成 Critic 界面评审。下一步：录屏与关键帧、多帧动画/时序检查，随后是桌面窗口、2D/3D 游戏与引擎探针。
+P2-D 已完成录屏与帧间检查。下一步：桌面窗口、2D/3D 游戏与引擎探针。

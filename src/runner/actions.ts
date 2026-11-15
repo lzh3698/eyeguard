@@ -33,6 +33,8 @@ export function describeAction(action: ActionConfig): string {
       return action.selector ? `滚动到 ${action.selector}` : `滚动 ${action.x},${action.y}`;
     case 'assert':
       return `断言动作：${action.text}`;
+    case 'frames':
+      return `采样 ${action.count ?? '默认'} 帧（间隔 ${action.intervalMs ?? '默认'}ms）`;
     case 'unsupported':
       return `不支持的动作：${action.reason}`;
   }
@@ -115,6 +117,8 @@ export async function executeAction(page: Page, action: ActionConfig, context: A
       return {};
     case 'assert':
       return {};
+    case 'frames':
+      throw new Error('frames 动作由场景运行器直接处理');
     case 'unsupported':
       throw new Error(action.reason);
   }

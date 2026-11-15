@@ -5,7 +5,9 @@ import type {
   CriticResult,
   DiffResult,
   GateConfig,
+  RecordingResult,
   SceneVisionResult,
+  TemporalResult,
   Verdict,
 } from '../types.js';
 import { formatPercent, truncate } from '../util.js';
@@ -21,6 +23,8 @@ export interface SceneVerdictInput {
   networkFailuresEnabled: boolean;
   vision?: SceneVisionResult;
   critic?: CriticResult;
+  temporal?: TemporalResult;
+  recording?: RecordingResult;
 }
 
 export interface SceneVerdict {
@@ -155,6 +159,25 @@ export function evaluateSceneVerdict(input: SceneVerdictInput): SceneVerdict {
     ) {
       reasons.push(
         `界面评审低分（布局 ${critic.layoutScore ?? '-'} / 美观 ${critic.aestheticScore ?? '-'}，低于 3 分）`,
+      );
+      verdict = worst(verdict, 'needs_review');
+    }
+  }
+
+  if (input.recording?.status === 'error') {
+    reasons.push(`录屏证据不可用：${truncate(input.recording.reason ?? '未知原因', 400)}`);
+    verdict = worst(verdict, 'needs_review');
+  }
+
+  if (input.temporal) {
+    if (input.temporal.status === 'error') {
+      reasons.push(`帧间检查未完成：${truncate(input.temporal.reason ?? '分析失败', 400)}`);
+      verdict = worst(verdict, 'needs_review');
+    } else if (input.temporal.anomalies.length > 0) {
+      const high = input.temporal.anomalies.filter((item) => item.severity === 'high').length;
+      const sample = input.temporal.anomalies.slice(0, 3).map((item) => item.description).join('；');
+      reasons.push(
+        `帧间异常 ${input.temporal.anomalies.length} 项${high > 0 ? `（高严重度 ${high} 项）` : ''}：${truncate(sample, 400)}`,
       );
       verdict = worst(verdict, 'needs_review');
     }

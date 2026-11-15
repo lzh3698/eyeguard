@@ -11,7 +11,7 @@ import { approveSceneBaseline, readRunResult } from '../baseline/approve.js';
 import type { Config, ExplorerBudgetConfig, RunResult } from '../types.js';
 import { fileExists, truncate } from '../util.js';
 
-const VERSION = '0.5.0';
+const VERSION = '0.6.0';
 
 function toolText(payload: unknown): { content: Array<{ type: 'text'; text: string }> } {
   return { content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }] };
@@ -112,6 +112,42 @@ function summarizeRun(result: RunResult, runDir: string): Record<string, unknown
         .filter((value): value is number => typeof value === 'number')
         .reduce((sum, value) => sum + value, 0),
     },
+    recording: {
+      scenes_recorded: result.summary.recordedScenes,
+      keyframes: result.summary.keyframes,
+      errors: result.scenes.filter((scene) => scene.recording?.status === 'error').length
+        + (result.explore?.recording?.status === 'error' ? 1 : 0),
+      scene_videos: result.scenes
+        .filter((scene) => scene.recording?.status === 'recorded' && scene.recording.video)
+        .map((scene) => ({
+          scene: scene.name,
+          video: path.join(runDir, scene.recording!.video!),
+          keyframes: scene.recording!.keyframes.map((item) => path.join(runDir, item)),
+        })),
+      explore_video: result.explore?.recording?.status === 'recorded' && result.explore.recording.video
+        ? path.join(runDir, result.explore.recording.video)
+        : null,
+    },
+    temporal: {
+      scenes_checked: result.scenes.filter((scene) => scene.temporal !== undefined).length,
+      anomalies: result.summary.temporalAnomalies,
+      high_anomalies: result.summary.temporalHighAnomalies,
+      details: result.scenes
+        .filter((scene) => scene.temporal !== undefined)
+        .map((scene) => ({
+          scene: scene.name,
+          status: scene.temporal!.status,
+          frames: scene.temporal!.frames,
+          summary: scene.temporal!.summary,
+          anomalies: scene.temporal!.anomalies.slice(0, 12).map((anomaly) => ({
+            kind: anomaly.kind,
+            severity: anomaly.severity,
+            description: truncate(anomaly.description, 300),
+            frame: anomaly.frameIndex,
+          })),
+          artifact: scene.temporal!.artifact ? path.join(runDir, scene.temporal!.artifact) : null,
+        })),
+    },
     explore: result.explore
       ? {
           status: result.explore.status,
@@ -194,6 +230,9 @@ function summarizeRun(result: RunResult, runDir: string): Record<string, unknown
       result_json: path.join(runDir, 'result.json'),
       ...(result.artifacts.criticJson
         ? { critic_json: path.join(runDir, 'critic.json') }
+        : {}),
+      ...(result.artifacts.videos
+        ? { videos: result.artifacts.videos.map((item) => path.join(runDir, item)) }
         : {}),
     },
     evidence,
@@ -390,6 +429,13 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
             chaos_enabled: defaultConfig.explorer.chaos.enabled,
             chaos_strategies: defaultConfig.explorer.chaos.strategies,
             chaos_budget: defaultConfig.explorer.chaos.enabled ? defaultConfig.explorer.chaos.budget : null,
+            record_video: defaultConfig.record.video,
+            record_keyframes: defaultConfig.record.keyframes,
+            temporal: {
+              frame_count: defaultConfig.temporal.frameCount,
+              interval_ms: defaultConfig.temporal.intervalMs,
+              change_threshold: defaultConfig.temporal.changeThreshold,
+            },
             runs: runCount,
           }],
         });

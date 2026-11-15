@@ -1,5 +1,5 @@
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
-import { copyFile, writeFile } from 'node:fs/promises';
+import { copyFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type {
   BaselineInfo,
@@ -11,11 +11,15 @@ import type {
   DiffResult,
   ExploreResult,
   ExplorerBudgetConfig,
+  RecordingResult,
   RunResult,
   SceneConfig,
   SceneResult,
   SceneVisionResult,
+  TemporalResult,
+  TemporalSample,
   Verdict,
+  VideoRuntime,
   VisionRunSummary,
 } from './types.js';
 import { compileScene } from './checks/compiler.js';
@@ -36,6 +40,10 @@ import { evaluateRiskBudget } from './risk/engine.js';
 import { runExplorer } from './explore/loop.js';
 import { checkDesignRules } from './critic/rules.js';
 import { judgeSceneCritic } from './critic/judge.js';
+import { resolveFfmpeg } from './record/ffmpeg.js';
+import { finalizePageVideo } from './record/video.js';
+import { sampleFrames } from './temporal/sample.js';
+import { analyzeFrames } from './temporal/detector.js';
 import { renderMarkdown } from './report/markdown.js';
 import { renderHtml } from './report/html.js';
 import {
@@ -141,6 +149,7 @@ async function runScene(
   scene: SceneConfig,
   runDir: string,
   runId: string,
+  video: VideoRuntime,
 ): Promise<SceneRunOutcome> {
   const sceneDir = path.join(runDir, 'scenes', safeSegment(scene.name));
   await ensureDir(sceneDir);
@@ -156,10 +165,56 @@ async function runScene(
   let sceneError: string | undefined;
   const compiled = compileScene(scene);
   const screenshotCounts = new Map<string, number>();
+  const temporalSamples: TemporalSample[] = [];
+  const temporalErrors: string[] = [];
+  let temporalFrames = 0;
 
   for (let index = 0; index < scene.actions.length; index += 1) {
     const action = scene.actions[index]!;
     const actionStart = Date.now();
+    if (action.kind === 'frames') {
+      try {
+        const count = action.count ?? config.temporal.frameCount;
+        const intervalMs = action.intervalMs ?? config.temporal.intervalMs;
+        const sampleIndex = temporalSamples.length + 1;
+        const outDir = path.join(sceneDir, 'temporal', `sample-${sampleIndex}`);
+        const captured = await sampleFrames({
+          page,
+          count,
+          intervalMs,
+          outDirAbs: outDir,
+          runDir,
+          indexOffset: temporalFrames,
+        });
+        temporalFrames += captured.frames.length;
+        const analyzed = analyzeFrames({
+          index: sampleIndex,
+          frames: captured.frames,
+          buffers: captured.buffers,
+          threshold: config.temporal.changeThreshold,
+        });
+        if (analyzed.sample) temporalSamples.push(analyzed.sample);
+        if (analyzed.error) temporalErrors.push(analyzed.error);
+        actionTraces.push({
+          index: index + 1,
+          action: describeAction(action),
+          ok: true,
+          durationMs: Date.now() - actionStart,
+        });
+      } catch (error) {
+        const message = truncate((error as Error).message ?? String(error), 1000);
+        actionTraces.push({
+          index: index + 1,
+          action: describeAction(action),
+          ok: false,
+          durationMs: Date.now() - actionStart,
+          error: message,
+        });
+        sceneError = `动作 ${index + 1}（${describeAction(action)}）失败：${message}`;
+        break;
+      }
+      continue;
+    }
     try {
       const outcome = await executeAction(page, action, {
         config,
@@ -227,7 +282,69 @@ async function runScene(
     criticRuleScore = rules.score;
   }
 
+  let temporal: TemporalResult | undefined;
+  if (temporalFrames > 0 || temporalErrors.length > 0) {
+    const anomalies = temporalSamples.flatMap((sample) => sample.anomalies);
+    const high = anomalies.filter((item) => item.severity === 'high').length;
+    const counts = new Map<string, number>();
+    for (const anomaly of anomalies) counts.set(anomaly.kind, (counts.get(anomaly.kind) ?? 0) + 1);
+    const kinds = [...counts.entries()].map(([kind, count]) => `${kind} ${count}`).join(' / ');
+    const reason = temporalErrors.length > 0 ? temporalErrors.join('；') : undefined;
+    const summary = `${temporalSamples.length} 组采样共 ${temporalFrames} 帧；${
+      anomalies.length === 0 ? '未发现帧间异常' : `发现 ${anomalies.length} 个帧间异常（${kinds}）`
+    }${high > 0 ? `，其中高严重度 ${high} 个` : ''}${temporalErrors.length > 0 ? `；${temporalErrors.length} 组分析失败` : ''}`;
+    temporal = {
+      status: temporalErrors.length > 0 ? 'error' : 'checked',
+      samples: temporalSamples,
+      frames: temporalFrames,
+      anomalies,
+      summary,
+      reason,
+    };
+    const artifactAbs = path.join(sceneDir, 'temporal.json');
+    await writeJson(artifactAbs, {
+      schema_version: 'eyeguard.temporal/1',
+      scene: scene.name,
+      threshold: config.temporal.changeThreshold,
+      status: temporal.status,
+      summary,
+      reason: reason ?? null,
+      samples: temporalSamples,
+    });
+    temporal.artifact = relativeTo(runDir, artifactAbs);
+  }
+
+  const sceneDurationMs = Date.now() - start;
   await page.close().catch(() => undefined);
+
+  let recording: RecordingResult | undefined;
+  if (config.record.video) {
+    if (!video.enabled) {
+      recording = {
+        status: 'error',
+        keyframes: [],
+        reason: video.reason ?? '录屏未启用',
+      };
+    } else {
+      try {
+        recording = await finalizePageVideo({
+          page,
+          targetAbs: path.join(sceneDir, 'video.webm'),
+          durationMs: sceneDurationMs,
+          ffmpegPath: video.ffmpegPath,
+          keyframeCount: config.record.keyframes,
+          keyframeDirAbs: path.join(sceneDir, 'keyframes'),
+          relative: (absolute) => relativeTo(runDir, absolute),
+        });
+      } catch (error) {
+        recording = {
+          status: 'error',
+          keyframes: [],
+          reason: `录屏保存失败：${truncate((error as Error).message, 400)}`,
+        };
+      }
+    }
+  }
 
   const { baseline, diff } = await evaluateBaselineAndDiff(
     config,
@@ -314,6 +431,8 @@ async function runScene(
     networkFailuresEnabled: config.capture.networkFailures,
     vision: sceneVision,
     critic,
+    temporal,
+    recording,
   });
 
   return {
@@ -332,6 +451,8 @@ async function runScene(
       screenshots,
       currentImage: currentAbs ? relativeTo(runDir, currentAbs) : undefined,
       error: sceneError,
+      recording,
+      temporal,
       vision: sceneVision,
       critic,
     },
@@ -562,6 +683,7 @@ export async function runProject(
   let explore: ExploreResult | undefined;
   let server: ServerHandle | null = null;
   let browser: Browser | null = null;
+  let videoRuntime: VideoRuntime = { enabled: false };
 
   try {
     if (runScenes.length > 0 || shouldExplore) {
@@ -569,22 +691,55 @@ export async function runProject(
         options.onProgress?.(`启动项目：${config.startCommand}`);
         server = await startProjectServer(config, runDir);
       }
+      const wantsVideo = (runScenes.length > 0 && config.record.video)
+        || (shouldExplore && config.explorer.recordVideo);
+      if (wantsVideo) {
+        const resolution = await resolveFfmpeg(config.record.ffmpegPath);
+        videoRuntime = resolution.path
+          ? { enabled: true, ffmpegPath: resolution.path }
+          : { enabled: false, reason: resolution.reason };
+        if (!videoRuntime.enabled) {
+          options.onProgress?.(`录屏不可用：${videoRuntime.reason}`);
+        }
+      }
       options.onProgress?.(`启动浏览器：${config.browser}`);
       browser = await chromium.launch({
         channel: config.browser === 'msedge' ? 'msedge' : undefined,
         headless: config.headless,
       });
-      const context = await browser.newContext({
-        viewport: { width: config.viewport.width, height: config.viewport.height },
-        deviceScaleFactor: 1,
-        reducedMotion: 'reduce',
-        locale: 'zh-CN',
-      });
+      const viewport = {
+        width: config.viewport.width - (config.viewport.width % 2),
+        height: config.viewport.height - (config.viewport.height % 2),
+      };
+      let context: BrowserContext;
+      try {
+        context = await browser.newContext({
+          viewport,
+          deviceScaleFactor: 1,
+          reducedMotion: 'reduce',
+          locale: 'zh-CN',
+          recordVideo: videoRuntime.enabled
+            ? { dir: path.join(runDir, 'videos'), size: viewport }
+            : undefined,
+        });
+      } catch (error) {
+        if (!videoRuntime.enabled) throw error;
+        videoRuntime = {
+          enabled: false,
+          reason: `录屏上下文创建失败：${truncate((error as Error).message, 300)}`,
+        };
+        context = await browser.newContext({
+          viewport,
+          deviceScaleFactor: 1,
+          reducedMotion: 'reduce',
+          locale: 'zh-CN',
+        });
+      }
 
       for (const scene of runScenes) {
         options.onProgress?.(`运行场景：${scene.name}`);
         try {
-          const outcome = await runScene(config, context, scene, runDir, runId);
+          const outcome = await runScene(config, context, scene, runDir, runId, videoRuntime);
           sceneResults.push(outcome.result);
           options.onProgress?.(`场景 ${scene.name}：${verdictLabel(outcome.result.verdict)}`);
         } catch (error) {
@@ -601,6 +756,7 @@ export async function runProject(
             runId,
             budgetOverride: options.explorerBudget,
             chaos: options.chaos,
+            video: videoRuntime,
             onProgress: options.onProgress,
           });
           options.onProgress?.(
@@ -613,6 +769,9 @@ export async function runProject(
       }
 
       await context.close();
+      if (videoRuntime.enabled) {
+        await rm(path.join(runDir, 'videos'), { recursive: true, force: true }).catch(() => undefined);
+      }
     }
   } catch (error) {
     fatalReasons.push(`运行中断：${truncate((error as Error).message ?? String(error), 1500)}`);
@@ -627,6 +786,13 @@ export async function runProject(
     } catch {
       // 启动命令退出失败不应覆盖运行结果
     }
+  }
+
+  if (explore && config.explorer.recordVideo && !explore.recording) {
+    const reason = videoRuntime.reason ?? '探索未产出录屏';
+    explore.recording = { status: 'error', keyframes: [], reason };
+    explore.reasons.push(`探索录屏失败：${reason}`);
+    if (explore.verdict !== 'blocked') explore.verdict = 'needs_review';
   }
 
   const visionSummary = summarizeVision(config, sceneResults);
@@ -731,6 +897,20 @@ export async function runProject(
     chaosFindings: explore
       ? explore.findings.filter((finding) => finding.source === 'chaos').length
       : 0,
+    recordedScenes: sceneResults.filter((scene) => scene.recording?.status === 'recorded').length,
+    keyframes: sceneResults.reduce(
+      (sum, scene) => sum + (scene.recording?.keyframes.length ?? 0),
+      0,
+    ) + (explore?.recording?.keyframes.length ?? 0),
+    temporalAnomalies: sceneResults.reduce(
+      (sum, scene) => sum + (scene.temporal?.anomalies.length ?? 0),
+      0,
+    ),
+    temporalHighAnomalies: sceneResults.reduce(
+      (sum, scene) => sum
+        + (scene.temporal?.anomalies.filter((item) => item.severity === 'high').length ?? 0),
+      0,
+    ),
   };
 
   const reasons: string[] = [...fatalReasons, ...gateReasons];
@@ -742,7 +922,7 @@ export async function runProject(
   }
 
   const result: RunResult = {
-    schemaVersion: 'eyeguard.p2c/1',
+    schemaVersion: 'eyeguard.p2d/1',
     runId,
     project: config.project,
     createdAt,
@@ -771,6 +951,14 @@ export async function runProject(
       coverageJson: 'coverage.json',
       riskJson: 'risk.json',
       ...(config.critic.enabled ? { criticJson: 'critic.json' } : {}),
+      ...(sceneResults.some((scene) => scene.recording?.video) || explore?.recording?.video
+        ? {
+          videos: [
+            ...sceneResults.flatMap((scene) => (scene.recording?.video ? [scene.recording.video] : [])),
+            ...(explore?.recording?.video ? [explore.recording.video] : []),
+          ],
+        }
+        : {}),
       ...(explore
         ? {
           exploreDir: 'explore',

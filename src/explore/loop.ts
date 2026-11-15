@@ -13,7 +13,9 @@ import type {
   ExplorerStateNode,
   ExplorerStep,
   ExploreResult,
+  RecordingResult,
   Verdict,
+  VideoRuntime,
 } from '../types.js';
 import { evaluateCoverage } from '../coverage/engine.js';
 import { ensureDir, nowIso, relativeTo, truncate, writeJson } from '../util.js';
@@ -25,11 +27,13 @@ import { prepareExplorerPage, screenshotBuffer, settle } from './page.js';
 import { planNextStep, type PlannerHistoryItem } from './planner.js';
 import { buildBugs, type FindingTrigger, type InternalFinding } from './repro.js';
 import { bufferHash, snapshotPage } from './snapshot.js';
+import { finalizePageVideo } from '../record/video.js';
 
 export interface RunExplorerOptions {
   runId: string;
   budgetOverride?: Partial<ExplorerBudgetConfig>;
   chaos?: boolean;
+  video?: VideoRuntime;
   onProgress?: (message: string) => void;
 }
 
@@ -573,6 +577,37 @@ export async function runExplorer(
   usage.minutes = Number(((Date.now() - startedMs) / 60000).toFixed(2));
   usage.tokens = plannerTokens;
 
+  let recording: RecordingResult | undefined;
+  if (explorer.recordVideo) {
+    const video = options.video;
+    if (!page || !video?.enabled) {
+      recording = {
+        status: 'error',
+        keyframes: [],
+        reason: video?.reason ?? '探索未创建页面，无录屏',
+      };
+    } else {
+      try {
+        recording = await finalizePageVideo({
+          page,
+          targetAbs: path.join(exploreDir, 'video.webm'),
+          durationMs: Date.now() - startedMs,
+          ffmpegPath: video.ffmpegPath,
+          keyframeCount: config.record.keyframes,
+          keyframeDirAbs: path.join(exploreDir, 'keyframes'),
+          relative: (absolute) => relativeTo(runDir, absolute),
+          blockedReason: video.reason,
+        });
+      } catch (error) {
+        recording = {
+          status: 'error',
+          keyframes: [],
+          reason: `探索录屏保存失败：${truncate((error as Error).message, 400)}`,
+        };
+      }
+    }
+  }
+
   if (finishRequested && status === 'explored') {
     reason = reason ?? '决策模型主动结束探索';
   }
@@ -637,7 +672,12 @@ export async function runExplorer(
     }
   }
 
-  const { verdict, reasons } = verdictFor(status, findings, reason, chaos);
+  const { verdict: baseVerdict, reasons } = verdictFor(status, findings, reason, chaos);
+  let verdict = baseVerdict;
+  if (recording?.status === 'error') {
+    reasons.push(`录屏证据不可用：${truncate(recording.reason ?? '未知原因', 400)}`);
+    if (verdict !== 'blocked') verdict = 'needs_review';
+  }
   const coverage = evaluateCoverage(config, [], { states });
   const finishedAt = nowIso();
 
@@ -677,6 +717,7 @@ export async function runExplorer(
     plannerTokens,
     plannerCostUsd,
     chaos,
+    recording,
     coverage,
     verdict,
     reasons,

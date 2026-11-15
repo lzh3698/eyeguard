@@ -4,7 +4,7 @@ import type { RunResult } from '../types.js';
 export function renderConsoleSummary(result: RunResult, runDir: string): string {
   const lines: string[] = [];
   lines.push('');
-  lines.push('=== 火眼 EyeGuard · P2-C Critic ===');
+  lines.push('=== 火眼 EyeGuard · P2-D 录屏与时序 ===');
   lines.push(`项目：${result.project}`);
   lines.push(`结论：${result.verdictLabel}`);
   if (result.summary.sceneCount > 0) {
@@ -73,6 +73,24 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
     );
     if (result.artifacts.criticJson) {
       lines.push(`界面评审产物：${path.join(runDir, result.artifacts.criticJson)}`);
+    }
+  }
+  const hasTemporal = result.scenes.some((scene) => scene.temporal);
+  const recordingErrors = result.scenes.filter((scene) => scene.recording?.status === 'error').length
+    + (result.explore?.recording?.status === 'error' ? 1 : 0);
+  const exploreRecording = result.explore?.recording?.status === 'recorded' ? 1 : 0;
+  if (result.summary.recordedScenes > 0 || exploreRecording > 0 || recordingErrors > 0 || hasTemporal) {
+    const videos = result.summary.recordedScenes + exploreRecording;
+    lines.push(
+      `录屏：${videos} 段 · 关键帧 ${result.summary.keyframes} 张${recordingErrors > 0 ? ` · 失败 ${recordingErrors}` : ''}`,
+    );
+    if (hasTemporal) {
+      lines.push(
+        `帧间：异常 ${result.summary.temporalAnomalies} 项（高 ${result.summary.temporalHighAnomalies}）· 最高只进需复核`,
+      );
+    }
+    for (const video of result.artifacts.videos ?? []) {
+      lines.push(`录屏产物：${path.join(runDir, video)}`);
     }
   }
   lines.push(`覆盖率门禁：${result.coverage.passed ? '通过' : '未通过'} · 风险预算：${result.risk.passed ? '未超限' : '熔断'}`);

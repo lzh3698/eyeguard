@@ -227,7 +227,7 @@ function checkBasics(label, run, expected) {
   const { result, proc } = run;
   record(`${label} 退出码`, proc.status === expected.exit, `实际 ${proc.status}`);
   record(`${label} 总结论`, result.verdict === expected.verdict, result.verdict);
-  record(`${label} schema`, result.schemaVersion === 'eyeguard.p2c/1', String(result.schemaVersion));
+  record(`${label} schema`, result.schemaVersion === 'eyeguard.p2d/1', String(result.schemaVersion));
   record(`${label} 探索状态`, result.explore?.status === expected.status, String(result.explore?.status));
   record(`${label} 探索结论`, result.explore?.verdict === expected.exploreVerdict, String(result.explore?.verdict));
   return true;
@@ -380,13 +380,13 @@ scenes: []
       expect: '必须配置 explorer.provider',
     },
     {
-      name: 'record-video',
-      yaml: `project: invalid-record-video
+      name: 'invariant',
+      yaml: `project: invalid-invariant
 type: web
 base_url: ${siteUrl}
 explorer:
   enabled: true
-  record_video: true
+  invariant_checks: [no_overflow]
   provider:
     name: mock
     kind: openai-compatible
@@ -394,7 +394,7 @@ explorer:
     base_url: ${mockBase}
 scenes: []
 `,
-      expect: 'record_video',
+      expect: '不支持的不变式',
     },
     {
       name: 'strategy',

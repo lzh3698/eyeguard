@@ -279,6 +279,13 @@ function renderExplore(result: RunResult): string {
   const reproducible = explore.bugs.filter((bug) => bug.reproducible).length;
   lines.push(`- 发现：${explore.findings.length} 个（自主 ${autonomous} / 确定性 ${deterministic} / 不变式 ${invariant} / 混沌 ${chaosFindings}）· bug 单 ${explore.bugs.length} 个（可复现 ${reproducible}）`);
   lines.push(`- 产物：\`explore/state-graph.json\` · \`explore/action-traces.json\` · \`explore/findings.json\`${explore.chaos ? ' · `explore/chaos-traces.json`' : ''} · \`bugs/\``);
+  if (explore.recording) {
+    if (explore.recording.status === 'recorded') {
+      lines.push(`- 探索录屏：\`${explore.recording.video ?? '-'}\` · 关键帧 ${explore.recording.keyframes.length} 张`);
+    } else {
+      lines.push(`- 探索录屏失败：${explore.recording.reason ?? '未知原因'}`);
+    }
+  }
   if (explore.reasons.length > 0) {
     lines.push('- 探索结论原因：');
     for (const reason of explore.reasons) lines.push(`  - ${reason}`);
@@ -394,9 +401,37 @@ function renderExplore(result: RunResult): string {
   return `${lines.join('\n')}\n`;
 }
 
+function renderRecordingAndTemporal(scene: SceneResult): string {
+  const lines: string[] = [];
+  if (scene.recording) {
+    if (scene.recording.status === 'recorded') {
+      lines.push(`- 录屏：\`${scene.recording.video ?? '-'}\`${scene.recording.warning ? `（${scene.recording.warning}）` : ''}`);
+      if (scene.recording.keyframes.length > 0) {
+        lines.push(`- 关键帧：${scene.recording.keyframes.map((item) => `\`${item}\``).join('、')}`);
+      }
+    } else {
+      lines.push(`- 录屏失败：${scene.recording.reason ?? '未知原因'}`);
+    }
+  }
+  if (scene.temporal) {
+    const temporal = scene.temporal;
+    lines.push(`- 帧间：${temporal.summary}${temporal.reason ? `（${temporal.reason}）` : ''}`);
+    for (const sample of temporal.samples) {
+      for (const frame of sample.frames) {
+        lines.push(`  - 帧 ${frame.index}：\`${frame.image}\`（+${frame.timestampMs}ms）`);
+      }
+      for (const anomaly of sample.anomalies) {
+        lines.push(`  - [${anomaly.severity}] ${anomaly.description}`);
+      }
+    }
+    if (temporal.artifact) lines.push(`- 帧间数据：\`${temporal.artifact}\``);
+  }
+  return lines.length > 0 ? lines.join('\n') : '（本场景未开启录屏或帧间检查）';
+}
+
 export function renderMarkdown(result: RunResult): string {
   const lines: string[] = [];
-  lines.push(`# 火眼 P2-C Critic 报告：${result.project}`);
+  lines.push(`# 火眼 P2-D 录屏与时序报告：${result.project}`);
   lines.push('');
   lines.push(`**结论：${result.verdictLabel}**`);
   lines.push('');
@@ -420,6 +455,9 @@ export function renderMarkdown(result: RunResult): string {
   lines.push(`- 视觉成本：${formatCost(result.vision.costUsd)}（tokens ${result.vision.inputTokens}/${result.vision.outputTokens}）`);
   if (result.summary.criticScenes > 0 || result.scenes.some((scene) => scene.critic?.enabled)) {
     lines.push(`- 界面评审：${result.summary.criticScenes} 个场景 / ${result.summary.criticIssues} 个问题（高 ${result.summary.criticHighIssues}）/ 评分冲突 ${result.summary.criticConflicts}（最高只进需复核）`);
+  }
+  if (result.summary.recordedScenes > 0 || result.scenes.some((scene) => scene.temporal)) {
+    lines.push(`- 录屏与帧间：${result.summary.recordedScenes} 个场景录屏 / ${result.summary.keyframes} 张关键帧 / 帧间异常 ${result.summary.temporalAnomalies} 个（高 ${result.summary.temporalHighAnomalies}，最高只进需复核）`);
   }
   lines.push(`- 待人工主观项：${result.summary.manualChecks}`);
   if (result.explore) {
@@ -466,6 +504,12 @@ export function renderMarkdown(result: RunResult): string {
       lines.push(renderCritic(scene));
       lines.push('');
     }
+    if (scene.recording || scene.temporal) {
+      lines.push('### 录屏与帧间检查');
+      lines.push('');
+      lines.push(renderRecordingAndTemporal(scene));
+      lines.push('');
+    }
     lines.push('### 采集');
     lines.push('');
     lines.push(renderCapture(scene));
@@ -494,9 +538,9 @@ export function renderMarkdown(result: RunResult): string {
 
   lines.push('---');
   lines.push('');
-  lines.push('P2-C 范围：在 P2-B 基础上增加 Critic 界面评审（设计规则 + 多视觉模型布局/美观评分 + 评分冲突进需复核）；录屏、多帧动画检查、桌面/游戏探针仍待后续实现。');
+  lines.push('P2-D 范围：在 P2-C 基础上增加场景/探索录屏（WebM）、关键帧抽取与帧间异常检测（突变/闪白/闪黑/纯色块进需复核）；桌面/游戏探针仍待后续实现。');
   lines.push('');
-  lines.push('可发布 = 确定性检查全过 + 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 界面评审无中高严重度问题且评分不冲突 + 覆盖率达标 + 风险预算内 + 探索无确定性异常、无自主发现；需复核 = 基线候选、差异超阈值、视觉冲突/unknown、界面评审低分或评分冲突、比对异常、自主发现异常、混沌发现、混沌预算耗尽或执行异常、探索预算耗尽或未完成；阻断 = 断言失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、探索确定性异常/不变式失败、覆盖率不达标、风险预算熔断、运行失败。');
+  lines.push('可发布 = 确定性检查全过 + 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 界面评审无中高严重度问题且评分不冲突 + 录屏成功且无帧间异常 + 覆盖率达标 + 风险预算内 + 探索无确定性异常、无自主发现；需复核 = 基线候选、差异超阈值、视觉冲突/unknown、界面评审低分或评分冲突、录屏失败、帧间异常、比对异常、自主发现异常、混沌发现、混沌预算耗尽或执行异常、探索预算耗尽或未完成；阻断 = 断言失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、探索确定性异常/不变式失败、覆盖率不达标、风险预算熔断、运行失败。');
   lines.push('');
   return lines.join('\n');
 }

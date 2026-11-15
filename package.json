@@ -1,8 +1,8 @@
 {
   "name": "eyeguard",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
-  "description": "火眼 EyeGuard：AI 自主验收 QA Agent（P2-C Critic 界面评审）",
+  "description": "火眼 EyeGuard：AI 自主验收 QA Agent（P2-D 录屏与帧间检查）",
   "type": "module",
   "bin": {
     "eyeguard": "./dist/cli/index.js"
@@ -11,12 +11,13 @@
     "build": "tsc -p tsconfig.json",
     "dev": "tsx src/cli/index.ts",
     "start": "node dist/cli/index.js",
-    "acceptance": "node scripts/acceptance-p0.mjs && node scripts/acceptance-p1.mjs && node scripts/acceptance-p2a.mjs && node scripts/acceptance-p2b.mjs && node scripts/acceptance-p2c.mjs",
+    "acceptance": "node scripts/acceptance-p0.mjs && node scripts/acceptance-p1.mjs && node scripts/acceptance-p2a.mjs && node scripts/acceptance-p2b.mjs && node scripts/acceptance-p2c.mjs && node scripts/acceptance-p2d.mjs",
     "acceptance:p0": "node scripts/acceptance-p0.mjs",
     "acceptance:p1": "node scripts/acceptance-p1.mjs",
     "acceptance:p2a": "node scripts/acceptance-p2a.mjs",
     "acceptance:p2b": "node scripts/acceptance-p2b.mjs",
-    "acceptance:p2c": "node scripts/acceptance-p2c.mjs"
+    "acceptance:p2c": "node scripts/acceptance-p2c.mjs",
+    "acceptance:p2d": "node scripts/acceptance-p2d.mjs"
   },
   "engines": {
     "node": ">=20"

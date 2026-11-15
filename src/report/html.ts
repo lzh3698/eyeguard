@@ -235,6 +235,50 @@ function renderCritic(scene: SceneResult): string {
     </table>`;
 }
 
+function renderRecordingAndTemporal(scene: SceneResult): string {
+  const parts: string[] = [];
+  if (scene.recording) {
+    if (scene.recording.status === 'recorded' && scene.recording.video) {
+      const keyframes = scene.recording.keyframes;
+      parts.push(`
+    <div class="facts">
+      <div><span class="label">录屏</span><span><a href="${escapeHtml(scene.recording.video)}">video.webm</a>${scene.recording.warning ? ` <span class="muted">${escapeHtml(scene.recording.warning)}</span>` : ''}</span></div>
+      <div><span class="label">关键帧</span><span>${keyframes.length} 张</span></div>
+    </div>
+    <video class="recording-video" controls preload="metadata" src="${escapeHtml(scene.recording.video)}"></video>`);
+      if (keyframes.length > 0) {
+        parts.push(`<div class="gallery keyframes">${keyframes.map((item, index) => `
+      <figure><a href="${escapeHtml(item)}" target="_blank"><img src="${escapeHtml(item)}" alt="关键帧 ${index + 1}"></a><figcaption>关键帧 ${index + 1}</figcaption></figure>`).join('')}
+    </div>`);
+      }
+    } else {
+      parts.push(`<p class="muted">录屏失败：${escapeHtml(scene.recording.reason ?? '未知原因')}</p>`);
+    }
+  }
+  if (scene.temporal) {
+    const temporal = scene.temporal;
+    parts.push(`
+    <div class="facts">
+      <div><span class="label">帧间检查</span><span>${escapeHtml(temporal.summary)}</span></div>
+      <div><span class="label">异常</span><span>${temporal.anomalies.length} 项（高 ${temporal.anomalies.filter((item) => item.severity === 'high').length}）</span></div>
+    </div>`);
+    if (temporal.reason) parts.push(`<p class="muted">${escapeHtml(temporal.reason)}</p>`);
+    if (temporal.anomalies.length > 0) {
+      parts.push(`<ul class="reasons temporal-anomalies">${temporal.anomalies.map((item) => `<li><span class="tag ${item.severity === 'high' ? 'fail' : 'warn'}">${item.severity}</span>${escapeHtml(item.description)}</li>`).join('')}</ul>`);
+    }
+    if (temporal.samples.length > 0) {
+      const frames = temporal.samples.flatMap((sample) => sample.frames);
+      parts.push(`<details class="frames-wrap"><summary>帧序列（${frames.length} 帧）</summary><div class="gallery">${frames.map((frame) => `
+        <figure><a href="${escapeHtml(frame.image)}" target="_blank"><img src="${escapeHtml(frame.image)}" alt="帧 ${frame.index}"></a><figcaption>帧 ${frame.index} · +${frame.timestampMs}ms</figcaption></figure>`).join('')}
+      </div></details>`);
+    }
+    if (temporal.artifact) {
+      parts.push(`<p class="muted">帧间数据：<a href="${escapeHtml(temporal.artifact)}">temporal.json</a></p>`);
+    }
+  }
+  return parts.length > 0 ? parts.join('') : '<p class="muted">本场景未开启录屏或帧间检查。</p>';
+}
+
 function renderGates(result: RunResult): string {
   const coverageDetails: string[] = [];
   if (result.coverage.requiredScenes.length > 0) {
@@ -448,8 +492,10 @@ function renderExplore(result: RunResult): string {
       <div><span class="label">决策</span><span>${explore.plannerCalls} 次调用（失败 ${explore.plannerErrors}） · ${formatCost(explore.plannerCostUsd)}</span></div>
       <div><span class="label">发现</span><span>${explore.findings.length} 项问题 · ${explore.bugs.length} 个 bug 单（可复现 ${reproducible}）</span></div>
       ${explore.chaos ? `<div><span class="label">混沌</span><span>${explore.chaos.experiments.length} 个实验 · ${explore.chaos.findings} 个发现 · 假设 ${explore.chaos.hypotheses}（失败 ${explore.chaos.hypothesisErrors}）</span></div>` : ''}
+      ${explore.recording ? `<div><span class="label">探索录屏</span><span>${explore.recording.status === 'recorded' && explore.recording.video ? `<a href="${escapeHtml(explore.recording.video)}">video.webm</a> · 关键帧 ${explore.recording.keyframes.length} 张` : `失败：${escapeHtml(explore.recording.reason ?? '未知原因')}`}</span></div>` : ''}
       <div><span class="label">产物</span><span><code>explore/state-graph.json</code> · <code>explore/action-traces.json</code>${explore.chaos ? ' · <code>explore/chaos-traces.json</code>' : ''} · <code>bugs/</code></span></div>
     </div>
+    ${explore.recording?.status === 'recorded' && explore.recording.video ? `<video class="recording-video" controls preload="metadata" src="${escapeHtml(explore.recording.video)}"></video>` : ''}
     ${explore.reasons.length > 0 ? `<ul class="reasons">${explore.reasons.map((reason) => `<li>${escapeHtml(reason)}</li>`).join('')}</ul>` : ''}
     <h3>Bug 单</h3>
     ${bugCards}
@@ -507,6 +553,7 @@ function renderScene(scene: SceneResult): string {
     <h3>视觉交叉投票</h3>
     ${renderVision(scene)}
     ${scene.critic ? `<h3>布局与美观评审</h3>${renderCritic(scene)}` : ''}
+    ${scene.recording || scene.temporal ? `<h3>录屏与帧间检查</h3>${renderRecordingAndTemporal(scene)}` : ''}
     <h3>采集</h3>
     ${renderCapture(scene)}
     <h3>三图对比</h3>
@@ -541,6 +588,23 @@ export function renderHtml(result: RunResult): string {
       { label: '评分冲突', value: String(result.summary.criticConflicts) },
     );
   }
+  const recordingErrors = result.scenes.filter((scene) => scene.recording?.status === 'error').length
+    + (result.explore?.recording?.status === 'error' ? 1 : 0);
+  const exploreRecording = result.explore?.recording?.status === 'recorded' ? 1 : 0;
+  const hasTemporal = result.scenes.some((scene) => scene.temporal);
+  if (result.summary.recordedScenes > 0 || recordingErrors > 0 || exploreRecording > 0) {
+    stats.push(
+      { label: '录屏', value: `${result.summary.recordedScenes + exploreRecording} 段`, hint: recordingErrors > 0 ? `失败 ${recordingErrors}` : 'WebM' },
+      { label: '关键帧', value: `${result.summary.keyframes} 张`, hint: 'ffmpeg 抽帧' },
+    );
+  }
+  if (hasTemporal) {
+    stats.push({
+      label: '帧间异常',
+      value: `${result.summary.temporalAnomalies}（高 ${result.summary.temporalHighAnomalies}）`,
+      hint: '最高只进需复核',
+    });
+  }
   if (result.explore) {
     stats.push(
       { label: '探索步数', value: `${result.explore.usage.steps} / ${result.explore.budget.maxSteps}`, hint: '已用 / 预算' },
@@ -574,7 +638,7 @@ export function renderHtml(result: RunResult): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>火眼 P2-C Critic 报告 · ${escapeHtml(result.project)} · ${result.verdictLabel}</title>
+<title>火眼 P2-D 录屏与时序报告 · ${escapeHtml(result.project)} · ${result.verdictLabel}</title>
 <style>
 :root{
   --bg:#f5f6f7;--card:#ffffff;--ink:#1f2933;--muted:#6b7280;--line:#e4e7eb;
@@ -657,6 +721,14 @@ table.checks tr:last-child td{border-bottom:0}
 .tag.console{background:var(--blocked-bg);color:var(--blocked)}
 .tag.network{background:var(--review-bg);color:var(--review)}
 .tag.note{background:#eef2ff;color:#4338ca}
+.tag.fail{background:var(--blocked-bg);color:var(--blocked)}
+.tag.warn{background:var(--review-bg);color:var(--review)}
+.recording-video{display:block;width:100%;max-width:640px;margin:12px 0;border:1px solid var(--line);border-radius:10px;background:#111}
+.gallery.keyframes{grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin-top:12px}
+.frames-wrap{margin-top:14px;font-size:13px}
+.frames-wrap summary{cursor:pointer;color:var(--muted)}
+.frames-wrap .gallery{margin-top:10px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
+.temporal-anomalies{margin-top:10px}
 .loc{color:var(--muted);font-size:11px;margin-left:8px}
 .gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
 .gallery figure{margin:0;background:#fafbfc;border:1px solid var(--line);border-radius:10px;overflow:hidden}
@@ -701,13 +773,13 @@ footer p{margin:6px 0}
 <body>
 <header class="top">
   <div class="wrap">
-    <div class="brand">火眼 <span>EyeGuard · P2-C Critic</span></div>
+    <div class="brand">火眼 <span>EyeGuard · P2-D 录屏与时序</span></div>
     <div class="run" title="${escapeHtml(result.runId)}">${escapeHtml(result.runId)}</div>
   </div>
 </header>
 <main class="wrap">
   <section class="hero ${verdictClass(result.verdict)}">
-    <div class="kicker">确定性基线 + 视觉交叉投票 + 界面评审 + 自主探索 + 混沌探索验收报告</div>
+    <div class="kicker">确定性基线 + 视觉交叉投票 + 界面评审 + 自主/混沌探索 + 录屏与帧间检查验收报告</div>
     <h1>${escapeHtml(result.project)}</h1>
     <div class="verdict ${verdictClass(result.verdict)}">${result.verdictLabel}</div>
     <p class="meta">
@@ -725,9 +797,9 @@ footer p{margin:6px 0}
 </main>
 <footer>
   <div class="wrap">
-    <p>可发布 = 确定性检查全过 + 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 界面评审无中高严重度问题且评分不冲突 + 覆盖率达标 + 风险预算内 + 自主探索无确定性/不变式问题且未超预算。</p>
-    <p>需复核 = 候选基线、差异超阈值、视觉冲突/unknown、界面评审低分或评分冲突、比对异常、自主发现、混沌发现、混沌/探索预算耗尽或执行异常；阻断 = 断言失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、探索确定性/不变式问题、覆盖率不达标、风险预算熔断、运行失败。</p>
-    <p>P2-C 已包含 Critic 界面评审（设计规则 + 多视觉模型布局/美观评分，评分冲突与低分只进需复核，不直接阻断）；录屏、多帧动画检查与桌面/游戏/2D/3D 探针仍待后续实现。视觉模型只做筛查，不参与主观审美终审；报告中的「人工」项需人工终审。</p>
+    <p>可发布 = 确定性检查全过 + 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 界面评审无中高严重度问题且评分不冲突 + 录屏成功且无帧间异常 + 覆盖率达标 + 风险预算内 + 自主探索无确定性/不变式问题且未超预算。</p>
+    <p>需复核 = 候选基线、差异超阈值、视觉冲突/unknown、界面评审低分或评分冲突、录屏失败、帧间异常、比对异常、自主发现、混沌发现、混沌/探索预算耗尽或执行异常；阻断 = 断言失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、探索确定性/不变式问题、覆盖率不达标、风险预算熔断、运行失败。</p>
+    <p>P2-D 已包含录屏（WebM）与帧间异常检查（闪白/闪黑、突跳变、纯色帧，最高只进需复核，不直接阻断）；桌面/游戏与 2D/3D 探针仍待后续实现。录屏与抽帧依赖 ffmpeg，视觉模型只做筛查，不参与主观审美终审；报告中的「人工」项需人工终审。</p>
   </div>
 </footer>
 </body>
