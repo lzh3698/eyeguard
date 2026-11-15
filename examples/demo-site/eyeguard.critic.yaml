@@ -1,0 +1,81 @@
+# 火眼 EyeGuard P2-C Critic 演示项目
+# 先启动 mock 视觉服务：node scripts/mock-vision-server.mjs
+# 运行：node dist/cli/index.js run demo-critic --config examples/demo-site/eyeguard.critic.yaml
+project: demo-critic
+type: web
+base_url: http://127.0.0.1:5173
+start_command: node server.mjs
+ready_wait_ms: 8000
+browser: msedge
+headless: true
+viewport:
+  width: 1280
+  height: 720
+
+baseline:
+  dir: .eyeguard/baselines
+  require_approval: false
+  drift_alert_runs: 3
+
+diff:
+  pixel_threshold: 0.001
+  pixelmatch_threshold: 0.1
+  ignore_regions: []
+
+capture:
+  console_errors: true
+  network_failures: true
+  ignore_network_patterns: []
+  full_page: false
+  stabilize: true
+  timeout_ms: 15000
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+
+vision:
+  enabled: false
+  cache:
+    enabled: false
+    dir: .eyeguard/cache/vision
+  providers:
+    - name: provider-a
+      kind: openai-compatible
+      model: mock-a
+      base_url: http://127.0.0.1:5199/a
+      timeout_ms: 10000
+      max_tokens: 800
+      temperature: 0
+    - name: provider-b
+      kind: openai-compatible
+      model: mock-b
+      base_url: http://127.0.0.1:5199/b
+      timeout_ms: 10000
+      max_tokens: 800
+      temperature: 0
+
+critic:
+  enabled: true
+  providers: [provider-a, provider-b]
+  require_agreement: true
+  design_rules:
+    contrast_min: 4.5
+    min_spacing_px: 8
+    disallow_overlap: true
+    disallow_overflow: true
+
+scenes:
+  - name: critic
+    actions:
+      - goto: /critic.html
+      - wait_ms: 500
+      - screenshot: critic
+    checks:
+      - type: deterministic
+        expr: "document.body !== null"
+        description: "页面已渲染"
+      - type: deterministic
+        text: "无控制台 error"
+      - type: deterministic
+        text: "无资源 404"

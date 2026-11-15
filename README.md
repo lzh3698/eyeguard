@@ -1,6 +1,6 @@
-# 火眼 EyeGuard · P2-B
+# 火眼 EyeGuard · P2-C
 
-火眼是一个独立的验收 QA 工具。P0 完成了**确定性基线闭环**，P1 加入**视觉交叉投票、覆盖率门禁、风险预算、成本统计与 MCP Server**，P2-A 加入**AI 自主探索**，P2-B 再加入**Composer 组合动作与混沌探索**：
+火眼是一个独立的验收 QA 工具。P0 完成了**确定性基线闭环**，P1 加入**视觉交叉投票、覆盖率门禁、风险预算、成本统计与 MCP Server**，P2-A 加入**AI 自主探索**，P2-B 加入**Composer 组合动作与混沌探索**，P2-C 再加入**Critic 界面评审**：
 
 - 页面确定性断言（表达式 + 内置短语）；
 - 控制台错误 / 未捕获异常；
@@ -14,9 +14,10 @@
 - Composer 组合动作：快速双击、开合切换，暴露重复提交与状态竞争；
 - 混沌探索：输入变异、混沌模式、接缝探测、LLM 破坏性假设，默认关闭、独立预算、发现最高只进入需复核；
 - 混沌轨迹精确重放与贪心最小化，产出可复现 Bug 单；
+- Critic 界面评审：设计规则查重叠/溢出/低对比度/过窄间距，两个视觉模型打布局与美观分，低分和评分冲突只进需复核；
 - MCP 工具：`run_check` / `run_explore` / `get_report` / `approve_baseline` / `list_projects`。
 
-录屏与游戏/桌面探针（P2-C）尚未实现；在配置里开启 `record_video` 会被明确拒绝。
+录屏、多帧动画检查与游戏/桌面、2D/3D 探针尚未实现；在配置里开启 `record_video` 仍会被明确拒绝。
 
 ---
 
@@ -151,16 +152,34 @@ curl -X POST http://127.0.0.1:5201/control -H "content-type: application/json" -
 
 混沌发现即使严重度为 high，也**只进入需复核，不会单独阻断**；真正阻断仍由确定性断言、控制台/网络错误、不变式与门禁负责。
 
-### 1.7 一键验收
+### 1.7 跑 Critic 界面评审演示（P2-C）
+
+演示站点带一个故意做坏的页面 `critic.html`：按钮重叠、元素横向溢出、文字对比度不足、相邻按钮间距过窄。用本地 mock 视觉服务即可跑通：
+
+```bat
+node scripts\mock-vision-server.mjs
+.\eyeguard.cmd run demo-critic --config examples\demo-site\eyeguard.critic.yaml
+```
+
+预期结果 **需复核**（退出码 1），控制台与报告会给出：
+
+- 规则层发现 4 类问题（overlap / overflow / contrast / spacing），其中溢出与低对比度为 high；
+- 两个 mock 模型各打 4/4，但不会因此判可发布；
+- `critic.json` 汇总本次评审，`scenes/critic/critic.json` 保存单场景明细；
+- 报告新增「布局与美观评审」章节。
+
+把同一配置的场景换成 `home`（或直接看 1.1）可以验证干净页面**没有规则误报**。Critic 的低分、评分冲突和问题最多只把结论升级为**需复核**，不会绕过确定性检查去阻断。
+
+### 1.8 一键验收
 
 ```bat
 .\eyeguard.cmd --version
 npm run acceptance
 ```
 
-（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`。
+（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`、`npm run acceptance:p2c`。
 
-`acceptance:p1` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`），都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
+`acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`），都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
 
 ---
 
@@ -180,9 +199,9 @@ npm run acceptance
 
 ---
 
-## 3. 配置（P2-B）
+## 3. 配置（P2-C）
 
-P0/P1 的字段全部保留，P2-A 新增 `explorer`，P2-B 新增 `explorer.chaos`；`gate.risk_budget.max_autonomous_high_issues`、`max_chaos_high_issues` 与 `gate.coverage.required_states` 均已生效：
+P0/P1 的字段全部保留，P2-A 新增 `explorer`，P2-B 新增 `explorer.chaos`，P2-C 新增 `critic`；`gate.risk_budget.max_autonomous_high_issues`、`max_chaos_high_issues` 与 `gate.coverage.required_states` 均已生效：
 
 ```yaml
 project: my-project
@@ -234,12 +253,22 @@ vision:
     dir: .eyeguard/cache/vision
   providers: []
 
+critic:                        # P2-C 界面评审；默认关闭，最多只进需复核
+  enabled: false
+  providers: []                # 省略 = 使用 vision.providers 全部；至少两个
+  require_agreement: true      # 可用模型不足两个时只算规则层
+  design_rules:
+    contrast_min: 4.5          # WCAG AA 对比度下限
+    min_spacing_px: 8          # 相邻交互元素最小间距
+    disallow_overlap: true
+    disallow_overflow: true
+
 explorer:                      # P2-A/P2-B 自主探索；用 eyeguard explore 运行
   enabled: false               # true 时必须配置 provider
   goal: 探索核心业务流程，发现死按钮、交互异常与界面缺陷
   strategy: state-machine      # P2-A/P2-B 只支持 state-machine
   allow_combinations: true     # Composer 组合动作；为 true 时即使 chaos.enabled=false 也会运行组合实验
-  record_video: false          # P2-C；为 true 会被拒绝
+  record_video: false          # 尚未实现；为 true 会被拒绝
   settle_ms: 300               # 每次操作后等待稳定与采集的时长
   max_elements: 40             # 每步喂给决策模型的可交互元素上限
   verify_repro: true           # 对问题做全新页面重放与最小化
@@ -310,6 +339,34 @@ P2-A 仍不支持 `probe` 动作，出现时会编译失败并阻断。
 - 视觉结论只针对截图可见的内容，模型被要求“不确定就返回 unknown”，不允许编造不可见证据；
 - 失败项会记录 issue 类型、严重度与描述，进入报告的视觉对照表。
 
+### 4.1 Critic 界面评审（P2-C）
+
+Critic 是独立于 `vision` 检查项的界面评审层，只看当前场景的最终截图与可见 DOM，默认关闭。它分两层：
+
+1. **规则层**：在页面里计算可量化的硬问题——交互元素重叠、元素横向溢出视口、文字对比度低于 `contrast_min`、相邻交互元素间距小于 `min_spacing_px`。问题总数有上限，规则分从 5 分开始按严重度扣分，最低 1 分。
+2. **模型层**：把截图交给 `critic.providers` 指定的两个（或更多）视觉模型，各自给出 1–5 的布局分、美观分、置信度、问题清单与建议；分数取平均，任一维度最大分歧 ≥2 分记为冲突。
+
+合成规则：
+
+| 情况 | 场景结论 |
+| --- | --- |
+| 两个模型都成功、无冲突、无中高严重度问题、均分 ≥3 | 不改变原结论 |
+| 存在 medium/high 问题（规则层或模型层） | 需复核 |
+| 布局或美观均分 <3 | 需复核 |
+| 两个模型分差 ≥2 | 需复核 |
+| 只有一个模型成功且 `require_agreement=true` | 需复核（仅规则层） |
+| 所有模型失败 / 无截图 / 内部错误 | 需复核 |
+| `critic.enabled=false` | 不执行、不产生评审结果 |
+
+边界：
+
+- **Critic 永远不会单独阻断**；阻断仍只由确定性断言、控制台/网络错误、视觉 high 失败、门禁与预算负责。
+- Critic 冲突不计入 `gate.risk_budget.max_visual_conflicts`，避免借风险预算间接阻断；但低分与冲突会进入结论原因。
+- Critic 复用 `vision.providers` 的定义与 `vision.cache` 缓存目录，缓存文件以 `critic-` 前缀区分；`vision.enabled=false` 不影响 Critic。
+- 启用 Critic 时至少要配置两个视觉 provider；只配一个会在加载配置时报错。
+- 规则层的遮挡/对比度判断基于 DOM 与计算样式，Canvas、背景图片和跨 iframe 内容不在检查范围内。
+- 每次评审落盘：`critic.json`（整次运行汇总）、`scenes/<scene>/critic.json`（单场景汇总）、`scenes/<scene>/critic-<provider>.json`（单模型原始结果）。
+
 ---
 
 ## 5. 自主探索（P2-A）
@@ -377,9 +434,9 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 
 | 结论 | 触发条件 |
 | --- | --- |
-| **可发布** | 确定性检查全过；视觉检查全部一致通过；无控制台/网络错误；基线已批准；差异未超阈值；无 unknown/uncompiled；覆盖率达标；未超风险预算；探索正常结束且无确定性发现 |
-| **需复核** | 首次运行的候选基线；差异超阈值；基线不一致或缺失；未采集截图；视觉低/中严重度失败；视觉冲突或模型 unknown；`allow_unknown: true` 时无法评估的检查；探索有自主发现；探索预算耗尽或探索失败；混沌发现；混沌预算耗尽、被安全策略拒绝或执行异常 |
-| **阻断** | 确定性断言失败；视觉高严重度失败；控制台错误/未捕获异常；网络失败/4xx/5xx；uncompiled 检查项；`allow_unknown: false` 时无法评估的检查；覆盖率不达标；风险预算超限；场景执行失败；探索发现确定性异常或不变式违反 |
+| **可发布** | 确定性检查全过；视觉检查全部一致通过；无控制台/网络错误；基线已批准；差异未超阈值；无 unknown/uncompiled；界面评审已完成且无中高严重度问题、无低分、无评分冲突；覆盖率达标；未超风险预算；探索正常结束且无确定性发现 |
+| **需复核** | 首次运行的候选基线；差异超阈值；基线不一致或缺失；未采集截图；视觉低/中严重度失败；视觉冲突或模型 unknown；`allow_unknown: true` 时无法评估的检查；界面评审低分、评分冲突、仅规则层、模型全部失败或无截图；探索有自主发现；探索预算耗尽或探索失败；混沌发现；混沌预算耗尽、被安全策略拒绝或执行异常 |
+| **阻断** | 确定性断言失败；视觉高严重度失败；控制台错误/未捕获异常；网络失败/4xx/5xx；uncompiled 检查项；`allow_unknown: false` 时无法评估的检查；覆盖率不达标；风险预算超限；场景执行失败；探索发现确定性异常或不变式违反。界面评审本身永不进入此列 |
 
 `subjective` 主观项永远列为「人工」，不参与自动通过，也不单独阻断。
 
@@ -481,12 +538,15 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
     report.md
     report.html
     logs/start-command.log
+    critic.json                  # P2-C 整次运行的界面评审汇总
     scenes/<scene>/
       current.png
       baseline.png               # 有基线时
       diff.png                   # 有基线时
       vision.json                # 本场景投票汇总
       vision-<provider>.json     # 各 provider 原始返回
+      critic.json                # P2-C 本场景评审汇总
+      critic-<provider>.json     # P2-C 单模型评分与问题
     explore/
       state-graph.json           # 探索状态图
       action-traces.json         # 每步动作、决策与前后变化
@@ -501,13 +561,30 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
       BUG-001.json               # 可复现 Bug 单（含路径、最小步骤、验证状态、截图）
 ```
 
-`result.json` 的 schema 版本为 `eyeguard.p2b/1`，包含运行信息、三态结论、逐场景检查、视觉投票、成本、覆盖率、风险预算、采集结果、差异统计、动作序列、探索与混沌摘要、证据路径与环境信息。HTML 报告提供统计卡片、覆盖率/风险门禁、视觉对照表、三图并排、状态图、动作轨迹、混沌实验、发现与 Bug 单明细。
+`result.json` 的 schema 版本为 `eyeguard.p2c/1`，包含运行信息、三态结论、逐场景检查、视觉投票、界面评审、成本、覆盖率、风险预算、采集结果、差异统计、动作序列、探索与混沌摘要、证据路径与环境信息。HTML 报告提供统计卡片、覆盖率/风险门禁、视觉对照表、布局与美观评审、三图并排、状态图、动作轨迹、混沌实验、发现与 Bug 单明细。
 
 ---
 
 ## 11. 验收记录（2026-11-15）
 
-本轮 P0 / P1 / P2-A / P2-B 全量回归合计 **190/190 通过**，全程串行执行，验收后演示站点与 mock 服务均已回收。
+本轮 P0 / P1 / P2-A / P2-B / P2-C 全量回归合计 **299/299 通过**，全程串行执行，验收后演示站点与 mock 服务均已回收。
+
+### P2-C
+
+执行 `node scripts/acceptance-p2c.mjs`，结果 **109/109 通过**（本地 mock 视觉服务，不产生模型费用，全程串行）：
+
+| 分组 | 验收项数 | 覆盖内容 |
+| --- | --- | --- |
+| 默认关闭 | 9 | 无 critic 结果与产物、摘要计数为 0、报告无评审章节 |
+| 干净页面通过 | 16 | 规则层零误报、双模型 4/4、成本与缓存前状态、三层报告与控制台摘要 |
+| 低分与冲突 | 16 | 2/2 低分进需复核、top+low 分歧 3 分、分数取平均、冲突不占用视觉风险预算、不阻断 |
+| 规则层 | 14 | 重叠/溢出/对比度/间距四类、高严重度、规则评分下降、视觉高分仍不判可发布、报告明细 |
+| 模型失败降级 | 19 | 单模型成功降为仅规则层、全部失败、非法 JSON 自动重试一次 |
+| 无截图 | 6 | `no_screenshot` 状态、保留规则结果、进入需复核 |
+| 缓存与成本 | 12 | 首跑 2 次调用与计费、二跑全命中、0 次请求、0 成本 |
+| 配置校验 | 5 | 单 provider、未定义 provider、重复 critic provider、重复视觉 provider、对比度阈值越界均被拒绝 |
+| MCP | 9 | 工具清单、`run_check` 评审摘要、问题明细、产物绝对路径、`get_report`、`list_projects`、运行落盘 |
+| 进程与端口 | 3 | 站点、mock 服务全部回收，缓存目录生成 |
 
 ### P2-B
 
@@ -570,19 +647,23 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 
 ### P0 回归
 
-执行 `node scripts/acceptance-p0.mjs`，结果 **17/17 通过**：`init` 三条、候选基线/批准/零误报/三图/报告齐全/改色报差异、控制台/404/uncompiled/unknown 四条阻断、`list`/`report`、忽略区域、端口回收。P1、P2-A 与 P2-B 改动未破坏 P0 行为。
+执行 `node scripts/acceptance-p0.mjs`，结果 **17/17 通过**：`init` 三条、候选基线/批准/零误报/三图/报告齐全/改色报差异、控制台/404/uncompiled/unknown 四条阻断、`list`/`report`、忽略区域、端口回收。P1、P2-A、P2-B 与 P2-C 改动未破坏 P0 行为。
 
 ---
 
-## 12. 已知限制（P2-B）
+## 12. 已知限制（P2-C）
 
+- **Critic 也只评最终截图**：不展开折叠菜单、不切换主题、不检查悬停/焦点态；截图之外的中间态需要靠场景动作或探索器覆盖。
+- **规则层基于 DOM 与计算样式**：Canvas、WebGL、背景图片里的文字与图形不参与对比度/重叠判断；跨 iframe 内容也不在范围内。
+- **规则层会受伪元素和复杂层叠影响**：当前只比较元素自身矩形与最近不透明背景，不能替代完整的人工可访问性审计。
+- **Critic 不阻断**：它只把场景升级为需复核；要拦截发布，仍需确定性断言、视觉 high 失败、门禁或预算。
 - **预设场景的视觉只看最终截图**：没有多帧、悬停/展开等中间态；探索器会给每步前后截图，但仍是离散帧，没有视频级连续性判断。
 - **探索动作有限**：click / dblclick / fill / press / scroll / wait / goto / finish；没有拖拽、上传、多标签页与 iframe 内操作。
 - **混沌是启发式且有上限**：Composer、接缝探测、混沌模式各有固定上限；LLM 假设只调用一次，selector 必须来自快照；预算耗尽会提前停止并把探索结论降为需复核。
 - **混沌发现永不单独阻断**：`source=chaos` 最高只进入需复核，避免把探索噪声当成确定性失败；需要硬约束时配置 `gate.risk_budget.max_chaos_high_issues`。
 - **混沌等待动作也计入预算**：`chaos.budget.max_steps` 统计所有执行动作（含 wait），预算偏小时可能来不及跑到 LLM 假设。
 - **生产环境默认禁止混沌**：非本机 `base_url` 必须显式设置 `allow_on_production: true`；这不能替代备份、灰度与权限控制。
-- **录屏与游戏/桌面探针未实现**：`record_video=true` 会被拒绝（计划 P2-C）。
+- **录屏、多帧与游戏/桌面探针未实现**：`record_video=true` 仍会被拒绝；这些属于后续阶段。
 - **只有 OpenAI 兼容协议**：决策模型与视觉模型都需要兼容网关。
 - **视觉交叉投票必须两个 provider**：单模型结论一律 unknown，这是刻意的防误报设计。
 - **成本取决于 provider 返回的 usage**：接口不返回 usage 时成本为空；单价需要自己填写。
@@ -603,9 +684,9 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 
 ## 13. 可信边界
 
-P2-B 能做到：确定性回归高置信、控制台/网络/资源错误可阻断、基线差异可追踪、视觉缺陷可交叉验证、模型冲突不冒充通过、覆盖率与风险预算可硬约束、MCP 可被 Agent 直接调用、AI 可自主走通未知路径并给出状态图与可复现 Bug 单、组合动作与混沌策略能在预算内暴露重复提交/状态竞争并给出可最小化的证据。
+P2-C 能做到：确定性回归高置信、控制台/网络/资源错误可阻断、基线差异可追踪、视觉缺陷可交叉验证、模型冲突不冒充通过、覆盖率与风险预算可硬约束、MCP 可被 Agent 直接调用、AI 可自主走通未知路径并给出状态图与可复现 Bug 单、组合动作与混沌策略能在预算内暴露重复提交/状态竞争、Critic 能用规则层抓可量化的布局问题并用多模型评分暴露低分与分歧，且这些主观信号永远不会单独阻断发布。
 
-P2-B 不能做到：替代人工审美终审；在规格写错时给出正确结论；保证截图在任意动态页面上零误报；保证自主探索或混沌策略覆盖所有分支；保证所有 Bug 都能在动态环境中重放；保证 LLM 假设一定命中真实缺陷。
+P2-C 不能做到：替代人工审美终审；在规格写错时给出正确结论；保证截图在任意动态页面上零误报；保证自主探索或混沌策略覆盖所有分支；保证所有 Bug 都能在动态环境中重放；保证 LLM 假设一定命中真实缺陷；保证 Critic 的规则层覆盖 Canvas、背景图或 iframe 内容；保证模型对“美观”的判断与你的品牌标准一致。
 
 使用原则：**「可发布」才允许自动放行；「需复核」必须人工看证据；「阻断」必须先修复。**
 
@@ -624,6 +705,7 @@ src/
   diff/           pixelmatch 与忽略区域
   baseline/       基线存储、批准、历史与审批日志
   vision/         Prompt、JSON 校验、provider、缓存、投票
+  critic/         界面评审：设计规则、评分 prompt、JSON 校验、缓存、双模型合成
   explore/        自主探索与混沌：快照、决策、动作、状态图、不变式、安全、重放与 Bug 单
   coverage/       覆盖率门禁
   risk/           风险预算
@@ -636,11 +718,14 @@ scripts/
   acceptance-p1.mjs
   acceptance-p2a.mjs
   acceptance-p2b.mjs
-  mock-vision-server.mjs
+  acceptance-p2c.mjs
+  mock-vision-server.mjs     视觉检查与 Critic 评分 mock
   mock-explorer-server.mjs   探索决策与混沌假设 mock
 examples/demo-site/
   server.mjs      静态服务
+  critic.html     Critic 规则问题演示页
   eyeguard.yaml   正常演示配置
+  eyeguard.critic.yaml    Critic 演示配置（使用本地 mock 视觉服务）
   eyeguard.selftest.yaml  阻断路径演示
 examples/explorer-site/
   server.mjs      轻舟小店演示站点
@@ -650,4 +735,4 @@ examples/explorer-site/
 
 构建：`.\build.cmd`（或把 `.tools/node` 加入 PATH 后 `npm run build`）。
 
-下一步 P2-C：录屏、游戏/桌面探针、多帧视觉与 Critic。
+P2-C 已完成 Critic 界面评审。下一步：录屏与关键帧、多帧动画/时序检查，随后是桌面窗口、2D/3D 游戏与引擎探针。

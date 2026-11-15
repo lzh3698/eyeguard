@@ -101,6 +101,76 @@ export interface VisionConfig {
   cache: VisionCacheConfig;
 }
 
+export interface CriticDesignRulesConfig {
+  contrastMin: number;
+  minSpacingPx: number;
+  disallowOverlap: boolean;
+  disallowOverflow: boolean;
+}
+
+export interface CriticConfig {
+  enabled: boolean;
+  providers: string[];
+  requireAgreement: boolean;
+  designRules: CriticDesignRulesConfig;
+}
+
+export type CriticIssueSource = 'rule' | 'vision';
+
+export interface CriticIssue {
+  source: CriticIssueSource;
+  type: string;
+  severity: IssueSeverity;
+  description: string;
+  evidenceRegion?: string;
+  suggestion?: string;
+  provider?: string;
+}
+
+export interface CriticProviderOutput {
+  provider: string;
+  model: string;
+  status: 'ok' | 'error';
+  error?: string;
+  cached: boolean;
+  attempts: number;
+  durationMs: number;
+  layoutScore?: number;
+  aestheticScore?: number;
+  confidence?: number;
+  issues: CriticIssue[];
+  summary?: string;
+  usage?: VisionUsage;
+  costUsd?: number;
+}
+
+export type CriticStatus =
+  | 'evaluated'
+  | 'rules_only'
+  | 'all_failed'
+  | 'no_screenshot'
+  | 'disabled'
+  | 'error';
+
+export interface CriticResult {
+  enabled: boolean;
+  status: CriticStatus;
+  reason?: string;
+  providers: string[];
+  outputs: CriticProviderOutput[];
+  ruleIssues: CriticIssue[];
+  issues: CriticIssue[];
+  layoutScore?: number;
+  aestheticScore?: number;
+  ruleScore?: number;
+  scoreGap?: number;
+  conflict: boolean;
+  summary: string;
+  artifact?: string;
+  tokens: number;
+  costUsd?: number;
+}
+
 export interface ExplorerBudgetConfig {
   maxSteps: number;
   maxMinutes: number;
@@ -346,6 +416,7 @@ export interface Config {
   capture: CaptureConfig;
   gate: GateConfig;
   vision: VisionConfig;
+  critic: CriticConfig;
   explorer: ExplorerConfig;
   scenes: SceneConfig[];
   configPath: string;
@@ -566,6 +637,7 @@ export interface SceneResult {
   currentImage?: string;
   error?: string;
   vision?: SceneVisionResult;
+  critic?: CriticResult;
 }
 
 export interface RunSummary {
@@ -584,6 +656,10 @@ export interface RunSummary {
   visionFailures: number;
   visualConflicts: number;
   visionUnknown: number;
+  criticScenes: number;
+  criticIssues: number;
+  criticHighIssues: number;
+  criticConflicts: number;
   providerErrors: number;
   cachedCalls: number;
   exploreSteps: number;
@@ -616,6 +692,7 @@ export interface RunArtifacts {
   findingsJson?: string;
   bugsDir?: string;
   chaosTracesJson?: string;
+  criticJson?: string;
 }
 
 export interface RunResult {

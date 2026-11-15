@@ -139,6 +139,51 @@ function renderVision(scene: SceneResult): string {
   return lines.join('\n');
 }
 
+function renderCritic(scene: SceneResult): string {
+  const critic = scene.critic;
+  if (!critic) return '（本场景未启用界面评审）';
+  const statusLabel = {
+    evaluated: '已完成',
+    rules_only: '仅规则层',
+    all_failed: '模型全部失败',
+    no_screenshot: '无截图',
+    disabled: '未启用',
+    error: '内部错误',
+  }[critic.status] ?? critic.status;
+  if (critic.status === 'disabled') return '（界面评审未启用）';
+  const lines: string[] = [];
+  lines.push(`- 状态：${statusLabel}${critic.reason ? `（${critic.reason}）` : ''}`);
+  if (critic.layoutScore !== undefined || critic.aestheticScore !== undefined) {
+    lines.push(`- 模型评分：布局 ${critic.layoutScore ?? '-'} / 5 · 美观 ${critic.aestheticScore ?? '-'} / 5${critic.scoreGap !== undefined ? ` · 最大分歧 ${critic.scoreGap} 分` : ''}${critic.conflict ? '（冲突，需复核）' : ''}`);
+  }
+  if (critic.ruleScore !== undefined) {
+    lines.push(`- 规则层评分：${critic.ruleScore} / 5 · 规则问题 ${critic.ruleIssues.length} 项`);
+  }
+  lines.push(`- 结论上限：界面评审低分与模型分歧只进入需复核，不直接阻断发布`);
+  if (critic.outputs.length > 0) {
+    lines.push('');
+    lines.push('| 模型 | 布局 | 美观 | 置信度 | 状态 | 缓存 | tokens | 成本 |');
+    lines.push('| --- | --- | --- | --- | --- | --- | --- | --- |');
+    for (const output of critic.outputs) {
+      const tokens = output.usage ? `${output.usage.inputTokens}/${output.usage.outputTokens}` : '-';
+      lines.push(
+        `| ${output.provider} | ${output.layoutScore ?? '-'} | ${output.aestheticScore ?? '-'} | ${output.confidence !== undefined ? output.confidence.toFixed(2) : '-'} | ${output.status}${output.error ? `（${truncate(output.error, 120)}）` : ''} | ${output.cached ? '是' : '否'} | ${tokens} | ${formatCost(output.costUsd)} |`,
+      );
+    }
+  }
+  if (critic.issues.length > 0) {
+    lines.push('');
+    lines.push('| 来源 | 类型 | 严重度 | 问题 | 建议 |');
+    lines.push('| --- | --- | --- | --- | --- |');
+    for (const issue of critic.issues) {
+      lines.push(
+        `| ${issue.source === 'rule' ? '规则' : '模型'} | ${markdownCell(issue.type)} | ${issue.severity} | ${markdownCell(issue.description)} | ${markdownCell(issue.suggestion ?? '-')} |`,
+      );
+    }
+  }
+  return lines.join('\n');
+}
+
 function renderGates(result: RunResult): string {
   const lines: string[] = [];
   lines.push('## 覆盖率与风险预算');
@@ -351,7 +396,7 @@ function renderExplore(result: RunResult): string {
 
 export function renderMarkdown(result: RunResult): string {
   const lines: string[] = [];
-  lines.push(`# 火眼 P2-B 报告：${result.project}`);
+  lines.push(`# 火眼 P2-C Critic 报告：${result.project}`);
   lines.push('');
   lines.push(`**结论：${result.verdictLabel}**`);
   lines.push('');
@@ -373,6 +418,9 @@ export function renderMarkdown(result: RunResult): string {
   lines.push(`- 视觉检查：${result.summary.visionChecks}（通过 ${result.vision.passed} / 失败 ${result.vision.failed} / 未知 ${result.vision.unknown} / 冲突 ${result.vision.conflicts}）`);
   lines.push(`- 视觉提供方调用：${result.vision.providerCalls}（错误 ${result.vision.providerErrors} / 缓存命中 ${result.vision.cachedCalls}）`);
   lines.push(`- 视觉成本：${formatCost(result.vision.costUsd)}（tokens ${result.vision.inputTokens}/${result.vision.outputTokens}）`);
+  if (result.summary.criticScenes > 0 || result.scenes.some((scene) => scene.critic?.enabled)) {
+    lines.push(`- 界面评审：${result.summary.criticScenes} 个场景 / ${result.summary.criticIssues} 个问题（高 ${result.summary.criticHighIssues}）/ 评分冲突 ${result.summary.criticConflicts}（最高只进需复核）`);
+  }
   lines.push(`- 待人工主观项：${result.summary.manualChecks}`);
   if (result.explore) {
     lines.push(`- 自主探索：${result.summary.exploreSteps} 步 / ${result.summary.exploreStates} 个状态 / ${result.summary.exploreBugs} 个 bug 单 / 自主发现 ${result.summary.autonomousFindings} 项`);
@@ -412,6 +460,12 @@ export function renderMarkdown(result: RunResult): string {
     lines.push('');
     lines.push(renderVision(scene));
     lines.push('');
+    if (scene.critic) {
+      lines.push('### 布局与美观评审');
+      lines.push('');
+      lines.push(renderCritic(scene));
+      lines.push('');
+    }
     lines.push('### 采集');
     lines.push('');
     lines.push(renderCapture(scene));
@@ -440,9 +494,9 @@ export function renderMarkdown(result: RunResult): string {
 
   lines.push('---');
   lines.push('');
-  lines.push('P2-B 范围：在 P2-A 基础上增加 Composer 组合动作（快速重复、开合切换）与混沌探索（输入变异、混沌模式、接缝探测、LLM 破坏性假设）；混沌默认关闭、有独立预算、仅在非本机环境显式允许时运行，所有混沌发现最高只进入需复核，并对轨迹做重放与贪心最小化。Critic、桌面/游戏探针、录屏、2D/3D 遍历尚未实现。');
+  lines.push('P2-C 范围：在 P2-B 基础上增加 Critic 界面评审（设计规则 + 多视觉模型布局/美观评分 + 评分冲突进需复核）；录屏、多帧动画检查、桌面/游戏探针仍待后续实现。');
   lines.push('');
-  lines.push('可发布 = 确定性检查全过 + 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 覆盖率达标 + 风险预算内 + 探索无确定性异常、无自主发现；需复核 = 基线候选、差异超阈值、视觉冲突/unknown、比对异常、自主发现异常、混沌发现、混沌预算耗尽或执行异常、探索预算耗尽或未完成；阻断 = 断言失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、探索确定性异常/不变式失败、覆盖率不达标、风险预算熔断、运行失败。');
+  lines.push('可发布 = 确定性检查全过 + 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 界面评审无中高严重度问题且评分不冲突 + 覆盖率达标 + 风险预算内 + 探索无确定性异常、无自主发现；需复核 = 基线候选、差异超阈值、视觉冲突/unknown、界面评审低分或评分冲突、比对异常、自主发现异常、混沌发现、混沌预算耗尽或执行异常、探索预算耗尽或未完成；阻断 = 断言失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、探索确定性异常/不变式失败、覆盖率不达标、风险预算熔断、运行失败。');
   lines.push('');
   return lines.join('\n');
 }

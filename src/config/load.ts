@@ -10,6 +10,8 @@ import type {
   CheckConfig,
   Config,
   CoverageConfig,
+  CriticConfig,
+  CriticDesignRulesConfig,
   DiffConfig,
   ExplorerConfig,
   GateConfig,
@@ -234,15 +236,13 @@ function parseVision(value: unknown): VisionConfig {
   if (!Array.isArray(providersRaw)) throw new ConfigError('vision.providers 必须是数组');
   const providers = providersRaw.map((item, i) => parseVisionProvider(item, i));
   const enabled = obj.enabled === undefined ? false : asBool(obj.enabled, 'vision.enabled');
-  if (enabled) {
-    if (providers.length < 2) {
-      throw new ConfigError('vision.enabled=true 时至少需要配置两个 provider（视觉交叉投票）');
-    }
-    const names = new Set<string>();
-    for (const provider of providers) {
-      if (names.has(provider.name)) throw new ConfigError(`视觉 provider 名称重复：${provider.name}`);
-      names.add(provider.name);
-    }
+  const names = new Set<string>();
+  for (const provider of providers) {
+    if (names.has(provider.name)) throw new ConfigError(`视觉 provider 名称重复：${provider.name}`);
+    names.add(provider.name);
+  }
+  if (enabled && providers.length < 2) {
+    throw new ConfigError('vision.enabled=true 时至少需要配置两个 provider（视觉交叉投票）');
   }
   const cache = isObject(obj.cache) ? obj.cache : {};
   return {
@@ -259,6 +259,57 @@ function parseVision(value: unknown): VisionConfig {
 
 function parseVisionProvider(value: unknown, index: number): VisionProviderConfig {
   return parseOpenAiProvider(value, `vision.providers[${index}]`);
+}
+
+function parseCriticDesignRules(value: unknown): CriticDesignRulesConfig {
+  const obj = isObject(value) ? value : {};
+  const contrastMin = obj.contrast_min === undefined ? 4.5 : asNumber(obj.contrast_min, 'critic.design_rules.contrast_min');
+  if (contrastMin < 1 || contrastMin > 21) {
+    throw new ConfigError('critic.design_rules.contrast_min 必须在 1~21 之间');
+  }
+  return {
+    contrastMin,
+    minSpacingPx: obj.min_spacing_px === undefined
+      ? 8
+      : asInt(obj.min_spacing_px, 'critic.design_rules.min_spacing_px', 0, 200),
+    disallowOverlap: obj.disallow_overlap === undefined
+      ? true
+      : asBool(obj.disallow_overlap, 'critic.design_rules.disallow_overlap'),
+    disallowOverflow: obj.disallow_overflow === undefined
+      ? true
+      : asBool(obj.disallow_overflow, 'critic.design_rules.disallow_overflow'),
+  };
+}
+
+function parseCritic(value: unknown, visionProviders: VisionProviderConfig[]): CriticConfig {
+  const obj = isObject(value) ? value : {};
+  const enabled = obj.enabled === undefined ? false : asBool(obj.enabled, 'critic.enabled');
+  const available = new Set(visionProviders.map((provider) => provider.name));
+  let providers: string[];
+  if (obj.providers === undefined || obj.providers === null) {
+    providers = [...available];
+  } else {
+    providers = asStringArray(obj.providers, 'critic.providers');
+    if (new Set(providers).size !== providers.length) {
+      throw new ConfigError('critic.providers 存在重复名称');
+    }
+    for (const name of providers) {
+      if (!available.has(name)) {
+        throw new ConfigError(`critic.providers 引用了未定义的视觉 provider：${name}`);
+      }
+    }
+  }
+  if (enabled && providers.length < 2) {
+    throw new ConfigError('critic.enabled=true 时至少需要两个视觉 provider（评分交叉验证）');
+  }
+  return {
+    enabled,
+    providers,
+    requireAgreement: obj.require_agreement === undefined
+      ? true
+      : asBool(obj.require_agreement, 'critic.require_agreement'),
+    designRules: parseCriticDesignRules(obj.design_rules),
+  };
 }
 
 const CHAOS_STRATEGIES: ChaosStrategy[] = ['mutation', 'chaos_mode', 'seam_probe', 'llm_hypothesis'];
@@ -329,7 +380,7 @@ function parseExplorer(value: unknown): ExplorerConfig {
     ? false
     : asBool(obj.allow_combinations, 'explorer.allow_combinations');
   if (obj.record_video === undefined ? false : asBool(obj.record_video, 'explorer.record_video')) {
-    throw new ConfigError('P2-B 暂不支持 explorer.record_video=true（计划 P2-C 实现）');
+    throw new ConfigError('当前版本暂不支持 explorer.record_video=true（录屏尚未实现）');
   }
   const budget = isObject(obj.budget) ? obj.budget : {};
   const invariantsRaw = obj.invariant_checks === undefined
@@ -502,6 +553,8 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
   if (browser !== 'msedge' && browser !== 'chromium') {
     throw new ConfigError('browser 只支持 msedge 或 chromium');
   }
+  const vision = parseVision(raw.vision);
+  const critic = parseCritic(raw.critic, vision.providers);
 
   return {
     project,
@@ -516,7 +569,8 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
     diff: parseDiff(raw.diff),
     capture: parseCapture(raw.capture),
     gate: parseGate(raw.gate),
-    vision: parseVision(raw.vision),
+    vision,
+    critic,
     explorer,
     scenes,
     configPath,
@@ -525,7 +579,7 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
   };
 }
 
-export const CONFIG_TEMPLATE = `# 火眼 EyeGuard P2-B 配置（确定性基线 + 视觉交叉投票 + 自主探索 + 混沌探索）
+export const CONFIG_TEMPLATE = `# 火眼 EyeGuard P2-C 配置（确定性基线 + 视觉交叉投票 + 自主探索 + 混沌探索 + Critic 界面评审）
 # 运行：eyeguard run <project> --config <本文件>
 # 探索：eyeguard explore <project> --config <本文件> --budget 10m --max-steps 30
 # 混沌：eyeguard explore <project> --config <本文件> --chaos
@@ -591,12 +645,22 @@ vision:
   #     base_url: https://your-endpoint/v1
   #     api_key_env: VISION_API_KEY_B
 
+critic:
+  enabled: false              # 界面评审；最多只把场景升级为需复核，不阻断
+  providers: []               # 省略 = 使用 vision.providers 全部；至少两个
+  require_agreement: true     # 可用模型不足两个时只算规则层
+  design_rules:
+    contrast_min: 4.5         # WCAG AA 对比度下限
+    min_spacing_px: 8         # 相邻交互元素最小间距
+    disallow_overlap: true
+    disallow_overflow: true
+
 explorer:
   enabled: false              # 开启后可以不写 scenes，直接用 eyeguard explore
   goal: 探索页面主要交互，发现死按钮、交互异常与界面缺陷
   strategy: state-machine
   allow_combinations: true    # 启用 Composer 组合动作（快速重复、开合切换）；默认关闭
-  record_video: false         # P2-B 固定 false（P2-C 实现录屏）
+  record_video: false         # 固定 false；录屏尚未实现
   settle_ms: 600              # 每步动作后的稳定等待
   max_elements: 40            # 每次快照最多喂给决策模型的元素数
   verify_repro: true          # 发现异常后在新页面重放并贪心最小化步骤

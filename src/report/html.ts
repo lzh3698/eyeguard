@@ -166,6 +166,75 @@ function renderVision(scene: SceneResult): string {
     </details>`;
 }
 
+function renderCritic(scene: SceneResult): string {
+  const critic = scene.critic;
+  if (!critic) return '<p class="muted">本场景未启用界面评审。</p>';
+  if (critic.status === 'disabled') return '<p class="muted">界面评审未启用。</p>';
+  const statusLabel = {
+    evaluated: '已完成',
+    rules_only: '仅规则层',
+    all_failed: '模型全部失败',
+    no_screenshot: '无截图',
+    disabled: '未启用',
+    error: '内部错误',
+  }[critic.status] ?? critic.status;
+  const statusClass = critic.status === 'evaluated'
+    ? 'ok'
+    : critic.status === 'rules_only' || critic.status === 'all_failed' || critic.status === 'no_screenshot'
+      ? 'warn'
+      : 'bad';
+
+  const scores = [
+    { label: '规则分', value: critic.ruleScore === undefined ? '-' : `${critic.ruleScore} / 5` },
+    { label: '布局分', value: critic.layoutScore === undefined ? '-' : `${critic.layoutScore} / 5` },
+    { label: '美观分', value: critic.aestheticScore === undefined ? '-' : `${critic.aestheticScore} / 5` },
+    { label: '评分分歧', value: critic.scoreGap === undefined ? '-' : `${critic.scoreGap} 分` },
+  ].map((item) => `<div class="stat"><div class="stat-value">${escapeHtml(item.value)}</div><div class="stat-label">${escapeHtml(item.label)}</div></div>`).join('');
+
+  const providerRows = critic.outputs.length > 0
+    ? critic.outputs.map((output) => `
+      <tr>
+        <td>${escapeHtml(output.provider)}</td>
+        <td class="mono">${escapeHtml(output.model)}</td>
+        <td>${output.layoutScore ?? '-'}</td>
+        <td>${output.aestheticScore ?? '-'}</td>
+        <td>${output.confidence !== undefined ? output.confidence.toFixed(2) : '-'}</td>
+        <td><span class="chip ${output.status === 'ok' ? 'ok' : 'bad'}">${output.status}</span>${output.error ? `<div class="detail">${escapeHtml(truncate(output.error, 200))}</div>` : ''}</td>
+        <td>${output.cached ? '命中' : '未命中'}</td>
+        <td>${output.usage ? `${output.usage.inputTokens} / ${output.usage.outputTokens}` : '-'}</td>
+        <td>${formatCost(output.costUsd)}</td>
+      </tr>`).join('')
+    : '<tr><td colspan="9" class="muted">没有评分模型输出。</td></tr>';
+
+  const issueRows = critic.issues.length > 0
+    ? critic.issues.map((issue) => `
+      <tr>
+        <td>${issue.source === 'rule' ? '规则' : '模型'}</td>
+        <td>${escapeHtml(issue.type)}</td>
+        <td><span class="chip ${SEVERITY_CLASS[issue.severity]}">${SEVERITY_LABEL[issue.severity]}</span></td>
+        <td>${escapeHtml(issue.description)}${issue.suggestion ? `<div class="detail">建议：${escapeHtml(issue.suggestion)}</div>` : ''}</td>
+      </tr>`).join('')
+    : '<tr><td colspan="4" class="muted">没有界面评审问题。</td></tr>';
+
+  return `
+    <div class="explore-facts">
+      <div><span class="label">状态</span><span><span class="chip ${statusClass}">${escapeHtml(statusLabel)}</span>${critic.reason ? ` ${escapeHtml(critic.reason)}` : ''}</span></div>
+      <div><span class="label">模型</span><span>${escapeHtml(critic.providers.join('、') || '无')} · 冲突 ${critic.conflict ? '是' : '否'} · 最高只进需复核</span></div>
+      <div><span class="label">成本</span><span>${critic.tokens} tokens · ${formatCost(critic.costUsd)}</span></div>
+      <div><span class="label">产物</span><span><a href="${escapeHtml(critic.artifact ?? '')}">critic.json</a></span></div>
+    </div>
+    <div class="stats critic-stats">${scores}</div>
+    <table class="checks">
+      <thead><tr><th>模型</th><th>模型名</th><th>布局</th><th>美观</th><th>置信度</th><th>状态</th><th>缓存</th><th>输入/输出 tokens</th><th>成本</th></tr></thead>
+      <tbody>${providerRows}</tbody>
+    </table>
+    <h3>界面评审问题</h3>
+    <table class="checks">
+      <thead><tr><th>来源</th><th>类型</th><th>严重度</th><th>问题</th></tr></thead>
+      <tbody>${issueRows}</tbody>
+    </table>`;
+}
+
 function renderGates(result: RunResult): string {
   const coverageDetails: string[] = [];
   if (result.coverage.requiredScenes.length > 0) {
@@ -437,6 +506,7 @@ function renderScene(scene: SceneResult): string {
     ${renderChecks(scene)}
     <h3>视觉交叉投票</h3>
     ${renderVision(scene)}
+    ${scene.critic ? `<h3>布局与美观评审</h3>${renderCritic(scene)}` : ''}
     <h3>采集</h3>
     ${renderCapture(scene)}
     <h3>三图对比</h3>
@@ -464,6 +534,13 @@ export function renderHtml(result: RunResult): string {
     { label: '未编译 / unknown', value: `${result.summary.uncompiled} / ${result.summary.unknown}` },
     { label: '待人工主观项', value: String(result.summary.manualChecks) },
   ];
+  if (result.summary.criticScenes > 0 || result.scenes.some((scene) => scene.critic?.enabled)) {
+    stats.push(
+      { label: '界面评审场景', value: String(result.summary.criticScenes) },
+      { label: '界面评审问题', value: `${result.summary.criticIssues}（高 ${result.summary.criticHighIssues}）`, hint: '最高只进需复核' },
+      { label: '评分冲突', value: String(result.summary.criticConflicts) },
+    );
+  }
   if (result.explore) {
     stats.push(
       { label: '探索步数', value: `${result.explore.usage.steps} / ${result.explore.budget.maxSteps}`, hint: '已用 / 预算' },
@@ -497,7 +574,7 @@ export function renderHtml(result: RunResult): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>火眼 P2-B 报告 · ${escapeHtml(result.project)} · ${result.verdictLabel}</title>
+<title>火眼 P2-C Critic 报告 · ${escapeHtml(result.project)} · ${result.verdictLabel}</title>
 <style>
 :root{
   --bg:#f5f6f7;--card:#ffffff;--ink:#1f2933;--muted:#6b7280;--line:#e4e7eb;
@@ -541,6 +618,7 @@ main{padding-bottom:56px}
 .gate-list li{margin:4px 0;word-break:break-word}
 .vision-table{margin-bottom:10px}
 .vision-issues{margin:10px 0}
+.critic-stats{grid-template-columns:repeat(auto-fit,minmax(120px,1fr));margin:12px 0}
 .tag.vision{background:var(--review-bg);color:var(--review)}
 .reasons{margin:0;padding-left:20px}
 .reasons li{margin:6px 0}
@@ -623,13 +701,13 @@ footer p{margin:6px 0}
 <body>
 <header class="top">
   <div class="wrap">
-    <div class="brand">火眼 <span>EyeGuard · P2-B</span></div>
+    <div class="brand">火眼 <span>EyeGuard · P2-C Critic</span></div>
     <div class="run" title="${escapeHtml(result.runId)}">${escapeHtml(result.runId)}</div>
   </div>
 </header>
 <main class="wrap">
   <section class="hero ${verdictClass(result.verdict)}">
-    <div class="kicker">确定性基线 + 视觉交叉投票 + 自主探索 + 混沌探索验收报告</div>
+    <div class="kicker">确定性基线 + 视觉交叉投票 + 界面评审 + 自主探索 + 混沌探索验收报告</div>
     <h1>${escapeHtml(result.project)}</h1>
     <div class="verdict ${verdictClass(result.verdict)}">${result.verdictLabel}</div>
     <p class="meta">
@@ -647,9 +725,9 @@ footer p{margin:6px 0}
 </main>
 <footer>
   <div class="wrap">
-    <p>可发布 = 确定性检查全过 + 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 覆盖率达标 + 风险预算内 + 自主探索无确定性/不变式问题且未超预算。</p>
-    <p>需复核 = 候选基线、差异超阈值、视觉冲突/unknown、比对异常、自主发现、混沌发现、混沌/探索预算耗尽或执行异常；阻断 = 断言失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、探索确定性/不变式问题、覆盖率不达标、风险预算熔断、运行失败。</p>
-    <p>P2-B 已包含 AI 自主探索、Composer 组合动作与四层混沌探索（默认关闭、独立预算、非本机需显式允许、发现最高需复核）；未包含 Critic 审美评分与桌面/游戏/视频/2D/3D 探针。视觉模型只做筛查，不参与主观审美终审；报告中的「人工」项需人工终审。</p>
+    <p>可发布 = 确定性检查全过 + 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 界面评审无中高严重度问题且评分不冲突 + 覆盖率达标 + 风险预算内 + 自主探索无确定性/不变式问题且未超预算。</p>
+    <p>需复核 = 候选基线、差异超阈值、视觉冲突/unknown、界面评审低分或评分冲突、比对异常、自主发现、混沌发现、混沌/探索预算耗尽或执行异常；阻断 = 断言失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、探索确定性/不变式问题、覆盖率不达标、风险预算熔断、运行失败。</p>
+    <p>P2-C 已包含 Critic 界面评审（设计规则 + 多视觉模型布局/美观评分，评分冲突与低分只进需复核，不直接阻断）；录屏、多帧动画检查与桌面/游戏/2D/3D 探针仍待后续实现。视觉模型只做筛查，不参与主观审美终审；报告中的「人工」项需人工终审。</p>
   </div>
 </footer>
 </body>

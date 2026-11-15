@@ -63,7 +63,83 @@ function contentFor(mode, ids) {
   return JSON.stringify({ checks, summary: `mock ${mode}` });
 }
 
-function completion(mode, ids) {
+function extractSystemText(body) {
+  for (const message of body?.messages ?? []) {
+    if (message.role !== 'system') continue;
+    if (typeof message.content === 'string') return message.content;
+    if (Array.isArray(message.content)) {
+      return message.content
+        .map((part) => (typeof part === 'string' ? part : part?.text ?? ''))
+        .join('\n');
+    }
+  }
+  return '';
+}
+
+function isCriticRequest(body) {
+  return extractSystemText(body).includes('界面评审员');
+}
+
+function criticContent(mode) {
+  if (mode === 'malformed') return '这不是 JSON，只是一段评分说明。';
+  if (mode === 'fail') {
+    return JSON.stringify({
+      layout_score: 2,
+      aesthetic_score: 2,
+      confidence: 0.9,
+      issues: [{
+        type: 'overlap',
+        severity: 'high',
+        description: '两个主按钮互相压住，右侧文字难以阅读',
+        evidence_region: 'hero actions',
+        suggestion: '调整按钮间距和层级',
+      }],
+      summary: '布局拥挤，按钮重叠',
+    });
+  }
+  if (mode === 'top') {
+    return JSON.stringify({
+      layout_score: 5,
+      aesthetic_score: 5,
+      confidence: 0.9,
+      issues: [],
+      summary: '布局清晰，视觉统一',
+    });
+  }
+  if (mode === 'low') {
+    return JSON.stringify({
+      layout_score: 2,
+      aesthetic_score: 2,
+      confidence: 0.9,
+      issues: [{
+        type: 'spacing',
+        severity: 'medium',
+        description: '内容区留白不均，按钮过于拥挤',
+        evidence_region: 'main',
+        suggestion: '统一间距节奏',
+      }],
+      summary: '整体拥挤',
+    });
+  }
+  if (mode === 'unknown') {
+    return JSON.stringify({
+      layout_score: 3,
+      aesthetic_score: 3,
+      confidence: 0.1,
+      issues: [],
+      summary: '截图信息不足，只能给中间分',
+    });
+  }
+  return JSON.stringify({
+    layout_score: 4,
+    aesthetic_score: 4,
+    confidence: 0.9,
+    issues: [],
+    summary: '布局合理，界面整洁',
+  });
+}
+
+function completion(mode, ids, critic) {
   return {
     id: 'mock-completion',
     object: 'chat.completion',
@@ -71,7 +147,10 @@ function completion(mode, ids) {
     model: 'mock-vision',
     choices: [{
       index: 0,
-      message: { role: 'assistant', content: contentFor(mode, ids) },
+      message: {
+        role: 'assistant',
+        content: critic ? criticContent(mode) : contentFor(mode, ids),
+      },
       finish_reason: 'stop',
     }],
     usage: { prompt_tokens: 1000, completion_tokens: 200, total_tokens: 1200 },
@@ -141,7 +220,7 @@ const server = http.createServer((req, res) => {
         }
       }
       res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify(completion(mode, ids)));
+      res.end(JSON.stringify(completion(mode, ids, isCriticRequest(body))));
     });
     return;
   }

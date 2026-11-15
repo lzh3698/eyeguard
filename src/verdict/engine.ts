@@ -2,6 +2,7 @@ import type {
   BaselineInfo,
   CaptureResult,
   CheckResult,
+  CriticResult,
   DiffResult,
   GateConfig,
   SceneVisionResult,
@@ -19,6 +20,7 @@ export interface SceneVerdictInput {
   consoleErrorsEnabled: boolean;
   networkFailuresEnabled: boolean;
   vision?: SceneVisionResult;
+  critic?: CriticResult;
 }
 
 export interface SceneVerdict {
@@ -116,6 +118,45 @@ export function evaluateSceneVerdict(input: SceneVerdictInput): SceneVerdict {
     } else {
       reasons.push(`存在 ${unknown.length} 个 unknown 检查项且 gate.allow_unknown=false`);
       verdict = 'blocked';
+    }
+  }
+
+  const critic = input.critic;
+  if (critic && critic.enabled && critic.status !== 'disabled') {
+    if (critic.status === 'all_failed' || critic.status === 'error') {
+      reasons.push(`界面评审未完成：${critic.reason ?? critic.status}`);
+      verdict = worst(verdict, 'needs_review');
+    } else if (critic.status === 'no_screenshot') {
+      reasons.push(`界面评审没有截图证据：${critic.reason ?? '未采集截图'}`);
+      verdict = worst(verdict, 'needs_review');
+    } else if (critic.status === 'rules_only') {
+      reasons.push(`界面评审仅完成规则层：${critic.reason ?? '评分模型不足'}`);
+      verdict = worst(verdict, 'needs_review');
+    }
+    if (critic.conflict) {
+      reasons.push(
+        `界面评审模型评分分歧 ${critic.scoreGap ?? '?'} 分（布局 ${critic.layoutScore ?? '-'} / 美观 ${critic.aestheticScore ?? '-'}）`,
+      );
+      verdict = worst(verdict, 'needs_review');
+    }
+    const seriousIssues = critic.issues.filter(
+      (issue) => issue.severity === 'high' || issue.severity === 'medium',
+    );
+    if (seriousIssues.length > 0) {
+      const samples = seriousIssues.slice(0, 3).map((issue) => issue.description).join('；');
+      reasons.push(
+        `界面评审发现 ${seriousIssues.length} 个中高严重度问题：${truncate(samples, 400)}`,
+      );
+      verdict = worst(verdict, 'needs_review');
+    }
+    if (
+      (critic.layoutScore !== undefined && critic.layoutScore < 3)
+      || (critic.aestheticScore !== undefined && critic.aestheticScore < 3)
+    ) {
+      reasons.push(
+        `界面评审低分（布局 ${critic.layoutScore ?? '-'} / 美观 ${critic.aestheticScore ?? '-'}，低于 3 分）`,
+      );
+      verdict = worst(verdict, 'needs_review');
     }
   }
 

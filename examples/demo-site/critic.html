@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Critic 规则演示 · EyeGuard</title>
+  <link rel="icon" href="data:,">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #ffffff;
+      color: #1f2933;
+      font: 15px/1.6 system-ui, "Microsoft YaHei", sans-serif;
+      overflow-x: hidden;
+    }
+    main { max-width: 960px; margin: 0 auto; padding: 40px 24px; }
+    h1 { font-size: 30px; margin: 0 0 8px; }
+    .muted { color: #6b7280; }
+    .panel { border: 1px solid #e4e7eb; border-radius: 12px; padding: 18px; margin: 22px 0; position: relative; }
+    .panel h2 { font-size: 17px; margin: 0 0 12px; }
+    .overlap-box { position: relative; height: 80px; }
+    .overlap-box button { position: absolute; top: 10px; width: 160px; height: 44px; }
+    .overlap-a { left: 0; }
+    .overlap-b { left: 90px; }
+    .tight { display: flex; gap: 2px; }
+    button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid #9ca3af; background: #f9fafb; color: #111827; }
+    .low-contrast { color: #d8d8d8; background: #ffffff; font-size: 14px; margin: 8px 0 0; }
+    .wide { position: absolute; left: 1180px; top: 240px; width: 240px; }
+    .good { display: flex; gap: 14px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Critic 规则演示</h1>
+    <p class="muted">这个页面故意包含重叠、溢出、低对比度和过窄间距，用来验证规则层能报警，且只进入需复核。</p>
+
+    <section class="panel">
+      <h2>重叠的交互按钮</h2>
+      <div class="overlap-box">
+        <button class="overlap-a" type="button">保存草稿</button>
+        <button class="overlap-b" type="button">立即发布</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>对比度过低的文字</h2>
+      <p class="low-contrast">这段文字颜色接近背景色，阅读会很吃力。</p>
+    </section>
+
+    <section class="panel">
+      <h2>间距过窄的按钮</h2>
+      <div class="tight">
+        <button type="button">确认</button>
+        <button type="button">取消</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>正常间距</h2>
+      <div class="good">
+        <button type="button">查看详情</button>
+        <button type="button">返回列表</button>
+      </div>
+    </section>
+  </main>
+
+  <button class="wide" type="button">这个按钮故意向右溢出视口</button>
+</body>
+</html>

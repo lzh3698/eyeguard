@@ -227,7 +227,7 @@ function checkBasics(label, run, expected) {
   const { result, proc } = run;
   record(`${label} 退出码`, proc.status === expected.exit, `实际 ${proc.status}`);
   record(`${label} 总结论`, result.verdict === expected.verdict, result.verdict);
-  record(`${label} schema`, result.schemaVersion === 'eyeguard.p2b/1', String(result.schemaVersion));
+  record(`${label} schema`, result.schemaVersion === 'eyeguard.p2c/1', String(result.schemaVersion));
   record(`${label} 探索状态`, result.explore?.status === expected.status, String(result.explore?.status));
   record(`${label} 探索结论`, result.explore?.verdict === expected.exploreVerdict, String(result.explore?.verdict));
   return true;

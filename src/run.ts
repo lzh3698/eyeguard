@@ -6,6 +6,8 @@ import type {
   CaptureResult,
   CheckResult,
   Config,
+  CriticIssue,
+  CriticResult,
   DiffResult,
   ExploreResult,
   ExplorerBudgetConfig,
@@ -32,6 +34,8 @@ import { judgeSceneVision } from './vision/judge.js';
 import { evaluateCoverage } from './coverage/engine.js';
 import { evaluateRiskBudget } from './risk/engine.js';
 import { runExplorer } from './explore/loop.js';
+import { checkDesignRules } from './critic/rules.js';
+import { judgeSceneCritic } from './critic/judge.js';
 import { renderMarkdown } from './report/markdown.js';
 import { renderHtml } from './report/html.js';
 import {
@@ -194,8 +198,9 @@ async function runScene(
     await copyFile(lastScreenshotAbs, currentAbs);
   }
 
+  let criticRuleIssues: CriticIssue[] = [];
+  let criticRuleScore: number | undefined;
   const checkMap = new Map<string, CheckResult>();
-  let sceneVision: SceneVisionResult | undefined;
   if (sceneError) {
     for (const check of compiled) {
       checkMap.set(check.id, {
@@ -216,6 +221,12 @@ async function runScene(
     }
   }
 
+  if (!sceneError && config.critic.enabled) {
+    const rules = await checkDesignRules(page, config.critic.designRules);
+    criticRuleIssues = rules.issues;
+    criticRuleScore = rules.score;
+  }
+
   await page.close().catch(() => undefined);
 
   const { baseline, diff } = await evaluateBaselineAndDiff(
@@ -228,6 +239,7 @@ async function runScene(
   );
 
   const visionChecks = compiled.filter((check) => check.type === 'vision');
+  let sceneVision: SceneVisionResult | undefined;
   if (!sceneError && visionChecks.length > 0) {
     try {
       const outcome = await judgeSceneVision({
@@ -262,6 +274,35 @@ async function runScene(
     .map((check) => checkMap.get(check.id))
     .filter((check): check is CheckResult => check !== undefined);
 
+  let critic: CriticResult | undefined;
+  if (config.critic.enabled) {
+    try {
+      critic = await judgeSceneCritic({
+        config,
+        sceneName: scene.name,
+        currentAbs,
+        ruleIssues: criticRuleIssues,
+        ruleScore: criticRuleScore,
+        sceneDir,
+        runDir,
+      });
+    } catch (error) {
+      critic = {
+        enabled: true,
+        status: 'error',
+        reason: `界面评审内部错误：${truncate((error as Error).message, 400)}`,
+        providers: config.critic.providers,
+        outputs: [],
+        ruleIssues: criticRuleIssues,
+        issues: criticRuleIssues,
+        ruleScore: criticRuleScore,
+        conflict: false,
+        summary: '界面评审内部错误',
+        tokens: 0,
+      };
+    }
+  }
+
   const verdict = evaluateSceneVerdict({
     checks,
     capture,
@@ -272,6 +313,7 @@ async function runScene(
     consoleErrorsEnabled: config.capture.consoleErrors,
     networkFailuresEnabled: config.capture.networkFailures,
     vision: sceneVision,
+    critic,
   });
 
   return {
@@ -291,6 +333,7 @@ async function runScene(
       currentImage: currentAbs ? relativeTo(runDir, currentAbs) : undefined,
       error: sceneError,
       vision: sceneVision,
+      critic,
     },
   };
 }
@@ -661,6 +704,18 @@ export async function runProject(
       ).length,
       0,
     ),
+    criticScenes: sceneResults.filter(
+      (scene) => scene.critic?.status === 'evaluated' || scene.critic?.status === 'rules_only',
+    ).length,
+    criticIssues: sceneResults.reduce(
+      (sum, scene) => sum + (scene.critic?.issues.length ?? 0),
+      0,
+    ),
+    criticHighIssues: sceneResults.reduce(
+      (sum, scene) => sum + (scene.critic?.issues.filter((issue) => issue.severity === 'high').length ?? 0),
+      0,
+    ),
+    criticConflicts: sceneResults.filter((scene) => scene.critic?.conflict).length,
     providerErrors: visionSummary.providerErrors,
     cachedCalls: visionSummary.cachedCalls,
     exploreSteps: explore?.steps.length ?? 0,
@@ -687,7 +742,7 @@ export async function runProject(
   }
 
   const result: RunResult = {
-    schemaVersion: 'eyeguard.p2b/1',
+    schemaVersion: 'eyeguard.p2c/1',
     runId,
     project: config.project,
     createdAt,
@@ -715,6 +770,7 @@ export async function runProject(
       configSnapshot: 'config.snapshot.yaml',
       coverageJson: 'coverage.json',
       riskJson: 'risk.json',
+      ...(config.critic.enabled ? { criticJson: 'critic.json' } : {}),
       ...(explore
         ? {
           exploreDir: 'explore',
@@ -733,6 +789,26 @@ export async function runProject(
   await writeJson(path.join(runDir, 'result.json'), result);
   await writeJson(path.join(runDir, 'coverage.json'), coverage);
   await writeJson(path.join(runDir, 'risk.json'), risk);
+  if (config.critic.enabled) {
+    const criticScenes = sceneResults.flatMap((scene) =>
+      scene.critic ? [{ scene: scene.name, ...scene.critic }] : []);
+    await writeJson(path.join(runDir, 'critic.json'), {
+      schema_version: 'eyeguard.critic/1',
+      enabled: true,
+      scenes: criticScenes,
+      totals: {
+        scenes: summary.criticScenes,
+        issues: summary.criticIssues,
+        highIssues: summary.criticHighIssues,
+        conflicts: summary.criticConflicts,
+        tokens: criticScenes.reduce((sum, scene) => sum + scene.tokens, 0),
+        costUsd: criticScenes
+          .map((scene) => scene.costUsd)
+          .filter((value): value is number => typeof value === 'number')
+          .reduce((sum, value) => sum + value, 0),
+      },
+    });
+  }
   await writeFile(path.join(runDir, 'report.md'), renderMarkdown(result), 'utf8');
   await writeFile(path.join(runDir, 'report.html'), renderHtml(result), 'utf8');
 

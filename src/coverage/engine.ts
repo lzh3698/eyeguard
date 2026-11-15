@@ -10,6 +10,9 @@ function coveredTypes(scenes: SceneResult[]): string[] {
         covered.add(check.type);
       }
     }
+    if (scene.critic?.status === 'evaluated' || scene.critic?.status === 'rules_only') {
+      covered.add('critic');
+    }
   }
   return [...covered].sort();
 }

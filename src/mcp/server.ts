@@ -11,7 +11,7 @@ import { approveSceneBaseline, readRunResult } from '../baseline/approve.js';
 import type { Config, ExplorerBudgetConfig, RunResult } from '../types.js';
 import { fileExists, truncate } from '../util.js';
 
-const VERSION = '0.4.0';
+const VERSION = '0.5.0';
 
 function toolText(payload: unknown): { content: Array<{ type: 'text'; text: string }> } {
   return { content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }] };
@@ -81,6 +81,36 @@ function summarizeRun(result: RunResult, runDir: string): Record<string, unknown
       conflicts: result.vision.conflicts,
       cached_calls: result.vision.cachedCalls,
       cost_usd: result.vision.costUsd ?? null,
+    },
+    critic: {
+      enabled: result.scenes.some((scene) => scene.critic?.enabled) || false,
+      scenes: result.summary.criticScenes,
+      issues: result.summary.criticIssues,
+      high_issues: result.summary.criticHighIssues,
+      conflicts: result.summary.criticConflicts,
+      top_issues: result.scenes.flatMap((scene) => (scene.critic?.issues ?? []).map((issue) => ({
+        scene: scene.name,
+        source: issue.source,
+        type: issue.type,
+        severity: issue.severity,
+        description: truncate(issue.description, 300),
+      }))).slice(0, 10),
+      scenes_detail: result.scenes
+        .filter((scene) => scene.critic !== undefined)
+        .map((scene) => ({
+          scene: scene.name,
+          status: scene.critic!.status,
+          layout_score: scene.critic!.layoutScore ?? null,
+          aesthetic_score: scene.critic!.aestheticScore ?? null,
+          rule_score: scene.critic!.ruleScore ?? null,
+          score_gap: scene.critic!.scoreGap ?? null,
+          conflict: scene.critic!.conflict,
+        })),
+      tokens: result.scenes.reduce((sum, scene) => sum + (scene.critic?.tokens ?? 0), 0),
+      cost_usd: result.scenes
+        .map((scene) => scene.critic?.costUsd)
+        .filter((value): value is number => typeof value === 'number')
+        .reduce((sum, value) => sum + value, 0),
     },
     explore: result.explore
       ? {
@@ -162,6 +192,9 @@ function summarizeRun(result: RunResult, runDir: string): Record<string, unknown
       report_html: path.join(runDir, 'report.html'),
       report_md: path.join(runDir, 'report.md'),
       result_json: path.join(runDir, 'result.json'),
+      ...(result.artifacts.criticJson
+        ? { critic_json: path.join(runDir, 'critic.json') }
+        : {}),
     },
     evidence,
   };
@@ -348,6 +381,8 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
             scenes: defaultConfig.scenes.map((scene) => scene.name),
             vision_enabled: defaultConfig.vision.enabled,
             vision_providers: defaultConfig.vision.providers.map((provider) => provider.name),
+            critic_enabled: defaultConfig.critic.enabled,
+            critic_providers: defaultConfig.critic.providers,
             explorer_enabled: defaultConfig.explorer.enabled,
             explorer_strategy: defaultConfig.explorer.strategy,
             explorer_budget: defaultConfig.explorer.enabled ? defaultConfig.explorer.budget : null,

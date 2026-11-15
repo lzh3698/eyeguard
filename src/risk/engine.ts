@@ -29,6 +29,7 @@ export function evaluateRiskBudget(
       (sum, scene) => sum + scene.checks.filter((check) => check.status === 'unknown').length,
       0,
     ),
+    // Critic 只允许把场景升级为需复核，不能借风险预算间接阻断。
     visualConflicts: vision.conflicts,
     autonomousHighIssues: explore
       ? explore.findings.filter(

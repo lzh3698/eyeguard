@@ -4,7 +4,7 @@ import type { RunResult } from '../types.js';
 export function renderConsoleSummary(result: RunResult, runDir: string): string {
   const lines: string[] = [];
   lines.push('');
-  lines.push('=== 火眼 EyeGuard · P2-B ===');
+  lines.push('=== 火眼 EyeGuard · P2-C Critic ===');
   lines.push(`项目：${result.project}`);
   lines.push(`结论：${result.verdictLabel}`);
   if (result.summary.sceneCount > 0) {
@@ -59,6 +59,21 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
     lines.push(
       `视觉：${result.summary.visionChecks} 项检查（通过 ${result.vision.passed} / 失败 ${result.vision.failed} / 未知 ${result.vision.unknown} / 冲突 ${result.vision.conflicts}）· 调用 ${result.vision.providerCalls}（缓存 ${result.vision.cachedCalls} / 错误 ${result.vision.providerErrors}）· 成本 ${cost}`,
     );
+  }
+  if (result.summary.criticScenes > 0 || result.scenes.some((scene) => scene.critic?.enabled)) {
+    const criticOutputs = result.scenes.flatMap((scene) => scene.critic?.outputs ?? []);
+    const criticCosts = criticOutputs
+      .map((output) => output.costUsd)
+      .filter((value): value is number => typeof value === 'number');
+    const cost = criticCosts.length > 0
+      ? `$${criticCosts.reduce((sum, value) => sum + value, 0).toFixed(6)}`
+      : '未配置单价';
+    lines.push(
+      `界面评审：${result.summary.criticScenes} 个场景 · 问题 ${result.summary.criticIssues} 项（高 ${result.summary.criticHighIssues}）· 评分冲突 ${result.summary.criticConflicts} · 调用 ${criticOutputs.length}（缓存 ${criticOutputs.filter((output) => output.cached).length}）· 成本 ${cost} · 最高只进需复核`,
+    );
+    if (result.artifacts.criticJson) {
+      lines.push(`界面评审产物：${path.join(runDir, result.artifacts.criticJson)}`);
+    }
   }
   lines.push(`覆盖率门禁：${result.coverage.passed ? '通过' : '未通过'} · 风险预算：${result.risk.passed ? '未超限' : '熔断'}`);
 
