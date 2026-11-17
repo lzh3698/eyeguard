@@ -14,6 +14,8 @@ $form.FormBorderStyle = 'FixedSingle'
 $form.MaximizeBox = $false
 $form.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::Dpi
 $form.BackColor = [System.Drawing.Color]::FromArgb(246, 242, 232)
+# 验收截图按屏幕区域采集，演示窗口置顶避免被其他窗口遮挡
+$form.TopMost = $true
 
 $title = New-Object System.Windows.Forms.Label
 $title.Text = 'EyeGuard Desktop Acceptance Demo'

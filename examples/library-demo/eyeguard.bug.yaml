@@ -1,0 +1,20 @@
+project: library-demo-bug
+type: library
+
+library:
+  test_command: node test-runner.mjs --bug
+  report_path: reports/library-report.json
+  timeout_ms: 60000
+
+scenes:
+  - name: buggy-suite
+    actions:
+      - library_run:
+          name: buggy
+    checks:
+      - type: protocol
+        expr: "report.failed === 0"
+        description: "测试报告失败数为 0"
+      - type: metric
+        expr: "report.benchmark.ops_per_sec >= 10000"
+        description: "基准吞吐不低于 10000 ops/s"

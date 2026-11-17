@@ -98,8 +98,8 @@ function renderDesktop(scene: SceneResult): string {
 
 function renderCapture(scene: SceneResult): string {
   if (scene.desktop) return renderDesktop(scene);
-  if (scene.requests || scene.executions) {
-    return '<p class="muted">API/CLI 适配器不采集浏览器控制台与网络；协议结果见检查项与请求/执行证据。</p>';
+  if (scene.requests || scene.executions || scene.libraryRuns || scene.perfLoads || scene.embedded) {
+    return '<p class="muted">该适配器不采集浏览器控制台与网络；协议/指标结果见检查项与适配器证据。</p>';
   }
   const entries: string[] = [];
   for (const item of scene.capture.consoleErrors) {
@@ -191,6 +191,69 @@ function renderAdapterEvidence(scene: SceneResult): string {
         <thead><tr><th>#</th><th>名称</th><th>命令</th><th>退出码</th><th>耗时</th><th>变更文件</th><th>数据</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>`);
+  }
+  if (scene.libraryRuns && scene.libraryRuns.length > 0) {
+    const rows = scene.libraryRuns.map((run) => `
+      <tr>
+        <td class="mono">${run.index}</td>
+        <td>${escapeHtml(run.name)}</td>
+        <td class="mono">${escapeHtml(truncate(run.command, 120))}</td>
+        <td>${run.exitCode ?? 'null'}</td>
+        <td>${run.durationMs}ms</td>
+        <td>${run.reportError ? `<span class="chip bad">报告异常</span><div class="detail">${escapeHtml(truncate(run.reportError, 200))}</div>` : run.report !== undefined ? '已解析' : '-'}</td>
+        <td><a href="${escapeHtml(run.artifact)}">库运行 JSON</a></td>
+      </tr>`).join('');
+    blocks.push(`
+      <h3>库测试运行序列</h3>
+      <table class="checks">
+        <thead><tr><th>#</th><th>名称</th><th>命令</th><th>退出码</th><th>耗时</th><th>报告</th><th>数据</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`);
+  }
+  if (scene.perfLoads && scene.perfLoads.length > 0) {
+    const rows = scene.perfLoads.map((load) => `
+      <tr>
+        <td class="mono">${load.index}</td>
+        <td>${escapeHtml(load.name)}</td>
+        <td class="mono">${escapeHtml(load.method)}</td>
+        <td class="mono">${escapeHtml(truncate(load.url, 120))}</td>
+        <td>${load.total}</td>
+        <td>${load.failure}</td>
+        <td>${(load.errorRate * 100).toFixed(2)}%</td>
+        <td>${load.rps}</td>
+        <td>${load.p50Ms}ms</td>
+        <td>${load.p95Ms}ms</td>
+        <td>${load.p99Ms}ms</td>
+        <td><a href="${escapeHtml(load.artifact)}">压测 JSON</a></td>
+      </tr>`).join('');
+    blocks.push(`
+      <h3>性能压测序列</h3>
+      <table class="checks">
+        <thead><tr><th>#</th><th>名称</th><th>方法</th><th>URL</th><th>请求</th><th>失败</th><th>错误率</th><th>RPS</th><th>p50</th><th>p95</th><th>p99</th><th>数据</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`);
+  }
+  if (scene.embedded) {
+    const frameRows = scene.embedded.frames.map((frame) => `
+      <tr>
+        <td class="mono">${frame.index}</td>
+        <td>${escapeHtml(frame.name)}</td>
+        <td class="mono">${escapeHtml(truncate(frame.sent, 100))}</td>
+        <td>${frame.status === 'ok' ? '<span class="chip ok">通过</span>' : `<span class="chip bad">${escapeHtml(frame.status)}</span>${frame.error ? `<div class="detail">${escapeHtml(truncate(frame.error, 200))}</div>` : ''}`}</td>
+        <td>${frame.rttMs ?? '-'}ms</td>
+        <td>${frame.expectWithinMs ?? '-'}ms</td>
+        <td><a href="${escapeHtml(frame.artifact)}">帧 JSON</a></td>
+      </tr>`).join('');
+    const logRows = scene.embedded.logs.map((log) => `
+      <li><span class="mono">${escapeHtml(log.path)}</span> · ${log.error ? escapeHtml(log.error) : `${log.text.length} 字符`}</li>`).join('');
+    blocks.push(`
+      <h3>嵌入式证据</h3>
+      <p class="muted">模式 ${escapeHtml(scene.embedded.mode)}${scene.embedded.transport ? ` · ${escapeHtml(scene.embedded.transport)}` : ''} · ${escapeHtml(scene.embedded.summary)} · <a href="${escapeHtml(scene.embedded.artifact)}">场景 JSON</a></p>
+      ${scene.embedded.frames.length > 0 ? `<table class="checks">
+        <thead><tr><th>#</th><th>名称</th><th>发送</th><th>状态</th><th>往返</th><th>预期时限</th><th>数据</th></tr></thead>
+        <tbody>${frameRows}</tbody>
+      </table>` : ''}
+      ${scene.embedded.logs.length > 0 ? `<h3>嵌入式日志</h3><ul class="logs">${logRows}</ul>` : ''}`);
   }
   return blocks.length > 0 ? blocks.join('') : '<p class="muted">无请求或执行记录。</p>';
 }
@@ -706,6 +769,9 @@ export function renderHtml(result: RunResult): string {
       { label: '协议 / 指标检查', value: `${result.summary.protocolChecks} / ${result.summary.metricChecks}`, hint: `失败 ${result.summary.protocolFailures} / ${result.summary.metricFailures}` },
       { label: 'API 请求', value: String(result.summary.apiRequests), hint: `失败 ${result.summary.apiRequestFailures}` },
       { label: 'CLI 执行', value: String(result.summary.cliExecs), hint: `失败 ${result.summary.cliFailures}` },
+      { label: '库运行', value: String(result.summary.libraryRuns), hint: `失败 ${result.summary.libraryFailures}` },
+      { label: '性能压测', value: String(result.summary.perfLoads), hint: `失败请求 ${result.summary.perfErrors}` },
+      { label: '嵌入式帧', value: String(result.summary.embeddedFrames), hint: `失败 ${result.summary.embeddedFailures}` },
     );
   }
   if (result.summary.criticScenes > 0 || result.scenes.some((scene) => scene.critic?.enabled)) {
@@ -945,7 +1011,7 @@ footer p{margin:6px 0}
 </main>
 <footer>
   <div class="wrap">
-    <p>P0 适配器范围：统一门禁内核 + Web/API/CLI 适配器。Web 走浏览器与视觉链路；API/CLI 不启动浏览器，以协议/指标表达式与请求/执行产物取证，视觉、控制台、截图类检查标记为不适用。</p>
+    <p>适配器范围：统一门禁内核 + Web / API / CLI / 2D 游戏 / 3D 游戏 / 桌面 / 库 / 性能 / 嵌入式适配器。Web 与游戏走浏览器与视觉链路；API / CLI / 库 / 性能 / 嵌入式不启动浏览器，以协议、指标、请求与执行产物取证；桌面走 Windows UI Automation。视觉、控制台、截图类检查在不适用时标记为不适用。</p>
     <p>可发布 = 确定性/协议/指标检查全过 + Web 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 界面评审无中高严重度问题且评分不冲突 + 录屏成功且无帧间异常 + 引擎探针检查全过且 2D 游历无卡地形/穿墙/出界 + 覆盖率达标 + 风险预算内 + 自主探索无确定性/不变式问题且未超预算。</p>
     <p>需复核 = 候选基线、差异超阈值、视觉冲突/unknown、界面评审低分或评分冲突、录屏失败、帧间异常、2D 游历未完成、比对异常、自主发现、混沌发现、混沌/探索预算耗尽或执行异常；阻断 = 断言失败、协议/指标失败、请求/执行动作失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、2D 游历卡地形/穿墙/出界/航点不可走、探索确定性/不变式问题、覆盖率不达标、风险预算熔断、运行失败。</p>
     <p>视觉模型只做筛查，不参与主观审美终审；报告中的「人工」项需人工终审。</p>

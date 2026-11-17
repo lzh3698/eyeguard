@@ -141,7 +141,7 @@ function recordBasics(label, run, expected) {
   if (!run?.result) return false;
   record(`${label} 退出码`, run.proc.status === expected.exit, `实际 ${run.proc.status}`);
   record(`${label} 总结论`, run.result.verdict === expected.verdict, String(run.result.verdict));
-  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p1-adapters/1',
+  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p2-adapters/1',
     String(run.result.schemaVersion));
   return true;
 }
@@ -178,23 +178,20 @@ async function prepare() {
 
 async function scenarioRegistry() {
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', String(version.stdout).trim() === '0.9.0', String(version.stdout).trim());
+  record('CLI 版本', String(version.stdout).trim() === '0.10.0', String(version.stdout).trim());
   const adapters = runCli(['adapters'], 60000);
   const text = `${adapters.stdout ?? ''}\n${adapters.stderr ?? ''}`;
   record('adapters 命令退出码', adapters.status === 0, String(adapters.status));
-  record('adapters 六个可用适配器', text.includes('● game2d · 2D 游戏适配器（可用）')
-    && text.includes('● desktop · 桌面应用适配器（可用）')
-    && text.includes('● game3d · 3D 游戏适配器（可用）'), tail(text, 300));
-  record('adapters 计划清单', text.includes('○ library · 库适配器（计划中）')
-    && text.includes('○ embedded · 嵌入式适配器（计划中）')
-    && text.includes('○ perf · 性能适配器（计划中）')
+  record('adapters 九个可用适配器', ['web', 'api', 'cli', 'game2d', 'desktop', 'game3d', 'library', 'embedded', 'perf']
+    .every((id) => text.includes(`● ${id} · `) && text.includes('（可用）')), tail(text, 300));
+  record('adapters 无计划中条目', !text.includes('（计划中）')
     && !text.includes('○ desktop ·') && !text.includes('○ game3d ·'));
   record('adapters 可靠性声明', text.includes('desktop · 桌面应用适配器（可用）· 可靠性 medium-high')
     && text.includes('game2d · 2D 游戏适配器（可用）· 可靠性 high')
     && text.includes('game3d · 3D 游戏适配器（可用）· 可靠性 medium'));
   record('adapters 桌面能力与限制', text.includes('UI Automation 控件树')
     && text.includes('当前仅支持 Windows（UI Automation）'));
-  record('adapters 3D 限制声明', text.includes('3D 导航网格游历与脚本路径在 P2 提供'));
+  record('adapters 3D 限制声明', text.includes('3D 导航网格游历与脚本路径在后续阶段提供'));
 }
 
 async function scenarioShippedDemos() {
@@ -256,12 +253,12 @@ scenes:
     {
       name: 'game3d-action-traverse',
       yaml: baseGame.replace('      - goto: /', '      - goto: /\n      - traverse: 5'),
-      expect: '3D 游历动作，导航网格游历在 P2 实现',
+      expect: '3D 游历动作，导航网格游历在后续阶段提供',
     },
     {
       name: 'game3d-traversal-block',
       yaml: baseGame.replace('game:\n  dimension: 3d\n', `game:\n  dimension: 3d\n  traversal:\n    script_paths:\n      - name: route\n        waypoints: [[0, 0], [1, 1]]\n`),
-      expect: '3D 导航网格游历与脚本路径在 P2 实现',
+      expect: '3D 导航网格游历与脚本路径在后续阶段提供',
     },
     {
       name: 'game3d-dimension-2d',

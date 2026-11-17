@@ -6,6 +6,11 @@ import type {
   CliExecRecord,
   CompiledCheck,
   Config,
+  DesktopLogInfo,
+  EmbeddedFrameRecord,
+  EmbeddedResult,
+  LibraryRunRecord,
+  PerfLoadRecord,
   SceneConfig,
   SceneResult,
 } from '../types.js';
@@ -19,6 +24,15 @@ import {
   executeCliCommand,
   hashWatchFiles,
 } from './cli.js';
+import { describeLibraryRun, executeLibraryRun } from './library.js';
+import { describePerfLoad, runPerfLoad } from './perf.js';
+import {
+  describeEmbeddedFrame,
+  EmbeddedTcpSession,
+  executeEmbeddedFrame,
+  readEmbeddedLogs,
+  writeEmbeddedResult,
+} from './embedded.js';
 import { evaluateAdapterExpr, getPath, matchesSchema, p95 } from './evaluate.js';
 
 function baseCheck(check: CompiledCheck): CheckResult {
@@ -35,6 +49,25 @@ function baseCheck(check: CompiledCheck): CheckResult {
 
 function notApplicable(check: CompiledCheck, reason: string): CheckResult {
   return { ...baseCheck(check), status: 'not_applicable', detail: reason };
+}
+
+function actionCheck(
+  id: string,
+  type: 'deterministic' | 'protocol' | 'metric',
+  description: string,
+  ok: boolean,
+  detail: string,
+): CheckResult {
+  return {
+    id,
+    source: 'action',
+    type,
+    kind: 'expr',
+    description,
+    status: ok ? 'pass' : 'fail',
+    detail,
+    evaluated: true,
+  };
 }
 
 function buildApiContext(
@@ -115,11 +148,144 @@ function buildCliContext(
   };
 }
 
+function buildLibraryContext(runs: LibraryRunRecord[]): Record<string, unknown> {
+  const last = runs[runs.length - 1];
+  return {
+    exitCode: last?.exitCode ?? null,
+    stdout: last?.stdoutPreview ?? '',
+    stderr: last?.stderrPreview ?? '',
+    durationMs: last?.durationMs ?? 0,
+    report: last?.report,
+    reportError: last?.reportError ?? null,
+    runs: runs.map((record) => ({
+      name: record.name,
+      command: record.command,
+      exitCode: record.exitCode,
+      durationMs: record.durationMs,
+      report: record.report,
+      reportError: record.reportError ?? null,
+      error: record.error ?? null,
+    })),
+    lastRun: last
+      ? {
+        name: last.name,
+        command: last.command,
+        exitCode: last.exitCode,
+        durationMs: last.durationMs,
+        report: last.report,
+        reportError: last.reportError ?? null,
+      }
+      : null,
+    run: (name: string): unknown => {
+      for (let index = runs.length - 1; index >= 0; index -= 1) {
+        const item = runs[index];
+        if (item && item.name === name) return item;
+      }
+      return null;
+    },
+    p95,
+    get: getPath,
+  };
+}
+
+function buildPerfContext(loads: PerfLoadRecord[]): Record<string, unknown> {
+  const last = loads[loads.length - 1];
+  return {
+    total: last?.total ?? 0,
+    success: last?.success ?? 0,
+    failure: last?.failure ?? 0,
+    errorRate: last?.errorRate ?? 0,
+    rps: last?.rps ?? 0,
+    minMs: last?.minMs ?? 0,
+    avgMs: last?.avgMs ?? 0,
+    p50Ms: last?.p50Ms ?? 0,
+    p95Ms: last?.p95Ms ?? 0,
+    p99Ms: last?.p99Ms ?? 0,
+    maxMs: last?.maxMs ?? 0,
+    windows: last?.windows ?? [],
+    metrics: last?.metrics,
+    metricError: last?.metricError ?? null,
+    loads: loads.map((record) => ({
+      name: record.name,
+      url: record.url,
+      method: record.method,
+      total: record.total,
+      success: record.success,
+      failure: record.failure,
+      errorRate: record.errorRate,
+      rps: record.rps,
+      p50Ms: record.p50Ms,
+      p95Ms: record.p95Ms,
+      p99Ms: record.p99Ms,
+      maxMs: record.maxMs,
+      metricError: record.metricError ?? null,
+    })),
+    lastLoad: last
+      ? {
+        name: last.name,
+        total: last.total,
+        success: last.success,
+        failure: last.failure,
+        errorRate: last.errorRate,
+        rps: last.rps,
+        p95Ms: last.p95Ms,
+        metrics: last.metrics,
+      }
+      : null,
+    load: (name: string): unknown => {
+      for (let index = loads.length - 1; index >= 0; index -= 1) {
+        const item = loads[index];
+        if (item && item.name === name) return item;
+      }
+      return null;
+    },
+    windowP95Max: (): number => Math.max(0, ...(last?.windows.map((item) => item.p95Ms) ?? [])),
+    windowP95Last: (): number => last?.windows[last.windows.length - 1]?.p95Ms ?? 0,
+    windowFailureTotal: (): number => (last?.windows.reduce((sum, item) => sum + item.failures, 0) ?? 0),
+    p95,
+    get: getPath,
+  };
+}
+
+function buildEmbeddedContext(
+  config: Config,
+  frames: EmbeddedFrameRecord[],
+  logs: DesktopLogInfo[],
+): Record<string, unknown> {
+  const last = frames[frames.length - 1];
+  const logText = logs.map((log) => log.text).filter((text) => text !== '').join('\n');
+  return {
+    mode: config.embedded.mode,
+    frames,
+    sent: last?.sent ?? '',
+    response: last?.response ?? '',
+    status: last?.status ?? null,
+    rttMs: last?.rttMs ?? 0,
+    framesOk: frames.filter((frame) => frame.status === 'ok').length,
+    framesFailed: frames.filter((frame) => frame.status !== 'ok').length,
+    maxRttMs: frames.reduce((max, frame) => Math.max(max, frame.rttMs ?? 0), 0),
+    logs,
+    logText,
+    frame: (name: string): unknown => {
+      for (let index = frames.length - 1; index >= 0; index -= 1) {
+        const item = frames[index];
+        if (item && item.name === name) return item;
+      }
+      return null;
+    },
+    p95,
+    get: getPath,
+  };
+}
+
 function evaluateCheck(
   type: Config['type'],
   check: CompiledCheck,
   apiContext: Record<string, unknown>,
   cliContext: Record<string, unknown>,
+  libraryContext: Record<string, unknown>,
+  perfContext: Record<string, unknown>,
+  embeddedContext: Record<string, unknown>,
 ): CheckResult {
   const result = baseCheck(check);
   if (check.type === 'uncompiled') {
@@ -141,7 +307,12 @@ function evaluateCheck(
     return notApplicable(check, `${type} 适配器不采集浏览器网络；请用 request 状态断言`);
   }
   if (check.expr) {
-    const context = type === 'api' ? apiContext : cliContext;
+    let context: Record<string, unknown>;
+    if (type === 'api') context = apiContext;
+    else if (type === 'library') context = libraryContext;
+    else if (type === 'perf') context = perfContext;
+    else if (type === 'embedded') context = embeddedContext;
+    else context = cliContext;
     const evaluation = evaluateAdapterExpr(check.expr, context);
     return {
       ...result,
@@ -164,6 +335,11 @@ export async function runAdapterScene(
   const actions: ActionTrace[] = [];
   const requests: ApiRequestRecord[] = [];
   const executions: CliExecRecord[] = [];
+  const libraryRuns: LibraryRunRecord[] = [];
+  const perfLoads: PerfLoadRecord[] = [];
+  const embeddedFrames: EmbeddedFrameRecord[] = [];
+  let embeddedSession: EmbeddedTcpSession | null = null;
+  let embeddedLogs: DesktopLogInfo[] = [];
   let latestApi: ApiRequestOutcome | undefined;
   let lastStdout = '';
   let lastStderr = '';
@@ -256,6 +432,117 @@ export async function runAdapterScene(
       }
       continue;
     }
+    if (config.type === 'library' && action.kind === 'library_run') {
+      try {
+        const outcome = await executeLibraryRun(config, action, {
+          sceneName: scene.name,
+          sceneDir,
+          runDir,
+          index: index + 1,
+        });
+        libraryRuns.push(outcome.record);
+        actions.push({
+          index: index + 1,
+          action: describeLibraryRun(action),
+          ok: !outcome.record.error,
+          durationMs: Date.now() - actionStart,
+          ...(outcome.record.error ? { error: outcome.record.error } : {}),
+        });
+        if (outcome.record.error) {
+          sceneError = `动作 ${index + 1}（${describeLibraryRun(action)}）失败：${outcome.record.error}`;
+          break;
+        }
+      } catch (error) {
+        const message = (error as Error).message ?? String(error);
+        actions.push({
+          index: index + 1,
+          action: describeLibraryRun(action),
+          ok: false,
+          durationMs: Date.now() - actionStart,
+          error: message,
+        });
+        sceneError = `动作 ${index + 1}（${describeLibraryRun(action)}）失败：${message}`;
+        break;
+      }
+      continue;
+    }
+    if (config.type === 'perf' && action.kind === 'load') {
+      try {
+        const outcome = await runPerfLoad(config, action, {
+          sceneName: scene.name,
+          sceneDir,
+          runDir,
+          index: index + 1,
+        });
+        perfLoads.push(outcome.record);
+        actions.push({
+          index: index + 1,
+          action: describePerfLoad(action),
+          ok: !outcome.record.error,
+          durationMs: Date.now() - actionStart,
+          ...(outcome.record.error ? { error: outcome.record.error } : {}),
+        });
+        if (outcome.record.error) {
+          sceneError = `动作 ${index + 1}（${describePerfLoad(action)}）失败：${outcome.record.error}`;
+          break;
+        }
+      } catch (error) {
+        const message = (error as Error).message ?? String(error);
+        actions.push({
+          index: index + 1,
+          action: describePerfLoad(action),
+          ok: false,
+          durationMs: Date.now() - actionStart,
+          error: message,
+        });
+        sceneError = `动作 ${index + 1}（${describePerfLoad(action)}）失败：${message}`;
+        break;
+      }
+      continue;
+    }
+    if (config.type === 'embedded' && action.kind === 'frame') {
+      if (config.embedded.mode === 'log') {
+        const message = 'embedded.mode=log 不建立协议连接，不能使用 frame 动作';
+        actions.push({
+          index: index + 1,
+          action: describeEmbeddedFrame(action),
+          ok: false,
+          durationMs: Date.now() - actionStart,
+          error: message,
+        });
+        sceneError = `动作 ${index + 1} 与 embedded.log 模式不匹配：${message}`;
+        break;
+      }
+      try {
+        embeddedSession ??= new EmbeddedTcpSession(config);
+        const record = await executeEmbeddedFrame(config, action, embeddedSession, {
+          sceneName: scene.name,
+          sceneDir,
+          runDir,
+          index: index + 1,
+        });
+        embeddedFrames.push(record);
+        actions.push({
+          index: index + 1,
+          action: describeEmbeddedFrame(action),
+          ok: record.status === 'ok',
+          durationMs: Date.now() - actionStart,
+          ...(record.error ? { error: record.error } : {}),
+        });
+      } catch (error) {
+        const message = (error as Error).message ?? String(error);
+        actions.push({
+          index: index + 1,
+          action: describeEmbeddedFrame(action),
+          ok: false,
+          durationMs: Date.now() - actionStart,
+          error: message,
+        });
+        sceneError = `动作 ${index + 1}（${describeEmbeddedFrame(action)}）失败：${message}`;
+        break;
+      }
+      continue;
+    }
     actions.push({
       index: index + 1,
       action: `不支持的动作：${action.kind}`,
@@ -266,6 +553,21 @@ export async function runAdapterScene(
     sceneError = `动作 ${index + 1} 与 ${config.type} 适配器不匹配`;
     break;
   }
+
+  embeddedSession?.close();
+  if (config.type === 'embedded') {
+    embeddedLogs = await readEmbeddedLogs(config);
+  }
+  const embeddedResult = config.type === 'embedded'
+    ? await writeEmbeddedResult(
+      config,
+      scene.name,
+      embeddedFrames,
+      embeddedLogs,
+      sceneDir,
+      runDir,
+    )
+    : undefined;
 
   const compiled = compileScene(scene);
   const checks: CheckResult[] = [];
@@ -282,8 +584,74 @@ export async function runAdapterScene(
   } else {
     const apiContext = buildApiContext(latestApi, requests);
     const cliContext = buildCliContext(config, executions, lastStdout, lastStderr);
+    const libraryContext = buildLibraryContext(libraryRuns);
+    const perfContext = buildPerfContext(perfLoads);
+    const embeddedContext = buildEmbeddedContext(config, embeddedFrames, embeddedLogs);
     for (const check of compiled) {
-      checks.push(evaluateCheck(config.type, check, apiContext, cliContext));
+      checks.push(evaluateCheck(
+        config.type,
+        check,
+        apiContext,
+        cliContext,
+        libraryContext,
+        perfContext,
+        embeddedContext,
+      ));
+    }
+    if (config.type === 'library') {
+      for (const record of libraryRuns) {
+        const exitOk = record.error === undefined && record.exitCode === 0;
+        checks.push(actionCheck(
+          `auto-library-${record.index}-exit`,
+          'deterministic',
+          `库运行「${record.name}」退出码为 0`,
+          exitOk,
+          record.error ?? `exitCode=${record.exitCode ?? 'null'}，耗时 ${record.durationMs}ms`,
+        ));
+        if (record.reportError) {
+          checks.push(actionCheck(
+            `auto-library-${record.index}-report`,
+            'protocol',
+            `库运行「${record.name}」测试报告可解析`,
+            false,
+            record.reportError,
+          ));
+        } else if (record.report !== undefined) {
+          checks.push(actionCheck(
+            `auto-library-${record.index}-report`,
+            'protocol',
+            `库运行「${record.name}」测试报告可解析`,
+            true,
+            '已读取并解析 JSON 报告',
+          ));
+        }
+      }
+    }
+    if (config.type === 'perf') {
+      for (const record of perfLoads) {
+        checks.push(actionCheck(
+          `auto-perf-${record.index}-alive`,
+          'metric',
+          `压测「${record.name}」至少有一个成功请求`,
+          record.total > 0 && record.success > 0,
+          `total=${record.total}，success=${record.success}，failure=${record.failure}`,
+        ));
+      }
+    }
+    if (config.type === 'embedded' && config.embedded.mode === 'simulation') {
+      for (const frame of embeddedFrames) {
+        const hasExpectation = frame.expectation !== undefined || frame.expectWithinMs !== undefined;
+        checks.push(actionCheck(
+          `auto-embedded-${frame.index}-frame`,
+          'protocol',
+          hasExpectation
+            ? `帧 #${frame.index}「${frame.name}」符合协议与时限预期`
+            : `帧 #${frame.index}「${frame.name}」收到响应`,
+          frame.status === 'ok',
+          frame.error
+            ?? `status=${frame.status}，rtt=${frame.rttMs ?? '-'}ms`,
+        ));
+      }
     }
   }
 
@@ -305,10 +673,40 @@ export async function runAdapterScene(
     networkFailuresEnabled: false,
   });
 
+  let finalVerdict = verdict.verdict;
+  const reasons = [...verdict.reasons];
+  const downgrade = (): void => {
+    if (finalVerdict !== 'blocked') finalVerdict = 'needs_review';
+  };
+  if (config.type === 'perf' && perfLoads.length > 0) {
+    if (!config.perf.isolated) {
+      reasons.push('压测未标记 perf.isolated=true，三态门禁最高只能到需复核');
+      downgrade();
+    }
+    const metricError = perfLoads.find((record) => record.metricError !== undefined)?.metricError;
+    if (metricError) {
+      reasons.push(`压测指标端点读取失败，性能趋势缺乏证据：${metricError}`);
+      downgrade();
+    }
+  }
+  if (config.type === 'embedded') {
+    if (config.embedded.mode === 'log') {
+      reasons.push('embedded.log 模式只保留日志证据，未验证协议与帧时序，不能作为可发布结论');
+      downgrade();
+      const missing = embeddedLogs.filter((log) => !log.exists);
+      if (missing.length > 0) {
+        reasons.push(`日志文件缺失：${missing.map((log) => log.path).join('、')}`);
+      }
+    } else if (embeddedFrames.length === 0 && !sceneError) {
+      reasons.push('embedded.simulation 模式没有发送任何帧，协议与时序未被验证');
+      downgrade();
+    }
+  }
+
   return {
     name: scene.name,
-    verdict: verdict.verdict,
-    reasons: verdict.reasons,
+    verdict: finalVerdict,
+    reasons,
     startedAt,
     durationMs: Date.now() - start,
     actions,
@@ -326,6 +724,9 @@ export async function runAdapterScene(
     screenshots: [],
     ...(requests.length > 0 ? { requests } : {}),
     ...(executions.length > 0 ? { executions } : {}),
+    ...(libraryRuns.length > 0 ? { libraryRuns } : {}),
+    ...(perfLoads.length > 0 ? { perfLoads } : {}),
+    ...(embeddedResult ? { embedded: embeddedResult } : {}),
     error: sceneError,
   };
 }

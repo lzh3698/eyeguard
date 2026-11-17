@@ -1,0 +1,30 @@
+project: library-demo
+type: library
+
+library:
+  test_command: node test-runner.mjs
+  report_path: reports/library-report.json
+  timeout_ms: 60000
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+
+scenes:
+  - name: test-suite
+    actions:
+      - library_run:
+          name: suite
+    checks:
+      - type: protocol
+        expr: "report.failed === 0"
+        description: "测试报告失败数为 0"
+      - type: deterministic
+        expr: "report.property.failures === 0 && report.fuzz.failures === 0 && report.differential.failures === 0"
+        description: "属性/模糊/差分测试全部通过"
+      - type: metric
+        expr: "report.benchmark.ops_per_sec >= 10000"
+        description: "基准吞吐不低于 10000 ops/s"
+      - type: deterministic
+        expr: "exitCode === 0"
+        description: "测试命令退出码为 0"

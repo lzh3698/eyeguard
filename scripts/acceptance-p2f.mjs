@@ -1,0 +1,621 @@
+import { spawnSync } from 'node:child_process';
+import { access, cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import net from 'node:net';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
+const cli = path.join(root, 'dist', 'cli', 'index.js');
+const tempDir = path.join(root, '.tmp', 'acceptance-p2f');
+const libraryDir = path.join(tempDir, 'library');
+const perfDir = path.join(tempDir, 'perf');
+const embeddedDir = path.join(tempDir, 'embedded');
+const configDir = path.join(tempDir, 'configs');
+const perfPort = 5212;
+const embeddedPort = 5213;
+
+const checks = [];
+let failed = 0;
+
+function record(name, ok, detail = '') {
+  checks.push({ name, ok, detail });
+  if (!ok) failed += 1;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`);
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function runCli(args, timeout = 300000) {
+  return spawnSync(process.execPath, [cli, ...args], {
+    cwd: root,
+    encoding: 'utf8',
+    timeout,
+    windowsHide: true,
+  });
+}
+
+function tail(text, limit = 600) {
+  const value = String(text ?? '').trim();
+  return value.length <= limit ? value : value.slice(-limit);
+}
+
+async function exists(target) {
+  try {
+    await access(target);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function fileSize(target) {
+  try {
+    return (await stat(target)).size;
+  } catch {
+    return 0;
+  }
+}
+
+async function readJson(target) {
+  return JSON.parse(await readFile(target, 'utf8'));
+}
+
+async function listRunNames(runsDir) {
+  if (!(await exists(runsDir))) return [];
+  const entries = await readdir(runsDir, { withFileTypes: true });
+  return entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+}
+
+function isPortOpen(port) {
+  return new Promise((resolve) => {
+    const socket = net.connect({ host: '127.0.0.1', port });
+    socket.setTimeout(1200);
+    socket.on('connect', () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.on('timeout', () => {
+      socket.destroy();
+      resolve(false);
+    });
+    socket.on('error', () => resolve(false));
+  });
+}
+
+async function writeConfig(name, yaml) {
+  await mkdir(configDir, { recursive: true });
+  const file = path.join(configDir, name);
+  await writeFile(file, yaml, 'utf8');
+  return file;
+}
+
+async function rewriteConfig(sourceRel, targetDir, name, project, mutate) {
+  let yaml = await readFile(path.join(root, sourceRel), 'utf8');
+  yaml = yaml.replace(/^project: .*$/m, `project: ${project}`);
+  if (mutate) yaml = mutate(yaml);
+  await mkdir(targetDir, { recursive: true });
+  const file = path.join(targetDir, name);
+  await writeFile(file, yaml, 'utf8');
+  return file;
+}
+
+function runsRootOf(configPath) {
+  return path.join(path.dirname(configPath), '.eyeguard', 'runs');
+}
+
+async function runConfig(project, config, timeout = 240000) {
+  const runsDir = runsRootOf(config);
+  const before = new Set(await listRunNames(runsDir));
+  const proc = runCli(['run', project, '--config', config], timeout);
+  const after = await listRunNames(runsDir);
+  const created = after.filter((name) => !before.has(name));
+  const output = `${proc.stdout ?? ''}\n${proc.stderr ?? ''}`;
+  if (created.length !== 1) {
+    record(`${project} 运行目录`, false, `新增 ${created.length} 个；${tail(output)}`);
+    return { proc, output };
+  }
+  const runDir = path.join(runsDir, created[0]);
+  let result;
+  try {
+    result = await readJson(path.join(runDir, 'result.json'));
+  } catch (error) {
+    record(`${project} result.json`, false, String(error.message));
+    return { proc, output, runDir };
+  }
+  return { proc, output, runDir, result, config };
+}
+
+function sceneOf(run, name) {
+  return run?.result?.scenes?.find((scene) => scene.name === name);
+}
+
+function checkOf(scene, description) {
+  return scene?.checks?.find((check) => check.description === description);
+}
+
+function recordBasics(label, run, expected) {
+  if (!run?.result) return false;
+  record(`${label} 退出码`, run.proc.status === expected.exit, `实际 ${run.proc.status}`);
+  record(`${label} 总结论`, run.result.verdict === expected.verdict, String(run.result.verdict));
+  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p2-adapters/1',
+    String(run.result.schemaVersion));
+  return true;
+}
+
+async function prepare() {
+  await rm(tempDir, { recursive: true, force: true });
+  await mkdir(libraryDir, { recursive: true });
+  await mkdir(perfDir, { recursive: true });
+  await mkdir(embeddedDir, { recursive: true });
+  await mkdir(configDir, { recursive: true });
+
+  await cp(path.join(root, 'examples', 'library-demo', 'lib.mjs'), path.join(libraryDir, 'lib.mjs'));
+  await cp(path.join(root, 'examples', 'library-demo', 'test-runner.mjs'),
+    path.join(libraryDir, 'test-runner.mjs'));
+  await cp(path.join(root, 'examples', 'perf-demo', 'server.mjs'), path.join(perfDir, 'server.mjs'));
+  await cp(path.join(root, 'examples', 'embedded-demo', 'device-sim.mjs'),
+    path.join(embeddedDir, 'device-sim.mjs'));
+  await writeFile(path.join(embeddedDir, 'device.log'), 'boot ok\nready for commands\n', 'utf8');
+
+  const libraryPass = await rewriteConfig(
+    'examples/library-demo/eyeguard.yaml', libraryDir, 'pass.yaml', 'acceptance-library');
+  const libraryBug = await rewriteConfig(
+    'examples/library-demo/eyeguard.bug.yaml', libraryDir, 'bug.yaml', 'acceptance-library-bug');
+  const libraryNoreport = await rewriteConfig(
+    'examples/library-demo/eyeguard.noreport.yaml', libraryDir, 'noreport.yaml',
+    'acceptance-library-noreport');
+
+  const perfMutate = (yaml) => yaml
+    .replace(/base_url: http:\/\/127\.0\.0\.1:\d+/, `base_url: http://127.0.0.1:${perfPort}`)
+    .replace(/^start_command: node server\.mjs.*$/m, `start_command: node server.mjs ${perfPort}`);
+  const perfPass = await rewriteConfig(
+    'examples/perf-demo/eyeguard.yaml', perfDir, 'pass.yaml', 'acceptance-perf', perfMutate);
+  const perfBug = await rewriteConfig(
+    'examples/perf-demo/eyeguard.bug.yaml', perfDir, 'bug.yaml', 'acceptance-perf-bug', perfMutate);
+  const perfNotisolated = await rewriteConfig(
+    'examples/perf-demo/eyeguard.notisolated.yaml', perfDir, 'notisolated.yaml',
+    'acceptance-perf-notisolated', perfMutate);
+  const perfProd = await rewriteConfig(
+    'examples/perf-demo/eyeguard.prod.yaml', perfDir, 'prod.yaml', 'acceptance-perf-prod');
+
+  const embeddedMutate = (yaml) => yaml
+    .replace(/5211/g, String(embeddedPort))
+    .replace(/^start_command: node device-sim\.mjs.*$/m,
+      `start_command: node device-sim.mjs ${embeddedPort}`);
+  const embeddedPass = await rewriteConfig(
+    'examples/embedded-demo/eyeguard.yaml', embeddedDir, 'pass.yaml', 'acceptance-embedded',
+    embeddedMutate);
+  const embeddedBug = await rewriteConfig(
+    'examples/embedded-demo/eyeguard.bug.yaml', embeddedDir, 'bug.yaml', 'acceptance-embedded-bug',
+    embeddedMutate);
+  const embeddedLog = await rewriteConfig(
+    'examples/embedded-demo/eyeguard.log.yaml', embeddedDir, 'log.yaml', 'acceptance-embedded-log');
+  const embeddedHil = await rewriteConfig(
+    'examples/embedded-demo/eyeguard.hil.yaml', embeddedDir, 'hil.yaml', 'acceptance-embedded-hil');
+
+  return {
+    libraryPass,
+    libraryBug,
+    libraryNoreport,
+    perfPass,
+    perfBug,
+    perfNotisolated,
+    perfProd,
+    embeddedPass,
+    embeddedBug,
+    embeddedLog,
+    embeddedHil,
+  };
+}
+
+async function scenarioRegistry() {
+  const version = runCli(['--version'], 30000);
+  record('CLI 版本', String(version.stdout).trim() === '0.10.0', String(version.stdout).trim());
+  const adapters = runCli(['adapters'], 60000);
+  const text = `${adapters.stdout ?? ''}\n${adapters.stderr ?? ''}`;
+  record('adapters 命令退出码', adapters.status === 0, String(adapters.status));
+  record('adapters 九个可用适配器',
+    ['web', 'api', 'cli', 'game2d', 'desktop', 'game3d', 'library', 'embedded', 'perf']
+      .every((id) => text.includes(`● ${id} · `) && text.includes('（可用）')),
+    tail(text, 300));
+  record('adapters 无计划中条目', !text.includes('（计划中）'), tail(text, 300));
+  record('adapters 库能力声明', text.includes('library · 库适配器（可用）· 可靠性 high')
+    && text.includes('退出码非 0 与报告缺失/非法 JSON 自动判失败'));
+  record('adapters 性能能力声明', text.includes('perf · 性能适配器（可用）· 可靠性 medium')
+    && text.includes('p50/p95/p99')
+    && text.includes('未设置 perf.isolated=true 时不能作为可发布结论'));
+  record('adapters 嵌入式能力声明', text.includes('embedded · 嵌入式适配器（可用）· 可靠性 medium-high')
+    && text.includes('HIL 模式在 P3 提供')
+    && text.includes('embedded.mode=log 不建立连接'));
+}
+
+async function scenarioShippedDemos() {
+  const demos = [
+    'examples/library-demo/eyeguard.yaml',
+    'examples/library-demo/eyeguard.bug.yaml',
+    'examples/library-demo/eyeguard.noreport.yaml',
+    'examples/perf-demo/eyeguard.yaml',
+    'examples/perf-demo/eyeguard.bug.yaml',
+    'examples/perf-demo/eyeguard.notisolated.yaml',
+    'examples/embedded-demo/eyeguard.yaml',
+    'examples/embedded-demo/eyeguard.bug.yaml',
+    'examples/embedded-demo/eyeguard.log.yaml',
+  ];
+  for (const config of demos) {
+    const proc = runCli(['list', '--config', config], 60000);
+    record(`演示配置可加载 ${config.split('/')[1]}/${path.basename(config)}`, proc.status === 0,
+      tail(proc.stderr, 200));
+  }
+}
+
+async function scenarioRejections(configs) {
+  const conflict = await writeConfig('invalid-perf-conflict.yaml', `project: invalid-perf-conflict
+type: perf
+base_url: http://127.0.0.1:${perfPort}
+perf:
+  isolated: true
+  allow_on_production: true
+scenes:
+  - name: sample
+    actions:
+      - load: /
+    checks: []
+`);
+  const conflictProc = runCli(['list', '--config', conflict], 60000);
+  record('配置拒绝 perf 隔离与生产冲突', conflictProc.status === 2
+    && String(conflictProc.stderr).includes('perf.isolated=true 与 perf.allow_on_production=true'),
+  tail(conflictProc.stderr, 200));
+
+  const logFrame = await writeConfig('invalid-embedded-log-frame.yaml', `project: invalid-embedded-log-frame
+type: embedded
+embedded:
+  mode: log
+  logs: [device.log]
+scenes:
+  - name: sample
+    actions:
+      - frame:
+          send: ping
+    checks: []
+`);
+  const logFrameProc = runCli(['list', '--config', logFrame], 60000);
+  record('配置拒绝 log 模式帧动作', logFrameProc.status === 2
+    && String(logFrameProc.stderr).includes('embedded.mode=log 不建立协议连接'),
+  tail(logFrameProc.stderr, 200));
+
+  const hilProc = runCli(['list', '--config', configs.embeddedHil], 60000);
+  record('配置拒绝 HIL', hilProc.status === 2
+    && String(hilProc.stderr).includes('hil 在 P3 提供'), tail(hilProc.stderr, 200));
+
+  const prodProc = runCli(['run', 'acceptance-perf-prod', '--config', configs.perfProd], 60000);
+  const prodText = `${prodProc.stdout ?? ''}\n${prodProc.stderr ?? ''}`;
+  record('生产压测前置拒绝', prodProc.status === 2
+    && prodText.includes('性能压测默认禁止指向非本地环境'), tail(prodText, 300));
+}
+
+async function scenarioLibraryPass(config) {
+  const run = await runConfig('acceptance-library', config);
+  if (!recordBasics('库通过', run, { exit: 0, verdict: 'pass' })) return;
+  const { result, runDir, output } = run;
+  const scene = sceneOf(run, 'test-suite');
+  record('库适配器声明', result.type === 'library'
+    && result.adapter?.id === 'library'
+    && result.adapter?.name === '库适配器'
+    && result.adapter?.reliability === 'high'
+    && (result.adapter?.human_in_loop ?? []).length >= 3, JSON.stringify(result.adapter));
+  record('库运行汇总', result.summary.libraryRuns === 1
+    && result.summary.libraryFailures === 0
+    && result.summary.protocolFailures === 0
+    && result.summary.metricFailures === 0, JSON.stringify({
+    libraryRuns: result.summary.libraryRuns,
+    libraryFailures: result.summary.libraryFailures,
+  }));
+  record('库自动检查', checkOf(scene, '库运行「suite」退出码为 0')?.status === 'pass'
+    && checkOf(scene, '库运行「suite」测试报告可解析')?.status === 'pass'
+    && checkOf(scene, '库运行「suite」测试报告可解析')?.detail === '已读取并解析 JSON 报告',
+  JSON.stringify((scene?.checks ?? []).map((check) => `${check.description}:${check.status}`)));
+  record('库证据清单', result.artifacts?.libraryReports?.length === 1,
+    JSON.stringify(result.artifacts?.libraryReports));
+  const artifactPath = path.join(runDir, result.artifacts.libraryReports[0]);
+  record('库证据落盘', await fileSize(artifactPath) > 1000, `${await fileSize(artifactPath)} 字节`);
+  if (await exists(artifactPath)) {
+    const artifact = await readJson(artifactPath);
+    record('库证据结构', artifact.schema_version === 'eyeguard.library-run/1'
+      && artifact.name === 'suite'
+      && artifact.exit_code === 0
+      && artifact.timed_out === false
+      && artifact.report?.failed === 0
+      && artifact.report?.total >= 800
+      && artifact.report_error === null, artifact.schema_version);
+  }
+  const md = await readFile(path.join(runDir, 'report.md'), 'utf8');
+  record('库 Markdown 报告', md.includes('库运行：1 次（失败 0）')
+    && md.includes('#### 库测试运行序列')
+    && md.includes('已读取并解析 JSON 报告'));
+  const html = await readFile(path.join(runDir, 'report.html'), 'utf8');
+  record('库 HTML 报告', html.includes('库测试运行序列') && html.includes('测试报告可解析'));
+  record('库控制台摘要', output.includes('结论：可发布') && output.includes('库运行：1 次'),
+    tail(output, 300));
+}
+
+async function scenarioLibraryBug(config) {
+  const run = await runConfig('acceptance-library-bug', config);
+  if (!recordBasics('库 bug', run, { exit: 2, verdict: 'blocked' })) return;
+  const { result, runDir } = run;
+  const scene = sceneOf(run, 'buggy-suite');
+  record('库 bug 汇总', result.summary.libraryRuns === 1
+    && result.summary.libraryFailures === 1, JSON.stringify({
+    libraryRuns: result.summary.libraryRuns,
+    libraryFailures: result.summary.libraryFailures,
+  }));
+  record('库 bug 检查失败', checkOf(scene, '测试报告失败数为 0')?.status === 'fail'
+    && checkOf(scene, '库运行「buggy」退出码为 0')?.status === 'fail');
+  record('库 bug 原因', (result.reasons ?? []).some((reason) =>
+    reason.includes('[buggy-suite]') && reason.includes('测试报告失败数为 0')),
+  (result.reasons ?? []).join('；'));
+  const artifact = await readJson(path.join(runDir, result.artifacts.libraryReports[0]));
+  record('库 bug 证据', artifact.exit_code === 1
+    && artifact.report?.failed > 0
+    && artifact.report_error === null, JSON.stringify({
+    exit: artifact.exit_code,
+    failed: artifact.report?.failed,
+  }));
+}
+
+async function scenarioLibraryNoreport(config) {
+  await sleep(1500);
+  const run = await runConfig('acceptance-library-noreport', config);
+  if (!recordBasics('库旧报告', run, { exit: 2, verdict: 'blocked' })) return;
+  const { result, runDir } = run;
+  const scene = sceneOf(run, 'missing-report');
+  record('库旧报告检查失败', checkOf(scene, '应能读取测试报告')?.status === 'fail'
+    && checkOf(scene, '库运行「missing-report」测试报告可解析')?.status === 'fail');
+  record('库旧报告原因', (result.reasons ?? []).some((reason) =>
+    reason.includes('报告文件早于本次运行，可能是旧产物')), (result.reasons ?? []).join('；'));
+  const artifact = await readJson(path.join(runDir, result.artifacts.libraryReports[0]));
+  record('库旧报告证据', artifact.exit_code === 0
+    && artifact.report === null
+    && String(artifact.report_error).includes('报告文件早于本次运行'),
+  String(artifact.report_error));
+}
+
+async function scenarioPerfPass(config) {
+  const run = await runConfig('acceptance-perf', config);
+  if (!recordBasics('性能通过', run, { exit: 0, verdict: 'pass' })) return;
+  const { result, runDir, output } = run;
+  record('性能适配器声明', result.type === 'perf'
+    && result.adapter?.id === 'perf'
+    && result.adapter?.name === '性能适配器'
+    && result.adapter?.reliability === 'medium'
+    && (result.adapter?.human_in_loop ?? []).length >= 3, JSON.stringify(result.adapter));
+  record('性能压测汇总', result.summary.perfLoads === 2
+    && result.summary.perfErrors === 0
+    && result.summary.perfP95Ms > 0
+    && result.summary.perfP95Ms < 1000, JSON.stringify({
+    perfLoads: result.summary.perfLoads,
+    perfErrors: result.summary.perfErrors,
+    perfP95Ms: result.summary.perfP95Ms,
+  }));
+  const fastScene = sceneOf(run, 'fast-load');
+  const soakScene = sceneOf(run, 'soak-load');
+  record('性能自动检查', checkOf(fastScene, '压测「fast」至少有一个成功请求')?.status === 'pass'
+    && checkOf(soakScene, '压测「soak」至少有一个成功请求')?.status === 'pass'
+    && checkOf(fastScene, '指标端点采集到请求计数')?.status === 'pass');
+  record('性能证据清单', result.artifacts?.perfLoads?.length === 2,
+    JSON.stringify(result.artifacts?.perfLoads));
+  const fastArtifactPath = path.join(runDir, result.artifacts.perfLoads[0]);
+  record('性能证据落盘', await fileSize(fastArtifactPath) > 1000,
+    `${await fileSize(fastArtifactPath)} 字节`);
+  if (await exists(fastArtifactPath)) {
+    const artifact = await readJson(fastArtifactPath);
+    record('性能证据结构', artifact.schema_version === 'eyeguard.perf-load/1'
+      && artifact.request?.url === `http://127.0.0.1:${perfPort}/`
+      && artifact.success > 0
+      && artifact.failure === 0
+      && artifact.error_rate === 0
+      && artifact.rps > 0
+      && artifact.stats.p50 <= artifact.stats.p95
+      && artifact.stats.p95 <= artifact.stats.p99
+      && artifact.windows.length >= 1
+      && artifact.samples.length > 0
+      && artifact.samples.length <= 200
+      && artifact.metrics?.requests > 0
+      && artifact.metric_error === null, JSON.stringify({
+      total: artifact.total,
+      rps: artifact.rps,
+      stats: artifact.stats,
+      windows: artifact.windows.length,
+      samples: artifact.samples.length,
+    }));
+    const soakArtifact = await readJson(path.join(runDir, result.artifacts.perfLoads[1]));
+    record('性能逐秒窗口', soakArtifact.windows.length >= 2
+      && soakArtifact.windows.every((item) => item.failures === 0 && item.count > 0)
+      && soakArtifact.stats.p95 >= 5, JSON.stringify(soakArtifact.windows));
+  }
+  const md = await readFile(path.join(runDir, 'report.md'), 'utf8');
+  record('性能 Markdown 报告', md.includes('性能压测：2 轮（失败请求 0')
+    && md.includes('#### 性能压测序列')
+    && md.includes('逐秒窗口'));
+  const html = await readFile(path.join(runDir, 'report.html'), 'utf8');
+  record('性能 HTML 报告', html.includes('性能压测序列') && html.includes('逐秒窗口'));
+  record('性能控制台摘要', output.includes('结论：可发布') && output.includes('压测：2 轮'),
+    tail(output, 300));
+}
+
+async function scenarioPerfBug(config) {
+  const run = await runConfig('acceptance-perf-bug', config);
+  if (!recordBasics('性能 bug', run, { exit: 2, verdict: 'blocked' })) return;
+  const { result, runDir } = run;
+  const scene = sceneOf(run, 'impossible-latency');
+  record('性能 bug 汇总', result.summary.perfLoads === 1
+    && result.summary.perfErrors === 0, JSON.stringify({
+    perfLoads: result.summary.perfLoads,
+    perfErrors: result.summary.perfErrors,
+  }));
+  record('性能 bug 检查失败', checkOf(scene, '故意设置不可能的 p95 阈值')?.status === 'fail'
+    && checkOf(scene, '压测「impossible」至少有一个成功请求')?.status === 'pass');
+  record('性能 bug 原因', (result.reasons ?? []).some((reason) =>
+    reason.includes('[impossible-latency]') && reason.includes('故意设置不可能的 p95 阈值')),
+  (result.reasons ?? []).join('；'));
+  const artifact = await readJson(path.join(runDir, result.artifacts.perfLoads[0]));
+  record('性能 bug 证据', artifact.success > 0 && artifact.stats.p95 >= 0
+    && artifact.samples.length > 0, JSON.stringify({ p95: artifact.stats.p95 }));
+}
+
+async function scenarioPerfNotisolated(config) {
+  const run = await runConfig('acceptance-perf-notisolated', config);
+  if (!recordBasics('性能未隔离', run, { exit: 1, verdict: 'needs_review' })) return;
+  const { result, output } = run;
+  record('性能未隔离降级原因', (result.reasons ?? []).some((reason) =>
+    reason.includes('压测未标记 perf.isolated=true')), (result.reasons ?? []).join('；'));
+  record('性能未隔离场景', result.scenes?.length === 1
+    && result.scenes[0].verdict === 'needs_review'
+    && result.scenes[0].checks.every((check) => check.status === 'pass'),
+  (result.scenes ?? []).map((scene) => `${scene.name}:${scene.verdict}`).join(','));
+  record('性能未隔离控制台摘要', output.includes('结论：需复核'), tail(output, 300));
+}
+
+async function scenarioEmbeddedPass(config) {
+  const run = await runConfig('acceptance-embedded', config);
+  if (!recordBasics('嵌入式通过', run, { exit: 0, verdict: 'pass' })) return;
+  const { result, runDir, output } = run;
+  const scene = sceneOf(run, 'protocol-session');
+  record('嵌入式适配器声明', result.type === 'embedded'
+    && result.adapter?.id === 'embedded'
+    && result.adapter?.name === '嵌入式适配器'
+    && result.adapter?.reliability === 'medium-high'
+    && (result.adapter?.human_in_loop ?? []).length >= 3, JSON.stringify(result.adapter));
+  record('嵌入式帧汇总', result.summary.embeddedFrames === 3
+    && result.summary.embeddedFailures === 0, JSON.stringify({
+    embeddedFrames: result.summary.embeddedFrames,
+    embeddedFailures: result.summary.embeddedFailures,
+  }));
+  record('嵌入式自动检查', ['帧 #1「ping」符合协议与时限预期',
+    '帧 #2「read-temp」符合协议与时限预期',
+    '帧 #3「echo」符合协议与时限预期']
+    .every((description) => checkOf(scene, description)?.status === 'pass'));
+  record('嵌入式证据清单', result.artifacts?.embedded?.length === 1,
+    JSON.stringify(result.artifacts?.embedded));
+  const artifactPath = path.join(runDir, result.artifacts.embedded[0]);
+  record('嵌入式证据落盘', await fileSize(artifactPath) > 500, `${await fileSize(artifactPath)} 字节`);
+  if (await exists(artifactPath)) {
+    const artifact = await readJson(artifactPath);
+    record('嵌入式证据结构', artifact.schema_version === 'eyeguard.embedded/1'
+      && artifact.mode === 'simulation'
+      && artifact.transport === 'tcp'
+      && artifact.port === embeddedPort
+      && artifact.frames.length === 3
+      && artifact.frames.every((frame) => frame.status === 'ok' && frame.rttMs < 500)
+      && String(artifact.summary).includes('3 帧'), JSON.stringify({
+      mode: artifact.mode,
+      port: artifact.port,
+      summary: artifact.summary,
+    }));
+    const frameFiles = await Promise.all(
+      artifact.frames.map((frame) => exists(path.join(runDir, frame.artifact))),
+    );
+    record('嵌入式帧证据落盘', frameFiles.every(Boolean),
+      artifact.frames.map((frame) => frame.artifact).join(', '));
+  }
+  const md = await readFile(path.join(runDir, 'report.md'), 'utf8');
+  record('嵌入式 Markdown 报告', md.includes('嵌入式帧：3 帧（失败 0）')
+    && md.includes('#### 嵌入式证据')
+    && md.includes('仿真模式：3 帧'));
+  const html = await readFile(path.join(runDir, 'report.html'), 'utf8');
+  record('嵌入式 HTML 报告', html.includes('嵌入式证据') && html.includes('500ms'));
+  record('嵌入式控制台摘要', output.includes('结论：可发布') && output.includes('嵌入式帧：3 帧'),
+    tail(output, 300));
+}
+
+async function scenarioEmbeddedBug(config) {
+  const run = await runConfig('acceptance-embedded-bug', config);
+  if (!recordBasics('嵌入式 bug', run, { exit: 2, verdict: 'blocked' })) return;
+  const { result, runDir } = run;
+  const scene = sceneOf(run, 'timing-bug');
+  record('嵌入式 bug 汇总', result.summary.embeddedFrames === 1
+    && result.summary.embeddedFailures === 1, JSON.stringify({
+    embeddedFrames: result.summary.embeddedFrames,
+    embeddedFailures: result.summary.embeddedFailures,
+  }));
+  record('嵌入式 bug 检查失败', checkOf(scene, '所有帧应在时限内通过')?.status === 'fail'
+    && String(checkOf(scene, '帧 #1「slow-response」符合协议与时限预期')?.detail)
+      .includes('超过预期 100ms'));
+  record('嵌入式 bug 原因', (result.reasons ?? []).some((reason) =>
+    reason.includes('[timing-bug]') && reason.includes('超过预期 100ms')),
+  (result.reasons ?? []).join('；'));
+  const artifact = await readJson(path.join(runDir, result.artifacts.embedded[0]));
+  record('嵌入式 bug 证据', artifact.frames.length === 1
+    && artifact.frames[0].status === 'mismatch'
+    && artifact.frames[0].rttMs >= 100
+    && artifact.frames[0].expectWithinMs === 100, JSON.stringify(artifact.frames[0]));
+}
+
+async function scenarioEmbeddedLog(config) {
+  const run = await runConfig('acceptance-embedded-log', config);
+  if (!recordBasics('嵌入式日志', run, { exit: 1, verdict: 'needs_review' })) return;
+  const { result, runDir } = run;
+  record('嵌入式日志汇总', result.summary.embeddedFrames === 0
+    && result.summary.embeddedFailures === 0, JSON.stringify({
+    embeddedFrames: result.summary.embeddedFrames,
+  }));
+  record('嵌入式日志降级原因', (result.reasons ?? []).some((reason) =>
+    reason.includes('embedded.log 模式只保留日志证据')), (result.reasons ?? []).join('；'));
+  const artifact = await readJson(path.join(runDir, result.artifacts.embedded[0]));
+  record('嵌入式日志证据', artifact.mode === 'log'
+    && artifact.frames.length === 0
+    && artifact.logs.length === 1
+    && String(artifact.logs[0].text).includes('boot ok'), JSON.stringify({
+    mode: artifact.mode,
+    logs: artifact.logs?.map((log) => log.path),
+  }));
+  const md = await readFile(path.join(runDir, 'report.md'), 'utf8');
+  record('嵌入式日志 Markdown 报告', md.includes('embedded.log 模式只保留日志证据')
+    && md.includes('日志包含启动记录'));
+}
+
+async function scenarioCleanup() {
+  record(`端口 ${perfPort} 未残留`, (await isPortOpen(perfPort)) === false);
+  record(`端口 ${embeddedPort} 未残留`, (await isPortOpen(embeddedPort)) === false);
+}
+
+async function main() {
+  if (await isPortOpen(perfPort) || await isPortOpen(embeddedPort)) {
+    throw new Error(`端口 ${perfPort}/${embeddedPort} 已被占用；请先停止相关服务再跑验收`);
+  }
+  let configs;
+  try {
+    configs = await prepare();
+    await scenarioRegistry();
+    await scenarioShippedDemos();
+    await scenarioRejections(configs);
+    await scenarioLibraryPass(configs.libraryPass);
+    await scenarioLibraryBug(configs.libraryBug);
+    await scenarioLibraryNoreport(configs.libraryNoreport);
+    await scenarioPerfPass(configs.perfPass);
+    await scenarioPerfBug(configs.perfBug);
+    await scenarioPerfNotisolated(configs.perfNotisolated);
+    await scenarioEmbeddedPass(configs.embeddedPass);
+    await scenarioEmbeddedBug(configs.embeddedBug);
+    await scenarioEmbeddedLog(configs.embeddedLog);
+    await scenarioCleanup();
+  } finally {
+    await sleep(300);
+  }
+
+  console.log('');
+  console.log(`验收结果：${checks.length - failed}/${checks.length} 通过`);
+  if (failed > 0) {
+    console.log('失败项：');
+    for (const check of checks.filter((item) => !item.ok)) {
+      console.log(`- ${check.name}${check.detail ? `：${check.detail}` : ''}`);
+    }
+    process.exitCode = 1;
+  }
+}
+
+main().catch(async (error) => {
+  console.error(`验收中断：${error.stack ?? error.message}`);
+  process.exitCode = 2;
+});

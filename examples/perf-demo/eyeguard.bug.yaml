@@ -1,0 +1,24 @@
+project: perf-demo-bug
+type: perf
+base_url: http://127.0.0.1:5210
+start_command: node server.mjs
+ready_wait_ms: 5000
+
+perf:
+  isolated: true
+  duration_ms: 800
+  concurrency: 3
+  warmup_ms: 100
+  method: GET
+  path: /
+
+scenes:
+  - name: impossible-latency
+    actions:
+      - load:
+          name: impossible
+          path: /
+    checks:
+      - type: metric
+        expr: "p95Ms < 0.001"
+        description: "故意设置不可能的 p95 阈值"

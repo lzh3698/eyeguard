@@ -19,6 +19,8 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
   const issueCount = result.summary.deterministicFailures
     + result.summary.apiRequestFailures
     + result.summary.cliFailures
+    + result.summary.libraryFailures
+    + result.summary.embeddedFailures
     + result.summary.consoleErrors
     + result.summary.networkFailures
     + result.summary.uncompiled
@@ -35,6 +37,20 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
   }
   if (result.summary.cliExecs > 0) {
     lines.push(`CLI 执行：${result.summary.cliExecs} 次（失败 ${result.summary.cliFailures}）`);
+  }
+  if (result.summary.libraryRuns > 0) {
+    lines.push(`库运行：${result.summary.libraryRuns} 次（失败 ${result.summary.libraryFailures}）`);
+  }
+  if (result.summary.perfLoads > 0) {
+    const p95 = result.summary.perfP95Ms === undefined ? '-' : `${result.summary.perfP95Ms}ms`;
+    lines.push(
+      `压测：${result.summary.perfLoads} 轮 · 失败请求 ${result.summary.perfErrors} · 最高 p95 ${p95}`,
+    );
+  }
+  if (result.summary.embeddedFrames > 0) {
+    lines.push(
+      `嵌入式帧：${result.summary.embeddedFrames} 帧（失败 ${result.summary.embeddedFailures}）`,
+    );
   }
   if (result.explore) {
     const statusLabel = {
@@ -113,6 +129,15 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
   }
   for (const exec of result.artifacts.executions ?? []) {
     lines.push(`执行产物：${path.join(runDir, exec)}`);
+  }
+  for (const report of result.artifacts.libraryReports ?? []) {
+    lines.push(`库报告：${path.join(runDir, report)}`);
+  }
+  for (const load of result.artifacts.perfLoads ?? []) {
+    lines.push(`压测产物：${path.join(runDir, load)}`);
+  }
+  for (const embedded of result.artifacts.embedded ?? []) {
+    lines.push(`嵌入式产物：${path.join(runDir, embedded)}`);
   }
   const hasTemporal = result.scenes.some((scene) => scene.temporal);
   const recordingErrors = result.scenes.filter((scene) => scene.recording?.status === 'error').length

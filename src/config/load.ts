@@ -16,11 +16,14 @@ import type {
   CriticDesignRulesConfig,
   DesktopConfig,
   DiffConfig,
+  EmbeddedConfig,
   EngineConfig,
   ExplorerConfig,
   GameConfig,
   GateConfig,
   IgnoreRegion,
+  LibraryConfig,
+  PerfConfig,
   ProjectType,
   RecordConfig,
   RiskBudgetConfig,
@@ -258,6 +261,95 @@ function parseCli(value: unknown): CliConfig {
   };
 }
 
+function parseLibrary(value: unknown): LibraryConfig {
+  const obj = isObject(value) ? value : {};
+  return {
+    cwd: optionalString(obj.cwd, 'library.cwd'),
+    env: parseStringMap(obj.env, 'library.env'),
+    timeoutMs: obj.timeout_ms === undefined
+      ? 120000
+      : asInt(obj.timeout_ms, 'library.timeout_ms', 100, 600000),
+    testCommand: optionalString(obj.test_command, 'library.test_command'),
+    reportPath: optionalString(obj.report_path, 'library.report_path'),
+  };
+}
+
+function parsePerf(value: unknown, required: boolean): PerfConfig {
+  const obj = isObject(value) ? value : {};
+  const method = (optionalString(obj.method, 'perf.method') ?? 'GET').toUpperCase();
+  if (!HTTP_METHODS.includes(method)) {
+    throw new ConfigError(`perf.method 不支持 ${method}（可用：${HTTP_METHODS.join('、')}）`);
+  }
+  const perf: PerfConfig = {
+    isolated: obj.isolated === undefined ? false : asBool(obj.isolated, 'perf.isolated'),
+    allowOnProduction: obj.allow_on_production === undefined
+      ? false
+      : asBool(obj.allow_on_production, 'perf.allow_on_production'),
+    durationMs: obj.duration_ms === undefined
+      ? 5000
+      : asInt(obj.duration_ms, 'perf.duration_ms', 100, 300000),
+    concurrency: obj.concurrency === undefined
+      ? 5
+      : asInt(obj.concurrency, 'perf.concurrency', 1, 50),
+    warmupMs: obj.warmup_ms === undefined
+      ? 500
+      : asInt(obj.warmup_ms, 'perf.warmup_ms', 0, 60000),
+    timeoutMs: obj.timeout_ms === undefined
+      ? 3000
+      : asInt(obj.timeout_ms, 'perf.timeout_ms', 100, 60000),
+    method,
+    path: optionalString(obj.path, 'perf.path') ?? '/',
+    headers: parseStringMap(obj.headers, 'perf.headers'),
+    maxSamples: obj.max_samples === undefined
+      ? 2000
+      : asInt(obj.max_samples, 'perf.max_samples', 0, 20000),
+    metricsPath: optionalString(obj.metrics_path, 'perf.metrics_path'),
+  };
+  if (required && perf.isolated && perf.allowOnProduction) {
+    throw new ConfigError('perf.isolated=true 与 perf.allow_on_production=true 不应同时设置；隔离环境不应指向生产');
+  }
+  return perf;
+}
+
+function parseEmbedded(value: unknown, required: boolean): EmbeddedConfig {
+  const obj = isObject(value) ? value : {};
+  const modeRaw = optionalString(obj.mode, 'embedded.mode') ?? 'simulation';
+  if (modeRaw !== 'simulation' && modeRaw !== 'log' && modeRaw !== 'hil') {
+    throw new ConfigError('embedded.mode 只支持 simulation 或 log（hil 在 P3 提供）');
+  }
+  if (modeRaw === 'hil') {
+    throw new ConfigError('embedded.mode: hil 在 P3 提供；当前支持 simulation（TCP 仿真）与 log（纯日志，只进需复核）');
+  }
+  const transportRaw = optionalString(obj.transport, 'embedded.transport') ?? 'tcp';
+  if (transportRaw !== 'tcp') {
+    throw new ConfigError('embedded.transport 目前只支持 tcp');
+  }
+  const logsRaw = obj.logs === undefined ? [] : obj.logs;
+  if (!Array.isArray(logsRaw)) throw new ConfigError('embedded.logs 必须是字符串数组');
+  if (logsRaw.length > 20) throw new ConfigError('embedded.logs 最多 20 项');
+  const logs = logsRaw.map((item, i) => asString(item, `embedded.logs[${i}]`));
+  const port = obj.port === undefined ? 0 : asInt(obj.port, 'embedded.port', 1, 65535);
+  if (required && modeRaw === 'simulation' && port === 0) {
+    throw new ConfigError('embedded.mode=simulation 时必须配置 embedded.port');
+  }
+  if (required && modeRaw === 'log' && logs.length === 0) {
+    throw new ConfigError('embedded.mode=log 时必须配置至少一个 embedded.logs 文件');
+  }
+  return {
+    mode: modeRaw,
+    transport: 'tcp',
+    host: optionalString(obj.host, 'embedded.host') ?? '127.0.0.1',
+    port,
+    timeoutMs: obj.timeout_ms === undefined
+      ? 1500
+      : asInt(obj.timeout_ms, 'embedded.timeout_ms', 100, 60000),
+    logs,
+    maxLogBytes: obj.max_log_bytes === undefined
+      ? 262144
+      : asInt(obj.max_log_bytes, 'embedded.max_log_bytes', 1024, 10485760),
+  };
+}
+
 function parseDesktop(value: unknown, required: boolean): DesktopConfig {
   const obj = isObject(value) ? value : {};
   const windowTitle = optionalString(obj.window_title, 'desktop.window_title');
@@ -300,7 +392,7 @@ function parseGame(value: unknown, type: ProjectType): GameConfig {
   const traversal = isObject(obj.traversal) ? obj.traversal : {};
   if (dimension === '3d') {
     if (traversal.script_paths !== undefined || traversal.navmesh_random !== undefined) {
-      throw new ConfigError('3D 导航网格游历与脚本路径在 P2 实现；当前 game3d 仅支持探针、截图与视觉检查');
+      throw new ConfigError('3D 导航网格游历与脚本路径在后续阶段提供；当前 game3d 仅支持探针、截图与视觉检查');
     }
   }
   const keys = isObject(traversal.keys) ? traversal.keys : {};
@@ -688,6 +780,83 @@ function parseExecAction(value: unknown, label: string): ActionConfig {
   };
 }
 
+function parseLibraryRunAction(value: unknown, label: string): ActionConfig {
+  if (typeof value === 'string') {
+    return { kind: 'library_run', command: asString(value, label) };
+  }
+  const obj = asObject(value, label);
+  return {
+    kind: 'library_run',
+    name: optionalString(obj.name, `${label}.name`),
+    command: optionalString(obj.command, `${label}.command`),
+    cwd: optionalString(obj.cwd, `${label}.cwd`),
+    reportPath: optionalString(obj.report_path, `${label}.report_path`),
+    ...(obj.timeout_ms === undefined
+      ? {}
+      : { timeoutMs: asInt(obj.timeout_ms, `${label}.timeout_ms`, 100, 600000) }),
+  };
+}
+
+function parsePerfLoadAction(value: unknown, label: string): ActionConfig {
+  if (typeof value === 'string') {
+    return { kind: 'load', path: asString(value, label) };
+  }
+  if (typeof value === 'number') {
+    return { kind: 'load', durationMs: asInt(value, label, 100, 300000) };
+  }
+  const obj = asObject(value, label);
+  const method = optionalString(obj.method, `${label}.method`);
+  if (method !== undefined) {
+    const upper = method.toUpperCase();
+    if (!HTTP_METHODS.includes(upper)) {
+      throw new ConfigError(`${label}.method 不支持 ${upper}（可用：${HTTP_METHODS.join('、')}）`);
+    }
+  }
+  return {
+    kind: 'load',
+    name: optionalString(obj.name, `${label}.name`),
+    path: optionalString(obj.path, `${label}.path`),
+    ...(method === undefined ? {} : { method: method.toUpperCase() }),
+    ...(obj.duration_ms === undefined
+      ? {}
+      : { durationMs: asInt(obj.duration_ms, `${label}.duration_ms`, 100, 300000) }),
+    ...(obj.concurrency === undefined
+      ? {}
+      : { concurrency: asInt(obj.concurrency, `${label}.concurrency`, 1, 50) }),
+  };
+}
+
+function parseEmbeddedFrameAction(value: unknown, label: string): ActionConfig {
+  if (typeof value === 'string') {
+    return { kind: 'frame', send: asString(value, label) };
+  }
+  const obj = asObject(value, label);
+  let send: string;
+  if (obj.send_json !== undefined) {
+    if (obj.send !== undefined) {
+      throw new ConfigError(`${label}.send 与 ${label}.send_json 只能二选一`);
+    }
+    send = JSON.stringify(obj.send_json);
+  } else {
+    send = asString(obj.send, `${label}.send`);
+  }
+  return {
+    kind: 'frame',
+    name: optionalString(obj.name, `${label}.name`),
+    send,
+    ...(obj.expect_json === undefined ? {} : { expectJson: obj.expect_json }),
+    ...(obj.expect_text === undefined
+      ? {}
+      : { expectText: asString(obj.expect_text, `${label}.expect_text`) }),
+    ...(obj.expect_within_ms === undefined
+      ? {}
+      : { expectWithinMs: asInt(obj.expect_within_ms, `${label}.expect_within_ms`, 1, 60000) }),
+    ...(obj.timeout_ms === undefined
+      ? {}
+      : { timeoutMs: asInt(obj.timeout_ms, `${label}.timeout_ms`, 100, 60000) }),
+  };
+}
+
 function parseAction(raw: unknown, index: number): ActionConfig {
   const label = `scenes.actions[${index}]`;
   const obj = asObject(raw, label);
@@ -719,6 +888,9 @@ function parseAction(raw: unknown, index: number): ActionConfig {
   }
   if ('request' in obj) return parseRequestAction(obj.request, `${label}.request`);
   if ('exec' in obj) return parseExecAction(obj.exec, `${label}.exec`);
+  if ('library_run' in obj) return parseLibraryRunAction(obj.library_run, `${label}.library_run`);
+  if ('load' in obj) return parsePerfLoadAction(obj.load, `${label}.load`);
+  if ('frame' in obj) return parseEmbeddedFrameAction(obj.frame, `${label}.frame`);
   if ('frames' in obj) {
     if (typeof obj.frames === 'number') {
       return { kind: 'frames', count: asInt(obj.frames, `${label}.frames`, 2, 10) };
@@ -839,8 +1011,17 @@ function validateAdapterScenes(type: ProjectType, scenes: SceneConfig[]): void {
         if (action.kind === 'exec') {
           throw new ConfigError(`${where} 是 exec 动作，仅 cli 适配器支持（当前 type: ${type}）`);
         }
+        if (action.kind === 'library_run') {
+          throw new ConfigError(`${where} 是 library_run 动作，仅 library 适配器支持（当前 type: ${type}）`);
+        }
+        if (action.kind === 'load') {
+          throw new ConfigError(`${where} 是 load 动作，仅 perf 适配器支持（当前 type: ${type}）`);
+        }
+        if (action.kind === 'frame') {
+          throw new ConfigError(`${where} 是 frame 动作，仅 embedded 适配器支持（当前 type: ${type}）`);
+        }
         if (type === 'game3d' && action.kind === 'traverse') {
-          throw new ConfigError(`${where} 是 3D 游历动作，导航网格游历在 P2 实现；当前请使用 probe / screenshot / vision 检查`);
+          throw new ConfigError(`${where} 是 3D 游历动作，导航网格游历在后续阶段提供；当前请使用 probe / screenshot / vision 检查`);
         }
         return;
       }
@@ -859,12 +1040,21 @@ function validateAdapterScenes(type: ProjectType, scenes: SceneConfig[]): void {
       if (type === 'cli' && action.kind !== 'exec' && action.kind !== 'wait') {
         throw new ConfigError(`${where} 不属于 cli 适配器（仅支持 exec / wait）`);
       }
+      if (type === 'library' && action.kind !== 'library_run' && action.kind !== 'wait') {
+        throw new ConfigError(`${where} 不属于 library 适配器（仅支持 library_run / wait）`);
+      }
+      if (type === 'perf' && action.kind !== 'load' && action.kind !== 'wait') {
+        throw new ConfigError(`${where} 不属于 perf 适配器（仅支持 load / wait）`);
+      }
+      if (type === 'embedded' && action.kind !== 'frame' && action.kind !== 'wait') {
+        throw new ConfigError(`${where} 不属于 embedded 适配器（仅支持 frame / wait）`);
+      }
     });
     scene.checks.forEach((check, index) => {
       const where = `场景「${scene.name}」的检查项 ${index + 1}`;
       if (isBrowser) {
         if (check.type === 'protocol' || check.type === 'metric') {
-          throw new ConfigError(`${where} 使用 ${check.type} 检查，仅 api/cli 适配器支持（当前 type: ${type}）`);
+          throw new ConfigError(`${where} 使用 ${check.type} 检查，仅 api/cli/library/perf/embedded 适配器支持（当前 type: ${type}）`);
         }
         return;
       }
@@ -919,11 +1109,14 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
     'game-2d': 'game2d',
     game3d: 'game3d',
     'game-3d': 'game3d',
+    library: 'library',
+    perf: 'perf',
+    embedded: 'embedded',
   };
   const type = TYPE_ALIASES[typeRaw.toLowerCase()];
   if (!type) {
     throw new ConfigError(
-      `type 只支持 web、api、cli、desktop、game2d（game-2d）、game3d（game-3d），当前为 ${typeRaw}`,
+      `type 只支持 web、api、cli、desktop、game2d（game-2d）、game3d（game-3d）、library、perf、embedded，当前为 ${typeRaw}`,
     );
   }
   const adapterRaw = optionalString(raw.adapter, 'adapter');
@@ -943,15 +1136,22 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
     } catch {
       throw new ConfigError('base_url 必须是合法的 http(s) 或 file URL');
     }
-  } else if (type === 'api') {
+  } else if (type === 'api' || type === 'perf') {
+    if (type === 'perf' && !baseUrlRaw) {
+      throw new ConfigError('type: perf 时必须提供 base_url（压测目标的根地址）');
+    }
     baseUrl = baseUrlRaw ?? '';
     assertHttpUrl(baseUrlRaw, 'base_url');
   } else {
     if (baseUrlRaw) {
+      const hints: Partial<Record<ProjectType, string>> = {
+        desktop: '请通过 start_command 启动应用并在 desktop.window_title 中匹配窗口',
+        cli: '命令请在 exec 动作中指定',
+        library: '测试命令请在 library_run 动作中指定',
+        embedded: '仿真地址请在 embedded.host / embedded.port 中配置',
+      };
       throw new ConfigError(
-        type === 'desktop'
-          ? 'type: desktop 不使用 base_url；请通过 start_command 启动应用并在 desktop.window_title 中匹配窗口'
-          : 'type: cli 不使用 base_url；命令请在 exec 动作中指定',
+        `type: ${type} 不使用 base_url；${hints[type] ?? '请移除 base_url'}`,
       );
     }
     baseUrl = '';
@@ -961,7 +1161,7 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
   if (type !== 'web') {
     const unsupported: string[] = [];
     if (explorer.enabled) {
-      throw new ConfigError('自主探索目前仅 web 适配器支持；游戏/桌面探索在 P2 实现');
+      throw new ConfigError('自主探索目前仅 web 适配器支持；游戏/桌面/库/嵌入式探索在后续阶段提供');
     }
     if (raw.vision !== undefined && isObject(raw.vision) && raw.vision.enabled === true) {
       unsupported.push('vision');
@@ -977,7 +1177,7 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
     const blocked = unsupported.filter((item) => !allowed.includes(item));
     if (blocked.length > 0) {
       throw new ConfigError(
-        `${blocked.join('、')} 不支持当前适配器（type: ${type}）；${type === 'desktop' ? '桌面录屏在 P2 实现' : '请移除相关配置'}`,
+        `${blocked.join('、')} 不支持当前适配器（type: ${type}）；${type === 'desktop' ? '桌面录屏在后续阶段提供' : '请移除相关配置'}`,
       );
     }
     if (type === 'cli' && typeof raw.start_command === 'string' && raw.start_command.trim() !== '') {
@@ -1006,10 +1206,39 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
 
   const api = parseApi(raw.api);
   const cli = parseCli(raw.cli);
+  const library = parseLibrary(raw.library);
+  const perf = parsePerf(raw.perf, type === 'perf');
+  const embedded = parseEmbedded(raw.embedded, type === 'embedded');
   const desktop = parseDesktop(raw.desktop, type === 'desktop');
   const game = parseGame(raw.game, type);
   if (!isBrowser && game.probeChecks.length > 0) {
     throw new ConfigError('game.probe_checks 仅 web / game2d / game3d 适配器支持（当前项目不是游戏页面）');
+  }
+  if (type === 'perf' && !perf.allowOnProduction && !isLocalUrl(baseUrl)) {
+    throw new ConfigError(
+      `perf base_url「${baseUrl}」不是本机地址；性能压测默认禁止指向非本地环境，确需运行时设置 perf.allow_on_production: true`,
+    );
+  }
+  if (type === 'library') {
+    for (const scene of scenes) {
+      for (const [index, action] of scene.actions.entries()) {
+        if (action.kind === 'library_run' && !action.command && !library.testCommand) {
+          throw new ConfigError(
+            `场景「${scene.name}」的动作 ${index + 1} 是 library_run，但没有 command；请在动作中填写 command 或配置 library.test_command`,
+          );
+        }
+      }
+    }
+  }
+  if (type === 'embedded' && embedded.mode === 'log') {
+    for (const scene of scenes) {
+      const frameIndex = scene.actions.findIndex((action) => action.kind === 'frame');
+      if (frameIndex >= 0) {
+        throw new ConfigError(
+          `场景「${scene.name}」的动作 ${frameIndex + 1} 是 frame，但 embedded.mode=log 不建立协议连接；请改用 simulation 模式`,
+        );
+      }
+    }
   }
   if (type === 'api' && !baseUrl && !api.baseUrl) {
     for (const scene of scenes) {
@@ -1048,6 +1277,9 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
     game,
     api,
     cli,
+    library,
+    perf,
+    embedded,
     desktop,
     gate: parseGate(raw.gate),
     vision,
@@ -1060,13 +1292,13 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
   };
 }
 
-export const CONFIG_TEMPLATE = `# 火眼 EyeGuard 配置（统一门禁内核 + Web/API/CLI/Desktop/游戏适配器）
+export const CONFIG_TEMPLATE = `# 火眼 EyeGuard 配置（统一门禁内核 + Web/API/CLI/Desktop/游戏/库/性能/嵌入式适配器）
 # 运行：eyeguard run <project> --config <本文件>
 # 探索：eyeguard explore <project> --config <本文件> --budget 10m --max-steps 30
 # 混沌：eyeguard explore <project> --config <本文件> --chaos
 # 适配器：eyeguard adapters 查看能力、可靠性与人工介入点
 project: my-project
-type: web                # web | api | cli | desktop | game2d（game-2d）| game3d（game-3d）
+type: web                # web | api | cli | desktop | game2d（game-2d）| game3d（game-3d）| library | perf | embedded
 base_url: http://127.0.0.1:5173
 # start_command: npm run dev
 ready_wait_ms: 5000
@@ -1113,7 +1345,7 @@ engine:                       # 引擎探针：游戏必须有探针，Web 页�
 game:
   dimension: 2d               # game3d 固定为 3d；其余类型为 2d
   probe_checks: []            # 全局探针断言，如 "player.visible === true"
-  traversal:                  # 仅 2D；3D 导航网格游历在 P2 实现
+  traversal:                  # 仅 2D；3D 导航网格游历在后续阶段提供
     step_timeout_ms: 1200     # 每次按键后等待角色移动的时间
     keys: { up: ArrowUp, down: ArrowDown, left: ArrowLeft, right: ArrowRight }
     script_paths: []          # 例：{ name: main-route, waypoints: [[1,1],[5,1],[5,4]] }
@@ -1124,6 +1356,37 @@ game:
 #   process_name: notepad       # 进程名（不含 .exe），用于崩溃与响应检测
 #   logs: [demo.log]            # 相对配置文件目录的日志文件，供 logText()/logHasError() 断言
 #   timeout_ms: 8000            # 等待窗口出现的超时
+
+# 库适配器（type: library）：
+# library:
+#   test_command: npm test -- --reporter=json > report.json
+#   report_path: report.json    # 相对 cwd 的 JSON 报告；缺失/非法 JSON 自动判失败
+#   cwd: .
+#   env: {}
+#   timeout_ms: 120000
+
+# 性能适配器（type: perf）：
+# perf:
+#   isolated: true              # 必须显式标记隔离环境，否则结论最高只到需复核
+#   duration_ms: 5000
+#   concurrency: 5
+#   warmup_ms: 500
+#   method: GET
+#   path: /
+#   headers: {}
+#   metrics_path: /metrics      # 可选：压测后读取 JSON 指标端点
+#   max_samples: 2000
+#   allow_on_production: false  # 非本机 base_url 默认拒绝压测
+
+# 嵌入式适配器（type: embedded）：
+# embedded:
+#   mode: simulation            # simulation（TCP 仿真）| log（纯日志，只进需复核）；hil 在 P3 提供
+#   transport: tcp
+#   host: 127.0.0.1
+#   port: 5300
+#   timeout_ms: 1500
+#   logs: [device.log]          # 可选：设备日志，供 logText 断言
+#   max_log_bytes: 262144
 
 gate:
   allow_unknown: false        # 视觉引擎未执行等无法评估的 unknown：false 阻断，true 降为需复核
@@ -1220,6 +1483,9 @@ scenes:
       # - traverse:           # 2D 瓦片网格游历
       #     mode: path
       #     path: main-route
+      # - library_run: npm test
+      # - load: { path: /, duration_ms: 3000, concurrency: 4 }
+      # - frame: { send_json: { cmd: ping }, expect_json: { ok: true }, expect_within_ms: 500 }
     checks:
       - type: deterministic
         expr: "document.querySelector('h1') !== null"

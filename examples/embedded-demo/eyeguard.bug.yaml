@@ -1,0 +1,22 @@
+project: embedded-demo-bug
+type: embedded
+start_command: node device-sim.mjs 5211
+ready_wait_ms: 400
+
+embedded:
+  mode: simulation
+  port: 5211
+  timeout_ms: 1500
+
+scenes:
+  - name: timing-bug
+    actions:
+      - frame:
+          name: slow-response
+          send_json: { cmd: slow }
+          expect_json: { ok: true, slow: true }
+          expect_within_ms: 100
+    checks:
+      - type: protocol
+        expr: "framesFailed === 0"
+        description: "所有帧应在时限内通过"

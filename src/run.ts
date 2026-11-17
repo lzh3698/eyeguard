@@ -1106,7 +1106,7 @@ export async function runProject(
     fatalReasons.push(`找不到场景：${options.sceneName}`);
   }
   if (options.exploreOnly && config.type !== 'web') {
-    fatalReasons.push('自主探索目前仅支持 web 适配器（游戏/桌面探索在 P2 实现）');
+    fatalReasons.push('自主探索目前仅支持 web 适配器（游戏/桌面探索在后续阶段提供）');
   }
   if (options.exploreOnly && config.type === 'web' && !config.explorer.enabled) {
     fatalReasons.push('explorer 未启用：请先在配置中设置 explorer.enabled=true');
@@ -1433,6 +1433,33 @@ export async function runProject(
       (sum, scene) => sum + (scene.executions?.filter((record) => record.error !== undefined).length ?? 0),
       0,
     ),
+    libraryRuns: sceneResults.reduce((sum, scene) => sum + (scene.libraryRuns?.length ?? 0), 0),
+    libraryFailures: sceneResults.reduce(
+      (sum, scene) => sum
+        + (scene.libraryRuns?.filter(
+          (record) => record.error !== undefined || record.exitCode !== 0,
+        ).length ?? 0),
+      0,
+    ),
+    perfLoads: sceneResults.reduce((sum, scene) => sum + (scene.perfLoads?.length ?? 0), 0),
+    perfErrors: sceneResults.reduce(
+      (sum, scene) => sum + (scene.perfLoads?.reduce((count, record) => count + record.failure, 0) ?? 0),
+      0,
+    ),
+    perfP95Ms: (() => {
+      const loads = sceneResults.flatMap((scene) => scene.perfLoads ?? []);
+      if (loads.length === 0) return undefined;
+      return Math.max(...loads.map((record) => record.p95Ms));
+    })(),
+    embeddedFrames: sceneResults.reduce(
+      (sum, scene) => sum + (scene.embedded?.frames.length ?? 0),
+      0,
+    ),
+    embeddedFailures: sceneResults.reduce(
+      (sum, scene) => sum
+        + (scene.embedded?.frames.filter((frame) => frame.status !== 'ok').length ?? 0),
+      0,
+    ),
   };
 
   const reasons: string[] = [...fatalReasons, ...gateReasons];
@@ -1444,7 +1471,7 @@ export async function runProject(
   }
 
   const result: RunResult = {
-    schemaVersion: 'eyeguard.p1-adapters/1',
+    schemaVersion: 'eyeguard.p2-adapters/1',
     runId,
     project: config.project,
     type: config.type,
@@ -1505,6 +1532,21 @@ export async function runProject(
       ...(sceneResults.some((scene) => (scene.executions?.length ?? 0) > 0)
         ? {
           executions: sceneResults.flatMap((scene) => (scene.executions ?? []).map((item) => item.artifact)),
+        }
+        : {}),
+      ...(sceneResults.some((scene) => (scene.libraryRuns?.length ?? 0) > 0)
+        ? {
+          libraryReports: sceneResults.flatMap((scene) => (scene.libraryRuns ?? []).map((item) => item.artifact)),
+        }
+        : {}),
+      ...(sceneResults.some((scene) => (scene.perfLoads?.length ?? 0) > 0)
+        ? {
+          perfLoads: sceneResults.flatMap((scene) => (scene.perfLoads ?? []).map((item) => item.artifact)),
+        }
+        : {}),
+      ...(sceneResults.some((scene) => scene.embedded !== undefined)
+        ? {
+          embedded: sceneResults.flatMap((scene) => (scene.embedded ? [scene.embedded.artifact] : [])),
         }
         : {}),
       ...(explore

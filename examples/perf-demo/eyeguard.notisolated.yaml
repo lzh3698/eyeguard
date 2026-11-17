@@ -1,0 +1,23 @@
+project: perf-demo-notisolated
+type: perf
+base_url: http://127.0.0.1:5210
+start_command: node server.mjs
+ready_wait_ms: 5000
+
+perf:
+  isolated: false
+  duration_ms: 800
+  concurrency: 2
+  warmup_ms: 100
+  metrics_path: /metrics
+
+scenes:
+  - name: non-isolated
+    actions:
+      - load:
+          name: loose
+          path: /
+    checks:
+      - type: metric
+        expr: "errorRate === 0"
+        description: "错误率为 0"

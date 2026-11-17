@@ -1,0 +1,19 @@
+project: embedded-demo-log
+type: embedded
+
+embedded:
+  mode: log
+  logs: [device.log]
+  max_log_bytes: 262144
+
+scenes:
+  - name: log-only
+    actions:
+      - wait_ms: 50
+    checks:
+      - type: deterministic
+        expr: "logText.includes('boot ok')"
+        description: "日志包含启动记录"
+      - type: deterministic
+        expr: "logText.includes('ready for commands')"
+        description: "日志包含就绪记录"

@@ -1,0 +1,17 @@
+project: library-demo-noreport
+type: library
+
+library:
+  test_command: node test-runner.mjs --no-report
+  report_path: reports/library-report.json
+  timeout_ms: 60000
+
+scenes:
+  - name: missing-report
+    actions:
+      - library_run:
+          name: missing-report
+    checks:
+      - type: protocol
+        expr: "report !== undefined"
+        description: "应能读取测试报告"

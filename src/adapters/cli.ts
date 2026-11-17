@@ -92,7 +92,7 @@ function diffFiles(before: Map<string, string>, after: Map<string, string>): str
   return [...changed].sort();
 }
 
-function killTree(pid: number | undefined): void {
+export function killProcessTree(pid: number | undefined): void {
   if (!pid) return;
   if (process.platform === 'win32') {
     spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' })
@@ -106,7 +106,7 @@ function killTree(pid: number | undefined): void {
   }
 }
 
-function collectOutput(
+export function collectOutputStream(
   stream: NodeJS.ReadableStream | null,
   finish: (text: string, truncated: boolean) => void,
 ): void {
@@ -163,11 +163,11 @@ export async function executeCliCommand(
   let stderr = '';
   let stdoutTruncated = false;
   let stderrTruncated = false;
-  collectOutput(child.stdout, (text, truncated) => {
+  collectOutputStream(child.stdout, (text, truncated) => {
     stdout = text;
     stdoutTruncated = truncated;
   });
-  collectOutput(child.stderr, (text, truncated) => {
+  collectOutputStream(child.stderr, (text, truncated) => {
     stderr = text;
     stderrTruncated = truncated;
   });
@@ -175,7 +175,7 @@ export async function executeCliCommand(
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;
-    killTree(child.pid);
+    killProcessTree(child.pid);
   }, timeoutMs);
 
   const closed = await new Promise<{ code: number | null; signal: NodeJS.Signals | null; error?: Error }>((resolve) => {

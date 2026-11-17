@@ -58,8 +58,8 @@ function renderCapture(scene: SceneResult): string {
     lines.push(`- 快照：\`${scene.desktop.snapshot}\``);
     return lines.join('\n');
   }
-  if (scene.requests || scene.executions) {
-    return '（API/CLI 适配器不采集浏览器控制台与网络，协议结果见场景检查项与请求/执行序列）';
+  if (scene.requests || scene.executions || scene.libraryRuns || scene.perfLoads || scene.embedded) {
+    return '（该适配器不采集浏览器控制台与网络，协议/指标结果见场景检查项与适配器证据）';
   }
   const parts: string[] = [];
   parts.push(`- 控制台错误：${scene.capture.consoleErrors.length} 条`);
@@ -162,6 +162,63 @@ function renderAdapterEvidence(scene: SceneResult): string {
       lines.push(
         `| ${exec.index} | ${markdownCell(exec.name)} | ${markdownCell(truncate(exec.command, 100))} | ${exec.exitCode ?? 'null'}${exec.signal ? `（${exec.signal}）` : ''} | ${exec.durationMs}ms | ${changed} | \`${exec.artifact}\` |`,
       );
+    }
+    lines.push('');
+  }
+  if (scene.libraryRuns && scene.libraryRuns.length > 0) {
+    lines.push('#### 库测试运行序列');
+    lines.push('');
+    lines.push('| # | 名称 | 命令 | 退出码 | 耗时 | 报告 | 数据 |');
+    lines.push('| --- | --- | --- | --- | --- | --- | --- |');
+    for (const run of scene.libraryRuns) {
+      const report = run.reportError
+        ? markdownCell(run.reportError)
+        : run.report !== undefined ? '已解析' : '-';
+      lines.push(
+        `| ${run.index} | ${markdownCell(run.name)} | ${markdownCell(truncate(run.command, 100))} | ${run.exitCode ?? 'null'} | ${run.durationMs}ms | ${report} | \`${run.artifact}\` |`,
+      );
+    }
+    lines.push('');
+  }
+  if (scene.perfLoads && scene.perfLoads.length > 0) {
+    lines.push('#### 性能压测序列');
+    lines.push('');
+    lines.push('| # | 名称 | 方法 | URL | 请求 | 失败 | 错误率 | RPS | p50 | p95 | p99 | 数据 |');
+    lines.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+    for (const load of scene.perfLoads) {
+      lines.push(
+        `| ${load.index} | ${markdownCell(load.name)} | ${load.method} | ${markdownCell(truncate(load.url, 100))} | ${load.total} | ${load.failure} | ${formatPercent(load.errorRate)} | ${load.rps} | ${load.p50Ms}ms | ${load.p95Ms}ms | ${load.p99Ms}ms | \`${load.artifact}\` |`,
+      );
+    }
+    const metricErrors = scene.perfLoads.filter((load) => load.metricError);
+    for (const load of metricErrors) {
+      lines.push('');
+      lines.push(`- 指标端点失败（${load.name}）：${load.metricError}`);
+    }
+    lines.push('');
+  }
+  if (scene.embedded) {
+    lines.push('#### 嵌入式证据');
+    lines.push('');
+    lines.push(`- 模式：${scene.embedded.mode}${scene.embedded.transport ? ` · ${scene.embedded.transport}` : ''}`);
+    lines.push(`- 摘要：${scene.embedded.summary}`);
+    lines.push(`- 数据：\`${scene.embedded.artifact}\``);
+    if (scene.embedded.frames.length > 0) {
+      lines.push('');
+      lines.push('| # | 名称 | 发送 | 状态 | 往返 | 预期时限 | 数据 |');
+      lines.push('| --- | --- | --- | --- | --- | --- | --- |');
+      for (const frame of scene.embedded.frames) {
+        lines.push(
+          `| ${frame.index} | ${markdownCell(frame.name)} | ${markdownCell(truncate(frame.sent, 80))} | ${frame.status}${frame.error ? `：${markdownCell(truncate(frame.error, 120))}` : ''} | ${frame.rttMs ?? '-'}ms | ${frame.expectWithinMs ?? '-'}ms | \`${frame.artifact}\` |`,
+        );
+      }
+    }
+    if (scene.embedded.logs.length > 0) {
+      lines.push('');
+      lines.push('#### 嵌入式日志');
+      for (const log of scene.embedded.logs) {
+        lines.push(`- ${log.path}：${log.error ? log.error : `${log.text.length} 字符`}`);
+      }
     }
     lines.push('');
   }
@@ -568,6 +625,17 @@ export function renderMarkdown(result: RunResult): string {
   if (result.summary.cliExecs > 0) {
     lines.push(`- CLI 执行：${result.summary.cliExecs} 次（失败 ${result.summary.cliFailures}）`);
   }
+  if (result.summary.libraryRuns > 0) {
+    lines.push(`- 库运行：${result.summary.libraryRuns} 次（失败 ${result.summary.libraryFailures}）`);
+  }
+  if (result.summary.perfLoads > 0) {
+    lines.push(
+      `- 性能压测：${result.summary.perfLoads} 轮（失败请求 ${result.summary.perfErrors}，最高 p95 ${result.summary.perfP95Ms ?? '-'}ms）`,
+    );
+  }
+  if (result.summary.embeddedFrames > 0) {
+    lines.push(`- 嵌入式帧：${result.summary.embeddedFrames} 帧（失败 ${result.summary.embeddedFailures}）`);
+  }
   lines.push(`- 控制台错误：${result.summary.consoleErrors}`);
   lines.push(`- 网络失败：${result.summary.networkFailures}`);
   lines.push(`- 未编译检查项：${result.summary.uncompiled}`);
@@ -695,7 +763,7 @@ export function renderMarkdown(result: RunResult): string {
 
   lines.push('---');
   lines.push('');
-  lines.push('P0 适配器范围：统一门禁内核 + Web/API/CLI 适配器。Web 走浏览器与视觉链路；API/CLI 不启动浏览器，以协议/指标表达式与请求/执行产物取证，视觉、控制台、截图类检查标记为不适用。');
+  lines.push('适配器范围：统一门禁内核 + Web / API / CLI / 2D 游戏 / 3D 游戏 / 桌面 / 库 / 性能 / 嵌入式适配器。Web 与游戏走浏览器与视觉链路；API / CLI / 库 / 性能 / 嵌入式不启动浏览器，以协议、指标、请求与执行产物取证；桌面走 Windows UI Automation。视觉、控制台、截图类检查在不适用时标记为不适用。');
   lines.push('');
   lines.push('可发布 = 确定性/协议/指标检查全过 + Web 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 界面评审无中高严重度问题且评分不冲突 + 录屏成功且无帧间异常 + 覆盖率达标 + 风险预算内 + 探索无确定性异常、无自主发现；需复核 = 基线候选、差异超阈值、视觉冲突/unknown、界面评审低分或评分冲突、录屏失败、帧间异常、比对异常、自主发现异常、混沌发现、混沌预算耗尽或执行异常、探索预算耗尽或未完成；阻断 = 断言失败、协议/指标失败、请求/执行动作失败、Web 控制台/网络错误、未编译检查项、视觉一致高严重度失败、探索确定性异常/不变式失败、覆盖率不达标、风险预算熔断、运行失败。');
   lines.push('');

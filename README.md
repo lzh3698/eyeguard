@@ -1,8 +1,8 @@
 # 火眼 EyeGuard · 统一门禁内核 + 多适配器
 
-火眼是一个独立的验收 QA 工具：**统一的三态门禁内核**（可发布 / 需复核 / 阻断）+ **多适配器**（Web / API / CLI / 桌面 / 2D / 3D 游戏已可用，库 / 嵌入式 / 性能在后续阶段）。P0 完成确定性基线闭环与 API/CLI 适配器，P1 加入**视觉交叉投票、覆盖率门禁、风险预算、成本统计与 MCP Server**，P2-A 加入**AI 自主探索**，P2-B 加入**Composer 组合动作与混沌探索**，P2-C 加入**Critic 界面评审**，P2-D 加入**录屏与帧间异常检查**，P2-E 加入**引擎探针与 2D 游戏网格游历**，P1 适配器阶段加入**桌面窗口适配器（UI Automation）**与**2D/3D 游戏适配器**：
+火眼是一个独立的验收 QA 工具：**统一的三态门禁内核**（可发布 / 需复核 / 阻断）+ **多适配器**（Web / API / CLI / 桌面 / 2D / 3D 游戏 / 库 / 性能 / 嵌入式全部可用）。P0 完成确定性基线闭环与 API/CLI 适配器，P1 加入**视觉交叉投票、覆盖率门禁、风险预算、成本统计与 MCP Server**，P2-A 加入**AI 自主探索**，P2-B 加入**Composer 组合动作与混沌探索**，P2-C 加入**Critic 界面评审**，P2-D 加入**录屏与帧间异常检查**，P2-E 加入**引擎探针与 2D 游戏网格游历**，P2-F 加入**库 / 性能 / 嵌入式适配器**，P1 适配器阶段加入**桌面窗口适配器（UI Automation）**与**2D/3D 游戏适配器**：
 
-- 适配器路由：`type: web | api | cli | desktop | game2d | game3d`（也接受 `game-2d` / `game-3d` 别名）选择适配器，每个适配器声明输入、能力、限制、判定可靠性与人工介入点；
+- 适配器路由：`type: web | api | cli | desktop | game2d | game3d | library | perf | embedded`（也接受 `game-2d` / `game-3d` 别名）选择适配器，每个适配器声明输入、能力、限制、判定可靠性与人工介入点；
 - 页面确定性断言（表达式 + 内置短语）、控制台错误 / 未捕获异常、资源 404 / 网络请求失败、基线像素差异；
 - API 接口断言：请求序列、状态码、响应头、JSON 结构、业务字段、延迟 p95，产物保留请求/响应证据；
 - CLI 命令断言：退出码、stdout/stderr、执行时长、文件哈希变更与幂等性，产物保留执行证据；
@@ -19,10 +19,13 @@
 - 录屏与帧间检查：场景与探索过程可录 WebM，自动抽关键帧；`frames` 动作连续采帧，抓闪白/闪黑、突变与纯色帧，最高只进需复核；
 - 引擎探针：页面内 `window.__EYEGUARD_PROBE__` 或 HTTP 端点按需采集游戏状态快照；`probe` 动作落盘快照，`type: probe` 检查项对快照做断言；
 - 2D 网格游历：`traverse` 动作按随机或脚本路径驱动键盘走格子，检测卡死、走进墙里、走出地图与路径点不可达，证据截图与覆盖率自动落盘；
-- 3D 探针断言：对相机、骨骼挂载、材质加载、节点可见与动画状态做确定性校验；导航网格游历在 P2 实现；
+- 3D 探针断言：对相机、骨骼挂载、材质加载、节点可见与动画状态做确定性校验；导航网格游历在后续阶段提供；
+- 库适配器：执行测试命令并读取结构化 JSON 报告，自动检查退出码与报告可解析，陈旧报告会被判为旧产物；
+- 性能适配器：HTTP 并发压测与预热，输出 p50/p95/p99、吞吐、错误率、逐秒窗口与可选指标端点，未标记隔离时结论最高只到需复核；
+- 嵌入式适配器：TCP 文本行帧仿真，逐帧校验 JSON / 文本 / 往返时限并自动落盘证据；纯日志模式只作证据、最高只到需复核，HIL 在 P3 提供；
 - MCP 工具：`run_check` / `run_explore` / `get_report` / `approve_baseline` / `list_projects` / `list_adapters`。
 
-`eyeguard adapters` 与 MCP `list_adapters` 会列出全部适配器的可用状态、输入类型、能力、限制、判定可靠性与人工介入点。库/嵌入式/性能适配器尚未实现；对未实现的适配器，工具会明确标注“计划中”，不会假装支持。桌面适配器目前仅支持 Windows，3D 导航网格游历与桌面探索/录屏在 P2 提供。录屏需要 ffmpeg（PATH、Playwright 缓存或 `record.ffmpeg_path` 三选一），找不到时只降级为需复核，不会崩溃。
+`eyeguard adapters` 与 MCP `list_adapters` 会列出全部适配器的输入类型、能力、限制、判定可靠性与人工介入点。九类适配器均已可用；桌面适配器目前仅支持 Windows，3D 导航网格游历、桌面自主探索与桌面录屏在后续阶段提供，嵌入式 HIL 在 P3 提供。录屏需要 ffmpeg（PATH、Playwright 缓存或 `record.ffmpeg_path` 三选一），找不到时只降级为需复核，不会崩溃。
 
 ---
 
@@ -325,7 +328,7 @@ ffmpeg 会自动从 PATH 或 Playwright 缓存查找；也可以设置 `record.f
 | `?bug=material` | 装饰材质缺失、项圈/护甲变洋红线框 | `materials.status === 'ready' && materials.missing.length === 0` |
 | `?bug=camera` | 相机位置与 fov 非法、画面丢失 | `camera.valid === true && camera.visible === true` |
 
-`type: game2d` 与 `type: game3d` 行为一致地复用浏览器通道；3D 的 `traverse` 动作与 `game.traversal.script_paths` 在加载配置时会被明确拒绝（导航网格游历在 P2 实现），不会静默降级：
+`type: game2d` 与 `type: game3d` 行为一致地复用浏览器通道；3D 的 `traverse` 动作与 `game.traversal.script_paths` 在加载配置时会被明确拒绝（导航网格游历在后续阶段提供），不会静默降级：
 
 ```bat
 .\eyeguard.cmd run game2d-type-demo --config examples\game2d-site\eyeguard.game2d.yaml
@@ -333,16 +336,67 @@ ffmpeg 会自动从 PATH 或 Playwright 缓存查找；也可以设置 `record.f
 
 该配置把 P2-E 的 2D 演示切换为 `type: game2d`，脚本路径 7 步走完，断言与 `type: web` 时一致。
 
-### 1.14 一键验收
+### 1.14 跑库 / 性能 / 嵌入式适配器演示（P2-F）
+
+三个演示都是自包含的本地项目，不需要外部服务。
+
+**库适配器**（`examples/library-demo`）：`test-runner.mjs` 运行单元、属性、模糊与差分测试并写出 `reports/library-report.json`：
+
+```bat
+.\eyeguard.cmd run library-demo --config examples\library-demo\eyeguard.yaml
+```
+
+预期结果 **可发布**：退出码为 0、JSON 报告可解析，`report.failed === 0`、属性/模糊/差分全部通过、基准吞吐高于 10000 ops/s；证据落在 `scenes/test-suite/library/01-suite.json`（schema `eyeguard.library-run/1`）。故障与旧报告演示：
+
+```bat
+.\eyeguard.cmd run library-demo-bug --config examples\library-demo\eyeguard.bug.yaml
+.\eyeguard.cmd run library-demo-noreport --config examples\library-demo\eyeguard.noreport.yaml
+```
+
+`bug.yaml` 注入失败用例后退出码非 0，结论 **阻断**；`noreport.yaml` 的测试命令不写报告，若目录里残留上一次的报告，会被 mtime 检查识别为“报告文件早于本次运行，可能是旧产物”，同样 **阻断**，不会拿旧报告冒充新结果。
+
+**性能适配器**（`examples/perf-demo`）：本地 HTTP 服务提供 `/`、`/slow` 与 `/metrics`，配置在隔离环境标记 `perf.isolated: true` 后跑两轮压测（快接口与慢接口）：
+
+```bat
+.\eyeguard.cmd run perf-demo --config examples\perf-demo\eyeguard.yaml
+```
+
+预期结果 **可发布**：报告 p50/p95/p99、吞吐、错误率与逐秒窗口，指标端点采集到请求计数；证据落在 `scenes/<scene>/perf/NN-<name>.json`（schema `eyeguard.perf-load/1`）。演示失败与安全边界：
+
+```bat
+.\eyeguard.cmd run perf-demo-bug --config examples\perf-demo\eyeguard.bug.yaml
+.\eyeguard.cmd run perf-demo-notisolated --config examples\perf-demo\eyeguard.notisolated.yaml
+.\eyeguard.cmd run perf-demo-prod --config examples\perf-demo\eyeguard.prod.yaml
+```
+
+`bug.yaml` 把 p95 阈值设成不可能值，结论 **阻断**；`notisolated.yaml` 虽然检查全过，但结论最高只到 **需复核**，并明确写出原因；`prod.yaml` 指向非本机地址且未开 `allow_on_production`，在加载配置阶段就被拒绝，不会发出任何压测流量。
+
+**嵌入式适配器**（`examples/embedded-demo`）：`device-sim.mjs` 提供 TCP 文本行协议，支持 `ping`、`read`、`echo` 与故意慢 300ms 的 `slow`：
+
+```bat
+.\eyeguard.cmd run embedded-demo --config examples\embedded-demo\eyeguard.yaml
+```
+
+预期结果 **可发布**：3 帧的 JSON 结构与往返时限全部通过，协议检查还包含每帧自动生成的“符合协议与时限预期”；证据落在 `scenes/protocol-session/embedded/summary.json`（schema `eyeguard.embedded/1`）与逐帧文件。故障与模式边界：
+
+```bat
+.\eyeguard.cmd run embedded-demo-bug --config examples\embedded-demo\eyeguard.bug.yaml
+.\eyeguard.cmd run embedded-demo-log --config examples\embedded-demo\eyeguard.log.yaml
+.\eyeguard.cmd run embedded-demo-hil --config examples\embedded-demo\eyeguard.hil.yaml
+```
+
+`bug.yaml` 给 `slow` 帧设 100ms 时限，实际约 300ms，结论 **阻断**；`log.yaml` 不建立连接、只保留日志证据，检查全过也最高只到 **需复核**；`hil.yaml` 在加载配置时被拒绝（HIL 模式在 P3 提供）。
+
+### 1.15 一键验收
 
 ```bat
 .\eyeguard.cmd --version
 npm run acceptance
 ```
 
-（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`、`npm run acceptance:p2c`、`npm run acceptance:p2d`、`npm run acceptance:p2e`、`npm run acceptance:adapters`、`npm run acceptance:desktop-game3d`。
+（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`、`npm run acceptance:p2c`、`npm run acceptance:p2d`、`npm run acceptance:p2e`、`npm run acceptance:adapters`、`npm run acceptance:desktop-game3d`、`npm run acceptance:p2f`。
 
-`acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`），`acceptance:p2e` 使用游戏演示站点与本地 mock 探针服务（`scripts/mock-probe-server.mjs`），`acceptance:adapters` 使用 API 演示服务（端口 5204）与临时 CLI 工作目录，`acceptance:desktop-game3d` 使用 Windows UI Automation 桌面演示、3D/2D 游戏站点（端口 5206 / 5184）与 `.tmp` 临时副本，都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
+`acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`），`acceptance:p2e` 使用游戏演示站点与本地 mock 探针服务（`scripts/mock-probe-server.mjs`），`acceptance:adapters` 使用 API 演示服务（端口 5204）与临时 CLI 工作目录，`acceptance:desktop-game3d` 使用 Windows UI Automation 桌面演示、3D/2D 游戏站点（端口 5206 / 5184）与 `.tmp` 临时副本，`acceptance:p2f` 把库 / 性能 / 嵌入式的演示复制到 `.tmp` 后串行运行（性能 5212、嵌入式 5213），都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
 
 ---
 
@@ -351,8 +405,8 @@ npm run acceptance
 | 命令 | 作用 |
 | --- | --- |
 | `eyeguard init [--dir <dir>] [--force]` | 生成 `eyeguard.yaml` 与 `.eyeguard/` 目录 |
-| `eyeguard run <project> [--config <path>] [--scene <name>]` | 跑预设场景、出三态结论与报告（按 `type` 路由到 web / api / cli / desktop / game2d / game3d 适配器） |
-| `eyeguard adapters` | 列出适配器能力、限制、判定可靠性、人工介入点与可用状态 |
+| `eyeguard run <project> [--config <path>] [--scene <name>]` | 跑预设场景、出三态结论与报告（按 `type` 路由到 web / api / cli / desktop / game2d / game3d / library / perf / embedded 适配器） |
+| `eyeguard adapters` | 列出全部适配器的能力、限制、判定可靠性、人工介入点与可用状态 |
 | `eyeguard explore <project> [--budget 10m] [--max-steps 20] [--max-tokens 200000] [--chaos]` | AI 自主探索页面，可选 Composer / 混沌探索，输出状态图、Bug 单与报告 |
 | `eyeguard approve <run_id> <scene> [--force]` | 人工把某次运行的截图批准为新基线 |
 | `eyeguard report <run_id>` | 打印运行摘要与报告路径 |
@@ -365,7 +419,7 @@ npm run acceptance
 
 ## 3. 配置（统一门禁）
 
-`type` 决定适配器：`web` 使用浏览器采集，`api` 使用 HTTP 请求，`cli` 使用命令执行，`desktop` 使用 Windows UI Automation，`game2d` / `game3d` 在浏览器通道上启用引擎探针与（2D）网格游历。不同适配器的可用动作、检查类型与产物不同；`eyeguard adapters` 会打印完整声明。P0/P1 的字段全部保留，P2-A 新增 `explorer`，P2-B 新增 `explorer.chaos`，P2-C 新增 `critic`，P2-D 新增 `record`、`temporal` 与 `frames` 动作，P2-E 新增 `engine`、`game`、`probe`/`traverse` 动作与 `type: probe` 检查项，P0 适配器加入 `type: api | cli`、`protocol`/`metric` 检查项与 `api`/`cli` 配置块，P1 适配器加入 `type: desktop | game2d | game3d`、`desktop` 配置块与 3D 探针约定；`gate.risk_budget.max_autonomous_high_issues`、`max_chaos_high_issues` 与 `gate.coverage.required_states` 均已生效：
+`type` 决定适配器：`web` 使用浏览器采集，`api` 使用 HTTP 请求，`cli` 使用命令执行，`desktop` 使用 Windows UI Automation，`game2d` / `game3d` 在浏览器通道上启用引擎探针与（2D）网格游历，`library` 执行测试命令并读取 JSON 报告，`perf` 发 HTTP 并发压测，`embedded` 走 TCP 帧仿真或纯日志。不同适配器的可用动作、检查类型与产物不同；`eyeguard adapters` 会打印完整声明。P0/P1 的字段全部保留，P2-A 新增 `explorer`，P2-B 新增 `explorer.chaos`，P2-C 新增 `critic`，P2-D 新增 `record`、`temporal` 与 `frames` 动作，P2-E 新增 `engine`、`game`、`probe`/`traverse` 动作与 `type: probe` 检查项，P2-F 新增 `type: library | perf | embedded`、`library`/`perf`/`embedded` 配置块与 `library_run`/`load`/`frame` 动作，P0 适配器加入 `type: api | cli`、`protocol`/`metric` 检查项与 `api`/`cli` 配置块，P1 适配器加入 `type: desktop | game2d | game3d`、`desktop` 配置块与 3D 探针约定；`gate.risk_budget.max_autonomous_high_issues`、`max_chaos_high_issues` 与 `gate.coverage.required_states` 均已生效：
 
 ```yaml
 project: my-project
@@ -424,6 +478,35 @@ game:                          # P2-E 仅支持 2D 网格游戏
     script_paths:              # traverse 按名字引用；最多 100 个路径点
       - name: main-route
         waypoints: [[0, 0], [0, 3], [4, 3], [4, 1]]
+
+library:                       # P2-F 库适配器
+  test_command: npm test       # library_run 未写 command 时的默认命令
+  report_path: reports/report.json   # 结构化 JSON 报告；相对路径按 cwd 解析
+  cwd: .                       # 省略 = 配置文件所在目录
+  env: {}
+  timeout_ms: 120000           # 100~600000ms
+
+perf:                          # P2-F 性能适配器
+  isolated: true               # 必须显式标记隔离环境，否则结论最高只到需复核
+  allow_on_production: false   # 非本机 base_url 默认拒绝压测
+  duration_ms: 5000            # 100~300000ms
+  concurrency: 5               # 1~50
+  warmup_ms: 500               # 0~60000ms
+  timeout_ms: 3000             # 单请求超时，100~60000ms
+  method: GET
+  path: /
+  headers: {}
+  max_samples: 2000            # 证据里最多保留的样本数，0~20000
+  # metrics_path: /metrics     # 可选指标端点，响应必须是 JSON 对象
+
+embedded:                      # P2-F 嵌入式适配器
+  mode: simulation             # simulation（TCP 仿真）| log（纯日志，只进需复核）；hil 在 P3 提供
+  transport: tcp               # 目前只支持 tcp
+  host: 127.0.0.1
+  port: 9000                   # simulation 必填，1~65535
+  timeout_ms: 1500             # 单帧超时，100~60000ms
+  logs: []                     # log 模式必填；相对路径按配置目录解析
+  max_log_bytes: 262144        # 单个日志最多读取量，1024~10485760
 
 gate:
   allow_unknown: false          # 仅影响“无法评估”的 unknown（引擎未启用/无截图/全部模型失败）
@@ -561,6 +644,94 @@ API 检查上下文：`status`、`headers`、`body`、`text`、`latencyMs`、`re
 
 CLI 检查上下文：`exitCode`、`stdout`、`stderr`、`durationMs`、`executions`、`lastExec`，以及 `fileExists(path)`、`fileText(path)`、`fileHash(path)`、`execution(name)`、`unchanged()`、`p95`、`get`；路径相对配置文件目录解析。
 
+库 / 性能 / 嵌入式动作与上下文（P2-F，完整示例见 `examples/library-demo`、`examples/perf-demo`、`examples/embedded-demo`）：
+
+```yaml
+# 库适配器
+project: library-demo
+type: library
+library:
+  test_command: node test-runner.mjs
+  report_path: reports/library-report.json
+scenes:
+  - name: test-suite
+    actions:
+      - library_run:
+          name: suite
+          # command: node test-runner.mjs --changed  # 可选，覆盖默认命令
+          # cwd: subpackage
+          # report_path: reports/other.json
+          # timeout_ms: 60000
+    checks:
+      - type: protocol
+        expr: "report.failed === 0"
+        description: 测试报告失败数为 0
+      - type: deterministic
+        expr: "exitCode === 0 && report.benchmark.ops_per_sec >= 10000"
+        description: 退出码为 0 且基准吞吐达标
+```
+
+```yaml
+# 性能适配器
+project: perf-demo
+type: perf
+base_url: http://127.0.0.1:5210
+start_command: node server.mjs
+perf:
+  isolated: true
+  duration_ms: 1500
+  concurrency: 4
+  warmup_ms: 200
+  metrics_path: /metrics
+scenes:
+  - name: fast-load
+    actions:
+      - load:
+          name: fast
+          path: /
+          duration_ms: 1500
+          concurrency: 4
+    checks:
+      - type: metric
+        expr: "errorRate === 0 && p95Ms < 500"
+        description: 无失败且 p95 低于 500ms
+```
+
+```yaml
+# 嵌入式适配器（TCP 仿真）
+project: embedded-demo
+type: embedded
+start_command: node device-sim.mjs 5211
+ready_wait_ms: 400
+embedded:
+  mode: simulation
+  transport: tcp
+  host: 127.0.0.1
+  port: 5211
+  timeout_ms: 1500
+  logs: [device.log]
+scenes:
+  - name: protocol-session
+    actions:
+      - frame:
+          name: ping
+          send_json: { cmd: ping }       # 与 send 二选一；send 用于原始文本行
+          expect_json: { ok: true, pong: true }   # 深度相等
+          expect_within_ms: 500          # 可选 RTT 时限
+          # expect_text: pong
+          # timeout_ms: 1500
+    checks:
+      - type: protocol
+        expr: "framesOk === 1 && framesFailed === 0 && maxRttMs < 500"
+        description: 帧协议与时限通过
+```
+
+库检查上下文：`exitCode`、`stdout`、`stderr`、`durationMs`、`report`、`reportError`、`runs`、`lastRun`、`run(name)`、`get()`。每次 `library_run` 自动追加两项检查：退出码为 0、报告可解析；报告缺失、非法 JSON 或早于本次运行（旧产物）都会失败。报告文件上限 8MB，stdout/stderr 会截断后入证据。
+
+性能检查上下文：`total`、`success`、`failure`、`errorRate`、`rps`、`p50Ms`、`p95Ms`、`p99Ms`、`minMs`、`maxMs`、`windows`、`metrics`、`metricError`、`loads`、`lastLoad`、`load(name)`、`windowFailureTotal()`、`get()`。每轮 `load` 自动追加“至少有一个成功请求”；`windows` 为逐秒窗口（count/failures/rps/p95Ms），`metrics` 来自 `metrics_path`（JSON 对象）。未设置 `perf.isolated: true` 时结论最高只能到需复核；非本机 `base_url` 默认在加载配置时拒绝。
+
+嵌入式检查上下文：`framesOk`、`framesFailed`、`maxRttMs`、`frames`、`logs`、`logText`、`logFiles`、`get()`。每帧自动追加“符合协议与时限预期”（无预期时为“收到响应”）。`embedded.mode: log` 不建立连接，`frame` 动作在加载配置时被拒绝，结论最高只到需复核；`hil` 模式在 P3 提供。
+
 桌面适配器配置（完整示例见 `examples/desktop-demo/eyeguard.yaml`，仅 Windows）：
 
 ```yaml
@@ -595,9 +766,9 @@ scenes:
 
 适配器边界：
 
-- `api` 只支持 `request` 与 `wait` 动作；`cli` 只支持 `exec` 与 `wait` 动作；`desktop` 只支持 `wait` / `screenshot` / `click` / `fill` / `press`；`web` 的 `goto`/`click` 等动作不会被 API/CLI 接受，加载配置时直接报错。
-- `game2d` / `game3d` 复用浏览器通道；`game3d` 必须写 `game.dimension: 3d`，且不能配置 `game.traversal` 或 `traverse` 动作（P2 实现）；其余类型使用 `game.dimension: 2d`。
-- API/CLI 的 `vision`、`probe`、`traverse`、`frames`、控制台与网络采集均为 `not_applicable`，不会伪装成通过；桌面与游戏页面的适用性见各自声明。
+- `api` 只支持 `request` 与 `wait` 动作；`cli` 只支持 `exec` 与 `wait` 动作；`library` 只支持 `library_run` 与 `wait`；`perf` 只支持 `load` 与 `wait`；`embedded` 仿真模式支持 `frame` 与 `wait`；`desktop` 只支持 `wait` / `screenshot` / `click` / `fill` / `press`；跨适配器的动作在加载配置时直接报错。
+- `game2d` / `game3d` 复用浏览器通道；`game3d` 必须写 `game.dimension: 3d`，且不能配置 `game.traversal` 或 `traverse` 动作（导航网格游历在后续阶段提供）；`game2d` 使用 `game.dimension: 2d`（可省略）。
+- API/CLI/库/性能/嵌入式的 `vision`、`probe`、`traverse`、`frames`、控制台与网络采集均为 `not_applicable`，不会伪装成通过；桌面与游戏页面的适用性见各自声明。
 - API/CLI 不使用截图基线，`baseline` 与 `diff` 标记为不适用；桌面使用原生窗口截图建立基线，并按窗口实际尺寸记录 viewport。
 - API 的 `request` 可写 `body`（字符串）或 `json`（对象）二选一；相对 URL 必须配置 `api.base_url` 或顶层 `base_url`。
 - CLI 的 `exec` 通过 shell 执行，**配置文件与代码同等可信，不要运行来路不明的配置**。
@@ -605,8 +776,8 @@ scenes:
 检查项类型：
 
 - `deterministic`：`expr` 或内置短语（`无控制台 error`、`无资源 404` 等，仅 Web）；
-- `protocol`：`expr` 对 API/CLI 协议契约求值，失败计为阻断；
-- `metric`：`expr` 对延迟、时长等指标求值，失败计为阻断；
+- `protocol`：`expr` 对 API / CLI / 库 / 性能 / 嵌入式的协议契约求值，失败计为阻断；
+- `metric`：`expr` 对延迟、时长、吞吐等指标求值，失败计为阻断；
 - `vision`：`text` 描述要判断的内容，交给视觉模型（仅 Web）；
 - `probe`：`expr` 对最近一次探针快照求值（P2-E，仅 Web）；
 - `subjective`：只列入人工项，不参与自动结论；
@@ -948,6 +1119,14 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
         01-<name>.json           # API 请求与响应证据（schema eyeguard.request/1，不含请求头）
       execs/
         01-<name>.json           # CLI 执行证据（schema eyeguard.exec/1，仅记录环境变量键名）
+      library/
+        01-<name>.json           # P2-F 库运行证据（schema eyeguard.library-run/1，含完整 JSON 报告）
+      perf/
+        01-<name>.json           # P2-F 压测证据（schema eyeguard.perf-load/1，含分位数、窗口与截断样本）
+      embedded/
+        summary.json             # P2-F 嵌入式场景汇总（schema eyeguard.embedded/1）
+        frames/
+          01-<name>.json         # P2-F 单帧请求、响应、状态与 RTT
       vision.json                # 本场景投票汇总
       vision-<provider>.json     # 各 provider 原始返回
       critic.json                # P2-C 本场景评审汇总
@@ -977,13 +1156,13 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
       BUG-001.json               # 可复现 Bug 单（含路径、最小步骤、验证状态、截图）
 ```
 
-`result.json` 的 schema 版本为 `eyeguard.p1-adapters/1`，包含运行信息、适配器声明（名称、能力、可靠性、可靠性说明、人工介入点）、三态结论、逐场景检查、协议/指标计数、API 请求与 CLI 执行证据、视觉投票、界面评审、录屏与帧间结果、探针快照与游历结果、成本、覆盖率、风险预算、采集结果、差异统计、动作序列、探索与混沌摘要、证据路径与环境信息。HTML 报告提供适配器声明、统计卡片、覆盖率/风险门禁、API 请求表 / CLI 执行表、视觉对照表、布局与美观评审、录屏与帧间检查、引擎探针与 2D 游历、三图并排、状态图、动作轨迹、混沌实验、发现与 Bug 单明细。
+`result.json` 的 schema 版本为 `eyeguard.p2-adapters/1`，包含运行信息、适配器声明（名称、能力、可靠性、可靠性说明、人工介入点）、三态结论、逐场景检查、协议/指标计数、API 请求 / CLI 执行 / 库运行 / 性能压测 / 嵌入式帧证据、视觉投票、界面评审、录屏与帧间结果、探针快照与游历结果、成本、覆盖率、风险预算、采集结果、差异统计、动作序列、探索与混沌摘要、证据路径与环境信息。HTML 报告提供适配器声明、统计卡片、覆盖率/风险门禁、API 请求表 / CLI 执行表 / 库测试表 / 性能压测表 / 嵌入式帧表、视觉对照表、布局与美观评审、录屏与帧间检查、引擎探针与 2D 游历、三图并排、状态图、动作轨迹、混沌实验、发现与 Bug 单明细。
 
 ---
 
-## 11. 验收记录（2026-11-15）
+## 11. 验收记录（2026-11-17）
 
-本轮 P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E 分套件串行回归合计 **742/742 通过**，全程串行执行，验收后演示站点与 mock 服务均已回收。这里的数字是**验收检查项**，不是单元测试用例数；各套件内部按功能维度展开，失败分类见各节。
+本轮 P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 分套件串行回归合计 **842/842 通过**，全程串行执行，验收后演示站点与 mock 服务均已回收。这里的数字是**验收检查项**，不是单元测试用例数；各套件内部按功能维度展开，失败分类见各节。
 
 ### P1 适配器（桌面 / 2D / 3D）
 
@@ -991,7 +1170,7 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| 适配器声明 | CLI 版本 0.9.0、六类可用适配器、计划中仅库/嵌入式/性能、可靠性等级 |
+| 适配器声明 | CLI 版本 0.10.0、九类适配器全部可用、无计划中条目、可靠性等级 |
 | 演示配置加载 | 随仓库交付的桌面、3D、2D 配置均可加载，`game-3d` 别名可用 |
 | 配置校验 | 桌面 target/goto/base_url/录屏与探针越界、3D 游历与维度、适配器不匹配等 11 项全部拒绝 |
 | 桌面通过 | 控件树、按名 fill/click、日志断言、截图基线自动批准、二次运行像素差异在 0.5% 阈值内 |
@@ -1007,7 +1186,7 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| 适配器声明 | CLI 版本 0.9.0、`adapters` 输出可用/计划中清单、可靠性等级、人工介入点 |
+| 适配器声明 | CLI 版本 0.10.0、`adapters` 输出九类全部可用、可靠性等级、人工介入点 |
 | API 通过 | 4 场景 8 请求、协议/指标/确定性检查、请求证据落盘且不含请求头、Markdown/HTML/控制台摘要、基线不适用 |
 | API 故障 | `bug=error` 与 `bug=shape` 双场景阻断、协议/确定性失败计数、问题计数不重复 |
 | API 人工项 | `subjective` 单列为人工、不改变可发布结论 |
@@ -1022,13 +1201,33 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 | MCP | 工具清单含 `list_adapters`、9 个适配器声明、`run_check`/`get_report`/`list_projects` 的适配器与请求证据 |
 | 端口 | 5204 无残留、5299 未占用 |
 
+### P2-F（库 / 性能 / 嵌入式）
+
+执行 `node scripts/acceptance-p2f.mjs`，结果 **100/100 通过**（三个自包含演示复制到 `.tmp`，性能端口 5212、嵌入式端口 5213，不产生模型费用，全程串行）：
+
+| 分组 | 覆盖内容 |
+| --- | --- |
+| 适配器声明 | CLI 版本 0.10.0、九类全部可用、无计划中条目、库/性能/嵌入式能力与可靠性声明 |
+| 演示配置 | 三组随仓库交付的通过、故障、未隔离、日志配置均可加载 |
+| 配置与安全拒绝 | 隔离与生产冲突、log 模式帧动作、HIL 模式、生产地址压测前置拒绝（退出码 2，无网络流量） |
+| 库通过 | 退出码/报告自动检查、JSON 报告结构、证据落盘、Markdown/HTML/控制台 |
+| 库故障 | 失败用例阻断、退出码非 0、报告失败数、原因与证据 |
+| 库旧报告 | 陈旧报告按 mtime 识别为旧产物、报告可解析检查失败、阻断 |
+| 性能通过 | 两轮压测、p50/p95/p99 单调、逐秒窗口、指标端点、样本截断、双报告 |
+| 性能故障 | 不可能阈值阻断、自动“至少一个成功请求” |
+| 性能未隔离 | 检查全过仍降为需复核、原因与控制台摘要 |
+| 嵌入式通过 | 3 帧协议与 RTT 自动检查、场景汇总与逐帧证据、双报告 |
+| 嵌入式故障 | RTT 超时判 mismatch、逐帧自动检查失败、阻断 |
+| 嵌入式日志 | 纯日志模式降为需复核、帧数为 0、日志证据与原因 |
+| 进程与端口 | 5212/5213 无残留 |
+
 ### P2-E
 
 执行 `node scripts/acceptance-p2e.mjs`，结果 **127/127 通过**（游戏演示站点 + 本地 mock 探针服务，不产生模型费用，全程串行）：
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| CLI 版本 | `--version` 输出 0.9.0 |
+| CLI 版本 | `--version` 输出 0.10.0 |
 | 随机游历通过 | 30 步游历、3 个探针检查、快照与游历产物落盘、覆盖率、控制台/Markdown/HTML |
 | 脚本路径 | 9 步走完 4 个路径点、访问 10 格、覆盖率 10/22 |
 | 过程截图 | 6 张逐步截图 |
@@ -1136,20 +1335,20 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 
 ### P0 回归
 
-执行 `node scripts/acceptance-p0.mjs`，结果 **17/17 通过**：`init` 三条、候选基线/批准/零误报/三图/报告齐全/改色报差异、控制台/404/uncompiled/unknown 四条阻断、`list`/`report`、忽略区域、端口回收。P1、P2-A、P2-B、P2-C 与 P2-D 改动未破坏 P0 行为。
+执行 `node scripts/acceptance-p0.mjs`，结果 **17/17 通过**：`init` 三条、候选基线/批准/零误报/三图/报告齐全/改色报差异、控制台/404/uncompiled/unknown 四条阻断、`list`/`report`、忽略区域、端口回收。P1、P2-A、P2-B、P2-C、P2-D、P2-E 与 P2-F 改动未破坏 P0 行为。
 
 ---
 
 ## 12. 已知限制（统一门禁）
 
-- **适配器覆盖是分阶段的**：Web / API / CLI / 桌面 / 2D / 3D 游戏已可用；库、嵌入式、性能适配器仍是“计划中”，`eyeguard adapters` 会明确标注，未实现的能力不会静默通过。
+- **适配器覆盖是分阶段的**：九类适配器均已可用，但高级能力仍分阶段：3D 导航网格游历、桌面自主探索/录屏在后续阶段提供，嵌入式 HIL 在 P3 提供；`eyeguard adapters` 会明确标注当前边界，未实现的能力不会静默通过。
 - **API 适配器只验证协议契约**：状态码、响应头、JSON 结构、请求序列与延迟不等于业务语义正确；鉴权失败是环境问题还是缺陷、写操作能否触碰真实数据、延迟阈值定多少，都需要人工判断。
 - **API 产物不保存请求头**：这是刻意的秘密卫生设计；需要排查鉴权时请用配置中的非敏感请求头或本地日志，不要把真实 Token 写进配置。
 - **API 请求体可能有敏感数据**：响应体会落盘用于证据；涉及个人信息的接口请使用测试数据，或只断言 `text` 长度/字段而不落盘完整响应。
 - **CLI 适配器执行 shell 命令**：配置文件与代码同等可信；不要运行来路不明的配置。命令超时后会终止进程树，但外部遗留的副作用（远程部署、数据库写入）无法自动回滚。
 - **CLI 文件变更只覆盖声明路径**：只有 `cli.watch_files` 里的文件参与哈希比较；未声明的文件系统副作用需要人工确认。
 - **CLI 文本断言易受本地化影响**：stdout/stderr 的格式、语言、颜色控制符都可能变化，断言应尽量依赖退出码与结构化输出。
-- **API/CLI 无视觉与探针**：`vision`、`probe`、`traverse`、`frames` 在这些适配器下标记为不适用，不会产生截图或基线。
+- **API/CLI/库/性能/嵌入式无视觉与探针**：`vision`、`probe`、`traverse`、`frames` 在这些适配器下标记为不适用，不会产生截图或基线。
 - **适配器可靠性是声明不是保证**：`high` / `medium` / `low` 用来提示哪类结论更可信，不能替代人工终审。
 - **录屏依赖 ffmpeg**：优先用 `record.ffmpeg_path`，否则查 PATH 与 Playwright 缓存；都找不到时只降级为需复核，不会自动下载。
 - **帧间检测是粗粒度筛查**：按 2 像素步长抽样，只判断相邻帧的整体变化、闪白/闪黑与纯色帧，不做逐像素动画差异、不测帧率、不分析音频。
@@ -1172,8 +1371,11 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 - **探针快照是离散采样**：两次采样之间的瞬时异常（一帧穿墙、短暂出界）不会记录，需要缩小轮询间隔或在游戏内埋点。
 - **探针检查在 `node:vm` 里对快照求值**：只能访问快照对象本身，1 秒超时；不能调用页面函数或读取引擎内部状态。
 - **HTTP 探针端点不做鉴权**：默认按受信任的本机端点处理，不要把未鉴权的内网端点暴露到公网。
-- **桌面适配器只覆盖 Windows**：依赖 PowerShell 5.1 与 UI Automation；自绘控件、缺少无障碍名称的控件可能无法发现或操作，系统对话框、文件选择器与权限弹窗需要人工介入；高 DPI 与多显示器会改变坐标和截图尺寸，需要分基线。桌面自主探索与录屏在 P2 实现。
-- **3D 适配器不做导航网格游历**：`traverse` 与 `game.traversal` 在 `type: game3d` 下会被明确拒绝（P2 提供）；无探针时 3D 只能做截图与视觉判断，确定性能力低，穿模、姿势自然度与美术风格仍需人工终审。
+- **桌面适配器只覆盖 Windows**：依赖 PowerShell 5.1 与 UI Automation；自绘控件、缺少无障碍名称的控件可能无法发现或操作，系统对话框、文件选择器与权限弹窗需要人工介入；高 DPI 与多显示器会改变坐标和截图尺寸，需要分基线；截图按窗口屏幕区域采集，被测窗口被其他置顶窗口遮挡时会误判，运行前应让被测窗口可见。桌面自主探索与录屏在后续阶段提供。
+- **库适配器只认结构化报告**：只能读取 JSON 报告，测试框架需要自行输出该文件；报告可能包含敏感数据（环境变量、内部路径），落盘前请确认；旧报告按 mtime 判定，系统时间异常或命令立即读旧文件时可能误判。
+- **性能适配器只压 HTTP**：结果受本机负载、网络与并发调度影响，不能单独证明生产容量；`perf.isolated` 是人工承诺，工具无法验证环境是否真的隔离；非本机地址默认拒绝，但显式允许后仍可能对真实环境产生压力。
+- **嵌入式适配器只覆盖 TCP 文本行**：不支持串口/USB/CAN 等物理总线；`log` 模式不建立连接，检查全过也只能到需复核；仿真模式不能替代 HIL 与真实设备时序验证。
+- **3D 适配器不做导航网格游历**：`traverse` 与 `game.traversal` 在 `type: game3d` 下会被明确拒绝（后续阶段提供）；无探针时 3D 只能做截图与视觉判断，确定性能力低，穿模、姿势自然度与美术风格仍需人工终审。
 - **只有 OpenAI 兼容协议**：决策模型与视觉模型都需要兼容网关。
 - **视觉交叉投票必须两个 provider**：单模型结论一律 unknown，这是刻意的防误报设计。
 - **成本取决于 provider 返回的 usage**：接口不返回 usage 时成本为空；单价需要自己填写。
@@ -1200,7 +1402,9 @@ P1 适配器能做到：把同一套三态门禁扩展到 Windows 桌面窗口�
 
 P2-E 能做到：确定性回归高置信、控制台/网络/资源错误可阻断、基线差异可追踪、视觉缺陷可交叉验证、模型冲突不冒充通过、覆盖率与风险预算可硬约束、MCP 可被 Agent 直接调用、AI 可自主走通未知路径并给出状态图与可复现 Bug 单、组合动作与混沌策略能在预算内暴露重复提交/状态竞争、Critic 能用规则层抓可量化的布局问题并用多模型评分暴露低分与分歧、录屏与连续采帧能抓住稳定截图看不到的瞬时闪白/突变、引擎探针能对游戏内部状态做确定性断言、2D 网格游历能发现卡死/穿墙/出界并给出证据与覆盖率，且这些主观信号永远不会单独阻断发布。
 
-P0/P2-E 不能做到：替代人工审美终审；在规格写错时给出正确结论；保证截图在任意动态页面上零误报；保证 API 断言覆盖业务语义；保证 CLI 断言不受本地化与环境污染；保证自主探索或混沌策略覆盖所有分支；保证所有 Bug 都能在动态环境中重放；保证 LLM 假设一定命中真实缺陷；保证 Critic 的规则层覆盖 Canvas、背景图或 iframe 内容；保证帧间检测捕获极短（小于采样间隔）的闪烁或局部小面积动画；保证探针契约与真实游戏状态完全一致；保证随机或脚本游历穷尽所有地图分支；保证桌面控件在任意无障碍实现下都可发现、可操作；保证 3D 探针字段与引擎内部真实状态完全一致；覆盖库/嵌入式/性能场景；保证模型对“美观”的判断与你的品牌标准一致。
+P2-F 能做到：把同一套三态门禁扩展到代码库测试、HTTP 性能与嵌入式协议——库适配器执行测试命令并读取 JSON 报告，退出码非 0、报告缺失/非法或陈旧自动判失败；性能适配器给出 p50/p95/p99、吞吐、错误率、逐秒窗口与可选指标端点，未隔离时强制最高只到需复核；嵌入式适配器逐帧校验 JSON/文本/RTT 时限并自动落盘请求响应证据，纯日志模式只作证据。三种适配器的动作、自动检查、证据与报告章节均已打通，且不支持的能力在配置加载阶段明确拒绝。
+
+当前不能做到：替代人工审美终审；在规格写错时给出正确结论；保证截图在任意动态页面上零误报；保证 API 断言覆盖业务语义；保证 CLI/库测试不受本地化、环境污染或测试本身质量影响；保证自主探索或混沌策略覆盖所有分支；保证所有 Bug 都能在动态环境中重放；保证 LLM 假设一定命中真实缺陷；保证 Critic 的规则层覆盖 Canvas、背景图或 iframe 内容；保证帧间检测捕获极短（小于采样间隔）的闪烁或局部小面积动画；保证探针契约与真实游戏状态完全一致；保证随机或脚本游历穷尽所有地图分支；保证桌面控件在任意无障碍实现下都可发现、可操作；保证 3D 探针字段与引擎内部真实状态完全一致；保证压测结果代表生产容量；保证仿真设备与真实硬件时序一致；保证模型对“美观”的判断与你的品牌标准一致。
 
 使用原则：**「可发布」才允许自动放行；「需复核」必须人工看证据；「阻断」必须先修复。**
 
@@ -1211,7 +1415,7 @@ P0/P2-E 不能做到：替代人工审美终审；在规格写错时给出正确
 ```
 src/
   cli/            命令入口（薄层）
-  adapters/       适配器路由：Web / API / CLI / 桌面能力声明、请求与命令执行、UI Automation 助手脚本与断言上下文
+  adapters/       适配器路由：Web / API / CLI / 桌面 / 2D / 3D 游戏 / 库 / 性能 / 嵌入式的能力声明、执行、UI Automation 助手脚本与断言上下文
   config/         YAML 加载、校验、init 模板
   checks/         检查项编译器
   assertions/     确定性断言执行
@@ -1242,6 +1446,7 @@ scripts/
   acceptance-p2c.mjs
   acceptance-p2d.mjs
   acceptance-p2e.mjs
+  acceptance-p2f.mjs   库 / 性能 / 嵌入式适配器验收
   mock-vision-server.mjs     视觉检查与 Critic 评分 mock
   mock-explorer-server.mjs   探索决策与混沌假设 mock
   mock-probe-server.mjs      引擎 HTTP 探针 mock
@@ -1285,8 +1490,27 @@ examples/game3d-site/
   styles.css      场景样式
   eyeguard.yaml   3D 探针正常演示配置
   eyeguard.bug.yaml      骨骼、材质、相机故障演示配置
+examples/library-demo/
+  lib.mjs         被测纯函数
+  test-runner.mjs 极简测试运行器与 JSON 报告
+  eyeguard.yaml   库测试通过演示配置
+  eyeguard.bug.yaml      库测试失败演示配置
+  eyeguard.noreport.yaml 不产出报告的演示配置
+examples/perf-demo/
+  server.mjs      性能演示服务
+  eyeguard.yaml   两轮压测演示配置
+  eyeguard.bug.yaml      不可能阈值演示配置
+  eyeguard.notisolated.yaml 未隔离压测演示配置
+  eyeguard.prod.yaml     生产地址拒绝演示配置
+examples/embedded-demo/
+  device-sim.mjs  逐行协议设备模拟器
+  device.log      纯日志模式输入
+  eyeguard.yaml   嵌入式帧通过演示配置
+  eyeguard.bug.yaml      帧超时演示配置
+  eyeguard.log.yaml      纯日志证据演示配置
+  eyeguard.hil.yaml      HIL 拒绝演示配置（P3 提供）
 ```
 
 构建：`.\build.cmd`（或把 `.tools/node` 加入 PATH 后 `npm run build`）。
 
-P1 适配器已完成：统一门禁内核已能路由 Web / API / CLI / 桌面 / 2D / 3D 游戏，并在结果、报告、CLI 与 MCP 中声明能力、可靠性、限制与人工介入点。下一步（按最终规划）：P2 库/嵌入式/性能适配器、桌面自主探索与录屏、3D 导航网格游历，P3 高级能力。
+P2-F 已完成：统一门禁内核已能路由 Web / API / CLI / 桌面 / 2D 游戏 / 3D 游戏 / 库 / 性能 / 嵌入式九类适配器，并在结果、报告、CLI 与 MCP 中声明能力、可靠性、限制与人工介入点。下一步（按最终规划）：桌面自主探索与录屏、3D 导航网格游历，P3 高级能力（含嵌入式 HIL）。

@@ -1,0 +1,46 @@
+project: embedded-demo
+type: embedded
+start_command: node device-sim.mjs 5211
+ready_wait_ms: 400
+
+embedded:
+  mode: simulation
+  transport: tcp
+  host: 127.0.0.1
+  port: 5211
+  timeout_ms: 1500
+  logs: [device.log]
+  max_log_bytes: 262144
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+
+scenes:
+  - name: protocol-session
+    actions:
+      - frame:
+          name: ping
+          send_json: { cmd: ping }
+          expect_json: { ok: true, pong: true }
+          expect_within_ms: 500
+      - frame:
+          name: read-temp
+          send_json: { cmd: read }
+          expect_json: { ok: true, temp: 23.5 }
+          expect_within_ms: 500
+      - frame:
+          name: echo
+          send_json: { cmd: echo, value: eyeguard }
+          expect_json: { ok: true, echo: { cmd: echo, value: eyeguard } }
+          expect_within_ms: 500
+    checks:
+      - type: protocol
+        expr: "framesOk === 3 && framesFailed === 0"
+        description: "三帧协议全部通过"
+      - type: metric
+        expr: "maxRttMs < 500"
+        description: "最大往返低于 500ms"
+      - type: deterministic
+        expr: "logText.includes('boot ok')"
+        description: "设备日志包含启动记录"

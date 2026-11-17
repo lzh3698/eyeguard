@@ -1,0 +1,15 @@
+project: embedded-demo-hil
+type: embedded
+
+embedded:
+  mode: hil
+  port: 5211
+
+scenes:
+  - name: hil-should-refuse
+    actions:
+      - wait_ms: 10
+    checks:
+      - type: deterministic
+        expr: "true"
+        description: "HIL 尚未提供"

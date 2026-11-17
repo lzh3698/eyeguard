@@ -45,6 +45,12 @@ export function describeAction(action: ActionConfig): string {
       return `request ${action.method} ${action.url}`;
     case 'exec':
       return `exec ${action.command}`;
+    case 'library_run':
+      return `library_run ${action.command ?? '（默认测试命令）'}`;
+    case 'load':
+      return `load ${action.method ?? '默认方法'} ${action.path ?? '默认路径'}`;
+    case 'frame':
+      return `frame ${action.send}`;
     case 'unsupported':
       return `不支持的动作：${action.reason}`;
   }
@@ -137,6 +143,12 @@ export async function executeAction(page: Page, action: ActionConfig, context: A
       throw new Error('request 动作仅 api 适配器支持');
     case 'exec':
       throw new Error('exec 动作仅 cli 适配器支持');
+    case 'library_run':
+      throw new Error('library_run 动作仅 library 适配器支持');
+    case 'load':
+      throw new Error('load 动作仅 perf 适配器支持');
+    case 'frame':
+      throw new Error('frame 动作仅 embedded 适配器支持');
     case 'unsupported':
       throw new Error(action.reason);
   }

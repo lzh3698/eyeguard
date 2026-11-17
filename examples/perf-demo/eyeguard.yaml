@@ -1,0 +1,65 @@
+project: perf-demo
+type: perf
+base_url: http://127.0.0.1:5210
+start_command: node server.mjs
+ready_wait_ms: 5000
+
+perf:
+  isolated: true
+  allow_on_production: false
+  duration_ms: 1500
+  concurrency: 4
+  warmup_ms: 200
+  timeout_ms: 2000
+  method: GET
+  path: /
+  headers: {}
+  max_samples: 200
+  metrics_path: /metrics
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+
+scenes:
+  - name: fast-load
+    actions:
+      - load:
+          name: fast
+          path: /
+          duration_ms: 1500
+          concurrency: 4
+    checks:
+      - type: metric
+        expr: "errorRate === 0"
+        description: "错误率为 0"
+      - type: metric
+        expr: "p95Ms < 500"
+        description: "p95 低于 500ms"
+      - type: metric
+        expr: "success > 0 && windows.length >= 1"
+        description: "至少完成一个请求且有逐秒窗口"
+      - type: protocol
+        expr: "metrics.requests > 0"
+        description: "指标端点采集到请求计数"
+
+  - name: soak-load
+    actions:
+      - load:
+          name: soak
+          path: /slow
+          duration_ms: 2500
+          concurrency: 3
+    checks:
+      - type: metric
+        expr: "errorRate === 0 && windowFailureTotal() === 0"
+        description: "长时间压测无失败请求"
+      - type: metric
+        expr: "windows.length >= 2 && windows.every((item) => item.failures === 0)"
+        description: "逐秒窗口覆盖多秒且无失败"
+      - type: metric
+        expr: "p95Ms >= 5 && p95Ms < 1000"
+        description: "慢接口 p95 在合理区间"
+      - type: protocol
+        expr: "metrics.requests > 0 && metrics.errors === 0"
+        description: "指标端点无错误计数"

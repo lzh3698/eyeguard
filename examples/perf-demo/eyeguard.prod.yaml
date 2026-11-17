@@ -1,0 +1,18 @@
+project: perf-demo-prod
+type: perf
+base_url: https://example.com
+
+perf:
+  isolated: true
+  allow_on_production: false
+  duration_ms: 100
+  concurrency: 1
+
+scenes:
+  - name: should-refuse
+    actions:
+      - load: /
+    checks:
+      - type: metric
+        expr: "errorRate === 0"
+        description: "错误率为 0"

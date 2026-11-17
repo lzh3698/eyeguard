@@ -1,6 +1,15 @@
 export type Verdict = 'pass' | 'needs_review' | 'blocked';
 
-export type ProjectType = 'web' | 'api' | 'cli' | 'desktop' | 'game2d' | 'game3d';
+export type ProjectType =
+  | 'web'
+  | 'api'
+  | 'cli'
+  | 'desktop'
+  | 'game2d'
+  | 'game3d'
+  | 'library'
+  | 'perf'
+  | 'embedded';
 
 export type AdapterId = ProjectType;
 
@@ -157,6 +166,40 @@ export interface CliConfig {
   env: Record<string, string>;
   timeoutMs: number;
   watchFiles: string[];
+}
+
+export interface LibraryConfig {
+  cwd?: string;
+  env: Record<string, string>;
+  timeoutMs: number;
+  testCommand?: string;
+  reportPath?: string;
+}
+
+export interface PerfConfig {
+  isolated: boolean;
+  allowOnProduction: boolean;
+  durationMs: number;
+  concurrency: number;
+  warmupMs: number;
+  timeoutMs: number;
+  method: string;
+  path: string;
+  headers: Record<string, string>;
+  maxSamples: number;
+  metricsPath?: string;
+}
+
+export type EmbeddedMode = 'simulation' | 'log' | 'hil';
+
+export interface EmbeddedConfig {
+  mode: EmbeddedMode;
+  transport: 'tcp';
+  host: string;
+  port: number;
+  timeoutMs: number;
+  logs: string[];
+  maxLogBytes: number;
 }
 
 export interface EngineConfig {
@@ -642,6 +685,34 @@ export interface CliExecAction {
   timeoutMs?: number;
 }
 
+export interface LibraryRunAction {
+  kind: 'library_run';
+  name?: string;
+  command?: string;
+  cwd?: string;
+  reportPath?: string;
+  timeoutMs?: number;
+}
+
+export interface PerfLoadAction {
+  kind: 'load';
+  name?: string;
+  path?: string;
+  method?: string;
+  durationMs?: number;
+  concurrency?: number;
+}
+
+export interface EmbeddedFrameAction {
+  kind: 'frame';
+  name?: string;
+  send: string;
+  expectJson?: unknown;
+  expectText?: string;
+  expectWithinMs?: number;
+  timeoutMs?: number;
+}
+
 export type ActionConfig =
   | { kind: 'goto'; url: string }
   | { kind: 'wait'; ms: number }
@@ -656,6 +727,9 @@ export type ActionConfig =
   | { kind: 'traverse'; mode: 'random' | 'path'; steps: number; path?: string; screenshots: boolean }
   | ApiRequestAction
   | CliExecAction
+  | LibraryRunAction
+  | PerfLoadAction
+  | EmbeddedFrameAction
   | { kind: 'unsupported'; raw: unknown; reason: string };
 
 export interface CheckConfig {
@@ -689,6 +763,9 @@ export interface Config {
   game: GameConfig;
   api: ApiConfig;
   cli: CliConfig;
+  library: LibraryConfig;
+  perf: PerfConfig;
+  embedded: EmbeddedConfig;
   desktop: DesktopConfig;
   gate: GateConfig;
   vision: VisionConfig;
@@ -824,6 +901,82 @@ export interface CliExecRecord {
   error?: string;
 }
 
+export interface LibraryRunRecord {
+  index: number;
+  name: string;
+  command: string;
+  cwd: string;
+  exitCode: number | null;
+  durationMs: number;
+  stdoutPreview: string;
+  stderrPreview: string;
+  stdoutTruncated: boolean;
+  stderrTruncated: boolean;
+  report?: unknown;
+  reportError?: string;
+  artifact: string;
+  error?: string;
+}
+
+export interface PerfWindow {
+  index: number;
+  count: number;
+  failures: number;
+  rps: number;
+  p95Ms: number;
+}
+
+export interface PerfLoadRecord {
+  index: number;
+  name: string;
+  url: string;
+  method: string;
+  durationMs: number;
+  concurrency: number;
+  warmupMs: number;
+  total: number;
+  success: number;
+  failure: number;
+  errorRate: number;
+  rps: number;
+  minMs: number;
+  avgMs: number;
+  p50Ms: number;
+  p95Ms: number;
+  p99Ms: number;
+  maxMs: number;
+  windows: PerfWindow[];
+  metrics?: Record<string, unknown>;
+  metricError?: string;
+  samples?: Array<{ status: number | null; latencyMs: number; error?: string }>;
+  artifact: string;
+  error?: string;
+}
+
+export type EmbeddedFrameStatus = 'ok' | 'mismatch' | 'timeout' | 'error';
+
+export interface EmbeddedFrameRecord {
+  index: number;
+  name: string;
+  sent: string;
+  response?: string;
+  status: EmbeddedFrameStatus;
+  rttMs?: number;
+  expectWithinMs?: number;
+  expectation?: unknown;
+  error?: string;
+  artifact: string;
+}
+
+export interface EmbeddedResult {
+  mode: 'simulation' | 'log';
+  transport?: 'tcp';
+  frames: EmbeddedFrameRecord[];
+  logs: DesktopLogInfo[];
+  summary: string;
+  artifact: string;
+}
+
 export interface VisionIssue {
   type: string;
   severity: IssueSeverity;
@@ -950,6 +1103,9 @@ export interface SceneResult {
   traversals?: TraversalResult[];
   requests?: ApiRequestRecord[];
   executions?: CliExecRecord[];
+  libraryRuns?: LibraryRunRecord[];
+  perfLoads?: PerfLoadRecord[];
+  embedded?: EmbeddedResult;
   desktop?: DesktopCapture;
   vision?: SceneVisionResult;
   critic?: CriticResult;
@@ -1002,6 +1158,13 @@ export interface RunSummary {
   apiRequestFailures: number;
   cliExecs: number;
   cliFailures: number;
+  libraryRuns: number;
+  libraryFailures: number;
+  perfLoads: number;
+  perfErrors: number;
+  perfP95Ms?: number;
+  embeddedFrames: number;
+  embeddedFailures: number;
 }
 
 export interface RunEnvironment {
@@ -1031,6 +1194,9 @@ export interface RunArtifacts {
   traversals?: string[];
   requests?: string[];
   executions?: string[];
+  libraryReports?: string[];
+  perfLoads?: string[];
+  embedded?: string[];
 }
 
 export interface RunResult {
