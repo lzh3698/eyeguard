@@ -198,12 +198,13 @@ export function evaluateSceneVerdict(input: SceneVerdictInput): SceneVerdict {
   }
 
   if (input.traversals && input.traversals.length > 0) {
+    const traversalLabel = input.traversals.every((item) => item.dimension === '3d') ? '3D 游历' : '2D 游历';
     const findings = input.traversals.flatMap((traversal) => traversal.findings);
     if (findings.length > 0) {
       const high = findings.filter((finding) => finding.severity === 'high').length;
       const sample = findings.slice(0, 3).map((finding) => finding.description).join('；');
       reasons.push(
-        `2D 游历发现 ${findings.length} 个问题${high > 0 ? `（高严重度 ${high} 个）` : ''}：${truncate(sample, 500)}`,
+        `${traversalLabel}发现 ${findings.length} 个问题${high > 0 ? `（高严重度 ${high} 个）` : ''}：${truncate(sample, 500)}`,
       );
       verdict = worst(verdict, high > 0 ? 'blocked' : 'needs_review');
     }
@@ -212,7 +213,7 @@ export function evaluateSceneVerdict(input: SceneVerdictInput): SceneVerdict {
     );
     if (incomplete.length > 0) {
       reasons.push(
-        `2D 游历未完成：${truncate(incomplete.map((item) => item.reason ?? item.summary).join('；'), 400)}`,
+        `${traversalLabel}未完成：${truncate(incomplete.map((item) => item.reason ?? item.summary).join('；'), 400)}`,
       );
       verdict = worst(verdict, 'needs_review');
     }

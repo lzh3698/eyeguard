@@ -1,6 +1,6 @@
 # 火眼 EyeGuard · 统一门禁内核 + 多适配器
 
-火眼是一个独立的验收 QA 工具：**统一的三态门禁内核**（可发布 / 需复核 / 阻断）+ **多适配器**（Web / API / CLI / 桌面 / 2D / 3D 游戏 / 库 / 性能 / 嵌入式全部可用）。P0 完成确定性基线闭环与 API/CLI 适配器，P1 加入**视觉交叉投票、覆盖率门禁、风险预算、成本统计与 MCP Server**，P2-A 加入**AI 自主探索**，P2-B 加入**Composer 组合动作与混沌探索**，P2-C 加入**Critic 界面评审**，P2-D 加入**录屏与帧间异常检查**，P2-E 加入**引擎探针与 2D 游戏网格游历**，P2-F 加入**库 / 性能 / 嵌入式适配器**，P1 适配器阶段加入**桌面窗口适配器（UI Automation）**与**2D/3D 游戏适配器**：
+火眼是一个独立的验收 QA 工具：**统一的三态门禁内核**（可发布 / 需复核 / 阻断）+ **多适配器**（Web / API / CLI / 桌面 / 2D / 3D 游戏 / 库 / 性能 / 嵌入式全部可用）。P0 完成确定性基线闭环与 API/CLI 适配器，P1 加入**视觉交叉投票、覆盖率门禁、风险预算、成本统计与 MCP Server**，P2-A 加入**AI 自主探索**，P2-B 加入**Composer 组合动作与混沌探索**，P2-C 加入**Critic 界面评审**，P2-D 加入**录屏与帧间异常检查**，P2-E 加入**引擎探针与 2D 游戏网格游历**，P2-F 加入**库 / 性能 / 嵌入式适配器**，P2-G 加入**3D 导航网格游历**，P1 适配器阶段加入**桌面窗口适配器（UI Automation）**与**2D/3D 游戏适配器**：
 
 - 适配器路由：`type: web | api | cli | desktop | game2d | game3d | library | perf | embedded`（也接受 `game-2d` / `game-3d` 别名）选择适配器，每个适配器声明输入、能力、限制、判定可靠性与人工介入点；
 - 页面确定性断言（表达式 + 内置短语）、控制台错误 / 未捕获异常、资源 404 / 网络请求失败、基线像素差异；
@@ -19,13 +19,14 @@
 - 录屏与帧间检查：场景与探索过程可录 WebM，自动抽关键帧；`frames` 动作连续采帧，抓闪白/闪黑、突变与纯色帧，最高只进需复核；
 - 引擎探针：页面内 `window.__EYEGUARD_PROBE__` 或 HTTP 端点按需采集游戏状态快照；`probe` 动作落盘快照，`type: probe` 检查项对快照做断言；
 - 2D 网格游历：`traverse` 动作按随机或脚本路径驱动键盘走格子，检测卡死、走进墙里、走出地图与路径点不可达，证据截图与覆盖率自动落盘；
-- 3D 探针断言：对相机、骨骼挂载、材质加载、节点可见与动画状态做确定性校验；导航网格游历在后续阶段提供；
+- 3D 探针断言：对相机、骨骼挂载、材质加载、节点可见与动画状态做确定性校验；
+- 3D 导航网格游历：沿探针暴露的导航节点图用 WASD 逐节点行走，检测卡住、偏离网格、坠落、出界与路径节点不可达，支持随机游历与节点脚本路径，证据截图与节点覆盖率自动落盘；
 - 库适配器：执行测试命令并读取结构化 JSON 报告，自动检查退出码与报告可解析，陈旧报告会被判为旧产物；
 - 性能适配器：HTTP 并发压测与预热，输出 p50/p95/p99、吞吐、错误率、逐秒窗口与可选指标端点，未标记隔离时结论最高只到需复核；
 - 嵌入式适配器：TCP 文本行帧仿真，逐帧校验 JSON / 文本 / 往返时限并自动落盘证据；纯日志模式只作证据、最高只到需复核，HIL 在 P3 提供；
 - MCP 工具：`run_check` / `run_explore` / `get_report` / `approve_baseline` / `list_projects` / `list_adapters`。
 
-`eyeguard adapters` 与 MCP `list_adapters` 会列出全部适配器的输入类型、能力、限制、判定可靠性与人工介入点。九类适配器均已可用；桌面适配器目前仅支持 Windows，3D 导航网格游历、桌面自主探索与桌面录屏在后续阶段提供，嵌入式 HIL 在 P3 提供。录屏需要 ffmpeg（PATH、Playwright 缓存或 `record.ffmpeg_path` 三选一），找不到时只降级为需复核，不会崩溃。
+`eyeguard adapters` 与 MCP `list_adapters` 会列出全部适配器的输入类型、能力、限制、判定可靠性与人工介入点。九类适配器均已可用；桌面适配器目前仅支持 Windows，桌面自主探索与桌面录屏在后续阶段提供，嵌入式 HIL 在 P3 提供。录屏需要 ffmpeg（PATH、Playwright 缓存或 `record.ffmpeg_path` 三选一），找不到时只降级为需复核，不会崩溃。
 
 ---
 
@@ -306,7 +307,7 @@ ffmpeg 会自动从 PATH 或 Playwright 缓存查找；也可以设置 `record.f
 
 `错误日志` 场景点击 `errorButton` 后断言 `!logHasError()` 失败；`缺失控件` 场景断言不存在的 `missingButton` 被检出。桌面原生窗口存在光标闪烁等渲染噪声，示例把 `diff.pixel_threshold` 设为 0.5%；实际项目请按窗口动态区域配置基线阈值或忽略区域。
 
-### 1.13 跑 2D/3D 游戏适配器演示（P1 适配器）
+### 1.13 跑 2D/3D 游戏适配器演示（P1 适配器 / P2-G 游历）
 
 `examples/game3d-site` 是一个纯 Canvas 伪 3D 场景，通过 `window.__EYEGUARD_PROBE__` 暴露相机、骨骼、材质、角色与渲染字段，契约与 Three.js / Babylon.js 项目一致：
 
@@ -314,7 +315,7 @@ ffmpeg 会自动从 PATH 或 Playwright 缓存查找；也可以设置 `record.f
 .\eyeguard.cmd run game3d-demo --config examples\game3d-site\eyeguard.yaml
 ```
 
-预期结果 **可发布**：4 个引擎探针检查（`camera.valid/visible`、`skeleton.mounted/missing`、`materials.status/missing`、`player.visible`）全部通过，探针快照落在 `scenes/smoke-3d/probes/final.json`，报告包含「引擎探针与 2D 游历」章节。
+预期结果 **可发布**：4 个引擎探针检查（`camera.valid/visible`、`skeleton.mounted/missing`、`materials.status/missing`、`player.visible`）全部通过，探针快照落在 `scenes/smoke-3d/probes/final.json`，未配置游历时报告章节为「引擎探针」。
 
 三个故障注入场景（都应 **阻断**，退出码 2）：
 
@@ -328,7 +329,27 @@ ffmpeg 会自动从 PATH 或 Playwright 缓存查找；也可以设置 `record.f
 | `?bug=material` | 装饰材质缺失、项圈/护甲变洋红线框 | `materials.status === 'ready' && materials.missing.length === 0` |
 | `?bug=camera` | 相机位置与 fov 非法、画面丢失 | `camera.valid === true && camera.visible === true` |
 
-`type: game2d` 与 `type: game3d` 行为一致地复用浏览器通道；3D 的 `traverse` 动作与 `game.traversal.script_paths` 在加载配置时会被明确拒绝（导航网格游历在后续阶段提供），不会静默降级：
+P2-G 导航网格游历成功演示（`examples/game3d-site/eyeguard.navmesh.yaml`）：
+
+```bat
+.\eyeguard.cmd run game3d-navmesh --config examples\game3d-site\eyeguard.navmesh.yaml
+```
+
+预期结果 **可发布**：5 个探针检查通过；`random-walk` 随机游历 12 步，`path-ring` 沿 `ring` 节点路径走 6 步，两场景覆盖 100% 导航节点；逐步截图落在 `scenes/<scene>/traverse/`，游历产物为 `scenes/<scene>/traverse-1.json`（schema `eyeguard.traverse/2`，含节点坐标、边、通道宽度、到达半径与地面高度），报告章节为「引擎探针与 3D 游历」。
+
+导航网格故障演示（`.navmesh-bug.yaml`，三个场景都应 **阻断**，退出码 2）：
+
+```bat
+.\eyeguard.cmd run game3d-navmesh-bug --config examples\game3d-site\eyeguard.navmesh-bug.yaml
+```
+
+| bug 参数 | 注入效果 | 预期发现 |
+| --- | --- | --- |
+| `?bug=navmesh-wall` | `x > 1.5` 且 `z <= 0` 时 z 方向被墙挡住 | `stuck`：从 n2 无法推进到 n3 |
+| `?bug=navmesh-hole` | n1 附近地面塌陷，角色 y 持续下降 | `fell_out`：低于地面超过 `fall_threshold` |
+| `?bug=navmesh-off` | 出生点 (0.8, 0.8) 远离导航边 | `off_navmesh`：起始位置偏离超过通道半宽 |
+
+`type: game2d` 与 `type: game3d` 行为一致地复用浏览器通道，但游历契约不同：2D 用 `tiles.walkable` + 整数 `player.col/row` 与 `script_paths[].waypoints`；3D 用 `navmesh.nodes/edges` + 浮点 `player.x/y/z` 与 `script_paths[].nodes`。混用字段会在加载配置时被明确拒绝，不会静默降级：
 
 ```bat
 .\eyeguard.cmd run game2d-type-demo --config examples\game2d-site\eyeguard.game2d.yaml
@@ -394,9 +415,9 @@ ffmpeg 会自动从 PATH 或 Playwright 缓存查找；也可以设置 `record.f
 npm run acceptance
 ```
 
-（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`、`npm run acceptance:p2c`、`npm run acceptance:p2d`、`npm run acceptance:p2e`、`npm run acceptance:adapters`、`npm run acceptance:desktop-game3d`、`npm run acceptance:p2f`。
+（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`、`npm run acceptance:p2c`、`npm run acceptance:p2d`、`npm run acceptance:p2e`、`npm run acceptance:adapters`、`npm run acceptance:desktop-game3d`、`npm run acceptance:p2f`、`npm run acceptance:p2g`。
 
-`acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`），`acceptance:p2e` 使用游戏演示站点与本地 mock 探针服务（`scripts/mock-probe-server.mjs`），`acceptance:adapters` 使用 API 演示服务（端口 5204）与临时 CLI 工作目录，`acceptance:desktop-game3d` 使用 Windows UI Automation 桌面演示、3D/2D 游戏站点（端口 5206 / 5184）与 `.tmp` 临时副本，`acceptance:p2f` 把库 / 性能 / 嵌入式的演示复制到 `.tmp` 后串行运行（性能 5212、嵌入式 5213），都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
+`acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`），`acceptance:p2e` 使用游戏演示站点与本地 mock 探针服务（`scripts/mock-probe-server.mjs`），`acceptance:adapters` 使用 API 演示服务（端口 5204）与临时 CLI 工作目录，`acceptance:desktop-game3d` 使用 Windows UI Automation 桌面演示、3D/2D 游戏站点（端口 5206 / 5184）与 `.tmp` 临时副本，`acceptance:p2f` 把库 / 性能 / 嵌入式的演示复制到 `.tmp` 后串行运行（性能 5212、嵌入式 5213），`acceptance:p2g` 使用 3D 导航网格演示站点（端口 5206）与 `.tmp` 临时副本，都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
 
 ---
 
@@ -419,7 +440,7 @@ npm run acceptance
 
 ## 3. 配置（统一门禁）
 
-`type` 决定适配器：`web` 使用浏览器采集，`api` 使用 HTTP 请求，`cli` 使用命令执行，`desktop` 使用 Windows UI Automation，`game2d` / `game3d` 在浏览器通道上启用引擎探针与（2D）网格游历，`library` 执行测试命令并读取 JSON 报告，`perf` 发 HTTP 并发压测，`embedded` 走 TCP 帧仿真或纯日志。不同适配器的可用动作、检查类型与产物不同；`eyeguard adapters` 会打印完整声明。P0/P1 的字段全部保留，P2-A 新增 `explorer`，P2-B 新增 `explorer.chaos`，P2-C 新增 `critic`，P2-D 新增 `record`、`temporal` 与 `frames` 动作，P2-E 新增 `engine`、`game`、`probe`/`traverse` 动作与 `type: probe` 检查项，P2-F 新增 `type: library | perf | embedded`、`library`/`perf`/`embedded` 配置块与 `library_run`/`load`/`frame` 动作，P0 适配器加入 `type: api | cli`、`protocol`/`metric` 检查项与 `api`/`cli` 配置块，P1 适配器加入 `type: desktop | game2d | game3d`、`desktop` 配置块与 3D 探针约定；`gate.risk_budget.max_autonomous_high_issues`、`max_chaos_high_issues` 与 `gate.coverage.required_states` 均已生效：
+`type` 决定适配器：`web` 使用浏览器采集，`api` 使用 HTTP 请求，`cli` 使用命令执行，`desktop` 使用 Windows UI Automation，`game2d` / `game3d` 在浏览器通道上启用引擎探针与 2D 网格 / 3D 导航网格游历，`library` 执行测试命令并读取 JSON 报告，`perf` 发 HTTP 并发压测，`embedded` 走 TCP 帧仿真或纯日志。不同适配器的可用动作、检查类型与产物不同；`eyeguard adapters` 会打印完整声明。P0/P1 的字段全部保留，P2-A 新增 `explorer`，P2-B 新增 `explorer.chaos`，P2-C 新增 `critic`，P2-D 新增 `record`、`temporal` 与 `frames` 动作，P2-E 新增 `engine`、`game`、`probe`/`traverse` 动作与 `type: probe` 检查项，P2-F 新增 `type: library | perf | embedded`、`library`/`perf`/`embedded` 配置块与 `library_run`/`load`/`frame` 动作，P2-G 把 3D 游历扩展为导航网格节点图并新增 `game.traversal.navmesh` 与 3D 脚本路径 `nodes`，P0 适配器加入 `type: api | cli`、`protocol`/`metric` 检查项与 `api`/`cli` 配置块，P1 适配器加入 `type: desktop | game2d | game3d`、`desktop` 配置块与 3D 探针约定；`gate.risk_budget.max_autonomous_high_issues`、`max_chaos_high_issues` 与 `gate.coverage.required_states` 均已生效：
 
 ```yaml
 project: my-project
@@ -464,20 +485,25 @@ engine:                        # P2-E 引擎探针；游戏必须有探针，普
   # probe_endpoint: http://127.0.0.1:5203/probe  # 原生引擎 HTTP 探针；配置后端点优先
   probe_timeout_ms: 2000       # 100~30000ms
 
-game:                          # P2-E 仅支持 2D 网格游戏
-  dimension: 2d                # 3D 在后续阶段
+game:                          # P2-E / P2-G 引擎探针与游历
+  dimension: 2d                # 2d 网格游历；3d 导航网格游历（type: game3d 必须写 3d）
   probe_checks:                # 全局探针断言，每个场景都会跑
     - "tiles.walkable[player.row]?.[player.col] === true"
   traversal:
-    step_timeout_ms: 1200      # 100~10000ms
-    keys:                      # 自定义移动键
+    step_timeout_ms: 1200      # 100~10000ms；3D 默认 4000
+    keys:                      # 自定义移动键；3D 默认 WASD
       up: ArrowUp
       down: ArrowDown
       left: ArrowLeft
       right: ArrowRight
-    script_paths:              # traverse 按名字引用；最多 100 个路径点
+    # navmesh:                 # 仅 3D：通道宽度、到达半径、坠落阈值
+    #   corridor_width: 1.5
+    #   arrive_radius: 0.35
+    #   fall_threshold: 2
+    script_paths:              # traverse 按名字引用；最多 100 个路径点/节点
       - name: main-route
         waypoints: [[0, 0], [0, 3], [4, 3], [4, 1]]
+      # 3D 例：{ name: ring, nodes: [n0, n1, n2, n0] }
 
 library:                       # P2-F 库适配器
   test_command: npm test       # library_run 未写 command 时的默认命令
@@ -767,7 +793,7 @@ scenes:
 适配器边界：
 
 - `api` 只支持 `request` 与 `wait` 动作；`cli` 只支持 `exec` 与 `wait` 动作；`library` 只支持 `library_run` 与 `wait`；`perf` 只支持 `load` 与 `wait`；`embedded` 仿真模式支持 `frame` 与 `wait`；`desktop` 只支持 `wait` / `screenshot` / `click` / `fill` / `press`；跨适配器的动作在加载配置时直接报错。
-- `game2d` / `game3d` 复用浏览器通道；`game3d` 必须写 `game.dimension: 3d`，且不能配置 `game.traversal` 或 `traverse` 动作（导航网格游历在后续阶段提供）；`game2d` 使用 `game.dimension: 2d`（可省略）。
+- `game2d` / `game3d` 复用浏览器通道；`game2d` 使用 `game.dimension: 2d`（可省略），游历基于 `tiles.walkable` 与整数 `player.col/row`；`game3d` 必须写 `game.dimension: 3d`，游历基于 `navmesh.nodes/edges` 与浮点 `player.x/y/z`；2D 脚本路径用 `waypoints`，3D 用 `nodes`，装错字段会在加载配置时直接报错。
 - API/CLI/库/性能/嵌入式的 `vision`、`probe`、`traverse`、`frames`、控制台与网络采集均为 `not_applicable`，不会伪装成通过；桌面与游戏页面的适用性见各自声明。
 - API/CLI 不使用截图基线，`baseline` 与 `diff` 标记为不适用；桌面使用原生窗口截图建立基线，并按窗口实际尺寸记录 viewport。
 - API 的 `request` 可写 `body`（字符串）或 `json`（对象）二选一；相对 URL 必须配置 `api.base_url` 或顶层 `base_url`。
@@ -834,21 +860,57 @@ game:
     - "materials.status === 'ready' && materials.missing.length === 0"
 ```
 
-3D 的 `probe_checks` 会附加到每个场景，检查失败计入确定性失败与风险预算；`traverse`、`game.traversal.script_paths`、桌面的 `explore` / `record.video` 在加载配置时直接拒绝并说明 P2 计划，不会静默跳过。`vision`、`critic` 与录屏对游戏页面与桌面可用（录制仅限浏览器场景）。
+3D 的 `probe_checks` 会附加到每个场景，检查失败计入确定性失败与风险预算；桌面的 `explore` / `record.video` 在加载配置时直接拒绝并说明后续阶段，不会静默跳过。`vision`、`critic` 与录屏对游戏页面与桌面可用（录制仅限浏览器场景）。
+
+3D 导航网格游历（P2-G）需要探针同时暴露 `navmesh` 与 `player.x/y/z`：
+
+```json
+{
+  "player": { "x": 0, "y": 0, "z": 0, "visible": true },
+  "navmesh": {
+    "floor_y": 0,
+    "nodes": [{ "id": "n0", "x": 0, "z": 0 }, { "id": "n1", "x": 0, "z": -2 }],
+    "edges": [["n0", "n1"]]
+  }
+}
+```
+
+- 节点 id 必须唯一且非空，`x`/`z` 必须是数字；边支持 `[from, to]` 或 `{ from, to }`，必须引用存在的节点、不能自环，重复边自动去重；
+- `floor_y` 可选，默认 0；寻路只在 x/z 平面进行，y 用于坠落检测；`player.x/y/z` 必须是数字；
+- 游历用最近的节点作为起点，沿导航边逐节点行走；3D 脚本路径用 `nodes` 指定节点 id，不是坐标。
+
+```yaml
+game:
+  dimension: 3d
+  traversal:
+    step_timeout_ms: 8000   # 3D 默认 4000，范围 100~10000
+    navmesh:
+      corridor_width: 1.2   # 允许偏离导航边的最大距离（全宽）
+      arrive_radius: 0.3    # 到达节点的判定半径，必须小于 corridor_width 的一半
+      fall_threshold: 1.5   # 低于 floor_y 多少判为坠落
+    script_paths:
+      - name: ring
+        nodes: [n0, n1, n2, n3, n4, n5, n0]
+```
+
+3D 游历的判定顺序：先 `fell_out`（y 低于地面超过阈值），再 `out_of_map`（超出节点包围盒 + 通道半宽），再 `off_navmesh`（到最近导航边的距离超过通道半宽）。单步内超过约 700ms 没有靠近目标即判 `stuck`；探针连续 3 次读取失败判 `probe_error`；脚本路径节点不存在、相邻节点之间没有导航边或当前节点无法连通首节点，都判 `waypoint_blocked`。配置校验会拒绝 `arrive_radius * 2 >= corridor_width`，避免到达判定与偏离检测互相冲突。
 
 游历发现与结论：
 
-| 发现 | 判定 | 严重度与结论 |
-| --- | --- | --- |
-| `stuck` | 按方向键后 `player.col/row` 在 `step_timeout_ms` 内没有变化 | high → 阻断 |
-| `inside_wall` | 角色坐标落在 `walkable[row][col] === false` 的格子 | high → 阻断 |
-| `out_of_map` | 角色坐标超出 `tiles.cols × tiles.rows` | high → 阻断 |
-| `waypoint_blocked` | 脚本路径的路径点在步数预算内无法到达 | high → 阻断 |
-| `probe_error` | 探针未配置、超时、返回非对象或缺少坐标/地图字段 | high → 阻断 |
+| 发现 | 维度 | 判定 | 严重度与结论 |
+| --- | --- | --- | --- |
+| `stuck` | 2D / 3D | 2D 按方向键后 `player.col/row` 在 `step_timeout_ms` 内没有变化；3D 在步进超时内持续没有靠近目标节点 | high → 阻断 |
+| `inside_wall` | 2D | 角色坐标落在 `walkable[row][col] === false` 的格子 | high → 阻断 |
+| `out_of_map` | 2D / 3D | 2D 超出 `tiles.cols × tiles.rows`；3D 超出节点包围盒外扩通道半宽 | high → 阻断 |
+| `off_navmesh` | 3D | 角色到最近导航边的距离超过 `corridor_width / 2` | high → 阻断 |
+| `fell_out` | 3D | `player.y` 低于 `navmesh.floor_y - fall_threshold` | high → 阻断 |
+| `waypoint_blocked` | 2D / 3D | 2D 路径点不可走或无法在步数预算内到达；3D 节点不存在、相邻无边或不可连通 | high → 阻断 |
+| `probe_error` | 2D / 3D | 探针未配置、超时、返回非对象或缺少坐标/地图/导航字段 | high → 阻断 |
 
-- 每步移动前采集快照，移动后轮询到坐标变化或超时；证据截图写入 `scenes/<scene>/traverse/evidence-NN-<kind>.png`；
-- 随机游历用场景名做固定种子，同一场景每次走同一条路线，便于复现；
-- 游历因步数上限结束但仍有可走格子未访问时，结论进**需复核**；覆盖率 = 已访问可走格子 / 可走格子总数，随 `traverse.json` 落盘；
+- 2D 每步移动前采集快照，移动后轮询到坐标变化或超时；3D 每跳轮询前先松开按键再采快照，避免探针响应延迟导致冲过节点；证据截图写入 `scenes/<scene>/traverse/evidence-NN-<kind>.png`；
+- 随机游历用固定种子（2D `<scene>:random`，3D `<scene>:navmesh`），同一场景每次走同一条路线，便于复现；
+- 2D 覆盖率 = 已访问可走格子 / 可走格子总数；3D 覆盖率 = 已访问导航节点 / 节点总数；游历因步数上限结束但仍有未访问目标时，结论进**需复核**；
+- 游历产物为 `scenes/<scene>/traverse-N.json`（schema `eyeguard.traverse/2`）；3D 额外落盘节点坐标、边、通道宽度、到达半径、坠落阈值与 `floor_y`；
 - `probe` 动作只采集落盘，不改变结论；探针检查失败与确定性检查失败一样计入风险预算。
 
 帧间采样动作（P2-D）：
@@ -1137,9 +1199,9 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
       temporal.json              # P2-D 帧间采样、异常与阈值
       probes/
         <name>.json              # P2-E 探针快照（schema eyeguard.probe/1）
-      traverse-1.json            # P2-E 第 1 次游历摘要（schema eyeguard.traverse/1）
+      traverse-1.json            # P2-E / P2-G 第 1 次游历摘要（schema eyeguard.traverse/2；3D 含 navmesh 节点与边）
       traverse/
-        evidence-01-stuck.png    # P2-E 高严重度发现的证据截图
+        evidence-01-stuck.png    # 2D / 3D 高严重度发现或 3D 逐步游历的截图
     explore/
       video.webm                 # P2-D 探索主页面录屏（record_video=true 时）
       keyframes/
@@ -1156,28 +1218,30 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
       BUG-001.json               # 可复现 Bug 单（含路径、最小步骤、验证状态、截图）
 ```
 
-`result.json` 的 schema 版本为 `eyeguard.p2-adapters/1`，包含运行信息、适配器声明（名称、能力、可靠性、可靠性说明、人工介入点）、三态结论、逐场景检查、协议/指标计数、API 请求 / CLI 执行 / 库运行 / 性能压测 / 嵌入式帧证据、视觉投票、界面评审、录屏与帧间结果、探针快照与游历结果、成本、覆盖率、风险预算、采集结果、差异统计、动作序列、探索与混沌摘要、证据路径与环境信息。HTML 报告提供适配器声明、统计卡片、覆盖率/风险门禁、API 请求表 / CLI 执行表 / 库测试表 / 性能压测表 / 嵌入式帧表、视觉对照表、布局与美观评审、录屏与帧间检查、引擎探针与 2D 游历、三图并排、状态图、动作轨迹、混沌实验、发现与 Bug 单明细。
+`result.json` 的 schema 版本为 `eyeguard.p2-adapters/2`，包含运行信息、适配器声明（名称、能力、可靠性、可靠性说明、人工介入点）、三态结论、逐场景检查、协议/指标计数、API 请求 / CLI 执行 / 库运行 / 性能压测 / 嵌入式帧证据、视觉投票、界面评审、录屏与帧间结果、探针快照与 2D/3D 游历结果、成本、覆盖率、风险预算、采集结果、差异统计、动作序列、探索与混沌摘要、证据路径与环境信息。HTML 报告提供适配器声明、统计卡片、覆盖率/风险门禁、API 请求表 / CLI 执行表 / 库测试表 / 性能压测表 / 嵌入式帧表、视觉对照表、布局与美观评审、录屏与帧间检查、引擎探针与 2D/3D 游历、三图并排、状态图、动作轨迹、混沌实验、发现与 Bug 单明细。
 
 ---
 
-## 11. 验收记录（2026-11-17）
+## 11. 验收记录（2026-11-20）
 
-本轮 P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 分套件串行回归合计 **842/842 通过**，全程串行执行，验收后演示站点与 mock 服务均已回收。这里的数字是**验收检查项**，不是单元测试用例数；各套件内部按功能维度展开，失败分类见各节。
+本轮 P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F / P2-G 分套件串行回归合计 **895/895 通过**，全程串行执行，验收后演示站点与 mock 服务均已回收。这里的数字是**验收检查项**，不是单元测试用例数；各套件内部按功能维度展开，失败分类见各节。
 
 ### P1 适配器（桌面 / 2D / 3D）
 
-执行 `node scripts/acceptance-desktop-game3d.mjs`，结果 **86/86 通过**（本机 PowerShell + UI Automation 与 3D/2D 演示页面，端口 5206/5184，不产生模型费用，全程串行）：
+执行 `node scripts/acceptance-desktop-game3d.mjs`，结果 **88/88 通过**（本机 PowerShell + UI Automation 与 3D/2D 演示页面，端口 5206/5184，不产生模型费用，全程串行）：
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| 适配器声明 | CLI 版本 0.10.0、九类适配器全部可用、无计划中条目、可靠性等级 |
-| 演示配置加载 | 随仓库交付的桌面、3D、2D 配置均可加载，`game-3d` 别名可用 |
-| 配置校验 | 桌面 target/goto/base_url/录屏与探针越界、3D 游历与维度、适配器不匹配等 11 项全部拒绝 |
+| 适配器声明 | CLI 版本 0.11.0、九类适配器全部可用、无计划中条目、可靠性等级 |
+| 演示配置加载 | 随仓库交付的桌面、3D、2D 与 3D 导航网格配置均可加载，`game-3d` 别名可用 |
+| 配置校验 | 桌面 target/goto/base_url/录屏与探针越界、3D 维度与脚本路径字段、适配器不匹配等 11 项（10 拒绝 + 1 接受） |
 | 桌面通过 | 控件树、按名 fill/click、日志断言、截图基线自动批准、二次运行像素差异在 0.5% 阈值内 |
 | 桌面故障 | 日志错误与状态文本断言失败，结论阻断、问题计数 2 |
-| 3D 通过 | 4 个探针检查、探针产物字段、截图与控制台采集 |
+| 3D 通过 | 4 个探针检查、探针产物字段（含 `navmesh`）、截图与控制台采集 |
 | 3D 故障 | 骨骼缺失/材质缺失/相机丢失 3 个场景、9 个探针检查中 3 个失败、结论阻断 |
+| 3D 游历声明 | 适配器能力与限制包含导航网格随机游历、节点脚本路径和探针契约要求 |
 | 2D 类型 | `type: game2d` 探针检查 + 7 步脚本路径游历、覆盖率达标 |
+| 导航网格演示配置 | `.navmesh.yaml` 与 `.navmesh-bug.yaml` 均可加载 |
 | 进程与端口 | 5206/5184 无残留 |
 
 ### P0 适配器（API / CLI）
@@ -1186,7 +1250,7 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| 适配器声明 | CLI 版本 0.10.0、`adapters` 输出九类全部可用、可靠性等级、人工介入点 |
+| 适配器声明 | CLI 版本 0.11.0、`adapters` 输出九类全部可用、可靠性等级、人工介入点 |
 | API 通过 | 4 场景 8 请求、协议/指标/确定性检查、请求证据落盘且不含请求头、Markdown/HTML/控制台摘要、基线不适用 |
 | API 故障 | `bug=error` 与 `bug=shape` 双场景阻断、协议/确定性失败计数、问题计数不重复 |
 | API 人工项 | `subjective` 单列为人工、不改变可发布结论 |
@@ -1207,7 +1271,7 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| 适配器声明 | CLI 版本 0.10.0、九类全部可用、无计划中条目、库/性能/嵌入式能力与可靠性声明 |
+| 适配器声明 | CLI 版本 0.11.0、九类全部可用、无计划中条目、库/性能/嵌入式能力与可靠性声明 |
 | 演示配置 | 三组随仓库交付的通过、故障、未隔离、日志配置均可加载 |
 | 配置与安全拒绝 | 隔离与生产冲突、log 模式帧动作、HIL 模式、生产地址压测前置拒绝（退出码 2，无网络流量） |
 | 库通过 | 退出码/报告自动检查、JSON 报告结构、证据落盘、Markdown/HTML/控制台 |
@@ -1221,13 +1285,32 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 | 嵌入式日志 | 纯日志模式降为需复核、帧数为 0、日志证据与原因 |
 | 进程与端口 | 5212/5213 无残留 |
 
+### P2-G（3D 导航网格游历）
+
+执行 `node scripts/acceptance-p2g.mjs`，结果 **51/51 通过**（3D 导航网格演示站点端口 5206 与 `.tmp` 临时副本，不产生模型费用，全程串行）：
+
+| 分组 | 覆盖内容 |
+| --- | --- |
+| CLI 与结果 | `--version` 输出 0.11.0、`result.json` schema 为 `eyeguard.p2-adapters/2`、适配器 game3d/game3d |
+| 随机游历 | 8 步、6 个节点/7 条边、访问 5 个节点、覆盖率 83.3%、步进轨迹与节点对 |
+| 脚本路径 | `ring` 6 步走通、覆盖率 100%、无发现 |
+| 摘要与动作 | 14 步 / 0 发现 / 覆盖率 91.7%、动作为「3D 导航网格随机游历」、控制台与 Markdown/HTML 标注 3D |
+| 游历产物 | schema `eyeguard.traverse/2`、节点坐标/边/参数落盘、逐步截图非空 |
+| 探针契约 | 3D 探针字段含 `navmesh`，节点与边数量检查通过 |
+| 撞墙故障 | `stuck`、证据截图、阻断、2 步记录（n2→n3 失败） |
+| 坠落故障 | `fell_out`、y 低于地面超过阈值、证据截图 |
+| 起始偏离 | `off_navmesh`、位置与距离、未执行步进（0 步访问 1 节点） |
+| 配置拒绝 | 3D 使用 `waypoints`、2D 使用 `nodes`、2D 配置 `navmesh`、3D 空 `nodes`、重复节点、到达半径与通道宽度冲突共 6 项全部拒绝 |
+| MCP | `list_projects` 返回 3D 导航网格配置、`get_report` 返回游历明细、导航网格统计与游历产物绝对路径 |
+| 进程与端口 | 5206 无残留 |
+
 ### P2-E
 
 执行 `node scripts/acceptance-p2e.mjs`，结果 **127/127 通过**（游戏演示站点 + 本地 mock 探针服务，不产生模型费用，全程串行）：
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| CLI 版本 | `--version` 输出 0.10.0 |
+| CLI 版本 | `--version` 输出 0.11.0 |
 | 随机游历通过 | 30 步游历、3 个探针检查、快照与游历产物落盘、覆盖率、控制台/Markdown/HTML |
 | 脚本路径 | 9 步走完 4 个路径点、访问 10 格、覆盖率 10/22 |
 | 过程截图 | 6 张逐步截图 |
@@ -1335,13 +1418,13 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 
 ### P0 回归
 
-执行 `node scripts/acceptance-p0.mjs`，结果 **17/17 通过**：`init` 三条、候选基线/批准/零误报/三图/报告齐全/改色报差异、控制台/404/uncompiled/unknown 四条阻断、`list`/`report`、忽略区域、端口回收。P1、P2-A、P2-B、P2-C、P2-D、P2-E 与 P2-F 改动未破坏 P0 行为。
+执行 `node scripts/acceptance-p0.mjs`，结果 **17/17 通过**：`init` 三条、候选基线/批准/零误报/三图/报告齐全/改色报差异、控制台/404/uncompiled/unknown 四条阻断、`list`/`report`、忽略区域、端口回收。P1、P2-A、P2-B、P2-C、P2-D、P2-E、P2-F 与 P2-G 改动未破坏 P0 行为。
 
 ---
 
 ## 12. 已知限制（统一门禁）
 
-- **适配器覆盖是分阶段的**：九类适配器均已可用，但高级能力仍分阶段：3D 导航网格游历、桌面自主探索/录屏在后续阶段提供，嵌入式 HIL 在 P3 提供；`eyeguard adapters` 会明确标注当前边界，未实现的能力不会静默通过。
+- **适配器覆盖是分阶段的**：九类适配器均已可用，但高级能力仍分阶段：桌面自主探索/录屏在后续阶段提供，嵌入式 HIL 在 P3 提供；`eyeguard adapters` 会明确标注当前边界，未实现的能力不会静默通过。
 - **API 适配器只验证协议契约**：状态码、响应头、JSON 结构、请求序列与延迟不等于业务语义正确；鉴权失败是环境问题还是缺陷、写操作能否触碰真实数据、延迟阈值定多少，都需要人工判断。
 - **API 产物不保存请求头**：这是刻意的秘密卫生设计；需要排查鉴权时请用配置中的非敏感请求头或本地日志，不要把真实 Token 写进配置。
 - **API 请求体可能有敏感数据**：响应体会落盘用于证据；涉及个人信息的接口请使用测试数据，或只断言 `text` 长度/字段而不落盘完整响应。
@@ -1364,18 +1447,19 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 - **混沌发现永不单独阻断**：`source=chaos` 最高只进入需复核，避免把探索噪声当成确定性失败；需要硬约束时配置 `gate.risk_budget.max_chaos_high_issues`。
 - **混沌等待动作也计入预算**：`chaos.budget.max_steps` 统计所有执行动作（含 wait），预算偏小时可能来不及跑到 LLM 假设。
 - **生产环境默认禁止混沌**：非本机 `base_url` 必须显式设置 `allow_on_production: true`；这不能替代备份、灰度与权限控制。
-- **2D 游历只驱动键盘移动**：默认方向键，可改键位，但不支持鼠标点击寻路、摇杆/手柄或触屏滑动；斜向移动、连续移动类游戏需要自行适配或改用脚本路径。
-- **游历依赖探针契约**：角色坐标必须是整数 `col/row`，地图必须是 `tiles.walkable[row][col]` 的网格；分区加载、滚动地图或浮点坐标游戏需要先做一层快照适配。
-- **随机游历不保证穷尽**：固定种子保证可复现，但步数耗尽时可能仍有未访问格子，此时只会进**需复核**，不会误判为可发布，也不会伪装成通过。
-- **步进判定按快照轮询**：移动动画慢于 `step_timeout_ms` 时可能把“正常慢”误判为 `stuck`，需要调大超时；反之超时过大会拖慢长游历。
-- **探针快照是离散采样**：两次采样之间的瞬时异常（一帧穿墙、短暂出界）不会记录，需要缩小轮询间隔或在游戏内埋点。
+- **游历只驱动键盘移动**：2D 默认方向键、3D 默认 WASD，可改键位，但不支持鼠标点击寻路、摇杆/手柄或触屏滑动；斜向移动、连续移动类游戏需要自行适配或改用脚本路径。
+- **游历依赖探针契约**：2D 角色坐标必须是整数 `col/row`，地图必须是 `tiles.walkable[row][col]` 的网格；3D 必须有 `navmesh.nodes/edges` 与浮点 `player.x/y/z`；分区加载、滚动地图、动态障碍或使用引擎内置 NavMesh 数据的项目需要先做一层快照适配。
+- **导航网格契约由游戏方提供**：节点图、边与地面高度不会从引擎自动导出，必须由探针显式暴露；节点之间的可达性只按边判断，不验证真实碰撞体、斜坡、跳跃或传送机制。
+- **随机游历不保证穷尽**：固定种子保证可复现，但步数耗尽时可能仍有未访问格子/节点，此时只会进**需复核**，不会误判为可发布，也不会伪装成通过。
+- **步进判定按快照轮询**：移动动画慢于 `step_timeout_ms` 时可能把“正常慢”误判为 `stuck`，需要调大超时；反之超时过大会拖慢长游历。3D 每跳轮询前会松开按键，因此不适合必须持续按住才能移动的游戏。
+- **探针快照是离散采样**：两次采样之间的瞬时异常（一帧穿墙、短暂出界或坠落）不会记录，需要缩小轮询间隔或在游戏内埋点。
 - **探针检查在 `node:vm` 里对快照求值**：只能访问快照对象本身，1 秒超时；不能调用页面函数或读取引擎内部状态。
 - **HTTP 探针端点不做鉴权**：默认按受信任的本机端点处理，不要把未鉴权的内网端点暴露到公网。
 - **桌面适配器只覆盖 Windows**：依赖 PowerShell 5.1 与 UI Automation；自绘控件、缺少无障碍名称的控件可能无法发现或操作，系统对话框、文件选择器与权限弹窗需要人工介入；高 DPI 与多显示器会改变坐标和截图尺寸，需要分基线；截图按窗口屏幕区域采集，被测窗口被其他置顶窗口遮挡时会误判，运行前应让被测窗口可见。桌面自主探索与录屏在后续阶段提供。
 - **库适配器只认结构化报告**：只能读取 JSON 报告，测试框架需要自行输出该文件；报告可能包含敏感数据（环境变量、内部路径），落盘前请确认；旧报告按 mtime 判定，系统时间异常或命令立即读旧文件时可能误判。
 - **性能适配器只压 HTTP**：结果受本机负载、网络与并发调度影响，不能单独证明生产容量；`perf.isolated` 是人工承诺，工具无法验证环境是否真的隔离；非本机地址默认拒绝，但显式允许后仍可能对真实环境产生压力。
 - **嵌入式适配器只覆盖 TCP 文本行**：不支持串口/USB/CAN 等物理总线；`log` 模式不建立连接，检查全过也只能到需复核；仿真模式不能替代 HIL 与真实设备时序验证。
-- **3D 适配器不做导航网格游历**：`traverse` 与 `game.traversal` 在 `type: game3d` 下会被明确拒绝（后续阶段提供）；无探针时 3D 只能做截图与视觉判断，确定性能力低，穿模、姿势自然度与美术风格仍需人工终审。
+- **3D 游历不等于物理正确性**：它只验证“沿声明的导航边能走到、不到墙里、不掉出地面”，不验证跳台、斜坡、动态障碍、传送或真实碰撞体；无探针时 3D 只能做截图与视觉判断，确定性能力低，穿模、姿势自然度与美术风格仍需人工终审。
 - **只有 OpenAI 兼容协议**：决策模型与视觉模型都需要兼容网关。
 - **视觉交叉投票必须两个 provider**：单模型结论一律 unknown，这是刻意的防误报设计。
 - **成本取决于 provider 返回的 usage**：接口不返回 usage 时成本为空；单价需要自己填写。
@@ -1400,11 +1484,13 @@ P0 适配器能做到：用同一套三态门禁处理 Web 页面、HTTP 接口�
 
 P1 适配器能做到：把同一套三态门禁扩展到 Windows 桌面窗口（UI Automation 控件树、截图、进程/日志）与 2D/3D 游戏页面（引擎探针断言、2D 网格游历）；桌面可断言控件存在/启用、窗口尺寸、进程存活与日志错误；3D 可断言相机、骨骼、材质与角色可见性，失败与确定性检查一样阻断；不支持的动作与检查在配置加载阶段明确拒绝，不会静默通过。
 
+P2-G 能做到：把 3D 游历从“只能看截图”推进到“沿导航节点图真的走”——按探针暴露的 `navmesh.nodes/edges` 用 Dijkstra 规划并按 WASD 逐节点行走，随机与脚本路径两种模式都能发现卡住、偏离导航网格、坠出地面、出界与路径节点不可达；发现与确定性检查一样阻断，证据截图、节点覆盖率与导航网格参数随 `traverse-N.json` 落盘，报告显式标注「3D 游历」。
+
 P2-E 能做到：确定性回归高置信、控制台/网络/资源错误可阻断、基线差异可追踪、视觉缺陷可交叉验证、模型冲突不冒充通过、覆盖率与风险预算可硬约束、MCP 可被 Agent 直接调用、AI 可自主走通未知路径并给出状态图与可复现 Bug 单、组合动作与混沌策略能在预算内暴露重复提交/状态竞争、Critic 能用规则层抓可量化的布局问题并用多模型评分暴露低分与分歧、录屏与连续采帧能抓住稳定截图看不到的瞬时闪白/突变、引擎探针能对游戏内部状态做确定性断言、2D 网格游历能发现卡死/穿墙/出界并给出证据与覆盖率，且这些主观信号永远不会单独阻断发布。
 
 P2-F 能做到：把同一套三态门禁扩展到代码库测试、HTTP 性能与嵌入式协议——库适配器执行测试命令并读取 JSON 报告，退出码非 0、报告缺失/非法或陈旧自动判失败；性能适配器给出 p50/p95/p99、吞吐、错误率、逐秒窗口与可选指标端点，未隔离时强制最高只到需复核；嵌入式适配器逐帧校验 JSON/文本/RTT 时限并自动落盘请求响应证据，纯日志模式只作证据。三种适配器的动作、自动检查、证据与报告章节均已打通，且不支持的能力在配置加载阶段明确拒绝。
 
-当前不能做到：替代人工审美终审；在规格写错时给出正确结论；保证截图在任意动态页面上零误报；保证 API 断言覆盖业务语义；保证 CLI/库测试不受本地化、环境污染或测试本身质量影响；保证自主探索或混沌策略覆盖所有分支；保证所有 Bug 都能在动态环境中重放；保证 LLM 假设一定命中真实缺陷；保证 Critic 的规则层覆盖 Canvas、背景图或 iframe 内容；保证帧间检测捕获极短（小于采样间隔）的闪烁或局部小面积动画；保证探针契约与真实游戏状态完全一致；保证随机或脚本游历穷尽所有地图分支；保证桌面控件在任意无障碍实现下都可发现、可操作；保证 3D 探针字段与引擎内部真实状态完全一致；保证压测结果代表生产容量；保证仿真设备与真实硬件时序一致；保证模型对“美观”的判断与你的品牌标准一致。
+当前不能做到：替代人工审美终审；在规格写错时给出正确结论；保证截图在任意动态页面上零误报；保证 API 断言覆盖业务语义；保证 CLI/库测试不受本地化、环境污染或测试本身质量影响；保证自主探索或混沌策略覆盖所有分支；保证所有 Bug 都能在动态环境中重放；保证 LLM 假设一定命中真实缺陷；保证 Critic 的规则层覆盖 Canvas、背景图或 iframe 内容；保证帧间检测捕获极短（小于采样间隔）的闪烁或局部小面积动画；保证探针契约与真实游戏状态完全一致；保证随机或脚本游历穷尽所有地图分支；保证 3D 导航节点图与真实碰撞体完全一致；保证桌面控件在任意无障碍实现下都可发现、可操作；保证 3D 探针字段与引擎内部真实状态完全一致；保证压测结果代表生产容量；保证仿真设备与真实硬件时序一致；保证模型对“美观”的判断与你的品牌标准一致。
 
 使用原则：**「可发布」才允许自动放行；「需复核」必须人工看证据；「阻断」必须先修复。**
 
@@ -1428,7 +1514,7 @@ src/
   record/         ffmpeg 探测、录屏保存、关键帧抽取
   temporal/       连续采帧与帧间异常检测
   probe/          引擎探针采集与快照断言
-  game/           2D 网格游历：地图推断、移动、发现与证据
+  game/           2D 网格 / 3D 导航网格游历：寻路、移动、发现与证据
   explore/        自主探索与混沌：快照、决策、动作、状态图、不变式、安全、重放与 Bug 单
   coverage/       覆盖率门禁
   risk/           风险预算
@@ -1447,6 +1533,7 @@ scripts/
   acceptance-p2d.mjs
   acceptance-p2e.mjs
   acceptance-p2f.mjs   库 / 性能 / 嵌入式适配器验收
+  acceptance-p2g.mjs   3D 导航网格游历验收
   mock-vision-server.mjs     视觉检查与 Critic 评分 mock
   mock-explorer-server.mjs   探索决策与混沌假设 mock
   mock-probe-server.mjs      引擎 HTTP 探针 mock
@@ -1486,10 +1573,12 @@ examples/game2d-site/
 examples/game3d-site/
   server.mjs      3D 演示静态服务
   index.html      3D 场景页面
-  scene.js        相机/骨骼/材质探针与 bug 注入
+  scene.js        相机/骨骼/材质/导航网格探针与 bug 注入
   styles.css      场景样式
   eyeguard.yaml   3D 探针正常演示配置
   eyeguard.bug.yaml      骨骼、材质、相机故障演示配置
+  eyeguard.navmesh.yaml  3D 导航网格随机与脚本路径游历演示配置
+  eyeguard.navmesh-bug.yaml  撞墙、坠落、起始偏离故障演示配置
 examples/library-demo/
   lib.mjs         被测纯函数
   test-runner.mjs 极简测试运行器与 JSON 报告
@@ -1513,4 +1602,4 @@ examples/embedded-demo/
 
 构建：`.\build.cmd`（或把 `.tools/node` 加入 PATH 后 `npm run build`）。
 
-P2-F 已完成：统一门禁内核已能路由 Web / API / CLI / 桌面 / 2D 游戏 / 3D 游戏 / 库 / 性能 / 嵌入式九类适配器，并在结果、报告、CLI 与 MCP 中声明能力、可靠性、限制与人工介入点。下一步（按最终规划）：桌面自主探索与录屏、3D 导航网格游历，P3 高级能力（含嵌入式 HIL）。
+P2-G 已完成：统一门禁内核已能路由 Web / API / CLI / 桌面 / 2D 游戏 / 3D 游戏 / 库 / 性能 / 嵌入式九类适配器，2D 网格与 3D 导航网格游历均已打通，并在结果、报告、CLI 与 MCP 中声明能力、可靠性、限制与人工介入点。下一步（按最终规划）：桌面自主探索与录屏，P3 高级能力（含嵌入式 HIL）。

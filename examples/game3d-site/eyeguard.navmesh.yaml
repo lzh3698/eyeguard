@@ -1,0 +1,100 @@
+# 火眼 EyeGuard Game3DAdapter 导航网格游历演示
+# 运行：node dist/cli/index.js run game3d-navmesh --config examples/game3d-site/eyeguard.navmesh.yaml
+# 演示页面用 WASD 移动角色，探针暴露 navmesh.nodes/edges 与 player.x/y/z；
+# 游历会沿导航边逐节点行走，检测卡住、偏离网格、坠落与出界。
+project: game3d-navmesh
+type: game3d
+base_url: http://127.0.0.1:5206
+start_command: node server.mjs
+ready_wait_ms: 8000
+browser: msedge
+headless: true
+viewport:
+  width: 1280
+  height: 720
+
+baseline:
+  dir: .eyeguard/baselines-navmesh
+  require_approval: false
+  drift_alert_runs: 3
+
+diff:
+  pixel_threshold: 0.001
+  pixelmatch_threshold: 0.1
+  ignore_regions: []
+
+capture:
+  console_errors: true
+  network_failures: true
+  ignore_network_patterns: []
+  full_page: false
+  stabilize: true
+  timeout_ms: 15000
+
+engine:
+  kind: custom
+  probe_timeout_ms: 2000
+
+game:
+  dimension: 3d
+  probe_checks:
+    - "camera.valid === true && camera.visible === true"
+    - "skeleton.mounted === true && skeleton.missing.length === 0"
+    - "materials.status === 'ready' && materials.missing.length === 0"
+    - "navmesh.nodes.length >= 6 && navmesh.edges.length >= 7"
+    - "player.visible === true"
+  traversal:
+    step_timeout_ms: 8000
+    navmesh:
+      corridor_width: 1.2
+      arrive_radius: 0.3
+      fall_threshold: 1.5
+    script_paths:
+      - name: ring
+        nodes: [n0, n1, n2, n3, n4, n5, n0]
+      - name: shortcut
+        nodes: [n0, n2, n0]
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+vision:
+  enabled: false
+  providers: []
+
+critic:
+  enabled: false
+
+scenes:
+  - name: random-walk
+    actions:
+      - goto: /
+      - wait_ms: 800
+      - traverse:
+          steps: 12
+          screenshots: true
+      - probe: final
+      - screenshot: final
+    checks:
+      - type: deterministic
+        expr: "document.title.includes('3D')"
+        description: "3D 页面已渲染"
+      - type: deterministic
+        text: "无控制台 error"
+      - type: deterministic
+        text: "无资源 404"
+  - name: path-ring
+    actions:
+      - goto: /
+      - wait_ms: 800
+      - traverse: ring
+      - probe: final
+      - screenshot: final
+    checks:
+      - type: deterministic
+        expr: "document.title.includes('3D')"
+        description: "导航网格页面已渲染"
+      - type: deterministic
+        text: "无控制台 error"

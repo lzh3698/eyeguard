@@ -1,6 +1,6 @@
 import type { Page } from 'playwright';
 import path from 'node:path';
-import type { ActionConfig, Config } from '../types.js';
+import type { ActionConfig, Config, TraversalDimension } from '../types.js';
 import { relativeTo, safeSegment, toPosix } from '../util.js';
 
 export interface ActionContext {
@@ -15,7 +15,7 @@ export interface ActionOutcome {
   screenshotAbs?: string;
 }
 
-export function describeAction(action: ActionConfig): string {
+export function describeAction(action: ActionConfig, dimension?: TraversalDimension): string {
   switch (action.kind) {
     case 'goto':
       return `打开 ${action.url}`;
@@ -36,8 +36,15 @@ export function describeAction(action: ActionConfig): string {
     case 'frames':
       return `采样 ${action.count ?? '默认'} 帧（间隔 ${action.intervalMs ?? '默认'}ms）`;
     case 'probe':
-      return `采集引擎探针${action.name ? ` ${action.name}` : ''}`;
+      return dimension === '3d'
+        ? `采集 3D 引擎探针${action.name ? ` ${action.name}` : ''}`
+        : `采集引擎探针${action.name ? ` ${action.name}` : ''}`;
     case 'traverse':
+      if (dimension === '3d') {
+        return action.mode === 'path'
+          ? `3D 导航网格路径游历 ${action.path ?? ''}（最多 ${action.steps} 步）`
+          : `3D 导航网格随机游历 ${action.steps} 步`;
+      }
       return action.mode === 'path'
         ? `脚本路径游历 ${action.path ?? ''}（最多 ${action.steps} 步）`
         : `2D 网格随机游历 ${action.steps} 步`;

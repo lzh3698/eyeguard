@@ -114,8 +114,12 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
   }
   if (result.scenes.some((scene) => scene.traversals)) {
     const coverage = result.summary.traversalCoverage;
+    const traversalItems = result.scenes.flatMap((scene) => scene.traversals ?? []);
+    const traversalLabel = traversalItems.length > 0 && traversalItems.every((item) => item.dimension === '3d')
+      ? '3D 游历'
+      : '2D 游历';
     lines.push(
-      `2D 游历：${result.summary.traversalSteps} 步 · 问题 ${result.summary.traversalFindings} 个${coverage === undefined ? '' : ` · 平均覆盖 ${(coverage * 100).toFixed(1)}%`} · 高严重度直接阻断`,
+      `${traversalLabel}：${result.summary.traversalSteps} 步 · 问题 ${result.summary.traversalFindings} 个${coverage === undefined ? '' : ` · 平均覆盖 ${(coverage * 100).toFixed(1)}%`} · 高严重度直接阻断`,
     );
     for (const traversal of result.artifacts.traversals ?? []) {
       lines.push(`游历产物：${path.join(runDir, traversal)}`);

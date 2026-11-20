@@ -175,8 +175,9 @@ export async function runGridTraversal(input: TraverseInput): Promise<TraversalR
     try {
       await mkdir(path.dirname(input.artifactAbs), { recursive: true });
       await writeFile(input.artifactAbs, JSON.stringify({
-        schema_version: 'eyeguard.traverse/1',
+        schema_version: 'eyeguard.traverse/2',
         scene: input.sceneName,
+        dimension: result.dimension,
         mode: result.mode,
         path: result.pathName ?? null,
         status: result.status,
@@ -198,6 +199,7 @@ export async function runGridTraversal(input: TraverseInput): Promise<TraversalR
     finding.screenshot = await captureEvidence(finding.kind);
     findings.push(finding);
     const result: TraversalResult = {
+      dimension: '2d',
       mode: input.mode,
       pathName: input.pathName,
       status: 'failed',
@@ -327,6 +329,7 @@ export async function runGridTraversal(input: TraverseInput): Promise<TraversalR
       while (!targetReached(target)) {
         if (stepIndex >= input.steps) {
           const result: TraversalResult = {
+            dimension: '2d',
             mode: 'path',
             pathName: scriptPath.name,
             status: 'failed',
@@ -363,6 +366,7 @@ export async function runGridTraversal(input: TraverseInput): Promise<TraversalR
       }
     }
     const result: TraversalResult = {
+      dimension: '2d',
       mode: 'path',
       pathName: scriptPath.name,
       status: 'completed',
@@ -409,6 +413,7 @@ export async function runGridTraversal(input: TraverseInput): Promise<TraversalR
   }
   const deadEnd = stepIndex < input.steps;
   const result: TraversalResult = {
+    dimension: '2d',
     mode: 'random',
     status: 'completed',
     steps,

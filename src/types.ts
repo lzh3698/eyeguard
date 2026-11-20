@@ -212,11 +212,19 @@ export interface EngineConfig {
 export interface GameScriptPath {
   name: string;
   waypoints: Array<[number, number]>;
+  nodes: string[];
+}
+
+export interface GameNavmeshConfig {
+  corridorWidth: number;
+  arriveRadius: number;
+  fallThreshold: number;
 }
 
 export interface GameTraversalConfig {
   keys: { up: string; down: string; left: string; right: string };
   stepTimeoutMs: number;
+  navmesh: GameNavmeshConfig;
   scriptPaths: GameScriptPath[];
 }
 
@@ -301,6 +309,8 @@ export type TraversalFindingKind =
   | 'stuck'
   | 'inside_wall'
   | 'out_of_map'
+  | 'off_navmesh'
+  | 'fell_out'
   | 'waypoint_blocked'
   | 'probe_error';
 
@@ -310,6 +320,8 @@ export interface TraversalFinding {
   description: string;
   stepIndex?: number;
   tile?: [number, number];
+  node?: string;
+  position?: [number, number, number];
   screenshot?: string;
 }
 
@@ -320,16 +332,22 @@ export interface TraversalStep {
   to: [number, number] | null;
   ok: boolean;
   durationMs: number;
+  fromNode?: string;
+  toNode?: string;
   note?: string;
 }
 
+export type TraversalDimension = '2d' | '3d';
+
 export interface TraversalResult {
+  dimension: TraversalDimension;
   mode: 'random' | 'path';
   pathName?: string;
   status: 'completed' | 'failed';
   steps: TraversalStep[];
   visited: number;
   coverage: number;
+  navmesh?: { nodes: number; edges: number };
   findings: TraversalFinding[];
   summary: string;
   reason?: string;

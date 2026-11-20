@@ -432,13 +432,18 @@ function renderProbesAndTraversals(scene: SceneResult): string {
     </div>`);
   }
   for (const traversal of scene.traversals ?? []) {
-    const modeLabel = traversal.mode === 'path'
-      ? `脚本路径 ${escapeHtml(traversal.pathName ?? '-')}`
-      : '随机游历';
+    const is3d = traversal.dimension === '3d';
+    const modeLabel = is3d
+      ? (traversal.mode === 'path'
+        ? `导航网格路径 ${escapeHtml(traversal.pathName ?? '-')}`
+        : '导航网格随机游历')
+      : (traversal.mode === 'path'
+        ? `脚本路径 ${escapeHtml(traversal.pathName ?? '-')}`
+        : '随机游历');
     parts.push(`
     <div class="facts">
-      <div><span class="label">2D 游历</span><span>${modeLabel} · ${traversal.status === 'completed' ? '完成' : '失败'}</span></div>
-      <div><span class="label">步数 / 访问</span><span>${traversal.steps.length} 步 / ${traversal.visited} 个可走瓦片</span></div>
+      <div><span class="label">${is3d ? '3D 游历' : '2D 游历'}</span><span>${modeLabel} · ${traversal.status === 'completed' ? '完成' : '失败'}</span></div>
+      <div><span class="label">步数 / 访问</span><span>${traversal.steps.length} 步 / ${traversal.visited} ${is3d ? '个导航节点' : '个可走瓦片'}</span></div>
       <div><span class="label">覆盖</span><span>${formatPercent(traversal.coverage)}</span></div>
     </div>
     <p class="muted">${escapeHtml(traversal.summary)}</p>`);
@@ -695,10 +700,13 @@ function renderExplore(result: RunResult): string {
   </section>`;
 }
 
-function renderScene(scene: SceneResult, isVisual: boolean): string {
+function renderScene(scene: SceneResult, isVisual: boolean, projectType: string): string {
   const reasons = scene.reasons.length > 0
     ? `<ul class="reasons">${scene.reasons.map((reason) => `<li>${escapeHtml(reason)}</li>`).join('')}</ul>`
     : '';
+  const probeSectionTitle = projectType === 'game3d'
+    ? (scene.traversals?.some((item) => item.dimension === '3d') ? '引擎探针与 3D 游历' : '引擎探针')
+    : '引擎探针与 2D 游历';
   const baselineText = scene.baseline.status === 'not_applicable'
     ? '不适用'
     : scene.baseline.approvedAt
@@ -730,7 +738,7 @@ function renderScene(scene: SceneResult, isVisual: boolean): string {
     ${isVisual ? `<h3>视觉交叉投票</h3>${renderVision(scene)}` : ''}
     ${scene.critic ? `<h3>布局与美观评审</h3>${renderCritic(scene)}` : ''}
     ${scene.recording || scene.temporal ? `<h3>录屏与帧间检查</h3>${renderRecordingAndTemporal(scene)}` : ''}
-    ${scene.probes || scene.traversals ? `<h3>引擎探针与 2D 游历</h3>${renderProbesAndTraversals(scene)}` : ''}
+    ${scene.probes || scene.traversals ? `<h3>${probeSectionTitle}</h3>${renderProbesAndTraversals(scene)}` : ''}
     <h3>采集</h3>
     ${renderCapture(scene)}
     ${isVisual ? `<h3>三图对比</h3>${renderGallery(scene)}` : renderAdapterEvidence(scene)}
@@ -807,7 +815,7 @@ export function renderHtml(result: RunResult): string {
   }
   if (result.scenes.some((scene) => scene.traversals)) {
     stats.push(
-      { label: '2D 游历步数', value: String(result.summary.traversalSteps) },
+      { label: result.type === 'game3d' ? '3D 游历步数' : '2D 游历步数', value: String(result.summary.traversalSteps) },
       {
         label: '游历问题',
         value: `${result.summary.traversalFindings}${result.summary.traversalCoverage === undefined ? '' : ` · 覆盖 ${formatPercent(result.summary.traversalCoverage)}`}`,
@@ -838,7 +846,7 @@ export function renderHtml(result: RunResult): string {
     </div>`).join('');
 
   const sceneHtml = result.scenes.length > 0
-    ? result.scenes.map((scene) => renderScene(scene, isVisual)).join('')
+    ? result.scenes.map((scene) => renderScene(scene, isVisual, result.type)).join('')
     : result.explore
       ? ''
       : '<section class="scene"><p class="muted">本次运行没有完成任何场景。</p></section>';
@@ -1012,8 +1020,8 @@ footer p{margin:6px 0}
 <footer>
   <div class="wrap">
     <p>适配器范围：统一门禁内核 + Web / API / CLI / 2D 游戏 / 3D 游戏 / 桌面 / 库 / 性能 / 嵌入式适配器。Web 与游戏走浏览器与视觉链路；API / CLI / 库 / 性能 / 嵌入式不启动浏览器，以协议、指标、请求与执行产物取证；桌面走 Windows UI Automation。视觉、控制台、截图类检查在不适用时标记为不适用。</p>
-    <p>可发布 = 确定性/协议/指标检查全过 + Web 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 界面评审无中高严重度问题且评分不冲突 + 录屏成功且无帧间异常 + 引擎探针检查全过且 2D 游历无卡地形/穿墙/出界 + 覆盖率达标 + 风险预算内 + 自主探索无确定性/不变式问题且未超预算。</p>
-    <p>需复核 = 候选基线、差异超阈值、视觉冲突/unknown、界面评审低分或评分冲突、录屏失败、帧间异常、2D 游历未完成、比对异常、自主发现、混沌发现、混沌/探索预算耗尽或执行异常；阻断 = 断言失败、协议/指标失败、请求/执行动作失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、2D 游历卡地形/穿墙/出界/航点不可走、探索确定性/不变式问题、覆盖率不达标、风险预算熔断、运行失败。</p>
+    <p>可发布 = 确定性/协议/指标检查全过 + Web 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 界面评审无中高严重度问题且评分不冲突 + 录屏成功且无帧间异常 + 引擎探针检查全过且 2D/3D 游历无异常 + 覆盖率达标 + 风险预算内 + 自主探索无确定性/不变式问题且未超预算。</p>
+    <p>需复核 = 候选基线、差异超阈值、视觉冲突/unknown、界面评审低分或评分冲突、录屏失败、帧间异常、2D/3D 游历未完成、比对异常、自主发现、混沌发现、混沌/探索预算耗尽或执行异常；阻断 = 断言失败、协议/指标失败、请求/执行动作失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、2D/3D 游历卡地形/穿墙/出界/坠落/偏离网格/航点不可走、探索确定性/不变式问题、覆盖率不达标、风险预算熔断、运行失败。</p>
     <p>视觉模型只做筛查，不参与主观审美终审；报告中的「人工」项需人工终审。</p>
   </div>
 </footer>

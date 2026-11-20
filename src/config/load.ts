@@ -81,6 +81,14 @@ function asInt(value: unknown, label: string, min: number, max: number): number 
   return n;
 }
 
+function asFloatRange(value: unknown, label: string, min: number, max: number): number {
+  const n = asNumber(value, label);
+  if (n < min || n > max) {
+    throw new ConfigError(`${label} 必须在 ${min}~${max} 之间`);
+  }
+  return n;
+}
+
 function asBool(value: unknown, label: string): boolean {
   if (typeof value !== 'boolean') throw new ConfigError(`${label} 必须是 true 或 false`);
   return value;
@@ -390,12 +398,29 @@ function parseGame(value: unknown, type: ProjectType): GameConfig {
     );
   }
   const traversal = isObject(obj.traversal) ? obj.traversal : {};
-  if (dimension === '3d') {
-    if (traversal.script_paths !== undefined || traversal.navmesh_random !== undefined) {
-      throw new ConfigError('3D 导航网格游历与脚本路径在后续阶段提供；当前 game3d 仅支持探针、截图与视觉检查');
-    }
+  if (dimension === '2d' && traversal.navmesh !== undefined) {
+    throw new ConfigError('game.traversal.navmesh 仅 3D 游戏支持');
   }
   const keys = isObject(traversal.keys) ? traversal.keys : {};
+  const navmeshRaw = traversal.navmesh === undefined
+    ? {}
+    : asObject(traversal.navmesh, 'game.traversal.navmesh');
+  const navmesh = {
+    corridorWidth: navmeshRaw.corridor_width === undefined
+      ? 1.5
+      : asFloatRange(navmeshRaw.corridor_width, 'game.traversal.navmesh.corridor_width', 0.2, 100),
+    arriveRadius: navmeshRaw.arrive_radius === undefined
+      ? 0.35
+      : asFloatRange(navmeshRaw.arrive_radius, 'game.traversal.navmesh.arrive_radius', 0.05, 10),
+    fallThreshold: navmeshRaw.fall_threshold === undefined
+      ? 2
+      : asFloatRange(navmeshRaw.fall_threshold, 'game.traversal.navmesh.fall_threshold', 0.2, 1000),
+  };
+  if (navmesh.arriveRadius * 2 >= navmesh.corridorWidth) {
+    throw new ConfigError(
+      'game.traversal.navmesh.arrive_radius 必须小于 corridor_width 的一半，否则偏离检测与到达判定会互相冲突',
+    );
+  }
   const pathsRaw = traversal.script_paths === undefined ? [] : traversal.script_paths;
   if (!Array.isArray(pathsRaw)) throw new ConfigError('game.traversal.script_paths 必须是数组');
   const names = new Set<string>();
@@ -405,6 +430,27 @@ function parseGame(value: unknown, type: ProjectType): GameConfig {
     const name = asString(pathObj.name, `${label}.name`);
     if (names.has(name)) throw new ConfigError(`脚本路径名重复：${name}`);
     names.add(name);
+    if (dimension === '3d') {
+      if (pathObj.waypoints !== undefined) {
+        throw new ConfigError(`${label}.waypoints 仅 2D 游戏支持；3D 请使用 nodes（导航节点 id）`);
+      }
+      if (!Array.isArray(pathObj.nodes) || pathObj.nodes.length === 0) {
+        throw new ConfigError(`${label}.nodes 必须是非空数组（导航节点 id）`);
+      }
+      if (pathObj.nodes.length > 100) {
+        throw new ConfigError(`${label}.nodes 最多 100 个节点`);
+      }
+      const nodes = pathObj.nodes.map((node, j) => asString(node, `${label}.nodes[${j}]`));
+      for (let j = 1; j < nodes.length; j += 1) {
+        if (nodes[j] === nodes[j - 1]) {
+          throw new ConfigError(`${label}.nodes[${j}] 与上一个节点重复，路径包含原地踏步`);
+        }
+      }
+      return { name, waypoints: [] as Array<[number, number]>, nodes };
+    }
+    if (pathObj.nodes !== undefined) {
+      throw new ConfigError(`${label}.nodes 仅 3D 游戏支持；2D 请使用 waypoints`);
+    }
     if (!Array.isArray(pathObj.waypoints) || pathObj.waypoints.length === 0) {
       throw new ConfigError(`${label}.waypoints 必须是非空数组`);
     }
@@ -420,22 +466,26 @@ function parseGame(value: unknown, type: ProjectType): GameConfig {
         asInt(point[1], `${label}.waypoints[${j}][1]`, 0, 10000),
       ] as [number, number];
     });
-    return { name, waypoints };
+    return { name, waypoints, nodes: [] as string[] };
   });
   const checksRaw = obj.probe_checks === undefined ? [] : obj.probe_checks;
   if (!Array.isArray(checksRaw)) throw new ConfigError('game.probe_checks 必须是字符串数组');
+  const defaultKeys = dimension === '3d'
+    ? { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD' }
+    : { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' };
   return {
     dimension,
     traversal: {
       keys: {
-        up: optionalString(keys.up, 'game.traversal.keys.up') ?? 'ArrowUp',
-        down: optionalString(keys.down, 'game.traversal.keys.down') ?? 'ArrowDown',
-        left: optionalString(keys.left, 'game.traversal.keys.left') ?? 'ArrowLeft',
-        right: optionalString(keys.right, 'game.traversal.keys.right') ?? 'ArrowRight',
+        up: optionalString(keys.up, 'game.traversal.keys.up') ?? defaultKeys.up,
+        down: optionalString(keys.down, 'game.traversal.keys.down') ?? defaultKeys.down,
+        left: optionalString(keys.left, 'game.traversal.keys.left') ?? defaultKeys.left,
+        right: optionalString(keys.right, 'game.traversal.keys.right') ?? defaultKeys.right,
       },
       stepTimeoutMs: traversal.step_timeout_ms === undefined
-        ? 1200
+        ? (dimension === '3d' ? 4000 : 1200)
         : asInt(traversal.step_timeout_ms, 'game.traversal.step_timeout_ms', 100, 10000),
+      navmesh,
       scriptPaths,
     },
     probeChecks: checksRaw.map((item, i) => asString(item, `game.probe_checks[${i}]`)),
@@ -1020,9 +1070,6 @@ function validateAdapterScenes(type: ProjectType, scenes: SceneConfig[]): void {
         if (action.kind === 'frame') {
           throw new ConfigError(`${where} 是 frame 动作，仅 embedded 适配器支持（当前 type: ${type}）`);
         }
-        if (type === 'game3d' && action.kind === 'traverse') {
-          throw new ConfigError(`${where} 是 3D 游历动作，导航网格游历在后续阶段提供；当前请使用 probe / screenshot / vision 检查`);
-        }
         return;
       }
       if (type === 'desktop') {
@@ -1345,10 +1392,16 @@ engine:                       # 引擎探针：游戏必须有探针，Web 页�
 game:
   dimension: 2d               # game3d 固定为 3d；其余类型为 2d
   probe_checks: []            # 全局探针断言，如 "player.visible === true"
-  traversal:                  # 仅 2D；3D 导航网格游历在后续阶段提供
-    step_timeout_ms: 1200     # 每次按键后等待角色移动的时间
+  traversal:                  # 2D 瓦片游历 / 3D 导航网格游历
+    step_timeout_ms: 1200     # 每次移动后等待角色到达的时间（3D 默认 4000）
     keys: { up: ArrowUp, down: ArrowDown, left: ArrowLeft, right: ArrowRight }
-    script_paths: []          # 例：{ name: main-route, waypoints: [[1,1],[5,1],[5,4]] }
+                              # 3D 默认 KeyW/KeyS/KeyA/KeyD；up=-z、down=+z、left=-x、right=+x
+    # navmesh:                # 仅 3D：探针需暴露 navmesh.nodes 与 navmesh.edges
+    #   corridor_width: 1.5   # 导航网格通道宽度（偏离检测阈值）
+    #   arrive_radius: 0.35   # 到达节点的距离容差
+    #   fall_threshold: 2     # 低于地面多少判定掉出地图
+    script_paths: []          # 2D 例：{ name: main-route, waypoints: [[1,1],[5,1],[5,4]] }
+                              # 3D 例：{ name: main-route, nodes: [spawn, hall, far] }
 
 # 桌面适配器（type: desktop）：
 # desktop:

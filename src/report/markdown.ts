@@ -576,9 +576,13 @@ function renderProbesAndTraversals(scene: SceneResult): string {
     }
   }
   for (const traversal of scene.traversals ?? []) {
-    const label = traversal.mode === 'path'
-      ? `脚本路径「${traversal.pathName ?? '-'}」`
-      : '随机游历';
+    const label = traversal.dimension === '3d'
+      ? (traversal.mode === 'path'
+        ? `3D 导航网格路径「${traversal.pathName ?? '-'}」`
+        : '3D 导航网格随机游历')
+      : (traversal.mode === 'path'
+        ? `脚本路径「${traversal.pathName ?? '-'}」`
+        : '随机游历');
     lines.push(`- ${label}：${traversal.status === 'completed' ? '完成' : '失败'} · ${traversal.summary}`);
     if (traversal.artifact) lines.push(`  - 数据：\`${traversal.artifact}\``);
     for (const finding of traversal.findings) {
@@ -655,8 +659,9 @@ export function renderMarkdown(result: RunResult): string {
   }
   if (result.scenes.some((scene) => scene.traversals)) {
     const coverage = result.summary.traversalCoverage;
+    const traversalLabel = result.type === 'game3d' ? '3D 游历' : '2D 游历';
     lines.push(
-      `- 2D 游历：${result.summary.traversalSteps} 步 / 发现问题 ${result.summary.traversalFindings} 个${coverage === undefined ? '' : ` / 平均覆盖 ${formatPercent(coverage)}`}（高严重度直接阻断）`,
+      `- ${traversalLabel}：${result.summary.traversalSteps} 步 / 发现问题 ${result.summary.traversalFindings} 个${coverage === undefined ? '' : ` / 平均覆盖 ${formatPercent(coverage)}`}（高严重度直接阻断）`,
     );
   }
   lines.push(`- 待人工主观项：${result.summary.manualChecks}`);
@@ -717,7 +722,10 @@ export function renderMarkdown(result: RunResult): string {
       lines.push('');
     }
     if (scene.probes || scene.traversals) {
-      lines.push('### 引擎探针与 2D 游历');
+      const sectionTitle = result.type === 'game3d'
+        ? (scene.traversals?.some((item) => item.dimension === '3d') ? '引擎探针与 3D 游历' : '引擎探针')
+        : '引擎探针与 2D 游历';
+      lines.push(`### ${sectionTitle}`);
       lines.push('');
       lines.push(renderProbesAndTraversals(scene));
       lines.push('');

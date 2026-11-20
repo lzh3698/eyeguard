@@ -264,7 +264,7 @@ function recordBasics(label, run, expected) {
   if (!run) return false;
   record(`${label} 退出码`, run.proc.status === expected.exit, `实际 ${run.proc.status}`);
   record(`${label} 总结论`, run.result.verdict === expected.verdict, run.result.verdict);
-  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p2-adapters/1', String(run.result.schemaVersion));
+  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p2-adapters/2', String(run.result.schemaVersion));
   return true;
 }
 
@@ -321,7 +321,8 @@ async function scenarioRandomPass() {
     `${await fileSize(traverseAbs)} 字节`);
   if (await exists(traverseAbs)) {
     const data = await readJson(traverseAbs);
-    record('random-pass 游历产物结构', data.schema_version === 'eyeguard.traverse/1'
+    record('random-pass 游历产物结构', data.schema_version === 'eyeguard.traverse/2'
+      && data.dimension === '2d'
       && data.mode === 'random'
       && data.status === 'completed'
       && data.grid?.cols === 6
@@ -853,7 +854,7 @@ async function main() {
     }
   }
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', String(version.stdout).trim() === '0.10.0', String(version.stdout).trim());
+  record('CLI 版本', String(version.stdout).trim() === '0.11.0', String(version.stdout).trim());
   await startProbeMock();
 
   try {

@@ -141,7 +141,7 @@ function recordBasics(label, run, expected) {
   if (!run?.result) return false;
   record(`${label} 退出码`, run.proc.status === expected.exit, `实际 ${run.proc.status}`);
   record(`${label} 总结论`, run.result.verdict === expected.verdict, String(run.result.verdict));
-  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p2-adapters/1',
+  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p2-adapters/2',
     String(run.result.schemaVersion));
   return true;
 }
@@ -178,7 +178,7 @@ async function prepare() {
 
 async function scenarioRegistry() {
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', String(version.stdout).trim() === '0.10.0', String(version.stdout).trim());
+  record('CLI 版本', String(version.stdout).trim() === '0.11.0', String(version.stdout).trim());
   const adapters = runCli(['adapters'], 60000);
   const text = `${adapters.stdout ?? ''}\n${adapters.stderr ?? ''}`;
   record('adapters 命令退出码', adapters.status === 0, String(adapters.status));
@@ -191,7 +191,8 @@ async function scenarioRegistry() {
     && text.includes('game3d · 3D 游戏适配器（可用）· 可靠性 medium'));
   record('adapters 桌面能力与限制', text.includes('UI Automation 控件树')
     && text.includes('当前仅支持 Windows（UI Automation）'));
-  record('adapters 3D 限制声明', text.includes('3D 导航网格游历与脚本路径在后续阶段提供'));
+  record('adapters 3D 游历能力', text.includes('3D 导航网格随机游历与节点脚本路径（WASD 移动，检测卡住/偏离网格/坠落/出界）')
+    && text.includes('导航网格游历依赖探针暴露 navmesh.nodes/edges 与 player.x/y/z'));
 }
 
 async function scenarioShippedDemos() {
@@ -201,6 +202,8 @@ async function scenarioShippedDemos() {
     'examples/game2d-site/eyeguard.game2d.yaml',
     'examples/game3d-site/eyeguard.yaml',
     'examples/game3d-site/eyeguard.bug.yaml',
+    'examples/game3d-site/eyeguard.navmesh.yaml',
+    'examples/game3d-site/eyeguard.navmesh-bug.yaml',
   ];
   for (const config of demos) {
     const proc = runCli(['list', '--config', config], 60000);
@@ -253,12 +256,12 @@ scenes:
     {
       name: 'game3d-action-traverse',
       yaml: baseGame.replace('      - goto: /', '      - goto: /\n      - traverse: 5'),
-      expect: '3D 游历动作，导航网格游历在后续阶段提供',
+      accept: true,
     },
     {
-      name: 'game3d-traversal-block',
+      name: 'game3d-traversal-waypoints',
       yaml: baseGame.replace('game:\n  dimension: 3d\n', `game:\n  dimension: 3d\n  traversal:\n    script_paths:\n      - name: route\n        waypoints: [[0, 0], [1, 1]]\n`),
-      expect: '3D 导航网格游历与脚本路径在后续阶段提供',
+      expect: 'waypoints 仅 2D 游戏支持',
     },
     {
       name: 'game3d-dimension-2d',
@@ -309,6 +312,10 @@ scenes:
   for (const item of cases) {
     const file = await writeConfig(`invalid-${item.name}.yaml`, item.yaml);
     const proc = runCli(['list', '--config', file], 60000);
+    if (item.accept) {
+      record(`配置接受 ${item.name}`, proc.status === 0, tail(proc.stderr, 200));
+      continue;
+    }
     record(`配置拒绝 ${item.name}`, proc.status === 2
       && String(proc.stderr).includes(item.expect), tail(proc.stderr, 200));
   }
@@ -438,7 +445,7 @@ async function scenarioGame3dPass(config) {
   JSON.stringify((scene?.checks ?? []).map((check) => `${check.type}:${check.status}`)));
   const probe = scene?.probes?.find((item) => item.name === 'final');
   record('3D 探针采样', probe?.status === 'sampled'
-    && probe.keys.join(',') === 'scene,player,camera,skeleton,materials,render'
+    && probe.keys.join(',') === 'scene,player,camera,skeleton,materials,navmesh,render'
     && probe.artifact === 'scenes/smoke-3d/probes/final.json', JSON.stringify(probe?.keys));
   const probePath = path.join(runDir, 'scenes', 'smoke-3d', 'probes', 'final.json');
   record('3D 探针证据落盘', await exists(probePath) && await fileSize(probePath) > 200,
@@ -457,7 +464,7 @@ async function scenarioGame3dPass(config) {
     `${await fileSize(path.join(runDir, 'scenes', 'smoke-3d', 'current.png'))} 字节`);
   const md = await readFile(path.join(runDir, 'report.md'), 'utf8');
   record('3D Markdown 报告', md.includes('适配器：3D 游戏适配器（game3d）· 判定可靠性：中')
-    && md.includes('### 引擎探针与 2D 游历')
+    && md.includes('### 引擎探针')
     && md.includes('scenes/smoke-3d/probes/final.json'));
   const html = await readFile(path.join(runDir, 'report.html'), 'utf8');
   record('3D HTML 报告', html.includes('3D 游戏适配器') && html.includes('引擎探针'));

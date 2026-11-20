@@ -1,0 +1,98 @@
+# 火眼 EyeGuard Game3DAdapter 导航网格故障注入演示：撞墙、坠落、起始偏离
+# 运行：node dist/cli/index.js run game3d-navmesh-bug --config examples/game3d-site/eyeguard.navmesh-bug.yaml
+project: game3d-navmesh-bug
+type: game3d
+base_url: http://127.0.0.1:5206
+start_command: node server.mjs
+ready_wait_ms: 8000
+browser: msedge
+headless: true
+viewport:
+  width: 1280
+  height: 720
+
+baseline:
+  dir: .eyeguard/baselines-navmesh-bug
+  require_approval: false
+  drift_alert_runs: 3
+
+diff:
+  pixel_threshold: 0.001
+  pixelmatch_threshold: 0.1
+  ignore_regions: []
+
+capture:
+  console_errors: true
+  network_failures: true
+  ignore_network_patterns: []
+  full_page: false
+  stabilize: true
+  timeout_ms: 15000
+
+engine:
+  kind: custom
+  probe_timeout_ms: 2000
+
+game:
+  dimension: 3d
+  probe_checks:
+    - "camera.valid === true && camera.visible === true"
+  traversal:
+    step_timeout_ms: 5000
+    navmesh:
+      corridor_width: 1.2
+      arrive_radius: 0.3
+      fall_threshold: 1.5
+    script_paths:
+      - name: wall-block
+        nodes: [n2, n3]
+      - name: through-hole
+        nodes: [n1]
+      - name: ring
+        nodes: [n0, n1, n2, n3, n4, n5, n0]
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+vision:
+  enabled: false
+  providers: []
+
+critic:
+  enabled: false
+
+scenes:
+  - name: wall-stuck
+    actions:
+      - goto: "/?bug=navmesh-wall"
+      - wait_ms: 200
+      - traverse: wall-block
+      - probe: final
+      - screenshot: final
+    checks:
+      - type: deterministic
+        text: "无控制台 error"
+  - name: floor-hole
+    actions:
+      - goto: "/?bug=navmesh-hole"
+      - wait_ms: 200
+      - traverse: through-hole
+      - probe: final
+      - screenshot: final
+    checks:
+      - type: deterministic
+        text: "无控制台 error"
+  - name: spawn-off-navmesh
+    actions:
+      - goto: "/?bug=navmesh-off"
+      - wait_ms: 200
+      - traverse:
+          steps: 3
+          screenshots: true
+      - probe: final
+      - screenshot: final
+    checks:
+      - type: deterministic
+        text: "无控制台 error"

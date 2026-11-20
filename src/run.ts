@@ -51,6 +51,7 @@ import { sampleFrames } from './temporal/sample.js';
 import { analyzeFrames } from './temporal/detector.js';
 import { captureProbe } from './probe/capture.js';
 import { runGridTraversal } from './game/traverse.js';
+import { runNavmeshTraversal } from './game/navmesh.js';
 import { runAdapterScene } from './adapters/run.js';
 import {
   buildDesktopContext,
@@ -232,7 +233,7 @@ async function runScene(
         if (analyzed.error) temporalErrors.push(analyzed.error);
         actionTraces.push({
           index: index + 1,
-          action: describeAction(action),
+          action: describeAction(action, config.game.dimension),
           ok: true,
           durationMs: Date.now() - actionStart,
         });
@@ -240,12 +241,12 @@ async function runScene(
         const message = truncate((error as Error).message ?? String(error), 1000);
         actionTraces.push({
           index: index + 1,
-          action: describeAction(action),
+          action: describeAction(action, config.game.dimension),
           ok: false,
           durationMs: Date.now() - actionStart,
           error: message,
         });
-        sceneError = `动作 ${index + 1}（${describeAction(action)}）失败：${message}`;
+        sceneError = `动作 ${index + 1}（${describeAction(action, config.game.dimension)}）失败：${message}`;
         break;
       }
       continue;
@@ -283,7 +284,7 @@ async function runScene(
         });
         actionTraces.push({
           index: index + 1,
-          action: describeAction(action),
+          action: describeAction(action, config.game.dimension),
           ok: true,
           durationMs: Date.now() - actionStart,
         });
@@ -298,12 +299,12 @@ async function runScene(
         });
         actionTraces.push({
           index: index + 1,
-          action: describeAction(action),
+          action: describeAction(action, config.game.dimension),
           ok: false,
           durationMs: Date.now() - actionStart,
           error: message,
         });
-        sceneError = `动作 ${index + 1}（${describeAction(action)}）失败：${message}`;
+        sceneError = `动作 ${index + 1}（${describeAction(action, config.game.dimension)}）失败：${message}`;
         break;
       }
       continue;
@@ -312,7 +313,7 @@ async function runScene(
       traversalCount += 1;
       const artifactAbs = path.join(sceneDir, `traverse-${traversalCount}.json`);
       try {
-        const result = await runGridTraversal({
+        const traverseInput = {
           page,
           engine: config.engine,
           game: config.game,
@@ -325,11 +326,14 @@ async function runScene(
           runDir,
           fullPage: config.capture.fullPage,
           artifactAbs,
-        });
+        };
+        const result = config.game.dimension === '3d'
+          ? await runNavmeshTraversal(traverseInput)
+          : await runGridTraversal(traverseInput);
         traversals.push(result);
         actionTraces.push({
           index: index + 1,
-          action: describeAction(action),
+          action: describeAction(action, config.game.dimension),
           ok: true,
           durationMs: Date.now() - actionStart,
         });
@@ -337,12 +341,12 @@ async function runScene(
         const message = truncate((error as Error).message ?? String(error), 1000);
         actionTraces.push({
           index: index + 1,
-          action: describeAction(action),
+          action: describeAction(action, config.game.dimension),
           ok: false,
           durationMs: Date.now() - actionStart,
           error: message,
         });
-        sceneError = `动作 ${index + 1}（${describeAction(action)}）失败：${message}`;
+        sceneError = `动作 ${index + 1}（${describeAction(action, config.game.dimension)}）失败：${message}`;
         break;
       }
       continue;
@@ -358,7 +362,7 @@ async function runScene(
       if (outcome.screenshotAbs) lastScreenshotAbs = outcome.screenshotAbs;
       actionTraces.push({
         index: index + 1,
-        action: describeAction(action),
+        action: describeAction(action, config.game.dimension),
         ok: true,
         durationMs: Date.now() - actionStart,
       });
@@ -366,12 +370,12 @@ async function runScene(
       const message = truncate((error as Error).message ?? String(error), 1000);
       actionTraces.push({
         index: index + 1,
-        action: describeAction(action),
+        action: describeAction(action, config.game.dimension),
         ok: false,
         durationMs: Date.now() - actionStart,
         error: message,
       });
-      sceneError = `动作 ${index + 1}（${describeAction(action)}）失败：${message}`;
+      sceneError = `动作 ${index + 1}（${describeAction(action, config.game.dimension)}）失败：${message}`;
       break;
     }
   }
@@ -1471,7 +1475,7 @@ export async function runProject(
   }
 
   const result: RunResult = {
-    schemaVersion: 'eyeguard.p2-adapters/1',
+    schemaVersion: 'eyeguard.p2-adapters/2',
     runId,
     project: config.project,
     type: config.type,
