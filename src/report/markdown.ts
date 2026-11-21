@@ -213,6 +213,30 @@ function renderAdapterEvidence(scene: SceneResult): string {
         );
       }
     }
+    if (scene.embedded.hil) {
+      const hil = scene.embedded.hil;
+      const timing = hil.timing;
+      lines.push('');
+      lines.push('#### HIL 控制与时序');
+      lines.push('');
+      lines.push(`- 控制接口：${hil.controlUrl} · 可靠度：${hil.reliability}`);
+      lines.push(
+        `- 时序：${timing.count} 帧 · min ${timing.minRttMs}ms · p50 ${timing.p50RttMs}ms · p95 ${timing.p95RttMs}ms · max ${timing.maxRttMs}ms · 抖动 ${timing.jitterMs}ms`,
+      );
+      if (hil.actions.length > 0) {
+        lines.push('');
+        lines.push('| # | 类型 | 名称 | 状态 | HTTP | 耗时 | 验证帧 | 数据 |');
+        lines.push('| --- | --- | --- | --- | --- | --- | --- | --- |');
+        for (const action of hil.actions) {
+          const frame = action.frame
+            ? `${action.frame.status}（${action.frame.rttMs ?? '-'}ms）`
+            : '-';
+          lines.push(
+            `| ${action.index} | ${action.kind} | ${markdownCell(action.name)} | ${action.status}${action.error ? `：${markdownCell(truncate(action.error, 120))}` : ''} | ${action.httpStatus ?? '-'} | ${action.durationMs}ms | ${frame} | \`${action.artifact}\` |`,
+          );
+        }
+      }
+    }
     if (scene.embedded.logs.length > 0) {
       lines.push('');
       lines.push('#### 嵌入式日志');
@@ -642,6 +666,9 @@ export function renderMarkdown(result: RunResult): string {
   }
   if (result.summary.embeddedFrames > 0) {
     lines.push(`- 嵌入式帧：${result.summary.embeddedFrames} 帧（失败 ${result.summary.embeddedFailures}）`);
+  }
+  if (result.summary.embeddedHilActions > 0) {
+    lines.push(`- HIL 控制：${result.summary.embeddedHilActions} 次（失败 ${result.summary.embeddedHilFailures}）`);
   }
   lines.push(`- 控制台错误：${result.summary.consoleErrors}`);
   lines.push(`- 网络失败：${result.summary.networkFailures}`);

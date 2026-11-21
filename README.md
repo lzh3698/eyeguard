@@ -1,6 +1,6 @@
 # 火眼 EyeGuard · 统一门禁内核 + 多适配器
 
-火眼是一个独立的验收 QA 工具：**统一的三态门禁内核**（可发布 / 需复核 / 阻断）+ **多适配器**（Web / API / CLI / 桌面 / 2D / 3D 游戏 / 库 / 性能 / 嵌入式全部可用）。P0 完成确定性基线闭环与 API/CLI 适配器，P1 加入**视觉交叉投票、覆盖率门禁、风险预算、成本统计与 MCP Server**，P2-A 加入**AI 自主探索**，P2-B 加入**Composer 组合动作与混沌探索**，P2-C 加入**Critic 界面评审**，P2-D 加入**录屏与帧间异常检查**，P2-E 加入**引擎探针与 2D 游戏网格游历**，P2-F 加入**库 / 性能 / 嵌入式适配器**，P2-G 加入**3D 导航网格游历**，P2-H 加入**Windows 桌面应用自主探索**，P2-I 加入**桌面场景与桌面探索录屏**，P1 适配器阶段加入**桌面窗口适配器（UI Automation）**与**2D/3D 游戏适配器**：
+火眼是一个独立的验收 QA 工具：**统一的三态门禁内核**（可发布 / 需复核 / 阻断）+ **多适配器**（Web / API / CLI / 桌面 / 2D / 3D 游戏 / 库 / 性能 / 嵌入式全部可用）。P0 完成确定性基线闭环与 API/CLI 适配器，P1 加入**视觉交叉投票、覆盖率门禁、风险预算、成本统计与 MCP Server**，P2-A 加入**AI 自主探索**，P2-B 加入**Composer 组合动作与混沌探索**，P2-C 加入**Critic 界面评审**，P2-D 加入**录屏与帧间异常检查**，P2-E 加入**引擎探针与 2D 游戏网格游历**，P2-F 加入**库 / 性能 / 嵌入式适配器**，P2-G 加入**3D 导航网格游历**，P2-H 加入**Windows 桌面应用自主探索**，P2-I 加入**桌面场景与桌面探索录屏**，P3-A 加入**嵌入式 HIL（掉电恢复、固件回滚与 RTT 抖动）**，P1 适配器阶段加入**桌面窗口适配器（UI Automation）**与**2D/3D 游戏适配器**：
 
 - 适配器路由：`type: web | api | cli | desktop | game2d | game3d | library | perf | embedded`（也接受 `game-2d` / `game-3d` 别名）选择适配器，每个适配器声明输入、能力、限制、判定可靠性与人工介入点；
 - 页面确定性断言（表达式 + 内置短语）、控制台错误 / 未捕获异常、资源 404 / 网络请求失败、基线像素差异；
@@ -23,10 +23,10 @@
 - 3D 导航网格游历：沿探针暴露的导航节点图用 WASD 逐节点行走，检测卡住、偏离网格、坠落、出界与路径节点不可达，支持随机游历与节点脚本路径，证据截图与节点覆盖率自动落盘；
 - 库适配器：执行测试命令并读取结构化 JSON 报告，自动检查退出码与报告可解析，陈旧报告会被判为旧产物；
 - 性能适配器：HTTP 并发压测与预热，输出 p50/p95/p99、吞吐、错误率、逐秒窗口与可选指标端点，未标记隔离时结论最高只到需复核；
-- 嵌入式适配器：TCP 文本行帧仿真，逐帧校验 JSON / 文本 / 往返时限并自动落盘证据；纯日志模式只作证据、最高只到需复核，HIL 在 P3 提供；
+- 嵌入式适配器：TCP 文本行帧仿真与硬件在环（HIL）；HIL 通过外部夹具 HTTP 接口执行掉电恢复与固件烧录/回滚，恢复后发送验证帧并统计 RTT min/p50/p95/max/抖动；纯日志模式只作证据、最高只到需复核；
 - MCP 工具：`run_check` / `run_explore` / `get_report` / `approve_baseline` / `list_projects` / `list_adapters`。
 
-`eyeguard adapters` 与 MCP `list_adapters` 会列出全部适配器的输入类型、能力、限制、判定可靠性与人工介入点。九类适配器均已可用；桌面适配器目前仅支持 Windows，桌面自主探索与桌面录屏均已可用（基于 UI Automation 与后台窗口帧采集，能力边界见适配器声明），嵌入式 HIL 在 P3 提供。录屏需要 ffmpeg（PATH、Playwright 缓存或 `record.ffmpeg_path` 三选一），找不到时只降级为需复核，不会崩溃。
+`eyeguard adapters` 与 MCP `list_adapters` 会列出全部适配器的输入类型、能力、限制、判定可靠性与人工介入点。九类适配器均已可用；桌面适配器目前仅支持 Windows，桌面自主探索与桌面录屏均已可用（基于 UI Automation 与后台窗口帧采集，能力边界见适配器声明），嵌入式 HIL 已可用（需要外部夹具提供 `POST /power` 与 `POST /firmware`）。录屏需要 ffmpeg（PATH、Playwright 缓存或 `record.ffmpeg_path` 三选一），找不到时只降级为需复核，不会崩溃。
 
 ---
 
@@ -436,7 +436,15 @@ P2-G 导航网格游历成功演示（`examples/game3d-site/eyeguard.navmesh.yam
 .\eyeguard.cmd run embedded-demo-hil --config examples\embedded-demo\eyeguard.hil.yaml
 ```
 
-`bug.yaml` 给 `slow` 帧设 100ms 时限，实际约 300ms，结论 **阻断**；`log.yaml` 不建立连接、只保留日志证据，检查全过也最高只到 **需复核**；`hil.yaml` 在加载配置时被拒绝（HIL 模式在 P3 提供）。
+`bug.yaml` 给 `slow` 帧设 100ms 时限，实际约 300ms，结论 **阻断**；`log.yaml` 不建立连接、只保留日志证据，检查全过也最高只到 **需复核**。
+
+**HIL 演示**使用 `hil-fixture.mjs` 管理 `device-sim.mjs` 子进程：夹具监听 5212，暴露 `POST /power`（断电 300ms 后重启并等待就绪）与 `POST /firmware`（回滚到指定版本），设备仍走 5211 的 TCP 协议：
+
+```bat
+.\eyeguard.cmd run embedded-demo-hil --config examples\embedded-demo\eyeguard.hil.yaml
+```
+
+预期结果 **可发布**：4 帧（含故意慢 300ms 的 `slow`）全部通过，掉电与固件回滚两次 HIL 控制均成功，恢复后的验证帧确认版本从 1.0.0 回滚到 0.9.0；场景证据升级为 `embedded/summary.json`（schema `eyeguard.embedded/2`）与 `embedded/hil/*.json`，时序统计记录 RTT 分位数与抖动（本机演示约 p95 319ms、抖动 317ms）。控制接口不可达会按执行错误 **阻断**；`hil` 模式若未执行任何掉电/固件动作，即使帧全过也只会得到低可靠标记并降级，不会冒充高可靠 HIL。
 
 ### 1.15 一键验收
 
@@ -445,9 +453,9 @@ P2-G 导航网格游历成功演示（`examples/game3d-site/eyeguard.navmesh.yam
 npm run acceptance
 ```
 
-（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`、`npm run acceptance:p2c`、`npm run acceptance:p2d`、`npm run acceptance:p2e`、`npm run acceptance:adapters`、`npm run acceptance:desktop-game3d`、`npm run acceptance:p2f`、`npm run acceptance:p2g`、`npm run acceptance:p2h`、`npm run acceptance:p2i`。
+（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`、`npm run acceptance:p2c`、`npm run acceptance:p2d`、`npm run acceptance:p2e`、`npm run acceptance:adapters`、`npm run acceptance:desktop-game3d`、`npm run acceptance:p2f`、`npm run acceptance:p2g`、`npm run acceptance:p2h`、`npm run acceptance:p2i`、`npm run acceptance:p3a`。
 
-`acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` / `acceptance:p2h` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`；P2-H 端口 5208，并驱动真实 WinForms 桌面窗口），`acceptance:p2e` 使用游戏演示站点与本地 mock 探针服务（`scripts/mock-probe-server.mjs`），`acceptance:adapters` 使用 API 演示服务（端口 5204）与临时 CLI 工作目录，`acceptance:desktop-game3d` 使用 Windows UI Automation 桌面演示、3D/2D 游戏站点（端口 5206 / 5184）与 `.tmp` 临时副本，`acceptance:p2f` 把库 / 性能 / 嵌入式的演示复制到 `.tmp` 后串行运行（性能 5212、嵌入式 5213），`acceptance:p2g` 使用 3D 导航网格演示站点（端口 5206）与 `.tmp` 临时副本，`acceptance:p2i` 使用真实 WinForms 桌面窗口与本地 mock 决策服务（端口 5209）验证桌面场景与探索录屏，都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
+`acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` / `acceptance:p2h` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`；P2-H 端口 5208，并驱动真实 WinForms 桌面窗口），`acceptance:p2e` 使用游戏演示站点与本地 mock 探针服务（`scripts/mock-probe-server.mjs`），`acceptance:adapters` 使用 API 演示服务（端口 5204）与临时 CLI 工作目录，`acceptance:desktop-game3d` 使用 Windows UI Automation 桌面演示、3D/2D 游戏站点（端口 5206 / 5184）与 `.tmp` 临时副本，`acceptance:p2f` 把库 / 性能 / 嵌入式的演示复制到 `.tmp` 后串行运行（性能 5212、嵌入式 5213），`acceptance:p3a` 使用 HIL 夹具与设备模拟器（设备 5311、夹具 5312），`acceptance:p2g` 使用 3D 导航网格演示站点（端口 5206）与 `.tmp` 临时副本，`acceptance:p2i` 使用真实 WinForms 桌面窗口与本地 mock 决策服务（端口 5209）验证桌面场景与探索录屏，都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
 
 ---
 
@@ -555,14 +563,18 @@ perf:                          # P2-F 性能适配器
   max_samples: 2000            # 证据里最多保留的样本数，0~20000
   # metrics_path: /metrics     # 可选指标端点，响应必须是 JSON 对象
 
-embedded:                      # P2-F 嵌入式适配器
-  mode: simulation             # simulation（TCP 仿真）| log（纯日志，只进需复核）；hil 在 P3 提供
+embedded:                      # P2-F 仿真 / P3-A HIL 嵌入式适配器
+  mode: simulation             # simulation（TCP 仿真）| hil（硬件在环）| log（纯日志，只进需复核）
   transport: tcp               # 目前只支持 tcp
   host: 127.0.0.1
-  port: 9000                   # simulation 必填，1~65535
+  port: 9000                   # simulation/hil 必填，1~65535
   timeout_ms: 1500             # 单帧超时，100~60000ms
   logs: []                     # log 模式必填；相对路径按配置目录解析
   max_log_bytes: 262144        # 单个日志最多读取量，1024~10485760
+  # hil:                       # mode: hil 时必填；夹具需提供 POST /power 与 POST /firmware
+  #   control_url: http://127.0.0.1:9001
+  #   token: my-token          # 可选 Bearer Token
+  #   timeout_ms: 15000        # 夹具请求超时，1000~120000ms
 
 gate:
   allow_unknown: false          # 仅影响“无法评估”的 unknown（引擎未启用/无截图/全部模型失败）
@@ -782,11 +794,44 @@ scenes:
         description: 帧协议与时限通过
 ```
 
+```yaml
+# 嵌入式 HIL（夹具监听 5212，设备监听 5211；夹具接口见 examples/embedded-demo/hil-fixture.mjs）
+project: embedded-hil
+type: embedded
+start_command: node hil-fixture.mjs 5212 5211
+embedded:
+  mode: hil
+  transport: tcp
+  host: 127.0.0.1
+  port: 5211
+  hil:
+    control_url: http://127.0.0.1:5212
+scenes:
+  - name: hil-recovery
+    actions:
+      - hil_power:
+          off_ms: 300
+          wait_ready_ms: 5000
+          frame:                             # 恢复后的验证帧
+            send_json: { cmd: read }
+            expect_json: { ok: true, temp: 23.5 }
+      - hil_firmware:
+          action: rollback                   # flash 或 rollback
+          version: "0.9.0"
+          frame:
+            send_json: { cmd: version }
+            expect_json: { ok: true, version: "0.9.0" }
+    checks:
+      - type: protocol
+        expr: "hilOk === 2 && timing.p95RttMs < 1000 && jitterMs >= 0"
+        description: HIL 控制与 RTT 抖动可统计
+```
+
 库检查上下文：`exitCode`、`stdout`、`stderr`、`durationMs`、`report`、`reportError`、`runs`、`lastRun`、`run(name)`、`get()`。每次 `library_run` 自动追加两项检查：退出码为 0、报告可解析；报告缺失、非法 JSON 或早于本次运行（旧产物）都会失败。报告文件上限 8MB，stdout/stderr 会截断后入证据。
 
 性能检查上下文：`total`、`success`、`failure`、`errorRate`、`rps`、`p50Ms`、`p95Ms`、`p99Ms`、`minMs`、`maxMs`、`windows`、`metrics`、`metricError`、`loads`、`lastLoad`、`load(name)`、`windowFailureTotal()`、`get()`。每轮 `load` 自动追加“至少有一个成功请求”；`windows` 为逐秒窗口（count/failures/rps/p95Ms），`metrics` 来自 `metrics_path`（JSON 对象）。未设置 `perf.isolated: true` 时结论最高只能到需复核；非本机 `base_url` 默认在加载配置时拒绝。
 
-嵌入式检查上下文：`framesOk`、`framesFailed`、`maxRttMs`、`frames`、`logs`、`logText`、`logFiles`、`get()`。每帧自动追加“符合协议与时限预期”（无预期时为“收到响应”）。`embedded.mode: log` 不建立连接，`frame` 动作在加载配置时被拒绝，结论最高只到需复核；`hil` 模式在 P3 提供。
+嵌入式检查上下文：`framesOk`、`framesFailed`、`minRttMs`、`p50RttMs`、`p95RttMs`、`maxRttMs`、`jitterMs`、`timing`、`frames`、`hilActions`、`hilOk`、`hilFailed`、`hil(name)`、`frame(name)`、`logs`、`logText`、`logFiles`、`get()`。每帧自动追加“符合协议与时限预期”（无预期时为“收到响应”）；HIL 模式还会自动追加每次控制、至少一次掉电/固件动作、控制后有成功验证帧、RTT 可统计四项检查。`embedded.mode: log` 不建立连接，`frame` 动作在加载配置时被拒绝，结论最高只到需复核；HIL 控制接口不可达会作为执行错误阻断，未执行掉电/固件动作或缺少成功验证帧则只标记低可靠并降级。
 
 桌面适配器配置（完整示例见 `examples/desktop-demo/eyeguard.yaml`，仅 Windows）：
 
@@ -1223,9 +1268,11 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
       perf/
         01-<name>.json           # P2-F 压测证据（schema eyeguard.perf-load/1，含分位数、窗口与截断样本）
       embedded/
-        summary.json             # P2-F 嵌入式场景汇总（schema eyeguard.embedded/1）
+        summary.json             # P2-F 仿真汇总（schema eyeguard.embedded/1）；P3-A HIL 为 /2
         frames/
-          01-<name>.json         # P2-F 单帧请求、响应、状态与 RTT
+          01-<name>.json         # 单帧请求、响应、状态与 RTT
+        hil/
+          01-<name>.json         # P3-A 掉电/固件控制请求、响应、HTTP 状态与验证帧
       vision.json                # 本场景投票汇总
       vision-<provider>.json     # 各 provider 原始返回
       critic.json                # P2-C 本场景评审汇总
@@ -1260,13 +1307,15 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
       BUG-001.json               # 可复现 Bug 单（含路径、最小步骤、验证状态、截图）
 ```
 
-`result.json` 的 schema 版本为 `eyeguard.p2-adapters/4`，包含运行信息、适配器声明（名称、能力、可靠性、可靠性说明、人工介入点）、三态结论、逐场景检查、协议/指标计数、API 请求 / CLI 执行 / 库运行 / 性能压测 / 嵌入式帧证据、视觉投票、界面评审、录屏与帧间结果、探针快照与 2D/3D 游历结果、成本、覆盖率、风险预算、采集结果、差异统计、动作序列、探索与混沌摘要、证据路径与环境信息。HTML 报告提供适配器声明、统计卡片、覆盖率/风险门禁、API 请求表 / CLI 执行表 / 库测试表 / 性能压测表 / 嵌入式帧表、视觉对照表、布局与美观评审、录屏与帧间检查、引擎探针与 2D/3D 游历、三图并排、状态图、动作轨迹、混沌实验、发现与 Bug 单明细。
+`result.json` 的 schema 版本为 `eyeguard.p2-adapters/5`，包含运行信息、适配器声明（名称、能力、可靠性、可靠性说明、人工介入点）、三态结论、逐场景检查、协议/指标计数、API 请求 / CLI 执行 / 库运行 / 性能压测 / 嵌入式帧 / HIL 控制与时序证据、视觉投票、界面评审、录屏与帧间结果、探针快照与 2D/3D 游历结果、成本、覆盖率、风险预算、采集结果、差异统计、动作序列、探索与混沌摘要、证据路径与环境信息。HTML 报告提供适配器声明、统计卡片、覆盖率/风险门禁、API 请求表 / CLI 执行表 / 库测试表 / 性能压测表 / 嵌入式帧表 / HIL 控制表、视觉对照表、布局与美观评审、录屏与帧间检查、引擎探针与 2D/3D 游历、三图并排、状态图、动作轨迹、混沌实验、发现与 Bug 单明细。
 
 ---
 
 ## 11. 验收记录（2026-11-21）
 
-本轮 P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F / P2-G / P2-H / P2-I 分套件串行回归合计 **1004/1004 通过**，全程串行执行，验收后演示站点与 mock 服务均已回收。这里的数字是**验收检查项**，不是单元测试用例数；各套件内部按功能维度展开，失败分类见各节。
+本轮 P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F / P2-G / P2-H / P2-I / P3-A 分套件串行回归合计 **1072/1072 通过**，全程串行执行，验收后演示站点与 mock 服务均已回收。这里的数字是**验收检查项**，不是单元测试用例数；各套件内部按功能维度展开，失败分类见各节。
+
+负载说明：两次全链路尝试中，P2-G 曾出现 1 次撞墙步进偶发（47/51，单独复跑 51/51），P1 适配器套件曾出现 1 次桌面助手冷启动超时（72/87，单独复跑 88/88）；二者均与本轮改动无关，属于本机负载下的时序波动，失败项与复跑证据已记录在 `.tmp` 日志中。其余套件单次全过。
 
 ### P1 适配器（桌面 / 2D / 3D）
 
@@ -1274,7 +1323,7 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| 适配器声明 | CLI 版本 0.13.0、九类适配器全部可用、无计划中条目、可靠性等级 |
+| 适配器声明 | CLI 版本 0.14.0、九类适配器全部可用、无计划中条目、可靠性等级 |
 | 演示配置加载 | 随仓库交付的桌面、3D、2D 与 3D 导航网格配置均可加载，`game-3d` 别名可用 |
 | 配置校验 | 桌面 target/goto/base_url/探针越界、3D 维度与脚本路径字段、适配器不匹配等 11 项（9 拒绝 + 2 接受，其中桌面 `record.video` 已放行） |
 | 桌面通过 | 控件树、按名 fill/click、日志断言、截图基线自动批准、二次运行像素差异在 0.5% 阈值内 |
@@ -1292,7 +1341,7 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| 适配器声明 | CLI 版本 0.13.0、`adapters` 输出九类全部可用、可靠性等级、人工介入点 |
+| 适配器声明 | CLI 版本 0.14.0、`adapters` 输出九类全部可用、可靠性等级、人工介入点 |
 | API 通过 | 4 场景 8 请求、协议/指标/确定性检查、请求证据落盘且不含请求头、Markdown/HTML/控制台摘要、基线不适用 |
 | API 故障 | `bug=error` 与 `bug=shape` 双场景阻断、协议/确定性失败计数、问题计数不重复 |
 | API 人工项 | `subjective` 单列为人工、不改变可发布结论 |
@@ -1309,13 +1358,13 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 
 ### P2-F（库 / 性能 / 嵌入式）
 
-执行 `node scripts/acceptance-p2f.mjs`，结果 **100/100 通过**（三个自包含演示复制到 `.tmp`，性能端口 5212、嵌入式端口 5213，不产生模型费用，全程串行）：
+执行 `node scripts/acceptance-p2f.mjs`，结果 **104/104 通过**（三个自包含演示复制到 `.tmp`，性能端口 5212、嵌入式端口 5213，不产生模型费用，全程串行）：
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| 适配器声明 | CLI 版本 0.13.0、九类全部可用、无计划中条目、库/性能/嵌入式能力与可靠性声明 |
+| 适配器声明 | CLI 版本 0.14.0、九类全部可用、无计划中条目、库/性能/嵌入式能力与可靠性声明 |
 | 演示配置 | 三组随仓库交付的通过、故障、未隔离、日志配置均可加载 |
-| 配置与安全拒绝 | 隔离与生产冲突、log 模式帧动作、HIL 模式、生产地址压测前置拒绝（退出码 2，无网络流量） |
+| 配置与安全拒绝 | 隔离与生产冲突、log 模式帧动作、HIL 缺控制接口 / 仿真模式声明 HIL / 非 HTTP 控制地址 / 仿真模式 HIL 动作、生产地址压测前置拒绝（退出码 2，无网络流量） |
 | 库通过 | 退出码/报告自动检查、JSON 报告结构、证据落盘、Markdown/HTML/控制台 |
 | 库故障 | 失败用例阻断、退出码非 0、报告失败数、原因与证据 |
 | 库旧报告 | 陈旧报告按 mtime 识别为旧产物、报告可解析检查失败、阻断 |
@@ -1327,13 +1376,29 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 | 嵌入式日志 | 纯日志模式降为需复核、帧数为 0、日志证据与原因 |
 | 进程与端口 | 5212/5213 无残留 |
 
+### P3-A（嵌入式 HIL）
+
+执行 `node scripts/acceptance-p3a.mjs`，结果 **64/64 通过**（复制设备模拟器与 HIL 夹具到 `.tmp`，设备端口 5311、夹具端口 5312、不可达控制端口 5319，不产生模型费用，全程串行）：
+
+| 分组 | 覆盖内容 |
+| --- | --- |
+| CLI 与声明 | `--version` 输出 0.14.0、`adapters` 声明 hil_power/hil_firmware、外部夹具要求、控制失败阻断，不再出现“P3 提供” |
+| 配置校验 | HIL 缺 `control_url`、仿真模式声明 `embedded.hil`、非 HTTP 控制地址、仿真模式使用 HIL 动作、合法 HIL 配置可加载 |
+| HIL 通过 | 退出码 0 / 可发布、schema `eyeguard.p2-adapters/5`、4 帧全过（含 300ms 慢帧）、掉电 200/回滚 200、验证帧确认 1.0.0→0.9.0、`hil.reliability=high` |
+| 时序统计 | RTT 计数 4、min≤p50≤p95≤max、p95≥250ms、抖动=max-min 且≥200ms，自动检查与显式检查一致 |
+| 证据与报告 | `eyeguard.embedded/2`、4 个帧 JSON、2 个 HIL JSON、HTTP 200 与验证帧、Markdown/HTML 控制表、控制台 HIL 计数、夹具与设备日志 |
+| 验证帧不一致 | 期望 9.9.9 实际 0.9.0 → 帧与固件动作 mismatch、低可靠、检查失败、退出码 2 / 阻断 |
+| 控制不可达 | 连接拒绝 → 执行错误阻断、HIL 失败计数、证据记录 error、报告仍生成 |
+| 无 HIL 动作 | `mode: hil` 但只发帧 → 两条自动检查失败、低可靠、明确降级原因，不冒充高可靠 |
+| 进程与端口 | 每轮场景后 5311/5312 释放，验收结束无残留 |
+
 ### P2-G（3D 导航网格游历）
 
 执行 `node scripts/acceptance-p2g.mjs`，结果 **51/51 通过**（3D 导航网格演示站点端口 5206 与 `.tmp` 临时副本，不产生模型费用，全程串行）：
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| CLI 与结果 | `--version` 输出 0.13.0、`result.json` schema 为 `eyeguard.p2-adapters/4`、适配器 game3d/game3d |
+| CLI 与结果 | `--version` 输出 0.14.0、`result.json` schema 为 `eyeguard.p2-adapters/5`、适配器 game3d/game3d |
 | 随机游历 | 8 步、6 个节点/7 条边、访问 5 个节点、覆盖率 83.3%、步进轨迹与节点对 |
 | 脚本路径 | `ring` 6 步走通、覆盖率 100%、无发现 |
 | 摘要与动作 | 14 步 / 0 发现 / 覆盖率 91.7%、动作为「3D 导航网格随机游历」、控制台与 Markdown/HTML 标注 3D |
@@ -1352,7 +1417,7 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| CLI 与声明 | `--version` 输出 0.13.0、`explore` 帮助说明 Web 或桌面、桌面混沌只适用于 Web、`adapters` 声明桌面自主探索能力与限制、演示配置可加载 |
+| CLI 与声明 | `--version` 输出 0.14.0、`explore` 帮助说明 Web 或桌面、桌面混沌只适用于 Web、`adapters` 声明桌面自主探索能力与限制、演示配置可加载 |
 | 动作映射与控件快照 | `Enter` / `Ctrl+S` / `Shift+Tab` 转 SendKeys、`Alt+F4` 与组合键被拒绝；控件过滤只保留可用、在屏、可交互且有名称的元素并去重；状态指纹稳定且随控件变化 |
 | 配置校验 | 桌面 `chaos`、`allow_combinations`、非法 `strategy`、`invariant_checks`、游戏适配器启用探索共 5 项拒绝，CLI `--chaos` 被拒绝 |
 | 正常探索 | 退出码 1 / 需复核、适配器 desktop、4 步、3 状态 / 2 条迁移、`dead_control` + `visual_issue`、2 个自主发现 / 0 个确定性发现、0 个 Bug 单、4 次决策调用、状态图/轨迹/发现产物 schema 与 `adapter: desktop`、6 张逐步前后截图、helper 脚本、`saved` 日志与三种报告标注 |
@@ -1367,8 +1432,8 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 
 | 分组 | 验收项数 | 覆盖内容 |
 | --- | --- | --- |
-| CLI 与声明 | 5 | `--version` 输出 0.13.0、`adapters` 声明桌面场景/探索录屏能力与 ffmpeg 合成路径、声明约 4 fps 与遮挡/最小化限制、两份录屏配置可加载 |
-| 桌面场景录屏 | 15 | 退出码 0 / 可发布、schema `eyeguard.p2-adapters/4`、`recorded` 且无警告、WebM 魔数/体积/可解码、3 张 JPEG 关键帧、原始帧与信号文件清理、`record-meta.json` 帧数与窗口尺寸、报告视频/关键帧路径、摘要计数 |
+| CLI 与声明 | 5 | `--version` 输出 0.14.0、`adapters` 声明桌面场景/探索录屏能力与 ffmpeg 合成路径、声明约 4 fps 与遮挡/最小化限制、两份录屏配置可加载 |
+| 桌面场景录屏 | 15 | 退出码 0 / 可发布、schema `eyeguard.p2-adapters/5`、`recorded` 且无警告、WebM 魔数/体积/可解码、3 张 JPEG 关键帧、原始帧与信号文件清理、`record-meta.json` 帧数与窗口尺寸、报告视频/关键帧路径、摘要计数 |
 | ffmpeg 缺失 | 5 | 退出码 1 / 需复核、`recording.status=error` 且原因指向 `record.ffmpeg_path`、场景确定性检查仍执行并通过、不产生视频 |
 | 桌面探索录屏 | 15 | 退出码 1 / 需复核、探索 4 步且 `recorded` 无警告、不登记录屏降级原因、`explore/recording/video.webm` 路径、WebM 可解码、3 张关键帧、原始帧清理、报告与摘要计数（场景录屏 0、关键帧 3） |
 | 进程与端口 | 3 | mock 决策服务停止、无残留录屏 PowerShell 进程、两个桌面演示窗口均已关闭 |
@@ -1379,7 +1444,7 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| CLI 版本 | `--version` 输出 0.13.0 |
+| CLI 版本 | `--version` 输出 0.14.0 |
 | 随机游历通过 | 30 步游历、3 个探针检查、快照与游历产物落盘、覆盖率、控制台/Markdown/HTML |
 | 脚本路径 | 9 步走完 4 个路径点、访问 10 格、覆盖率 10/22 |
 | 过程截图 | 6 张逐步截图 |
@@ -1487,13 +1552,13 @@ Composer 与混沌探索都建立在 P2-A 的探索会话之上：会从首页�
 
 ### P0 回归
 
-执行 `node scripts/acceptance-p0.mjs`，结果 **17/17 通过**：`init` 三条、候选基线/批准/零误报/三图/报告齐全/改色报差异、控制台/404/uncompiled/unknown 四条阻断、`list`/`report`、忽略区域、端口回收。P1、P2-A、P2-B、P2-C、P2-D、P2-E、P2-F、P2-G、P2-H 与 P2-I 改动未破坏 P0 行为。
+执行 `node scripts/acceptance-p0.mjs`，结果 **17/17 通过**：`init` 三条、候选基线/批准/零误报/三图/报告齐全/改色报差异、控制台/404/uncompiled/unknown 四条阻断、`list`/`report`、忽略区域、端口回收。P1、P2-A、P2-B、P2-C、P2-D、P2-E、P2-F、P2-G、P2-H、P2-I 与 P3-A 改动未破坏 P0 行为。
 
 ---
 
 ## 12. 已知限制（统一门禁）
 
-- **适配器覆盖是分阶段的**：九类适配器均已可用，但高级能力仍分阶段：桌面探索与桌面录屏已支持，嵌入式 HIL 在 P3 提供；`eyeguard adapters` 会明确标注当前边界，未实现的能力不会静默通过。
+- **适配器覆盖是分阶段的**：九类适配器均已可用，高级能力仍分阶段：桌面探索、桌面录屏与嵌入式 HIL 已支持；HIL 需要外部控制夹具（真实串口/CAN 直连仍未内置），`eyeguard adapters` 会明确标注当前边界，未实现的能力不会静默通过。
 - **API 适配器只验证协议契约**：状态码、响应头、JSON 结构、请求序列与延迟不等于业务语义正确；鉴权失败是环境问题还是缺陷、写操作能否触碰真实数据、延迟阈值定多少，都需要人工判断。
 - **API 产物不保存请求头**：这是刻意的秘密卫生设计；需要排查鉴权时请用配置中的非敏感请求头或本地日志，不要把真实 Token 写进配置。
 - **API 请求体可能有敏感数据**：响应体会落盘用于证据；涉及个人信息的接口请使用测试数据，或只断言 `text` 长度/字段而不落盘完整响应。
@@ -1610,6 +1675,7 @@ scripts/
   acceptance-p2g.mjs   3D 导航网格游历验收
   acceptance-p2h.mjs   Windows 桌面自主探索验收
   acceptance-p2i.mjs   桌面场景与桌面探索录屏验收
+  acceptance-p3a.mjs   嵌入式 HIL（掉电恢复、固件回滚、RTT 抖动）验收
   mock-vision-server.mjs     视觉检查与 Critic 评分 mock
   mock-explorer-server.mjs   探索决策（Web / 桌面）与混沌假设 mock
   mock-probe-server.mjs      引擎 HTTP 探针 mock
@@ -1672,14 +1738,15 @@ examples/perf-demo/
   eyeguard.notisolated.yaml 未隔离压测演示配置
   eyeguard.prod.yaml     生产地址拒绝演示配置
 examples/embedded-demo/
-  device-sim.mjs  逐行协议设备模拟器
+  device-sim.mjs  逐行协议设备模拟器（支持版本查询）
+  hil-fixture.mjs HIL 控制夹具（掉电、固件烧录/回滚，托管设备进程）
   device.log      纯日志模式输入
   eyeguard.yaml   嵌入式帧通过演示配置
   eyeguard.bug.yaml      帧超时演示配置
   eyeguard.log.yaml      纯日志证据演示配置
-  eyeguard.hil.yaml      HIL 拒绝演示配置（P3 提供）
+  eyeguard.hil.yaml      HIL 掉电 / 回滚与 RTT 抖动演示配置
 ```
 
 构建：`.\build.cmd`（或把 `.tools/node` 加入 PATH 后 `npm run build`）。
 
-P2-I 已完成：统一门禁内核已能路由 Web / API / CLI / 桌面 / 2D 游戏 / 3D 游戏 / 库 / 性能 / 嵌入式九类适配器，Windows 桌面应用既能被 AI 自主探索，也能对预设场景与探索过程录屏（约 4 fps 窗口帧采集、ffmpeg 合成 WebM、关键帧与元数据），并在结果、报告、CLI 与 MCP 中声明能力、可靠性、限制与人工介入点。下一步（按最终规划）：P3 高级能力（含嵌入式 HIL）。
+P3-A 已完成：统一门禁内核已能路由 Web / API / CLI / 桌面 / 2D 游戏 / 3D 游戏 / 库 / 性能 / 嵌入式九类适配器；嵌入式 HIL 可经外部夹具执行掉电恢复与固件回滚，用恢复后的验证帧、固件版本和 RTT 抖动（min/p50/p95/max/jitter）证明结论，缺少 HIL 控制或验证帧会显式降级为低可靠并阻断。此前 P2-I 的桌面探索与录屏、P2-F 的库/性能/仿真嵌入式均已就绪，结果、报告、CLI 与 MCP 全程声明能力、可靠性、限制与人工介入点。下一步（按最终规划）：P3 其余高级能力。

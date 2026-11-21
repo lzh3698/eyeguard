@@ -246,6 +246,18 @@ function renderAdapterEvidence(scene: SceneResult): string {
       </tr>`).join('');
     const logRows = scene.embedded.logs.map((log) => `
       <li><span class="mono">${escapeHtml(log.path)}</span> · ${log.error ? escapeHtml(log.error) : `${log.text.length} 字符`}</li>`).join('');
+    const hil = scene.embedded.hil;
+    const hilRows = hil?.actions.map((action) => `
+      <tr>
+        <td class="mono">${action.index}</td>
+        <td>${action.kind === 'power' ? '掉电' : '固件'}</td>
+        <td>${escapeHtml(action.name)}</td>
+        <td>${action.status === 'ok' ? '<span class="chip ok">通过</span>' : `<span class="chip bad">${escapeHtml(action.status)}</span>${action.error ? `<div class="detail">${escapeHtml(truncate(action.error, 200))}</div>` : ''}`}</td>
+        <td>${action.httpStatus ?? '-'}</td>
+        <td>${action.durationMs}ms</td>
+        <td>${action.frame ? `${escapeHtml(action.frame.status)}（${action.frame.rttMs ?? '-'}ms）` : '-'}</td>
+        <td><a href="${escapeHtml(action.artifact)}">HIL JSON</a></td>
+      </tr>`).join('') ?? '';
     blocks.push(`
       <h3>嵌入式证据</h3>
       <p class="muted">模式 ${escapeHtml(scene.embedded.mode)}${scene.embedded.transport ? ` · ${escapeHtml(scene.embedded.transport)}` : ''} · ${escapeHtml(scene.embedded.summary)} · <a href="${escapeHtml(scene.embedded.artifact)}">场景 JSON</a></p>
@@ -253,6 +265,13 @@ function renderAdapterEvidence(scene: SceneResult): string {
         <thead><tr><th>#</th><th>名称</th><th>发送</th><th>状态</th><th>往返</th><th>预期时限</th><th>数据</th></tr></thead>
         <tbody>${frameRows}</tbody>
       </table>` : ''}
+      ${hil ? `<h3>HIL 控制与时序</h3>
+        <p class="muted">控制接口 <span class="mono">${escapeHtml(hil.controlUrl)}</span> · 可靠度 ${escapeHtml(hil.reliability)}</p>
+        <p class="muted">时序：${hil.timing.count} 帧 · min ${hil.timing.minRttMs}ms · p50 ${hil.timing.p50RttMs}ms · p95 ${hil.timing.p95RttMs}ms · max ${hil.timing.maxRttMs}ms · 抖动 ${hil.timing.jitterMs}ms</p>
+        ${hil.actions.length > 0 ? `<table class="checks">
+          <thead><tr><th>#</th><th>类型</th><th>名称</th><th>状态</th><th>HTTP</th><th>耗时</th><th>验证帧</th><th>数据</th></tr></thead>
+          <tbody>${hilRows}</tbody>
+        </table>` : ''}` : ''}
       ${scene.embedded.logs.length > 0 ? `<h3>嵌入式日志</h3><ul class="logs">${logRows}</ul>` : ''}`);
   }
   return blocks.length > 0 ? blocks.join('') : '<p class="muted">无请求或执行记录。</p>';
@@ -784,6 +803,13 @@ export function renderHtml(result: RunResult): string {
       { label: '性能压测', value: String(result.summary.perfLoads), hint: `失败请求 ${result.summary.perfErrors}` },
       { label: '嵌入式帧', value: String(result.summary.embeddedFrames), hint: `失败 ${result.summary.embeddedFailures}` },
     );
+    if (result.summary.embeddedHilActions > 0) {
+      stats.push({
+        label: 'HIL 控制',
+        value: String(result.summary.embeddedHilActions),
+        hint: `失败 ${result.summary.embeddedHilFailures}`,
+      });
+    }
   }
   if (result.summary.criticScenes > 0 || result.scenes.some((scene) => scene.critic?.enabled)) {
     stats.push(

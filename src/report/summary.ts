@@ -21,6 +21,7 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
     + result.summary.cliFailures
     + result.summary.libraryFailures
     + result.summary.embeddedFailures
+    + result.summary.embeddedHilFailures
     + result.summary.consoleErrors
     + result.summary.networkFailures
     + result.summary.uncompiled
@@ -50,6 +51,11 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
   if (result.summary.embeddedFrames > 0) {
     lines.push(
       `嵌入式帧：${result.summary.embeddedFrames} 帧（失败 ${result.summary.embeddedFailures}）`,
+    );
+  }
+  if (result.summary.embeddedHilActions > 0) {
+    lines.push(
+      `HIL 控制：${result.summary.embeddedHilActions} 次（失败 ${result.summary.embeddedHilFailures}）`,
     );
   }
   if (result.explore) {

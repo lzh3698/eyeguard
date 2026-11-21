@@ -192,6 +192,12 @@ export interface PerfConfig {
 
 export type EmbeddedMode = 'simulation' | 'log' | 'hil';
 
+export interface EmbeddedHilConfig {
+  controlUrl: string;
+  token?: string;
+  timeoutMs: number;
+}
+
 export interface EmbeddedConfig {
   mode: EmbeddedMode;
   transport: 'tcp';
@@ -200,6 +206,7 @@ export interface EmbeddedConfig {
   timeoutMs: number;
   logs: string[];
   maxLogBytes: number;
+  hil?: EmbeddedHilConfig;
 }
 
 export interface EngineConfig {
@@ -723,14 +730,33 @@ export interface PerfLoadAction {
   concurrency?: number;
 }
 
-export interface EmbeddedFrameAction {
-  kind: 'frame';
+export interface EmbeddedFrameProbe {
   name?: string;
   send: string;
   expectJson?: unknown;
   expectText?: string;
   expectWithinMs?: number;
   timeoutMs?: number;
+}
+
+export interface EmbeddedFrameAction extends EmbeddedFrameProbe {
+  kind: 'frame';
+}
+
+export interface EmbeddedHilPowerAction {
+  kind: 'hil_power';
+  name?: string;
+  offMs: number;
+  waitReadyMs: number;
+  frame?: EmbeddedFrameProbe;
+}
+
+export interface EmbeddedHilFirmwareAction {
+  kind: 'hil_firmware';
+  name?: string;
+  action: 'flash' | 'rollback';
+  version: string;
+  frame?: EmbeddedFrameProbe;
 }
 
 export type ActionConfig =
@@ -750,6 +776,8 @@ export type ActionConfig =
   | LibraryRunAction
   | PerfLoadAction
   | EmbeddedFrameAction
+  | EmbeddedHilPowerAction
+  | EmbeddedHilFirmwareAction
   | { kind: 'unsupported'; raw: unknown; reason: string };
 
 export interface CheckConfig {
@@ -988,11 +1016,44 @@ export interface EmbeddedFrameRecord {
   artifact: string;
 }
 
+export type EmbeddedHilStatus = 'ok' | 'mismatch' | 'error';
+
+export interface EmbeddedHilRecord {
+  index: number;
+  kind: 'power' | 'firmware';
+  name: string;
+  status: EmbeddedHilStatus;
+  request: Record<string, unknown>;
+  response?: unknown;
+  httpStatus?: number;
+  frame?: EmbeddedFrameRecord;
+  error?: string;
+  artifact: string;
+  durationMs: number;
+}
+
+export interface EmbeddedTimingStats {
+  count: number;
+  minRttMs: number;
+  p50RttMs: number;
+  p95RttMs: number;
+  maxRttMs: number;
+  jitterMs: number;
+}
+
+export interface EmbeddedHilSummary {
+  controlUrl: string;
+  reliability: 'high' | 'low';
+  actions: EmbeddedHilRecord[];
+  timing: EmbeddedTimingStats;
+}
+
 export interface EmbeddedResult {
-  mode: 'simulation' | 'log';
+  mode: 'simulation' | 'log' | 'hil';
   transport?: 'tcp';
   frames: EmbeddedFrameRecord[];
   logs: DesktopLogInfo[];
+  hil?: EmbeddedHilSummary;
   summary: string;
   artifact: string;
 }
@@ -1185,6 +1246,8 @@ export interface RunSummary {
   perfP95Ms?: number;
   embeddedFrames: number;
   embeddedFailures: number;
+  embeddedHilActions: number;
+  embeddedHilFailures: number;
 }
 
 export interface RunEnvironment {

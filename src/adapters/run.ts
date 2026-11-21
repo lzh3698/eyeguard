@@ -8,7 +8,9 @@ import type {
   Config,
   DesktopLogInfo,
   EmbeddedFrameRecord,
+  EmbeddedHilRecord,
   EmbeddedResult,
+  EmbeddedTimingStats,
   LibraryRunRecord,
   PerfLoadRecord,
   SceneConfig,
@@ -27,9 +29,13 @@ import {
 import { describeLibraryRun, executeLibraryRun } from './library.js';
 import { describePerfLoad, runPerfLoad } from './perf.js';
 import {
+  computeEmbeddedTiming,
   describeEmbeddedFrame,
+  describeEmbeddedHilAction,
   EmbeddedTcpSession,
   executeEmbeddedFrame,
+  executeEmbeddedHilFirmware,
+  executeEmbeddedHilPower,
   readEmbeddedLogs,
   writeEmbeddedResult,
 } from './embedded.js';
@@ -251,6 +257,8 @@ function buildEmbeddedContext(
   config: Config,
   frames: EmbeddedFrameRecord[],
   logs: DesktopLogInfo[],
+  hilActions: EmbeddedHilRecord[],
+  timing: EmbeddedTimingStats,
 ): Record<string, unknown> {
   const last = frames[frames.length - 1];
   const logText = logs.map((log) => log.text).filter((text) => text !== '').join('\n');
@@ -263,7 +271,22 @@ function buildEmbeddedContext(
     rttMs: last?.rttMs ?? 0,
     framesOk: frames.filter((frame) => frame.status === 'ok').length,
     framesFailed: frames.filter((frame) => frame.status !== 'ok').length,
-    maxRttMs: frames.reduce((max, frame) => Math.max(max, frame.rttMs ?? 0), 0),
+    minRttMs: timing.minRttMs,
+    p50RttMs: timing.p50RttMs,
+    p95RttMs: timing.p95RttMs,
+    maxRttMs: timing.maxRttMs,
+    jitterMs: timing.jitterMs,
+    timing,
+    hilActions,
+    hilOk: hilActions.filter((action) => action.status === 'ok').length,
+    hilFailed: hilActions.filter((action) => action.status !== 'ok').length,
+    hil: (name: string): unknown => {
+      for (let index = hilActions.length - 1; index >= 0; index -= 1) {
+        const item = hilActions[index];
+        if (item && item.name === name) return item;
+      }
+      return null;
+    },
     logs,
     logText,
     frame: (name: string): unknown => {
@@ -338,6 +361,7 @@ export async function runAdapterScene(
   const libraryRuns: LibraryRunRecord[] = [];
   const perfLoads: PerfLoadRecord[] = [];
   const embeddedFrames: EmbeddedFrameRecord[] = [];
+  const embeddedHilActions: EmbeddedHilRecord[] = [];
   let embeddedSession: EmbeddedTcpSession | null = null;
   let embeddedLogs: DesktopLogInfo[] = [];
   let latestApi: ApiRequestOutcome | undefined;
@@ -543,6 +567,63 @@ export async function runAdapterScene(
       }
       continue;
     }
+    if (
+      config.type === 'embedded'
+      && (action.kind === 'hil_power' || action.kind === 'hil_firmware')
+    ) {
+      const label = describeEmbeddedHilAction(action);
+      if (config.embedded.mode !== 'hil') {
+        const message = 'hil_power / hil_firmware 动作只在 embedded.mode=hil 下可用';
+        actions.push({
+          index: index + 1,
+          action: label,
+          ok: false,
+          durationMs: Date.now() - actionStart,
+          error: message,
+        });
+        sceneError = `动作 ${index + 1} 与 ${config.embedded.mode} 模式不匹配：${message}`;
+        break;
+      }
+      try {
+        embeddedSession?.close();
+        embeddedSession = null;
+        const options = {
+          sceneName: scene.name,
+          sceneDir,
+          runDir,
+          index: index + 1,
+        };
+        const outcome = action.kind === 'hil_power'
+          ? await executeEmbeddedHilPower(config, action, options)
+          : await executeEmbeddedHilFirmware(config, action, options);
+        embeddedHilActions.push(outcome.record);
+        if (outcome.frame) embeddedFrames.push(outcome.frame);
+        if (outcome.session) embeddedSession = outcome.session;
+        actions.push({
+          index: index + 1,
+          action: label,
+          ok: outcome.record.status === 'ok',
+          durationMs: Date.now() - actionStart,
+          ...(outcome.record.error ? { error: outcome.record.error } : {}),
+        });
+        if (outcome.record.status === 'error') {
+          sceneError = `动作 ${index + 1}（${label}）HIL 控制失败：${outcome.record.error ?? '未知错误'}`;
+          break;
+        }
+      } catch (error) {
+        const message = (error as Error).message ?? String(error);
+        actions.push({
+          index: index + 1,
+          action: label,
+          ok: false,
+          durationMs: Date.now() - actionStart,
+          error: message,
+        });
+        sceneError = `动作 ${index + 1}（${label}）失败：${message}`;
+        break;
+      }
+      continue;
+    }
     actions.push({
       index: index + 1,
       action: `不支持的动作：${action.kind}`,
@@ -566,6 +647,7 @@ export async function runAdapterScene(
       embeddedLogs,
       sceneDir,
       runDir,
+      embeddedHilActions,
     )
     : undefined;
 
@@ -586,7 +668,13 @@ export async function runAdapterScene(
     const cliContext = buildCliContext(config, executions, lastStdout, lastStderr);
     const libraryContext = buildLibraryContext(libraryRuns);
     const perfContext = buildPerfContext(perfLoads);
-    const embeddedContext = buildEmbeddedContext(config, embeddedFrames, embeddedLogs);
+    const embeddedContext = buildEmbeddedContext(
+      config,
+      embeddedFrames,
+      embeddedLogs,
+      embeddedHilActions,
+      computeEmbeddedTiming(embeddedFrames),
+    );
     for (const check of compiled) {
       checks.push(evaluateCheck(
         config.type,
@@ -638,7 +726,10 @@ export async function runAdapterScene(
         ));
       }
     }
-    if (config.type === 'embedded' && config.embedded.mode === 'simulation') {
+    if (
+      config.type === 'embedded'
+      && (config.embedded.mode === 'simulation' || config.embedded.mode === 'hil')
+    ) {
       for (const frame of embeddedFrames) {
         const hasExpectation = frame.expectation !== undefined || frame.expectWithinMs !== undefined;
         checks.push(actionCheck(
@@ -650,6 +741,40 @@ export async function runAdapterScene(
           frame.status === 'ok',
           frame.error
             ?? `status=${frame.status}，rtt=${frame.rttMs ?? '-'}ms`,
+        ));
+      }
+      if (config.embedded.mode === 'hil') {
+        for (const action of embeddedHilActions) {
+          checks.push(actionCheck(
+            `auto-embedded-hil-${action.index}-${action.name}`,
+            'protocol',
+            `HIL ${action.kind === 'power' ? '掉电' : '固件'}「${action.name}」执行成功`,
+            action.status === 'ok',
+            action.error
+              ?? `status=${action.status}，http=${action.httpStatus ?? '-'}，${action.durationMs}ms`,
+          ));
+        }
+        checks.push(actionCheck(
+          'auto-embedded-hil-actions',
+          'protocol',
+          'HIL 场景至少执行一次掉电或固件控制',
+          embeddedHilActions.length > 0,
+          `hil_actions=${embeddedHilActions.length}`,
+        ));
+        checks.push(actionCheck(
+          'auto-embedded-hil-evidence',
+          'protocol',
+          'HIL 控制后至少有一个成功的设备验证帧',
+          embeddedHilActions.some((action) => action.frame?.status === 'ok'),
+          `verified_frames=${embeddedHilActions.filter((action) => action.frame?.status === 'ok').length}`,
+        ));
+        const timing = computeEmbeddedTiming(embeddedFrames);
+        checks.push(actionCheck(
+          'auto-embedded-timing',
+          'protocol',
+          'HIL 帧往返时序可统计',
+          timing.count > 0,
+          `count=${timing.count}，min=${timing.minRttMs}ms，p50=${timing.p50RttMs}ms，p95=${timing.p95RttMs}ms，max=${timing.maxRttMs}ms，jitter=${timing.jitterMs}ms`,
         ));
       }
     }
@@ -698,8 +823,18 @@ export async function runAdapterScene(
         reasons.push(`日志文件缺失：${missing.map((log) => log.path).join('、')}`);
       }
     } else if (embeddedFrames.length === 0 && !sceneError) {
-      reasons.push('embedded.simulation 模式没有发送任何帧，协议与时序未被验证');
+      const label = config.embedded.mode === 'hil' ? 'embedded.hil' : 'embedded.simulation';
+      reasons.push(`${label} 模式没有发送任何帧，协议与时序未被验证`);
       downgrade();
+    }
+    if (config.embedded.mode === 'hil' && !sceneError) {
+      if (embeddedHilActions.length === 0) {
+        reasons.push('HIL 模式未执行掉电或固件控制，不能声明高可靠 HIL 结论');
+        downgrade();
+      } else if (!embeddedHilActions.some((action) => action.frame?.status === 'ok')) {
+        reasons.push('HIL 控制缺少成功的设备验证帧，恢复过程未被证明');
+        downgrade();
+      }
     }
   }
 

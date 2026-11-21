@@ -1,15 +1,64 @@
 project: embedded-demo-hil
 type: embedded
+start_command: node hil-fixture.mjs 5212 5211
+ready_wait_ms: 800
 
 embedded:
   mode: hil
+  transport: tcp
+  host: 127.0.0.1
   port: 5211
+  timeout_ms: 3000
+  hil:
+    control_url: http://127.0.0.1:5212
+    timeout_ms: 15000
+  logs: [device.log]
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
 
 scenes:
-  - name: hil-should-refuse
+  - name: hil-recovery
     actions:
-      - wait_ms: 10
+      - frame:
+          name: before
+          send_json: { cmd: version }
+          expect_json: { ok: true, version: "1.0.0" }
+          expect_within_ms: 2000
+      - frame:
+          name: slow-probe
+          send_json: { cmd: slow }
+          expect_json: { ok: true, slow: true }
+          expect_within_ms: 3000
+      - hil_power:
+          name: power-cycle
+          off_ms: 300
+          wait_ready_ms: 5000
+          frame:
+            name: after-power
+            send_json: { cmd: read }
+            expect_json: { ok: true, temp: 23.5 }
+            expect_within_ms: 2000
+      - hil_firmware:
+          name: rollback
+          action: rollback
+          version: "0.9.0"
+          frame:
+            name: after-rollback
+            send_json: { cmd: version }
+            expect_json: { ok: true, version: "0.9.0" }
+            expect_within_ms: 2000
     checks:
+      - type: protocol
+        expr: "framesOk === 4 && framesFailed === 0"
+        description: "掉电与回滚前后四帧全部通过"
+      - type: protocol
+        expr: "hilOk === 2 && hilFailed === 0"
+        description: "掉电与固件回滚两次 HIL 控制全部成功"
+      - type: protocol
+        expr: "timing.count === 4 && timing.p95RttMs >= 250 && jitterMs >= 200"
+        description: "RTT 时序统计覆盖四帧并捕捉慢帧抖动"
       - type: deterministic
-        expr: "true"
-        description: "HIL 尚未提供"
+        expr: "logText.includes('version 0.9.0')"
+        description: "设备日志记录回滚后的固件版本"

@@ -139,7 +139,7 @@ function recordBasics(label, run, expected) {
   if (!run?.result) return false;
   record(`${label} 退出码`, run.proc.status === expected.exit, `实际 ${run.proc.status}`);
   record(`${label} 总结论`, run.result.verdict === expected.verdict, String(run.result.verdict));
-  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p2-adapters/4',
+  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p2-adapters/5',
     String(run.result.schemaVersion));
   return true;
 }
@@ -192,8 +192,6 @@ async function prepare() {
     embeddedMutate);
   const embeddedLog = await rewriteConfig(
     'examples/embedded-demo/eyeguard.log.yaml', embeddedDir, 'log.yaml', 'acceptance-embedded-log');
-  const embeddedHil = await rewriteConfig(
-    'examples/embedded-demo/eyeguard.hil.yaml', embeddedDir, 'hil.yaml', 'acceptance-embedded-hil');
 
   return {
     libraryPass,
@@ -206,13 +204,12 @@ async function prepare() {
     embeddedPass,
     embeddedBug,
     embeddedLog,
-    embeddedHil,
   };
 }
 
 async function scenarioRegistry() {
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', String(version.stdout).trim() === '0.13.0', String(version.stdout).trim());
+  record('CLI 版本', String(version.stdout).trim() === '0.14.0', String(version.stdout).trim());
   const adapters = runCli(['adapters'], 60000);
   const text = `${adapters.stdout ?? ''}\n${adapters.stderr ?? ''}`;
   record('adapters 命令退出码', adapters.status === 0, String(adapters.status));
@@ -227,7 +224,8 @@ async function scenarioRegistry() {
     && text.includes('p50/p95/p99')
     && text.includes('未设置 perf.isolated=true 时不能作为可发布结论'));
   record('adapters 嵌入式能力声明', text.includes('embedded · 嵌入式适配器（可用）· 可靠性 medium-high')
-    && text.includes('HIL 模式在 P3 提供')
+    && text.includes('hil_power')
+    && text.includes('HIL 需要外部夹具')
     && text.includes('embedded.mode=log 不建立连接'));
 }
 
@@ -242,6 +240,7 @@ async function scenarioShippedDemos() {
     'examples/embedded-demo/eyeguard.yaml',
     'examples/embedded-demo/eyeguard.bug.yaml',
     'examples/embedded-demo/eyeguard.log.yaml',
+    'examples/embedded-demo/eyeguard.hil.yaml',
   ];
   for (const config of demos) {
     const proc = runCli(['list', '--config', config], 60000);
@@ -285,9 +284,71 @@ scenes:
     && String(logFrameProc.stderr).includes('embedded.mode=log 不建立协议连接'),
   tail(logFrameProc.stderr, 200));
 
-  const hilProc = runCli(['list', '--config', configs.embeddedHil], 60000);
-  record('配置拒绝 HIL', hilProc.status === 2
-    && String(hilProc.stderr).includes('hil 在 P3 提供'), tail(hilProc.stderr, 200));
+  const hilNoControl = await writeConfig('invalid-hil-no-control.yaml', `project: invalid-hil-no-control
+type: embedded
+embedded:
+  mode: hil
+  port: 5220
+scenes:
+  - name: sample
+    actions:
+      - hil_power: { off_ms: 100 }
+    checks: []
+`);
+  const hilNoControlProc = runCli(['list', '--config', hilNoControl], 60000);
+  record('配置拒绝 HIL 缺控制接口', hilNoControlProc.status === 2
+    && String(hilNoControlProc.stderr).includes('control_url'), tail(hilNoControlProc.stderr, 200));
+
+  const hilInSimulation = await writeConfig('invalid-hil-simulation.yaml', `project: invalid-hil-simulation
+type: embedded
+embedded:
+  mode: simulation
+  port: 5220
+  hil:
+    control_url: http://127.0.0.1:5221
+scenes:
+  - name: sample
+    actions:
+      - hil_power: { off_ms: 100 }
+    checks: []
+`);
+  const hilInSimulationProc = runCli(['list', '--config', hilInSimulation], 60000);
+  record('配置拒绝仿真模式声明 HIL', hilInSimulationProc.status === 2
+    && String(hilInSimulationProc.stderr).includes('embedded.hil 仅在 embedded.mode=hil 时可用'),
+  tail(hilInSimulationProc.stderr, 200));
+
+  const hilBadUrl = await writeConfig('invalid-hil-url.yaml', `project: invalid-hil-url
+type: embedded
+embedded:
+  mode: hil
+  port: 5220
+  hil:
+    control_url: ftp://127.0.0.1:5221
+scenes:
+  - name: sample
+    actions: []
+    checks: []
+`);
+  const hilBadUrlProc = runCli(['list', '--config', hilBadUrl], 60000);
+  record('配置拒绝 HIL 非 HTTP 控制地址', hilBadUrlProc.status === 2
+    && String(hilBadUrlProc.stderr).includes('只支持 http 或 https'),
+  tail(hilBadUrlProc.stderr, 200));
+
+  const hilActionInSimulation = await writeConfig('invalid-hil-action-simulation.yaml', `project: invalid-hil-action-simulation
+type: embedded
+embedded:
+  mode: simulation
+  port: 5220
+scenes:
+  - name: sample
+    actions:
+      - hil_firmware: { action: rollback, version: "0.9.0" }
+    checks: []
+`);
+  const hilActionInSimulationProc = runCli(['list', '--config', hilActionInSimulation], 60000);
+  record('配置拒绝仿真模式 HIL 动作', hilActionInSimulationProc.status === 2
+    && String(hilActionInSimulationProc.stderr).includes('仅 embedded.mode=hil 支持'),
+  tail(hilActionInSimulationProc.stderr, 200));
 
   const prodProc = runCli(['run', 'acceptance-perf-prod', '--config', configs.perfProd], 60000);
   const prodText = `${prodProc.stdout ?? ''}\n${prodProc.stderr ?? ''}`;

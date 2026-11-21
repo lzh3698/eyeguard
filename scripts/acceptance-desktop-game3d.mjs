@@ -141,7 +141,7 @@ function recordBasics(label, run, expected) {
   if (!run?.result) return false;
   record(`${label} 退出码`, run.proc.status === expected.exit, `实际 ${run.proc.status}`);
   record(`${label} 总结论`, run.result.verdict === expected.verdict, String(run.result.verdict));
-  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p2-adapters/4',
+  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p2-adapters/5',
     String(run.result.schemaVersion));
   return true;
 }
@@ -178,7 +178,7 @@ async function prepare() {
 
 async function scenarioRegistry() {
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', String(version.stdout).trim() === '0.13.0', String(version.stdout).trim());
+  record('CLI 版本', String(version.stdout).trim() === '0.14.0', String(version.stdout).trim());
   const adapters = runCli(['adapters'], 60000);
   const text = `${adapters.stdout ?? ''}\n${adapters.stderr ?? ''}`;
   record('adapters 命令退出码', adapters.status === 0, String(adapters.status));

@@ -12,7 +12,7 @@ import { chaosSafetyError } from '../explore/safety.js';
 import type { ExplorerBudgetConfig, RunResult } from '../types.js';
 import { ensureDir, fileExists, readJson } from '../util.js';
 
-const VERSION = '0.13.0';
+const VERSION = '0.14.0';
 
 async function guard(action: () => Promise<void>): Promise<void> {
   try {

@@ -1530,6 +1530,15 @@ export async function runProject(
         + (scene.embedded?.frames.filter((frame) => frame.status !== 'ok').length ?? 0),
       0,
     ),
+    embeddedHilActions: sceneResults.reduce(
+      (sum, scene) => sum + (scene.embedded?.hil?.actions.length ?? 0),
+      0,
+    ),
+    embeddedHilFailures: sceneResults.reduce(
+      (sum, scene) => sum
+        + (scene.embedded?.hil?.actions.filter((action) => action.status !== 'ok').length ?? 0),
+      0,
+    ),
   };
 
   const reasons: string[] = [...fatalReasons, ...gateReasons];
@@ -1541,7 +1550,7 @@ export async function runProject(
   }
 
   const result: RunResult = {
-    schemaVersion: 'eyeguard.p2-adapters/4',
+    schemaVersion: 'eyeguard.p2-adapters/5',
     runId,
     project: config.project,
     type: config.type,

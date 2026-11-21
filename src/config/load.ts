@@ -17,6 +17,9 @@ import type {
   DesktopConfig,
   DiffConfig,
   EmbeddedConfig,
+  EmbeddedFrameProbe,
+  EmbeddedHilConfig,
+  EmbeddedMode,
   EngineConfig,
   ExplorerConfig,
   GameConfig,
@@ -319,14 +322,41 @@ function parsePerf(value: unknown, required: boolean): PerfConfig {
   return perf;
 }
 
+function parseEmbeddedHil(value: unknown, mode: EmbeddedMode): EmbeddedHilConfig | undefined {
+  if (value === undefined) {
+    if (mode === 'hil') {
+      throw new ConfigError('embedded.mode=hil 需要 embedded.hil.control_url（继电器/夹具控制接口）');
+    }
+    return undefined;
+  }
+  if (mode !== 'hil') {
+    throw new ConfigError('embedded.hil 仅在 embedded.mode=hil 时可用');
+  }
+  const obj = isObject(value) ? value : {};
+  const controlUrlRaw = asString(obj.control_url, 'embedded.hil.control_url');
+  let parsed: URL;
+  try {
+    parsed = new URL(controlUrlRaw);
+  } catch {
+    throw new ConfigError(`embedded.hil.control_url 不是合法 URL：${controlUrlRaw}`);
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new ConfigError('embedded.hil.control_url 只支持 http 或 https');
+  }
+  return {
+    controlUrl: controlUrlRaw.replace(/\/+$/, ''),
+    ...(obj.token === undefined ? {} : { token: asString(obj.token, 'embedded.hil.token') }),
+    timeoutMs: obj.timeout_ms === undefined
+      ? 15000
+      : asInt(obj.timeout_ms, 'embedded.hil.timeout_ms', 1000, 120000),
+  };
+}
+
 function parseEmbedded(value: unknown, required: boolean): EmbeddedConfig {
   const obj = isObject(value) ? value : {};
   const modeRaw = optionalString(obj.mode, 'embedded.mode') ?? 'simulation';
   if (modeRaw !== 'simulation' && modeRaw !== 'log' && modeRaw !== 'hil') {
-    throw new ConfigError('embedded.mode 只支持 simulation 或 log（hil 在 P3 提供）');
-  }
-  if (modeRaw === 'hil') {
-    throw new ConfigError('embedded.mode: hil 在 P3 提供；当前支持 simulation（TCP 仿真）与 log（纯日志，只进需复核）');
+    throw new ConfigError('embedded.mode 只支持 simulation、log 或 hil');
   }
   const transportRaw = optionalString(obj.transport, 'embedded.transport') ?? 'tcp';
   if (transportRaw !== 'tcp') {
@@ -337,12 +367,13 @@ function parseEmbedded(value: unknown, required: boolean): EmbeddedConfig {
   if (logsRaw.length > 20) throw new ConfigError('embedded.logs 最多 20 项');
   const logs = logsRaw.map((item, i) => asString(item, `embedded.logs[${i}]`));
   const port = obj.port === undefined ? 0 : asInt(obj.port, 'embedded.port', 1, 65535);
-  if (required && modeRaw === 'simulation' && port === 0) {
-    throw new ConfigError('embedded.mode=simulation 时必须配置 embedded.port');
+  if (required && modeRaw !== 'log' && port === 0) {
+    throw new ConfigError(`embedded.mode=${modeRaw} 时必须配置 embedded.port`);
   }
   if (required && modeRaw === 'log' && logs.length === 0) {
     throw new ConfigError('embedded.mode=log 时必须配置至少一个 embedded.logs 文件');
   }
+  const hil = parseEmbeddedHil(obj.hil, modeRaw);
   return {
     mode: modeRaw,
     transport: 'tcp',
@@ -355,6 +386,7 @@ function parseEmbedded(value: unknown, required: boolean): EmbeddedConfig {
     maxLogBytes: obj.max_log_bytes === undefined
       ? 262144
       : asInt(obj.max_log_bytes, 'embedded.max_log_bytes', 1024, 10485760),
+    ...(hil ? { hil } : {}),
   };
 }
 
@@ -888,6 +920,49 @@ function parsePerfLoadAction(value: unknown, label: string): ActionConfig {
   };
 }
 
+function parseEmbeddedProbe(value: unknown, label: string): EmbeddedFrameProbe {
+  const parsed = parseEmbeddedFrameAction(value, label);
+  if (parsed.kind !== 'frame') throw new ConfigError(`${label} 不是合法的帧探测配置`);
+  return {
+    send: parsed.send,
+    ...(parsed.name === undefined ? {} : { name: parsed.name }),
+    ...(parsed.expectJson === undefined ? {} : { expectJson: parsed.expectJson }),
+    ...(parsed.expectText === undefined ? {} : { expectText: parsed.expectText }),
+    ...(parsed.expectWithinMs === undefined ? {} : { expectWithinMs: parsed.expectWithinMs }),
+    ...(parsed.timeoutMs === undefined ? {} : { timeoutMs: parsed.timeoutMs }),
+  };
+}
+
+function parseHilPowerAction(value: unknown, label: string): ActionConfig {
+  const obj = asObject(value, label);
+  return {
+    kind: 'hil_power',
+    name: optionalString(obj.name, `${label}.name`),
+    offMs: obj.off_ms === undefined ? 300 : asInt(obj.off_ms, `${label}.off_ms`, 50, 60000),
+    waitReadyMs: obj.wait_ready_ms === undefined
+      ? 5000
+      : asInt(obj.wait_ready_ms, `${label}.wait_ready_ms`, 100, 120000),
+    ...(obj.frame === undefined ? {} : { frame: parseEmbeddedProbe(obj.frame, `${label}.frame`) }),
+  };
+}
+
+function parseHilFirmwareAction(value: unknown, label: string): ActionConfig {
+  const obj = asObject(value, label);
+  const actionRaw = optionalString(obj.action, `${label}.action`);
+  if (actionRaw !== 'flash' && actionRaw !== 'rollback') {
+    throw new ConfigError(`${label}.action 只支持 flash 或 rollback`);
+  }
+  const version = asString(obj.version, `${label}.version`);
+  if (version.trim() === '') throw new ConfigError(`${label}.version 不能为空`);
+  return {
+    kind: 'hil_firmware',
+    name: optionalString(obj.name, `${label}.name`),
+    action: actionRaw,
+    version,
+    ...(obj.frame === undefined ? {} : { frame: parseEmbeddedProbe(obj.frame, `${label}.frame`) }),
+  };
+}
+
 function parseEmbeddedFrameAction(value: unknown, label: string): ActionConfig {
   if (typeof value === 'string') {
     return { kind: 'frame', send: asString(value, label) };
@@ -952,6 +1027,8 @@ function parseAction(raw: unknown, index: number): ActionConfig {
   if ('exec' in obj) return parseExecAction(obj.exec, `${label}.exec`);
   if ('library_run' in obj) return parseLibraryRunAction(obj.library_run, `${label}.library_run`);
   if ('load' in obj) return parsePerfLoadAction(obj.load, `${label}.load`);
+  if ('hil_power' in obj) return parseHilPowerAction(obj.hil_power, `${label}.hil_power`);
+  if ('hil_firmware' in obj) return parseHilFirmwareAction(obj.hil_firmware, `${label}.hil_firmware`);
   if ('frame' in obj) return parseEmbeddedFrameAction(obj.frame, `${label}.frame`);
   if ('frames' in obj) {
     if (typeof obj.frames === 'number') {
@@ -1105,8 +1182,12 @@ function validateAdapterScenes(type: ProjectType, scenes: SceneConfig[]): void {
       if (type === 'perf' && action.kind !== 'load' && action.kind !== 'wait') {
         throw new ConfigError(`${where} 不属于 perf 适配器（仅支持 load / wait）`);
       }
-      if (type === 'embedded' && action.kind !== 'frame' && action.kind !== 'wait') {
-        throw new ConfigError(`${where} 不属于 embedded 适配器（仅支持 frame / wait）`);
+      if (type === 'embedded'
+        && action.kind !== 'frame'
+        && action.kind !== 'wait'
+        && action.kind !== 'hil_power'
+        && action.kind !== 'hil_firmware') {
+        throw new ConfigError(`${where} 不属于 embedded 适配器（仅支持 frame / hil_power / hil_firmware / wait）`);
       }
     });
     scene.checks.forEach((check, index) => {
@@ -1294,8 +1375,20 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
       const frameIndex = scene.actions.findIndex((action) => action.kind === 'frame');
       if (frameIndex >= 0) {
         throw new ConfigError(
-          `场景「${scene.name}」的动作 ${frameIndex + 1} 是 frame，但 embedded.mode=log 不建立协议连接；请改用 simulation 模式`,
+          `场景「${scene.name}」的动作 ${frameIndex + 1} 是 frame，但 embedded.mode=log 不建立协议连接；请改用 simulation 或 hil 模式`,
         );
+      }
+    }
+  }
+  if (type === 'embedded') {
+    for (const scene of scenes) {
+      for (const [index, action] of scene.actions.entries()) {
+        if ((action.kind === 'hil_power' || action.kind === 'hil_firmware')
+          && embedded.mode !== 'hil') {
+          throw new ConfigError(
+            `场景「${scene.name}」的动作 ${index + 1} 是 ${action.kind}，仅 embedded.mode=hil 支持`,
+          );
+        }
       }
     }
   }
@@ -1445,13 +1538,17 @@ game:
 
 # 嵌入式适配器（type: embedded）：
 # embedded:
-#   mode: simulation            # simulation（TCP 仿真）| log（纯日志，只进需复核）；hil 在 P3 提供
+#   mode: simulation            # simulation（TCP 仿真）| hil（硬件在环）| log（纯日志，只进需复核）
 #   transport: tcp
 #   host: 127.0.0.1
 #   port: 5300
 #   timeout_ms: 1500
 #   logs: [device.log]          # 可选：设备日志，供 logText 断言
 #   max_log_bytes: 262144
+#   hil:                        # mode: hil 时必填；夹具提供 POST /power 与 POST /firmware
+#     control_url: http://127.0.0.1:5212
+#     token: my-token           # 可选：Bearer Token
+#     timeout_ms: 15000
 
 gate:
   allow_unknown: false        # 视觉引擎未执行等无法评估的 unknown：false 阻断，true 降为需复核
@@ -1551,6 +1648,8 @@ scenes:
       # - library_run: npm test
       # - load: { path: /, duration_ms: 3000, concurrency: 4 }
       # - frame: { send_json: { cmd: ping }, expect_json: { ok: true }, expect_within_ms: 500 }
+      # - hil_power: { off_ms: 300, wait_ready_ms: 5000, frame: { send: '{"cmd":"ping"}', expect_json: { ok: true } } }
+      # - hil_firmware: { action: rollback, version: "0.9.0", frame: { send: '{"cmd":"version"}' } }
     checks:
       - type: deterministic
         expr: "document.querySelector('h1') !== null"

@@ -6,9 +6,15 @@ import type {
   Config,
   DesktopLogInfo,
   EmbeddedFrameAction,
+  EmbeddedFrameProbe,
   EmbeddedFrameRecord,
   EmbeddedFrameStatus,
+  EmbeddedHilFirmwareAction,
+  EmbeddedHilPowerAction,
+  EmbeddedHilRecord,
+  EmbeddedHilSummary,
   EmbeddedResult,
+  EmbeddedTimingStats,
 } from '../types.js';
 import { ensureDir, nowIso, relativeTo, safeSegment, truncate, writeJson } from '../util.js';
 
@@ -120,6 +126,61 @@ export function describeEmbeddedFrame(action: EmbeddedFrameAction): string {
   return `frame ${truncate(action.send.replace(/\s+/g, ' '), 80)}`;
 }
 
+export function describeEmbeddedHilAction(
+  action: EmbeddedHilPowerAction | EmbeddedHilFirmwareAction,
+): string {
+  if (action.kind === 'hil_power') return `HIL 掉电 ${action.offMs}ms`;
+  return `HIL 固件 ${action.action} ${action.version}`;
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function probeTcp(host: string, port: number, timeoutMs: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = net.connect({ host, port });
+    socket.setTimeout(timeoutMs);
+    const done = (ok: boolean): void => {
+      socket.destroy();
+      resolve(ok);
+    };
+    socket.once('connect', () => done(true));
+    socket.once('timeout', () => done(false));
+    socket.once('error', () => done(false));
+  });
+}
+
+export async function waitForTcp(host: string, port: number, timeoutMs: number): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() <= deadline) {
+    if (await probeTcp(host, port, Math.min(500, timeoutMs))) return;
+    await delay(100);
+  }
+  throw new Error(`等待 ${host}:${port} 就绪超时（${timeoutMs}ms）`);
+}
+
+export function computeEmbeddedTiming(frames: EmbeddedFrameRecord[]): EmbeddedTimingStats {
+  const rtts = frames.flatMap((frame) => (frame.rttMs === undefined ? [] : [frame.rttMs]));
+  if (rtts.length === 0) {
+    return { count: 0, minRttMs: 0, p50RttMs: 0, p95RttMs: 0, maxRttMs: 0, jitterMs: 0 };
+  }
+  const sorted = [...rtts].sort((left, right) => left - right);
+  const percentile = (ratio: number): number => sorted[
+    Math.min(sorted.length - 1, Math.max(0, Math.ceil(ratio * sorted.length) - 1))
+  ]!;
+  const minRttMs = sorted[0]!;
+  const maxRttMs = sorted[sorted.length - 1]!;
+  return {
+    count: rtts.length,
+    minRttMs,
+    p50RttMs: percentile(0.5),
+    p95RttMs: percentile(0.95),
+    maxRttMs,
+    jitterMs: maxRttMs - minRttMs,
+  };
+}
+
 function deepEqual(left: unknown, right: unknown): boolean {
   if (left === right) return true;
   if (typeof left !== typeof right) return false;
@@ -155,7 +216,7 @@ function evaluateExpectation(
       return {
         ok: false,
         expectation: action.expectJson,
-        error: `响应 JSON 与预期不一致：实际 ${truncate(JSON.stringify(parsed), 300)}`,
+        error: `响应 JSON 与预期不一致：预期 ${truncate(JSON.stringify(action.expectJson), 200)}，实际 ${truncate(JSON.stringify(parsed), 300)}`,
       };
     } catch (error) {
       return {
@@ -265,6 +326,213 @@ export async function executeEmbeddedFrame(
   return { ...record, artifact: relativeTo(options.runDir, artifactAbs) };
 }
 
+export interface EmbeddedHilOutcome {
+  record: EmbeddedHilRecord;
+  frame?: EmbeddedFrameRecord;
+  session?: EmbeddedTcpSession;
+}
+
+interface HilControlOutcome {
+  ok: boolean;
+  status: number;
+  data: unknown;
+  error?: string;
+}
+
+async function postHilControl(
+  config: Config,
+  endpoint: string,
+  body: Record<string, unknown>,
+): Promise<HilControlOutcome> {
+  const hil = config.embedded.hil;
+  if (!hil) {
+    return { ok: false, status: 0, data: null, error: '未配置 embedded.hil' };
+  }
+  try {
+    const response = await fetch(`${hil.controlUrl}${endpoint}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(hil.token ? { authorization: `Bearer ${hil.token}` } : {}),
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(hil.timeoutMs),
+    });
+    const text = await response.text();
+    let data: unknown = text;
+    try {
+      data = text === '' ? null : JSON.parse(text);
+    } catch {
+      // 非 JSON 响应保留原文，便于定位夹具问题
+    }
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        data,
+        error: `HIL 控制接口返回 HTTP ${response.status}`,
+      };
+    }
+    if (data && typeof data === 'object' && (data as Record<string, unknown>).ok === false) {
+      const message = (data as Record<string, unknown>).error;
+      return {
+        ok: false,
+        status: response.status,
+        data,
+        error: typeof message === 'string' ? message : '夹具报告执行失败',
+      };
+    }
+    return { ok: true, status: response.status, data };
+  } catch (error) {
+    const cause = (error as Error & { cause?: Error }).cause;
+    const detail = [ (error as Error).message, cause?.message ].filter(Boolean).join('：');
+    const message = (error as Error).name === 'TimeoutError'
+      ? `HIL 控制接口超时（${hil.timeoutMs}ms）`
+      : truncate(detail || String(error), 300);
+    return { ok: false, status: 0, data: null, error: message };
+  }
+}
+
+async function executeEmbeddedHil(
+  config: Config,
+  kind: 'power' | 'firmware',
+  endpoint: string,
+  fallbackName: string,
+  request: Record<string, unknown>,
+  action: EmbeddedHilPowerAction | EmbeddedHilFirmwareAction,
+  options: { sceneName: string; sceneDir: string; runDir: string; index: number },
+): Promise<EmbeddedHilOutcome> {
+  const started = Date.now();
+  const name = safeSegment(action.name ?? fallbackName);
+  const artifactAbs = path.join(
+    options.sceneDir,
+    'embedded',
+    'hil',
+    `${String(options.index).padStart(2, '0')}-${name}.json`,
+  );
+  await ensureDir(path.dirname(artifactAbs));
+
+  const control = await postHilControl(config, endpoint, request);
+  let status: EmbeddedHilRecord['status'] = control.ok ? 'ok' : 'error';
+  let error = control.ok ? undefined : control.error;
+  let frame: EmbeddedFrameRecord | undefined;
+  let session: EmbeddedTcpSession | undefined;
+
+  if (control.ok && action.frame) {
+    try {
+      const waitMs = action.kind === 'hil_power' ? action.waitReadyMs : 5000;
+      await waitForTcp(config.embedded.host, config.embedded.port, waitMs);
+      session = new EmbeddedTcpSession(config);
+      frame = await executeEmbeddedFrame(
+        config,
+        { ...action.frame, kind: 'frame' },
+        session,
+        options,
+      );
+      if (frame.status !== 'ok') {
+        status = 'mismatch';
+        error = frame.error ?? `验证帧状态为 ${frame.status}`;
+      }
+    } catch (failure) {
+      status = 'mismatch';
+      error = truncate((failure as Error).message ?? String(failure), 300);
+      session?.close();
+      session = undefined;
+    }
+  }
+
+  if (control.ok && status === 'ok') {
+    const payload = control.data;
+    if (payload && typeof payload === 'object') {
+      const record = payload as Record<string, unknown>;
+      if (record.ready === false) {
+        status = 'mismatch';
+        error = '夹具报告设备未就绪';
+      } else if (
+        kind === 'firmware'
+        && typeof record.version === 'string'
+        && record.version !== request.version
+      ) {
+        status = 'mismatch';
+        error = `固件版本不符：期望 ${String(request.version)}，实际 ${record.version}`;
+      }
+    }
+  }
+
+  if (session && status !== 'ok') {
+    session.close();
+    session = undefined;
+  }
+
+  const record: EmbeddedHilRecord = {
+    index: options.index,
+    kind,
+    name,
+    status,
+    request,
+    ...(control.data !== null && control.data !== undefined ? { response: control.data } : {}),
+    ...(control.status > 0 ? { httpStatus: control.status } : {}),
+    ...(frame ? { frame } : {}),
+    ...(error ? { error } : {}),
+    artifact: '',
+    durationMs: Date.now() - started,
+  };
+
+  await writeJson(artifactAbs, {
+    schema_version: 'eyeguard.embedded-hil/1',
+    scene: options.sceneName,
+    index: options.index,
+    kind,
+    name,
+    request,
+    response: record.response ?? null,
+    http_status: record.httpStatus ?? null,
+    status,
+    frame: frame ?? null,
+    error: error ?? null,
+    duration_ms: record.durationMs,
+    captured_at: nowIso(),
+  });
+
+  return {
+    record: { ...record, artifact: relativeTo(options.runDir, artifactAbs) },
+    ...(frame ? { frame } : {}),
+    ...(session ? { session } : {}),
+  };
+}
+
+export async function executeEmbeddedHilPower(
+  config: Config,
+  action: EmbeddedHilPowerAction,
+  options: { sceneName: string; sceneDir: string; runDir: string; index: number },
+): Promise<EmbeddedHilOutcome> {
+  return executeEmbeddedHil(
+    config,
+    'power',
+    '/power',
+    `power-${options.index}`,
+    { off_ms: action.offMs, wait_ready_ms: action.waitReadyMs },
+    action,
+    options,
+  );
+}
+
+export async function executeEmbeddedHilFirmware(
+  config: Config,
+  action: EmbeddedHilFirmwareAction,
+  options: { sceneName: string; sceneDir: string; runDir: string; index: number },
+): Promise<EmbeddedHilOutcome> {
+  return executeEmbeddedHil(
+    config,
+    'firmware',
+    '/firmware',
+    `firmware-${options.index}`,
+    { action: action.action, version: action.version },
+    action,
+    options,
+  );
+}
+
 export async function readEmbeddedLogs(config: Config): Promise<DesktopLogInfo[]> {
   const logs: DesktopLogInfo[] = [];
   for (const entry of config.embedded.logs) {
@@ -291,14 +559,25 @@ export async function readEmbeddedLogs(config: Config): Promise<DesktopLogInfo[]
   return logs;
 }
 
-export function summarizeEmbedded(frames: EmbeddedFrameRecord[], mode: 'simulation' | 'log'): string {
+export function summarizeEmbedded(
+  frames: EmbeddedFrameRecord[],
+  mode: 'simulation' | 'log' | 'hil',
+  hilActions: EmbeddedHilRecord[] = [],
+  timing: EmbeddedTimingStats = computeEmbeddedTiming(frames),
+): string {
   if (mode === 'log') return '纯日志模式：未建立协议连接，只保留日志证据';
-  if (frames.length === 0) return '仿真模式：没有发送任何帧';
+  if (frames.length === 0 && mode === 'simulation') return '仿真模式：没有发送任何帧';
   const ok = frames.filter((frame) => frame.status === 'ok').length;
   const failed = frames.length - ok;
-  const rtts = frames.flatMap((frame) => (frame.rttMs === undefined ? [] : [frame.rttMs]));
-  const maxRtt = rtts.length > 0 ? Math.max(...rtts) : 0;
-  return `仿真模式：${frames.length} 帧，通过 ${ok}，失败 ${failed}，最大往返 ${maxRtt}ms`;
+  const timingText = timing.count > 0
+    ? `，RTT p50 ${timing.p50RttMs}ms / p95 ${timing.p95RttMs}ms / 抖动 ${timing.jitterMs}ms`
+    : '';
+  if (mode === 'hil') {
+    const hilOk = hilActions.filter((action) => action.status === 'ok').length;
+    const hilFailed = hilActions.length - hilOk;
+    return `HIL 模式：${frames.length} 帧，通过 ${ok}，失败 ${failed}；HIL 控制 ${hilActions.length} 次，通过 ${hilOk}，失败 ${hilFailed}${timingText}`;
+  }
+  return `仿真模式：${frames.length} 帧，通过 ${ok}，失败 ${failed}${timingText}`;
 }
 
 export async function writeEmbeddedResult(
@@ -308,28 +587,43 @@ export async function writeEmbeddedResult(
   logs: DesktopLogInfo[],
   sceneDir: string,
   runDir: string,
+  hilActions: EmbeddedHilRecord[] = [],
 ): Promise<EmbeddedResult> {
-  const mode = config.embedded.mode === 'log' ? 'log' : 'simulation';
+  const mode: EmbeddedResult['mode'] = config.embedded.mode;
   const artifactAbs = path.join(sceneDir, 'embedded', 'summary.json');
   await ensureDir(path.dirname(artifactAbs));
-  const summary = summarizeEmbedded(frames, mode);
+  const timing = computeEmbeddedTiming(frames);
+  const summary = summarizeEmbedded(frames, mode, hilActions, timing);
+  const hilVerified = hilActions.length > 0
+    && hilActions.every((action) => action.status === 'ok')
+    && hilActions.some((action) => action.frame?.status === 'ok');
+  const hil: EmbeddedHilSummary | undefined = mode === 'hil'
+    ? {
+      controlUrl: config.embedded.hil?.controlUrl ?? '',
+      reliability: hilVerified ? 'high' : 'low',
+      actions: hilActions,
+      timing,
+    }
+    : undefined;
   await writeJson(artifactAbs, {
-    schema_version: 'eyeguard.embedded/1',
+    schema_version: mode === 'hil' ? 'eyeguard.embedded/2' : 'eyeguard.embedded/1',
     scene: sceneName,
     mode,
-    transport: mode === 'simulation' ? config.embedded.transport : null,
-    host: mode === 'simulation' ? config.embedded.host : null,
-    port: mode === 'simulation' ? config.embedded.port : null,
+    transport: mode === 'log' ? null : config.embedded.transport,
+    host: mode === 'log' ? null : config.embedded.host,
+    port: mode === 'log' ? null : config.embedded.port,
     frames,
     logs,
+    ...(hil ? { hil } : {}),
     summary,
     captured_at: nowIso(),
   });
   return {
     mode,
-    ...(mode === 'simulation' ? { transport: config.embedded.transport } : {}),
+    ...(mode !== 'log' ? { transport: config.embedded.transport } : {}),
     frames,
     logs,
+    ...(hil ? { hil } : {}),
     summary,
     artifact: relativeTo(runDir, artifactAbs),
   };

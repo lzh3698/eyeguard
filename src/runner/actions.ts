@@ -58,6 +58,10 @@ export function describeAction(action: ActionConfig, dimension?: TraversalDimens
       return `load ${action.method ?? '默认方法'} ${action.path ?? '默认路径'}`;
     case 'frame':
       return `frame ${action.send}`;
+    case 'hil_power':
+      return `HIL 掉电 ${action.offMs}ms`;
+    case 'hil_firmware':
+      return `HIL 固件 ${action.action} ${action.version}`;
     case 'unsupported':
       return `不支持的动作：${action.reason}`;
   }
@@ -156,6 +160,9 @@ export async function executeAction(page: Page, action: ActionConfig, context: A
       throw new Error('load 动作仅 perf 适配器支持');
     case 'frame':
       throw new Error('frame 动作仅 embedded 适配器支持');
+    case 'hil_power':
+    case 'hil_firmware':
+      throw new Error('HIL 动作仅 embedded 适配器支持');
     case 'unsupported':
       throw new Error(action.reason);
   }

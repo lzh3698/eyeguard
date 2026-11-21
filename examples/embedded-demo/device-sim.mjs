@@ -2,8 +2,9 @@ import net from 'node:net';
 import { appendFileSync, writeFileSync } from 'node:fs';
 
 const port = Number(process.argv[2] ?? 5211);
+const version = process.env.DEVICE_VERSION ?? '1.0.0';
 const logPath = 'device.log';
-writeFileSync(logPath, 'boot ok\nready for commands\n', 'utf8');
+writeFileSync(logPath, `boot ok\nversion ${version}\nready for commands\n`, 'utf8');
 
 function log(message) {
   appendFileSync(logPath, `${new Date().toISOString()} ${message}\n`, 'utf8');
@@ -45,6 +46,10 @@ function handle(socket, line) {
   }
   if (frame.cmd === 'read') {
     respond(socket, { ok: true, temp: 23.5 });
+    return;
+  }
+  if (frame.cmd === 'version') {
+    respond(socket, { ok: true, version });
     return;
   }
   if (frame.cmd === 'echo') {

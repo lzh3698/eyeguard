@@ -264,7 +264,7 @@ function recordBasics(label, run, expected) {
   if (!run) return false;
   record(`${label} 退出码`, run.proc.status === expected.exit, `实际 ${run.proc.status}`);
   record(`${label} 总结论`, run.result.verdict === expected.verdict, run.result.verdict);
-  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p2-adapters/4', String(run.result.schemaVersion));
+  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p2-adapters/5', String(run.result.schemaVersion));
   return true;
 }
 
@@ -854,7 +854,7 @@ async function main() {
     }
   }
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', String(version.stdout).trim() === '0.13.0', String(version.stdout).trim());
+  record('CLI 版本', String(version.stdout).trim() === '0.14.0', String(version.stdout).trim());
   await startProbeMock();
 
   try {
