@@ -569,7 +569,9 @@ function renderExplore(result: RunResult): string {
           : ''}
         ${bug.screenshot ? `<a class="bug-shot" href="${escapeHtml(bug.screenshot)}" target="_blank"><img src="${escapeHtml(bug.screenshot)}" alt="${escapeHtml(bug.id)} 截图"></a>` : ''}
       </article>`).join('')}</div>`
-    : '<p class="muted">没有生成 bug 单。</p>';
+    : (explore.adapter === 'desktop'
+      ? '<p class="muted">（桌面探索暂不生成自动复现 bug 单，发现见下表）</p>'
+      : '<p class="muted">没有生成 bug 单。</p>');
 
   const findingRows = explore.findings.length > 0
     ? explore.findings.map((finding) => `
@@ -665,6 +667,7 @@ function renderExplore(result: RunResult): string {
       <span class="badge ${verdictClass(explore.verdict)}">${verdictLabel(explore.verdict)}</span>
     </header>
     <div class="explore-facts">
+      <div><span class="label">适配器</span><span>${explore.adapter === 'desktop' ? '桌面应用（UI Automation）' : 'Web 页面'}</span></div>
       <div><span class="label">预算</span><span>${explore.usage.steps} / ${explore.budget.maxSteps} 步 · ${explore.usage.minutes} / ${explore.budget.maxMinutes} 分钟 · ${explore.usage.tokens} / ${explore.budget.maxTokens} tokens</span></div>
       <div><span class="label">状态图</span><span>${explore.states.length} 节点 · ${explore.edges.length} 迁移 · ${explore.steps.length} 步动作</span></div>
       <div><span class="label">决策</span><span>${explore.plannerCalls} 次调用（失败 ${explore.plannerErrors}） · ${formatCost(explore.plannerCostUsd)}</span></div>
@@ -684,7 +687,7 @@ function renderExplore(result: RunResult): string {
     </table>
     <h3>状态图</h3>
     <table class="checks">
-      <thead><tr><th>ID</th><th>标签</th><th>URL</th><th>首次步</th><th>访问</th><th>元素</th><th>截图</th></tr></thead>
+      <thead><tr><th>ID</th><th>标签</th><th>${explore.adapter === 'desktop' ? '窗口' : 'URL'}</th><th>首次步</th><th>访问</th><th>元素</th><th>截图</th></tr></thead>
       <tbody>${stateRows}</tbody>
     </table>
     ${edges}

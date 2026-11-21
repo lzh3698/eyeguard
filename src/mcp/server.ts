@@ -12,7 +12,7 @@ import { adapterDeclaration, listAdapters } from '../adapters/registry.js';
 import type { Config, ExplorerBudgetConfig, RunResult } from '../types.js';
 import { fileExists, truncate } from '../util.js';
 
-const VERSION = '0.11.0';
+const VERSION = '0.12.0';
 
 function toolText(payload: unknown): { content: Array<{ type: 'text'; text: string }> } {
   return { content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }] };
@@ -390,7 +390,7 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
     'run_explore',
     {
       title: '运行 AI 自主探索',
-      description: '以状态机策略自主探索 Web 应用，可选组合动作与四层混沌探索，返回状态图规模、探索发现、可复现 bug 单和证据路径。需要在 eyeguard.yaml 中启用 explorer。',
+      description: '以状态机策略自主探索 Web 页面或桌面应用（桌面暂不支持混沌探索），返回状态图规模、探索发现、可复现 bug 单和证据路径。需要在 eyeguard.yaml 中启用 explorer。',
       inputSchema: {
         project: z.string().optional().describe('项目名或 eyeguard.yaml 路径；省略则使用 MCP 启动时的配置'),
         budget: z.string().optional().describe('探索时长预算，如 10m / 90s；省略则用配置值'),
@@ -405,6 +405,9 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
           throw new Error('当前项目未启用自主探索：请在 eyeguard.yaml 中设置 explorer.enabled: true 并配置 provider');
         }
         if (chaos === true) {
+          if (config.type === 'desktop') {
+            throw new Error('桌面探索暂不支持混沌探索；请将 chaos 设为 false 或省略');
+          }
           const safety = chaosSafetyError(config, true);
           if (safety) throw new Error(safety);
         }

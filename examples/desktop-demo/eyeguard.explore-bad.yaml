@@ -1,0 +1,44 @@
+# 桌面探索失败路径演示：窗口标题匹配不到任何窗口
+# 运行：set MOCK_EXPLORER_PORT=5208 后启动 mock，再执行
+#       node dist/cli/index.js explore desktop-explore-bad --config examples/desktop-demo/eyeguard.explore-bad.yaml
+project: desktop-explore-bad
+type: desktop
+ready_wait_ms: 0
+baseline:
+  dir: .eyeguard/baselines
+  require_approval: false
+  drift_alert_runs: 3
+
+diff:
+  pixel_threshold: 0.005
+  pixelmatch_threshold: 0.1
+  ignore_regions: []
+
+desktop:
+  window_title: EyeGuard No Such Window
+  process_name: powershell
+  logs: []
+  timeout_ms: 1000
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+scenes: []
+
+explorer:
+  enabled: true
+  goal: 验证窗口缺失时的失败路径
+  budget:
+    max_steps: 3
+    max_minutes: 2
+    max_tokens: 20000
+  provider:
+    name: mock-desktop-planner
+    kind: openai-compatible
+    model: mock-desktop-explorer
+    base_url: http://127.0.0.1:5208/v1
+    timeout_ms: 10000
+    max_tokens: 600
+    temperature: 0

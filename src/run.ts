@@ -43,6 +43,7 @@ import { judgeSceneVision } from './vision/judge.js';
 import { evaluateCoverage } from './coverage/engine.js';
 import { evaluateRiskBudget } from './risk/engine.js';
 import { runExplorer } from './explore/loop.js';
+import { runDesktopExplorer } from './explore/desktop-loop.js';
 import { checkDesignRules } from './critic/rules.js';
 import { judgeSceneCritic } from './critic/judge.js';
 import { resolveFfmpeg } from './record/ffmpeg.js';
@@ -102,6 +103,7 @@ function fallbackExplore(config: Config, error: unknown): ExploreResult {
   const required = config.gate.coverage;
   return {
     enabled: true,
+    adapter: config.type === 'desktop' ? 'desktop' : 'web',
     status: 'failed',
     reason: message,
     startedAt: nowIso(),
@@ -1104,16 +1106,20 @@ export async function runProject(
     ? config.scenes.filter((scene) => scene.name === options.sceneName)
     : config.scenes;
   const runScenes = options.exploreOnly ? [] : sceneConfigs;
-  const shouldExplore = options.exploreOnly === true && !options.sceneName && config.type === 'web';
+  const exploreSupported = config.type === 'web' || config.type === 'desktop';
+  const shouldExplore = options.exploreOnly === true && !options.sceneName && exploreSupported;
   const browserType = config.type === 'web' || config.type === 'game2d' || config.type === 'game3d';
   if (options.sceneName && sceneConfigs.length === 0) {
     fatalReasons.push(`找不到场景：${options.sceneName}`);
   }
-  if (options.exploreOnly && config.type !== 'web') {
-    fatalReasons.push('自主探索目前仅支持 web 适配器（游戏/桌面探索在后续阶段提供）');
+  if (options.exploreOnly && !exploreSupported) {
+    fatalReasons.push('自主探索目前仅支持 web 与 desktop 适配器（游戏/库/嵌入式探索在后续阶段提供）');
   }
-  if (options.exploreOnly && config.type === 'web' && !config.explorer.enabled) {
+  if (shouldExplore && !config.explorer.enabled) {
     fatalReasons.push('explorer 未启用：请先在配置中设置 explorer.enabled=true');
+  }
+  if (shouldExplore && config.type === 'desktop' && options.chaos) {
+    fatalReasons.push('桌面探索暂不支持混沌探索；请移除 --chaos');
   }
   if (runScenes.length === 0 && !shouldExplore) {
     fatalReasons.push('没有可运行的场景（自主探索请使用 eyeguard explore）');
@@ -1225,6 +1231,22 @@ export async function runProject(
             const failed = fallbackScene(scene, error, config.diff.pixelThreshold);
             sceneResults.push(failed);
             options.onProgress?.(`场景 ${scene.name}：阻断（内部错误）`);
+          }
+        }
+        if (shouldExplore && !options.chaos) {
+          options.onProgress?.('开始桌面自主探索');
+          try {
+            explore = await runDesktopExplorer(config, runDir, {
+              runId,
+              budgetOverride: options.explorerBudget,
+              onProgress: options.onProgress,
+            });
+            options.onProgress?.(
+              `桌面自主探索：${verdictLabel(explore.verdict)}（${explore.steps.length} 步 / ${explore.findings.length} 个问题）`,
+            );
+          } catch (error) {
+            explore = fallbackExplore(config, error);
+            options.onProgress?.('桌面自主探索：内部错误');
           }
         }
       } else {
@@ -1475,7 +1497,7 @@ export async function runProject(
   }
 
   const result: RunResult = {
-    schemaVersion: 'eyeguard.p2-adapters/2',
+    schemaVersion: 'eyeguard.p2-adapters/3',
     runId,
     project: config.project,
     type: config.type,

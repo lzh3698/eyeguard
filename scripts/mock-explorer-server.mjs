@@ -91,6 +91,43 @@ function happyAction(pathname, text, selectors) {
   return { action: { type: 'finish' }, state_label: '结算页' };
 }
 
+function planDesktop(mode, prompt) {
+  const { selectors, history, text } = parsePrompt(prompt);
+  const windowTitle = text.match(/当前窗口：(.+)/)?.[1]?.trim() ?? '';
+  const has = (selector) => selectors.has(selector);
+  const filled = (selector) => history.includes(`填写 ${selector}`);
+  const clicked = (selector) => history.includes(`点击 ${selector}`);
+  const finish = (stateLabel) => ({ action: { type: 'finish' }, state_label: stateLabel });
+
+  if (!windowTitle.includes('EyeGuard Desktop Explore Demo')) {
+    return finish('未知窗口');
+  }
+
+  if (!filled('nameBox') && has('nameBox')) {
+    return { action: { type: 'fill', selector: 'nameBox', value: '火眼' }, state_label: '主界面' };
+  }
+  if (!clicked('saveButton') && has('saveButton')) {
+    return {
+      action: { type: 'click', selector: 'saveButton' },
+      state_label: '主界面',
+      findings: [{
+        type: 'visual_issue',
+        severity: 'low',
+        description: '保存按钮与导出按钮间距偏小，主次操作视觉区分不足',
+        evidence_region: 'action buttons',
+        suggestion: '拉开按钮间距并强化主按钮样式',
+      }],
+    };
+  }
+  if (!clicked('deadButton') && has('deadButton')) {
+    return { action: { type: 'click', selector: 'deadButton' }, state_label: '保存成功' };
+  }
+  if (mode === 'desktop-error' && !clicked('errorButton') && has('errorButton')) {
+    return { action: { type: 'click', selector: 'errorButton' }, state_label: '保存成功' };
+  }
+  return finish(mode === 'desktop-error' ? '错误提示' : '保存成功');
+}
+
 function plan(mode, prompt) {
   const { url, selectors, findings, history, text } = parsePrompt(prompt);
   let parsed;
@@ -175,14 +212,15 @@ function completion(content) {
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url ?? '/', `http://127.0.0.1:${port}`);
+  const pathname = url.pathname.replace(/^\/v1(?=\/)/, '');
 
-  if (req.method === 'GET' && url.pathname === '/health') {
+  if (req.method === 'GET' && pathname === '/health') {
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ ok: true }));
     return;
   }
 
-  if (req.method === 'GET' && url.pathname === '/stats') {
+  if (req.method === 'GET' && pathname === '/stats') {
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({
       mode: state.mode,
@@ -193,7 +231,7 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  if (req.method === 'POST' && url.pathname === '/control') {
+  if (req.method === 'POST' && pathname === '/control') {
     let raw = '';
     req.on('data', (chunk) => { raw += chunk; });
     req.on('end', () => {
@@ -214,7 +252,7 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  if (req.method === 'POST' && url.pathname === '/chat/completions') {
+  if (req.method === 'POST' && pathname === '/chat/completions') {
     let raw = '';
     req.on('data', (chunk) => { raw += chunk; });
     req.on('end', () => {
@@ -226,7 +264,10 @@ const server = http.createServer((req, res) => {
         // 解析失败时按默认场景返回
       }
       const text = extractUserText(body);
-      state.lastUrl = text.match(/当前 URL：(.+)/)?.[1]?.trim() ?? '';
+      state.lastUrl = text.match(/当前 URL：(.+)/)?.[1]?.trim()
+        ?? text.match(/当前窗口：(.+)/)?.[1]?.trim()
+        ?? '';
+      const isDesktop = extractSystemText(body).includes('Windows 桌面应用自主探索决策器');
 
       if (extractSystemText(body).includes('混沌假设生成器')) {
         state.lastAction = 'chaos-hypothesis';
@@ -243,7 +284,7 @@ const server = http.createServer((req, res) => {
         return;
       }
 
-      const result = plan(state.mode, text);
+      const result = isDesktop ? planDesktop(state.mode, text) : plan(state.mode, text);
       state.lastAction = JSON.stringify(result.action);
       const payload = {
         thought: `mock ${state.mode}：${state.lastUrl}`,

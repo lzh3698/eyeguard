@@ -259,6 +259,7 @@ export interface DesktopControlInfo {
   enabled: boolean;
   offscreen: boolean;
   patterns: string[];
+  value?: string;
 }
 
 export interface DesktopProcessInfo {
@@ -659,6 +660,7 @@ export interface ChaosResult {
 
 export interface ExploreResult {
   enabled: boolean;
+  adapter: 'web' | 'desktop';
   status: 'explored' | 'budget_exhausted' | 'failed' | 'disabled';
   reason?: string;
   startedAt: string;

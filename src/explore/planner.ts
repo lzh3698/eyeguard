@@ -19,6 +19,7 @@ export interface PlannerHistoryItem {
 
 export interface PlannerInput {
   provider: VisionProviderConfig;
+  mode?: 'web' | 'desktop';
   baseUrl: string;
   goal: string;
   stepIndex: number;
@@ -31,6 +32,11 @@ export interface PlannerInput {
   history: PlannerHistoryItem[];
   findings: ExplorerFinding[];
   screenshotDataUrl: string;
+  desktop?: {
+    processName: string;
+    pid: number;
+    responding: boolean;
+  };
 }
 
 export interface PlannerFinding {
@@ -63,7 +69,7 @@ export class PlannerParseError extends Error {
   }
 }
 
-const SYSTEM_PROMPT = `你是「火眼 EyeGuard」的 Web 自主探索决策器。你会看到真实浏览器当前页面的截图、URL、可见交互元素快照和历史动作。
+const WEB_SYSTEM_PROMPT = `你是「火眼 EyeGuard」的 Web 自主探索决策器。你会看到真实浏览器当前页面的截图、URL、可见交互元素快照和历史动作。
 你的目标是：{goal}
 
 每一步只输出一个 JSON 对象，不要输出 JSON 以外的任何文字。格式：
@@ -92,6 +98,35 @@ const SYSTEM_PROMPT = `你是「火眼 EyeGuard」的 Web 自主探索决策器�
 3. 页面出现死按钮、元素遮挡、文字截断、图片破损、明显空白或错位时，写入 findings，然后继续探索。
 4. 主要交互都探索过、或没有新的动作可做时，输出 finish。
 5. 不要执行破坏性操作（删除数据、支付、退出登录），不要离开当前站点。
+6. findings 没有内容时输出 []。`;
+
+const DESKTOP_SYSTEM_PROMPT = `你是「火眼 EyeGuard」的 Windows 桌面应用自主探索决策器。你会看到当前窗口截图、窗口标题、UI Automation 控件快照和历史动作。
+你的目标是：{goal}
+
+每一步只输出一个 JSON 对象，不要输出 JSON 以外的任何文字。格式：
+{
+  "thought": "本步推理，一句话",
+  "state_label": "当前窗口状态的中文短标签，同一状态保持一致，如：主界面 / 保存成功 / 错误提示",
+  "expectation": "期待发生的变化",
+  "action": {"type": "click", "selector": "<快照中的控件名>"},
+  "findings": [
+    {"type": "类别", "severity": "low|medium|high", "description": "缺陷描述", "evidence_region": "可选区域", "suggestion": "可选修复建议"}
+  ]
+}
+
+可用动作（action.type）：
+- click：{"type":"click","selector":"..."} 点击控件
+- fill：{"type":"fill","selector":"...","value":"..."} 写入输入框
+- press：{"type":"press","key":"Enter"} 按键（Enter / Tab / Escape / 方向键 / F1-F12 / Ctrl+S 等）
+- wait：{"type":"wait","ms":500}
+- finish：{"type":"finish"} 结束探索
+
+规则：
+1. 只能使用控件快照中列出的 selector，禁止编造；桌面探索没有 URL、滚动与页面跳转。
+2. 优先操作尚未尝试过的控件；不要重复已经验证无效的动作。
+3. 控件点击无反应、控件遮挡、文字截断、明显空白或错位时，写入 findings，然后继续探索。
+4. 主要流程都探索过、或没有新的动作可做时，输出 finish。
+5. 不要执行破坏性操作（删除数据、支付、退出登录、关闭窗口或应用）。
 6. findings 没有内容时输出 []。`;
 
 function buildUserPrompt(input: PlannerInput): string {
@@ -128,13 +163,19 @@ function buildUserPrompt(input: PlannerInput): string {
   const remainingMinutes = Math.max(0, input.budget.maxMinutes - input.usage.minutes);
   const remainingTokens = Math.max(0, input.budget.maxTokens - input.usage.tokens);
 
+  const context = input.mode === 'desktop'
+    ? `当前窗口：${input.title || '(未知窗口)'}
+进程：${input.desktop?.processName || '(未知)'}（pid ${input.desktop?.pid ?? 0}）· ${input.desktop?.responding === false ? '无响应' : '响应正常'}
+当前状态标签：${input.stateLabel || '(未知)'}`
+    : `当前 URL：${input.url}
+页面标题：${input.title || '(空)'}
+当前状态标签：${input.stateLabel || '(未知)'}`;
+
   return `当前是第 ${input.stepIndex} 步。
 预算剩余：约 ${remainingSteps} 步 / ${remainingMinutes.toFixed(1)} 分钟 / ${remainingTokens} tokens。
-当前 URL：${input.url}
-页面标题：${input.title || '(空)'}
-当前状态标签：${input.stateLabel || '(未知)'}
+${context}
 
-可见交互元素（最多 ${input.elements.length} 个）：
+${input.mode === 'desktop' ? '可交互控件' : '可见交互元素'}（最多 ${input.elements.length} 个）：
 ${elements || '（没有可交互元素）'}
 
 历史动作：
@@ -186,6 +227,7 @@ function parseAction(
   raw: unknown,
   selectors: Set<string>,
   baseUrl: string,
+  mode: 'web' | 'desktop',
 ): ExplorerAction {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
     throw new PlannerParseError('action 必须是对象');
@@ -200,6 +242,16 @@ function parseAction(
       }
       return { kind: 'click', selector };
     }
+    case 'dblclick': {
+      if (mode === 'desktop') {
+        throw new PlannerParseError('桌面探索不支持 dblclick 动作');
+      }
+      const selector = readString(obj.selector, 'action.selector', 300);
+      if (!selectors.has(selector)) {
+        throw new PlannerParseError(`selector 不在当前元素快照中：${selector}`);
+      }
+      return { kind: 'dblclick', selector };
+    }
     case 'fill': {
       const selector = readString(obj.selector, 'action.selector', 300);
       if (!selectors.has(selector)) {
@@ -212,6 +264,9 @@ function parseAction(
       return { kind: 'press', key: readString(obj.key, 'action.key', 40) };
     }
     case 'scroll': {
+      if (mode === 'desktop') {
+        throw new PlannerParseError('桌面探索不支持 scroll 动作');
+      }
       const direction = obj.direction === 'up' ? 'up' : 'down';
       const amountRaw = typeof obj.amount === 'number' ? obj.amount : 600;
       const amount = Math.min(5000, Math.max(50, Math.round(amountRaw)));
@@ -223,6 +278,9 @@ function parseAction(
       return { kind: 'wait', ms };
     }
     case 'goto': {
+      if (mode === 'desktop') {
+        throw new PlannerParseError('桌面探索不支持 goto 动作');
+      }
       const url = readString(obj.url, 'action.url', 500);
       let resolved: URL;
       try {
@@ -268,7 +326,7 @@ function parseDecision(content: string, input: PlannerInput): PlannerDecision {
     thought: optionalReadString(obj.thought, 500) ?? '(模型未给出推理)',
     stateLabel: optionalReadString(obj.state_label ?? obj.stateLabel, 30) ?? input.stateLabel,
     expectation: optionalReadString(obj.expectation, 300),
-    action: parseAction(obj.action, selectors, input.baseUrl),
+    action: parseAction(obj.action, selectors, input.baseUrl, input.mode ?? 'web'),
     findings: parseFindings(obj.findings),
   };
 }
@@ -279,7 +337,8 @@ export async function planNextStep(input: PlannerInput): Promise<PlannerOutcome>
   const messages: ChatMessage[] = [
     {
       role: 'system',
-      content: SYSTEM_PROMPT.replace('{goal}', input.goal),
+      content: (input.mode === 'desktop' ? DESKTOP_SYSTEM_PROMPT : WEB_SYSTEM_PROMPT)
+        .replace('{goal}', input.goal),
     },
     {
       role: 'user',

@@ -709,7 +709,7 @@ function parseChaos(value: unknown): ChaosConfig {
   };
 }
 
-function parseExplorer(value: unknown): ExplorerConfig {
+function parseExplorer(value: unknown, type: ProjectType): ExplorerConfig {
   const obj = isObject(value) ? value : {};
   const enabled = obj.enabled === undefined ? false : asBool(obj.enabled, 'explorer.enabled');
   const provider = obj.provider === undefined || obj.provider === null
@@ -728,13 +728,19 @@ function parseExplorer(value: unknown): ExplorerConfig {
   const recordVideo = obj.record_video === undefined
     ? false
     : asBool(obj.record_video, 'explorer.record_video');
+  if (type === 'desktop' && recordVideo) {
+    throw new ConfigError('桌面探索录屏在后续阶段提供；请将 explorer.record_video 设为 false');
+  }
   const budget = isObject(obj.budget) ? obj.budget : {};
   const invariantsRaw = obj.invariant_checks === undefined
-    ? ['no_horizontal_overflow']
+    ? (type === 'desktop' ? [] : ['no_horizontal_overflow'])
     : obj.invariant_checks;
   if (!Array.isArray(invariantsRaw)) throw new ConfigError('explorer.invariant_checks 必须是字符串数组');
   const invariantChecks = invariantsRaw.map((item, i) => {
     const text = asString(item, `explorer.invariant_checks[${i}]`);
+    if (type === 'desktop') {
+      throw new ConfigError('桌面适配器不支持 explorer.invariant_checks（不变式仅 Web 页面有效）');
+    }
     if (text.startsWith('expr:')) {
       if (text.slice(5).trim() === '') {
         throw new ConfigError(`explorer.invariant_checks[${i}] 的 expr 不能为空`);
@@ -748,9 +754,18 @@ function parseExplorer(value: unknown): ExplorerConfig {
     }
     return text;
   });
+  const chaos = parseChaos(obj.chaos);
+  if (type === 'desktop' && chaos.enabled) {
+    throw new ConfigError('桌面探索暂不支持混沌探索；请将 explorer.chaos.enabled 设为 false');
+  }
+  if (type === 'desktop' && allowCombinations) {
+    throw new ConfigError('桌面探索暂不支持组合动作；请将 explorer.allow_combinations 设为 false');
+  }
   return {
     enabled,
-    goal: optionalString(obj.goal, 'explorer.goal') ?? '探索页面主要交互，发现死按钮、交互异常与界面缺陷',
+    goal: optionalString(obj.goal, 'explorer.goal') ?? (type === 'desktop'
+      ? '探索桌面应用主要功能，发现死控件、交互异常与界面缺陷'
+      : '探索页面主要交互，发现死按钮、交互异常与界面缺陷'),
     provider,
     budget: {
       maxSteps: budget.max_steps === undefined
@@ -770,7 +785,7 @@ function parseExplorer(value: unknown): ExplorerConfig {
     maxElements: obj.max_elements === undefined ? 40 : asInt(obj.max_elements, 'explorer.max_elements', 1, 200),
     invariantChecks,
     verifyRepro: obj.verify_repro === undefined ? true : asBool(obj.verify_repro, 'explorer.verify_repro'),
-    chaos: parseChaos(obj.chaos),
+    chaos,
   };
 }
 
@@ -1204,11 +1219,11 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
     baseUrl = '';
   }
 
-  const explorer = parseExplorer(raw.explorer);
+  const explorer = parseExplorer(raw.explorer, type);
   if (type !== 'web') {
     const unsupported: string[] = [];
-    if (explorer.enabled) {
-      throw new ConfigError('自主探索目前仅 web 适配器支持；游戏/桌面/库/嵌入式探索在后续阶段提供');
+    if (explorer.enabled && type !== 'desktop') {
+      throw new ConfigError('自主探索目前支持 web 与 desktop 适配器；游戏/库/嵌入式探索在后续阶段提供');
     }
     if (raw.vision !== undefined && isObject(raw.vision) && raw.vision.enabled === true) {
       unsupported.push('vision');

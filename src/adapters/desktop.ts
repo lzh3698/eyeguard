@@ -99,6 +99,7 @@ function mapControls(value: unknown): DesktopControlInfo[] {
       enabled: asBool(obj.enabled),
       offscreen: asBool(obj.offscreen),
       patterns,
+      value: asString(obj.value) || undefined,
     };
   });
 }
@@ -120,6 +121,7 @@ async function invokeDesktop(
     value?: string;
     keys?: string;
     screenshotPath?: string;
+    settleMs?: number;
   },
 ): Promise<DesktopActionOutcome> {
   const args = [
@@ -145,6 +147,8 @@ async function invokeDesktop(
     options.keys ?? '',
     '-ScreenshotOut',
     options.screenshotPath ?? '',
+    '-SettleMs',
+    String(options.settleMs ?? 0),
     '-TimeoutMs',
     String(config.desktop.timeoutMs),
   ];
@@ -224,8 +228,15 @@ export async function desktopClick(
   scriptPath: string,
   outPath: string,
   controlName: string,
+  screenshotPath?: string,
+  settleMs?: number,
 ): Promise<DesktopActionOutcome> {
-  return invokeDesktop(config, scriptPath, 'click', { outPath, controlName });
+  return invokeDesktop(config, scriptPath, 'click', {
+    outPath,
+    controlName,
+    screenshotPath,
+    settleMs,
+  });
 }
 
 export async function desktopFill(
@@ -234,8 +245,16 @@ export async function desktopFill(
   outPath: string,
   controlName: string,
   value: string,
+  screenshotPath?: string,
+  settleMs?: number,
 ): Promise<DesktopActionOutcome> {
-  return invokeDesktop(config, scriptPath, 'fill', { outPath, controlName, value });
+  return invokeDesktop(config, scriptPath, 'fill', {
+    outPath,
+    controlName,
+    value,
+    screenshotPath,
+    settleMs,
+  });
 }
 
 export async function desktopKeys(
@@ -243,8 +262,15 @@ export async function desktopKeys(
   scriptPath: string,
   outPath: string,
   keys: string,
+  screenshotPath?: string,
+  settleMs?: number,
 ): Promise<DesktopActionOutcome> {
-  return invokeDesktop(config, scriptPath, 'keys', { outPath, keys });
+  return invokeDesktop(config, scriptPath, 'keys', {
+    outPath,
+    keys,
+    screenshotPath,
+    settleMs,
+  });
 }
 
 export async function readDesktopLogs(config: Config): Promise<DesktopLogInfo[]> {

@@ -7,6 +7,7 @@ export const DESKTOP_HELPER_SCRIPT = String.raw`param(
   [string]$Value = '',
   [string]$Keys = '',
   [string]$ScreenshotOut = '',
+  [int]$SettleMs = 0,
   [int]$TimeoutMs = 8000
 )
 $ErrorActionPreference = 'Stop'
@@ -108,6 +109,16 @@ function Get-ControlList($win) {
         $patterns += [string]$pattern.ProgrammaticName
       }
       $typeName = ([string]$current.ControlType.ProgrammaticName) -replace '^ControlType\.', ''
+      $value = ''
+      $isPassword = $false
+      try { $isPassword = [bool]$current.IsPassword } catch { }
+      try {
+        $valuePattern = $null
+        if ($el.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$valuePattern)) {
+          $value = [string]$valuePattern.Current.Value
+        }
+      } catch { }
+      if ($isPassword) { $value = '***' }
       $items += @{
         name = [string]$current.Name
         type = $typeName
@@ -117,6 +128,7 @@ function Get-ControlList($win) {
         enabled = [bool]$current.IsEnabled
         offscreen = [bool]$current.IsOffscreen
         patterns = @($patterns)
+        value = $value
       }
       $count += 1
     } catch { }
@@ -253,6 +265,17 @@ function Send-Keys($win) {
   [System.Windows.Forms.SendKeys]::SendWait($Keys)
 }
 
+function Get-ActionResult($win) {
+  if ($SettleMs -gt 0) { Start-Sleep -Milliseconds $SettleMs }
+  if ($ScreenshotOut -ne '') {
+    Save-WindowScreenshot $win
+  }
+  $info = Describe-Window $win
+  $info.controls = Get-ControlList $win
+  if ($ScreenshotOut -ne '') { $info.screenshot = $ScreenshotOut }
+  return $info
+}
+
 try {
   $win = Find-Window
   if ($win -eq $null) {
@@ -276,7 +299,7 @@ try {
   } elseif ($Action -eq 'click') {
     $method = Invoke-Control $win
     Start-Sleep -Milliseconds 180
-    $info = Describe-Window $win
+    $info = Get-ActionResult $win
     $info.ok = $true
     $info.action = $Action
     $info.method = $method
@@ -284,7 +307,7 @@ try {
   } elseif ($Action -eq 'fill') {
     $method = Set-ControlValue $win
     Start-Sleep -Milliseconds 120
-    $info = Describe-Window $win
+    $info = Get-ActionResult $win
     $info.ok = $true
     $info.action = $Action
     $info.method = $method
@@ -292,7 +315,7 @@ try {
   } elseif ($Action -eq 'keys') {
     Send-Keys $win
     Start-Sleep -Milliseconds 120
-    $info = Describe-Window $win
+    $info = Get-ActionResult $win
     $info.ok = $true
     $info.action = $Action
     Write-Result $info

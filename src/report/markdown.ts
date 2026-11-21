@@ -384,13 +384,13 @@ function markdownCell(value: string): string {
   return value.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 }
 
-function changeSummary(change: ExplorerStepChange): string {
+function changeSummary(change: ExplorerStepChange, desktop = false): string {
   const parts: string[] = [];
-  if (change.urlChanged) parts.push('URL');
-  if (change.domChanged) parts.push('DOM');
+  if (change.urlChanged) parts.push(desktop ? '窗口' : 'URL');
+  if (change.domChanged) parts.push(desktop ? '控件树' : 'DOM');
   if (change.visualChanged) parts.push('视觉');
   if (change.networkDelta > 0) parts.push(`网络 ${change.networkDelta}`);
-  if (change.consoleDelta > 0) parts.push(`控制台 ${change.consoleDelta}`);
+  if (change.consoleDelta > 0) parts.push(`${desktop ? '日志' : '控制台'} ${change.consoleDelta}`);
   if (change.dialog) parts.push('弹窗');
   if (change.newPage) parts.push('新页面');
   return parts.length > 0 ? parts.join(' / ') : '无变化';
@@ -403,6 +403,7 @@ function renderExplore(result: RunResult): string {
   const lines: string[] = [];
   lines.push('## 自主探索');
   lines.push('');
+  lines.push(`- 适配器：${explore.adapter === 'desktop' ? '桌面应用（UI Automation）' : 'Web 页面'}`);
   lines.push(`- 目标：${explore.goal}`);
   lines.push(`- 状态：${EXPLORE_STATUS_LABEL[explore.status] ?? explore.status}${explore.reason ? `（${explore.reason}）` : ''}`);
   lines.push(`- 预算用量：${explore.usage.steps} / ${explore.budget.maxSteps} 步 · ${explore.usage.minutes} / ${explore.budget.maxMinutes} 分钟 · ${explore.usage.tokens} / ${explore.budget.maxTokens} tokens`);
@@ -459,7 +460,7 @@ function renderExplore(result: RunResult): string {
     for (const step of explore.steps) {
       const resultText = step.ok ? '成功' : `失败：${markdownCell(truncate(step.error ?? '', 120))}`;
       lines.push(
-        `| ${step.index} | ${step.stateId} ${markdownCell(step.stateLabel)} | ${markdownCell(step.action)} | ${resultText} | ${changeSummary(step.change)} | ${markdownCell(truncate(step.thought, 100))} |`,
+        `| ${step.index} | ${step.stateId} ${markdownCell(step.stateLabel)} | ${markdownCell(step.action)} | ${resultText} | ${changeSummary(step.change, explore.adapter === 'desktop')} | ${markdownCell(truncate(step.thought, 100))} |`,
       );
     }
     const screenshots = explore.steps.filter((step) => step.screenshot);
@@ -519,7 +520,9 @@ function renderExplore(result: RunResult): string {
   lines.push('### Bug 单');
   lines.push('');
   if (explore.bugs.length === 0) {
-    lines.push('（没有生成 bug 单）');
+    lines.push(explore.adapter === 'desktop'
+      ? '（桌面探索暂不生成自动复现 bug 单，发现见上表）'
+      : '（没有生成 bug 单）');
   } else {
     lines.push('| ID | 标题 | 严重度 | 复现 | 最小步骤 | 证据 |');
     lines.push('| --- | --- | --- | --- | --- | --- |');

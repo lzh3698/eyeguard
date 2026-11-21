@@ -1,0 +1,48 @@
+# 火眼 EyeGuard 桌面自主探索演示（WinForms + UI Automation）
+# 运行：set MOCK_EXPLORER_PORT=5208 后启动 node scripts/mock-explorer-server.mjs
+#       node dist/cli/index.js explore desktop-explore-demo --config examples/desktop-demo/eyeguard.explore.yaml
+project: desktop-explore-demo
+type: desktop
+start_command: powershell -NoProfile -ExecutionPolicy Bypass -File explore-app.ps1
+ready_wait_ms: 2500
+baseline:
+  dir: .eyeguard/baselines
+  require_approval: false
+  drift_alert_runs: 3
+
+diff:
+  pixel_threshold: 0.005
+  pixelmatch_threshold: 0.1
+  ignore_regions: []
+
+desktop:
+  window_title: EyeGuard Desktop Explore Demo
+  process_name: powershell
+  logs: [explore-demo.log]
+  timeout_ms: 10000
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+scenes: []
+
+explorer:
+  enabled: true
+  goal: 探索桌面应用主要功能，发现死控件、交互异常与界面缺陷
+  record_video: false
+  settle_ms: 500
+  max_elements: 40
+  budget:
+    max_steps: 8
+    max_minutes: 5
+    max_tokens: 60000
+  provider:
+    name: mock-desktop-planner
+    kind: openai-compatible
+    model: mock-desktop-explorer
+    base_url: http://127.0.0.1:5208/v1
+    timeout_ms: 15000
+    max_tokens: 1200
+    temperature: 0

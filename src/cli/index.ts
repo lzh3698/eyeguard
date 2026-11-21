@@ -12,7 +12,7 @@ import { chaosSafetyError } from '../explore/safety.js';
 import type { ExplorerBudgetConfig, RunResult } from '../types.js';
 import { ensureDir, fileExists, readJson } from '../util.js';
 
-const VERSION = '0.11.0';
+const VERSION = '0.12.0';
 
 async function guard(action: () => Promise<void>): Promise<void> {
   try {
@@ -91,12 +91,12 @@ async function main(): Promise<void> {
 
   program
     .command('explore <project>')
-    .description('自主探索 Web 页面：看-想-做-评 + 组合动作与混沌探索，输出状态图、轨迹、finding 与 bug 单')
+    .description('自主探索 Web 页面或桌面应用：看-想-做-评 + 组合动作与混沌探索，输出状态图、轨迹、finding 与 bug 单')
     .option('-c, --config <path>', '配置文件路径', 'eyeguard.yaml')
     .option('--budget <duration>', '时间预算，如 10m、90s、0.5h')
     .option('--max-steps <n>', '最大探索步数（1~1000）')
     .option('--max-tokens <n>', '决策模型 token 上限')
-    .option('--chaos', '启用混沌探索（默认关闭；非本机 base_url 需 allow_on_production）')
+    .option('--chaos', '启用混沌探索（仅 Web；默认关闭；非本机 base_url 需 allow_on_production）')
     .action(async (project: string, options: {
       config: string;
       budget?: string;
@@ -113,6 +113,9 @@ async function main(): Promise<void> {
           throw new Error('配置中 explorer.enabled 未开启');
         }
         if (options.chaos) {
+          if (config.type === 'desktop') {
+            throw new Error('桌面探索暂不支持混沌探索；请移除 --chaos');
+          }
           const safety = chaosSafetyError(config, true);
           if (safety) throw new Error(safety);
         }
