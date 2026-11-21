@@ -1,6 +1,7 @@
-# 火眼 EyeGuard 桌面自主探索演示（WinForms + UI Automation）
+# 火眼 EyeGuard 桌面自主探索与录屏演示（WinForms + UI Automation）
 # 运行：set MOCK_EXPLORER_PORT=5208 后启动 node scripts/mock-explorer-server.mjs
 #       node dist/cli/index.js explore desktop-explore-demo --config examples/desktop-demo/eyeguard.explore.yaml
+# 录屏需要 ffmpeg；找不到时探索结论会降级为需复核，不会中断探索。
 project: desktop-explore-demo
 type: desktop
 start_command: powershell -NoProfile -ExecutionPolicy Bypass -File explore-app.ps1
@@ -31,7 +32,7 @@ scenes: []
 explorer:
   enabled: true
   goal: 探索桌面应用主要功能，发现死控件、交互异常与界面缺陷
-  record_video: false
+  record_video: true
   settle_ms: 500
   max_elements: 40
   budget:

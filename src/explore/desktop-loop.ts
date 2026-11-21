@@ -12,6 +12,8 @@ import type {
   ExplorerStep,
   ExploreBudgetUsage,
   ExploreResult,
+  RecordingResult,
+  VideoRuntime,
 } from '../types.js';
 import {
   desktopClick,
@@ -24,6 +26,7 @@ import {
   type DesktopSnapshot,
 } from '../adapters/desktop.js';
 import { evaluateCoverage } from '../coverage/engine.js';
+import { startDesktopRecorder, type DesktopRecorder } from '../record/desktop.js';
 import { ensureDir, nowIso, relativeTo, truncate, writeJson } from '../util.js';
 import { describeExplorerAction } from './actions.js';
 import { planNextStep } from './planner.js';
@@ -33,6 +36,7 @@ import { mergeBudget, verdictFor } from './verdict.js';
 export interface RunDesktopExplorerOptions {
   runId: string;
   budgetOverride?: Partial<ExplorerBudgetConfig>;
+  video?: VideoRuntime;
   onProgress?: (message: string) => void;
 }
 
@@ -205,6 +209,8 @@ export async function runDesktopExplorer(
   let reason: string | undefined;
   let finishRequested = false;
   let actionFailureStreak = 0;
+  let recorder: DesktopRecorder | undefined;
+  let recording: RecordingResult | undefined;
 
   const usage: ExploreBudgetUsage = { steps: 0, minutes: 0, tokens: 0 };
 
@@ -334,6 +340,33 @@ export async function runDesktopExplorer(
 
       if (!recordProcessState(currentSnapshot, currentState, 0)) {
         throw new Error(reason ?? '应用进程状态异常');
+      }
+
+      if (explorer.recordVideo) {
+        if (!options.video?.enabled) {
+          recording = {
+            status: 'error',
+            keyframes: [],
+            reason: options.video?.reason ?? '录屏未启用',
+          };
+        } else {
+          try {
+            recorder = await startDesktopRecorder({
+              config,
+              runDir,
+              outputDirAbs: path.join(exploreDir, 'recording'),
+              keyframeCount: config.record.keyframes,
+              video: options.video,
+              onProgress: options.onProgress,
+            });
+          } catch (error) {
+            recording = {
+              status: 'error',
+              keyframes: [],
+              reason: `桌面探索录屏启动失败：${truncate((error as Error).message, 400)}`,
+            };
+          }
+        }
       }
 
       while (steps.length < budget.maxSteps) {
@@ -690,6 +723,25 @@ export async function runDesktopExplorer(
     }
   }
 
+  if (recorder) {
+    try {
+      recording = await recorder.stop();
+    } catch (error) {
+      recording = {
+        status: 'error',
+        keyframes: [],
+        reason: `桌面探索录屏结束失败：${truncate((error as Error).message, 400)}`,
+      };
+    }
+  }
+  if (explorer.recordVideo && !recording) {
+    recording = {
+      status: 'error',
+      keyframes: [],
+      reason: reason ?? '桌面探索未进入录屏阶段',
+    };
+  }
+
   usage.steps = steps.length;
   usage.minutes = Number(((Date.now() - startedMs) / 60000).toFixed(2));
   usage.tokens = plannerTokens;
@@ -698,7 +750,13 @@ export async function runDesktopExplorer(
     reason = reason ?? '决策模型主动结束探索';
   }
 
-  const { verdict: baseVerdict, reasons } = verdictFor(status, findings, reason);
+  const outcome = verdictFor(status, findings, reason);
+  const reasons = outcome.reasons;
+  let baseVerdict = outcome.verdict;
+  if (recording?.status === 'error') {
+    reasons.push(`探索录屏失败：${recording.reason ?? '未知原因'}`);
+    if (baseVerdict !== 'blocked') baseVerdict = 'needs_review';
+  }
   const coverage = evaluateCoverage(config, [], { states });
   const finishedAt = nowIso();
 
@@ -741,6 +799,7 @@ export async function runDesktopExplorer(
     plannerTokens,
     plannerCostUsd,
     coverage,
+    recording,
     verdict: baseVerdict,
     reasons,
   };

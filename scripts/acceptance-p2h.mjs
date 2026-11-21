@@ -223,14 +223,14 @@ function recordBasics(label, run, expected) {
   if (!run) return false;
   record(`${label} 退出码`, run.proc.status === expected.exit, `实际 ${run.proc.status}`);
   record(`${label} 总结论`, run.result.verdict === expected.verdict, String(run.result.verdict));
-  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p2-adapters/3',
+  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p2-adapters/4',
     String(run.result.schemaVersion));
   return true;
 }
 
 async function scenarioRegistry(validConfig, badConfig) {
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', String(version.stdout).trim() === '0.12.0', String(version.stdout).trim());
+  record('CLI 版本', String(version.stdout).trim() === '0.13.0', String(version.stdout).trim());
 
   const help = runCli(['explore', '--help'], 60000);
   const helpText = `${help.stdout ?? ''}\n${help.stderr ?? ''}`;
@@ -241,7 +241,7 @@ async function scenarioRegistry(validConfig, badConfig) {
   const adapterText = `${adapters.stdout ?? ''}\n${adapters.stderr ?? ''}`;
   record('适配器登记桌面自主探索', adapterText.includes('桌面自主探索：控件快照、状态图、动作轨迹、死控件与日志错误发现')
     && adapterText.includes('桌面探索暂不支持混沌/组合探索与自动复现 bug 单')
-    && adapterText.includes('桌面探索录屏在后续阶段提供'), tail(adapterText, 400));
+    && adapterText.includes('桌面场景与桌面探索录屏'), tail(adapterText, 400));
 
   for (const [label, config] of [['探索演示配置', validConfig], ['失败路径演示配置', badConfig]]) {
     const proc = runCli(['list', '--config', config], 60000);
@@ -300,9 +300,9 @@ async function scenarioConfigRejections() {
       expect: '桌面探索暂不支持组合动作',
     },
     {
-      name: 'desktop-record-video',
-      yaml: base.replace('  record_video: false', '  record_video: true'),
-      expect: '桌面探索录屏在后续阶段提供',
+      name: 'desktop-strategy',
+      yaml: base.replace('  record_video: false', '  record_video: false\n  strategy: bfs'),
+      expect: 'explorer.strategy 目前只支持 state-machine',
     },
     {
       name: 'desktop-invariants',

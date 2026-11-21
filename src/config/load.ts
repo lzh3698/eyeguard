@@ -728,9 +728,6 @@ function parseExplorer(value: unknown, type: ProjectType): ExplorerConfig {
   const recordVideo = obj.record_video === undefined
     ? false
     : asBool(obj.record_video, 'explorer.record_video');
-  if (type === 'desktop' && recordVideo) {
-    throw new ConfigError('桌面探索录屏在后续阶段提供；请将 explorer.record_video 设为 false');
-  }
   const budget = isObject(obj.budget) ? obj.budget : {};
   const invariantsRaw = obj.invariant_checks === undefined
     ? (type === 'desktop' ? [] : ['no_horizontal_overflow'])
@@ -1234,12 +1231,12 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
     if (raw.record !== undefined && isObject(raw.record) && raw.record.video === true) {
       unsupported.push('record.video');
     }
-    const allowed = isBrowser ? ['record.video'] : [];
+    const allowed = isBrowser || type === 'desktop' ? ['record.video'] : [];
     if (type === 'desktop') allowed.push('vision', 'critic');
     const blocked = unsupported.filter((item) => !allowed.includes(item));
     if (blocked.length > 0) {
       throw new ConfigError(
-        `${blocked.join('、')} 不支持当前适配器（type: ${type}）；${type === 'desktop' ? '桌面录屏在后续阶段提供' : '请移除相关配置'}`,
+        `${blocked.join('、')} 不支持当前适配器（type: ${type}）；请移除相关配置`,
       );
     }
     if (type === 'cli' && typeof raw.start_command === 'string' && raw.start_command.trim() !== '') {

@@ -12,7 +12,7 @@ import { adapterDeclaration, listAdapters } from '../adapters/registry.js';
 import type { Config, ExplorerBudgetConfig, RunResult } from '../types.js';
 import { fileExists, truncate } from '../util.js';
 
-const VERSION = '0.12.0';
+const VERSION = '0.13.0';
 
 function toolText(payload: unknown): { content: Array<{ type: 'text'; text: string }> } {
   return { content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }] };

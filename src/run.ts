@@ -48,6 +48,7 @@ import { checkDesignRules } from './critic/rules.js';
 import { judgeSceneCritic } from './critic/judge.js';
 import { resolveFfmpeg } from './record/ffmpeg.js';
 import { finalizePageVideo } from './record/video.js';
+import { startDesktopRecorder, type DesktopRecorder } from './record/desktop.js';
 import { sampleFrames } from './temporal/sample.js';
 import { analyzeFrames } from './temporal/detector.js';
 import { captureProbe } from './probe/capture.js';
@@ -613,6 +614,7 @@ async function runDesktopScene(
   scene: SceneConfig,
   runDir: string,
   runId: string,
+  video: VideoRuntime,
 ): Promise<SceneResult> {
   const sceneDir = path.join(runDir, 'scenes', safeSegment(scene.name));
   await ensureDir(sceneDir);
@@ -625,6 +627,8 @@ async function runDesktopScene(
   let lastScreenshotAbs: string | null = null;
   let sceneError: string | undefined;
   let snapshot: DesktopSnapshot | null = null;
+  let recorder: DesktopRecorder | undefined;
+  let recording: RecordingResult | undefined;
   const compiled = compileScene(scene);
 
   const recordAction = (index: number, label: string, ok: boolean, startedAtMs: number, error?: string): void => {
@@ -651,6 +655,28 @@ async function runDesktopScene(
     screenshots.push(relativeTo(runDir, initialAbs));
   } catch (error) {
     sceneError = `桌面窗口采集失败：${truncate((error as Error).message, 1000)}`;
+  }
+
+  if (!sceneError && config.record.video) {
+    if (!video.enabled) {
+      recording = { status: 'error', keyframes: [], reason: video.reason ?? '录屏未启用' };
+    } else {
+      try {
+        recorder = await startDesktopRecorder({
+          config,
+          runDir,
+          outputDirAbs: sceneDir,
+          keyframeCount: config.record.keyframes,
+          video,
+        });
+      } catch (error) {
+        recording = {
+          status: 'error',
+          keyframes: [],
+          reason: `桌面录屏启动失败：${truncate((error as Error).message, 400)}`,
+        };
+      }
+    }
   }
 
   if (!sceneError) {
@@ -752,6 +778,21 @@ async function runDesktopScene(
     } catch (error) {
       sceneError = `桌面窗口终态采集失败：${truncate((error as Error).message, 1000)}`;
     }
+  }
+
+  if (recorder) {
+    try {
+      recording = await recorder.stop();
+    } catch (error) {
+      recording = {
+        status: 'error',
+        keyframes: [],
+        reason: `桌面录屏结束失败：${truncate((error as Error).message, 400)}`,
+      };
+    }
+  }
+  if (config.record.video && !recording) {
+    recording = { status: 'error', keyframes: [], reason: '桌面场景未进入录屏阶段' };
   }
 
   const checkMap = new Map<string, CheckResult>();
@@ -874,6 +915,7 @@ async function runDesktopScene(
     networkFailuresEnabled: false,
     vision: sceneVision,
     critic,
+    recording,
   });
 
   return {
@@ -890,6 +932,7 @@ async function runDesktopScene(
     screenshots,
     currentImage: currentAbs ? relativeTo(runDir, currentAbs) : undefined,
     error: sceneError,
+    recording,
     desktop: desktopInfo,
     vision: sceneVision,
     critic,
@@ -1137,18 +1180,18 @@ export async function runProject(
         options.onProgress?.(`启动项目：${config.startCommand}`);
         server = await startProjectServer(config, runDir);
       }
-      if (browserType) {
-        const wantsVideo = (runScenes.length > 0 && config.record.video)
-          || (shouldExplore && config.explorer.recordVideo);
-        if (wantsVideo) {
-          const resolution = await resolveFfmpeg(config.record.ffmpegPath);
-          videoRuntime = resolution.path
-            ? { enabled: true, ffmpegPath: resolution.path }
-            : { enabled: false, reason: resolution.reason };
-          if (!videoRuntime.enabled) {
-            options.onProgress?.(`录屏不可用：${videoRuntime.reason}`);
-          }
+      const wantsVideo = (runScenes.length > 0 && config.record.video)
+        || (shouldExplore && config.explorer.recordVideo);
+      if (wantsVideo && (browserType || config.type === 'desktop')) {
+        const resolution = await resolveFfmpeg(config.record.ffmpegPath);
+        videoRuntime = resolution.path
+          ? { enabled: true, ffmpegPath: resolution.path }
+          : { enabled: false, reason: resolution.reason };
+        if (!videoRuntime.enabled) {
+          options.onProgress?.(`录屏不可用：${videoRuntime.reason}`);
         }
+      }
+      if (browserType) {
         options.onProgress?.(`启动浏览器：${config.browser}`);
         browser = await chromium.launch({
           channel: config.browser === 'msedge' ? 'msedge' : undefined,
@@ -1224,7 +1267,7 @@ export async function runProject(
         for (const scene of runScenes) {
           options.onProgress?.(`运行场景：${scene.name}`);
           try {
-            const result = await runDesktopScene(config, scene, runDir, runId);
+            const result = await runDesktopScene(config, scene, runDir, runId, videoRuntime);
             sceneResults.push(result);
             options.onProgress?.(`场景 ${scene.name}：${verdictLabel(result.verdict)}`);
           } catch (error) {
@@ -1239,6 +1282,7 @@ export async function runProject(
             explore = await runDesktopExplorer(config, runDir, {
               runId,
               budgetOverride: options.explorerBudget,
+              video: videoRuntime,
               onProgress: options.onProgress,
             });
             options.onProgress?.(
@@ -1497,7 +1541,7 @@ export async function runProject(
   }
 
   const result: RunResult = {
-    schemaVersion: 'eyeguard.p2-adapters/3',
+    schemaVersion: 'eyeguard.p2-adapters/4',
     runId,
     project: config.project,
     type: config.type,

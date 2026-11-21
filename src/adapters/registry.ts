@@ -142,13 +142,14 @@ const ADAPTERS: AdapterDescriptor[] = [
       '进程存活/响应与日志采集，logText()/logHasError() 断言',
       '截图基线、像素差异、视觉投票与界面评审',
       '桌面自主探索：控件快照、状态图、动作轨迹、死控件与日志错误发现',
+      '桌面场景与桌面探索录屏：后台窗口帧采集，结束后合成 WebM、抽取关键帧',
     ],
     limitations: [
       '当前仅支持 Windows（UI Automation）',
       '控件可发现性取决于应用的无障碍实现；自绘控件可能缺少名称',
       '高 DPI 与多显示器下坐标/截图需要分基线',
       '桌面探索暂不支持混沌/组合探索与自动复现 bug 单',
-      '桌面探索录屏在后续阶段提供',
+      '桌面录屏约 4 fps 采集窗口可见区域；窗口被遮挡、最小化或移到屏幕外时画面会缺失',
     ],
     reliability: 'medium-high',
     reliabilityNotes: [

@@ -1,0 +1,51 @@
+# 火眼 EyeGuard 桌面录屏演示（WinForms）
+# 运行：node dist/cli/index.js run desktop-record-demo --config examples/desktop-demo/eyeguard.record.yaml
+# 窗口帧由 PowerShell 后台采集，结束后由 ffmpeg 合成为 WebM。
+project: desktop-record-demo
+type: desktop
+start_command: powershell -NoProfile -ExecutionPolicy Bypass -File app.ps1
+ready_wait_ms: 2500
+baseline:
+  dir: .eyeguard/baselines
+  require_approval: false
+  drift_alert_runs: 3
+
+diff:
+  pixel_threshold: 0.005
+  pixelmatch_threshold: 0.1
+  ignore_regions: []
+
+desktop:
+  window_title: EyeGuard Desktop Demo
+  process_name: powershell
+  logs: [demo.log]
+  timeout_ms: 10000
+
+record:
+  video: true
+  keyframes: 3
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+scenes:
+  - name: 保存流程录屏
+    actions:
+      - fill:
+          selector: nameBox
+          value: 火眼录屏验收
+      - click: saveButton
+      - wait_ms: 1200
+      - screenshot: saved
+    checks:
+      - type: deterministic
+        expr: "controlExists('saveButton') && control('saveButton').enabled"
+        description: "保存按钮存在且启用"
+      - type: deterministic
+        expr: "noCrash()"
+        description: "进程存活且响应"
+      - type: deterministic
+        expr: "logText.includes('saved') && !logHasError()"
+        description: "保存日志写入且无错误"
