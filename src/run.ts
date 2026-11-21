@@ -68,6 +68,7 @@ import {
   type DesktopSnapshot,
 } from './adapters/desktop.js';
 import { adapterDeclaration, getAdapter } from './adapters/registry.js';
+import { emptyBugHistorySummary, updateBugHistory } from './history/bugs.js';
 import { renderMarkdown } from './report/markdown.js';
 import { renderHtml } from './report/html.js';
 import {
@@ -1353,6 +1354,23 @@ export async function runProject(
     overallVerdict = 'blocked';
   }
 
+  let bugHistory: RunResult['bugHistory'];
+  if (explore) {
+    try {
+      bugHistory = await updateBugHistory({ config, runId, explore });
+    } catch (error) {
+      bugHistory = emptyBugHistorySummary(
+        config,
+        'error',
+        `历史 Bug 写入失败：${(error as Error).message}`,
+      );
+    }
+    if (bugHistory.status === 'error') {
+      gateReasons.push(bugHistory.reason ?? '历史 Bug 写入失败');
+      overallVerdict = 'blocked';
+    }
+  }
+
   const summary = {
     sceneCount: sceneResults.length,
     passed: sceneResults.filter((scene) => scene.verdict === 'pass').length,
@@ -1423,6 +1441,10 @@ export async function runProject(
     exploreSteps: explore?.steps.length ?? 0,
     exploreStates: explore?.states.length ?? 0,
     exploreBugs: explore?.bugs.length ?? 0,
+    bugHistoryTracked: bugHistory?.tracked ?? 0,
+    bugHistoryNew: bugHistory?.newBugs ?? 0,
+    bugHistoryRecurring: bugHistory?.recurringBugs ?? 0,
+    bugHistoryNotSeen: bugHistory?.notSeenBugs ?? 0,
     autonomousFindings: explore
       ? explore.findings.filter((finding) => finding.source === 'autonomous').length
       : 0,
@@ -1550,7 +1572,7 @@ export async function runProject(
   }
 
   const result: RunResult = {
-    schemaVersion: 'eyeguard.p2-adapters/5',
+    schemaVersion: 'eyeguard.p2-adapters/6',
     runId,
     project: config.project,
     type: config.type,
@@ -1566,6 +1588,7 @@ export async function runProject(
     coverage,
     risk,
     explore,
+    bugHistory,
     environment: {
       node: process.version,
       platform: `${process.platform}-${process.arch}`,

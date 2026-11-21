@@ -91,6 +91,23 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
       lines.push(`混沌产物：${path.join(runDir, 'explore', 'chaos-traces.json')}`);
     }
     lines.push(`探索产物：${path.join(runDir, 'explore')} · bug 单：${path.join(runDir, 'bugs')}`);
+    const history = result.bugHistory;
+    if (history && history.status !== 'skipped') {
+      if (history.status === 'error') {
+        lines.push(`Bug 历史：写入失败（${history.reason ?? '未知原因'}），本次结论已阻断`);
+      } else {
+        lines.push(
+          `Bug 历史：追踪 ${history.tracked} 个（开放 ${history.open}）· 新增 ${history.newBugs} / 复发 ${history.recurringBugs} / 未再出现 ${history.notSeenBugs} · 索引 ${history.path}`,
+        );
+        for (const item of history.notSeen.slice(0, 3)) {
+          lines.push(`未再出现：${item.title.slice(0, 40)}（上次 ${item.lastSeenRun}，连续 ${item.missedRuns} 次）`);
+        }
+        if (history.notSeen.length > 3) {
+          lines.push(`未再出现：… 其余 ${history.notSeen.length - 3} 个见报告`);
+        }
+        if (history.warning) lines.push(`Bug 历史提示：${history.warning}`);
+      }
+    }
   }
   if (result.vision.enabled || result.summary.visionChecks > 0) {
     const cost = result.vision.costUsd === undefined ? '未配置单价' : `$${result.vision.costUsd.toFixed(6)}`;

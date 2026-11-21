@@ -581,6 +581,10 @@ function renderExplore(result: RunResult): string {
         <div class="bug-meta">
           <span>复现：${bug.reproducible ? '<b class="ok-text">是</b>' : '否'}（${escapeHtml(bug.verification)}，${bug.attempts} 次重放）</span>
           <span>状态：${escapeHtml(bug.stateLabel)}</span>
+          <span>历史：${bug.historyStatus === 'recurring'
+            ? `复发（首见 ${escapeHtml(bug.historyFirstSeenRun ?? '-')}，第 ${bug.historyOccurrences ?? '-'} 次）`
+            : bug.historyStatus === 'new' ? '新增' : '未记录'}</span>
+          <span>指纹：<span class="mono">${escapeHtml(bug.fingerprint)}</span></span>
           <span>证据：<a href="${escapeHtml(bug.artifact)}">${escapeHtml(bug.artifact)}</a></span>
         </div>
         ${bug.minimizedSteps && bug.minimizedSteps.length > 0
@@ -591,6 +595,32 @@ function renderExplore(result: RunResult): string {
     : (explore.adapter === 'desktop'
       ? '<p class="muted">（桌面探索暂不生成自动复现 bug 单，发现见下表）</p>'
       : '<p class="muted">没有生成 bug 单。</p>');
+
+  const bugHistory = result.bugHistory;
+  const historyHtml = !bugHistory || bugHistory.status === 'skipped'
+    ? ''
+    : bugHistory.status === 'error'
+      ? `<p class="muted">历史索引写入失败：${escapeHtml(bugHistory.reason ?? '未知原因')}（本次结论已阻断）</p>`
+      : `<div class="explore-facts">
+      <div><span class="label">索引文件</span><span><code>${escapeHtml(bugHistory.path)}</code></span></div>
+      <div><span class="label">追踪</span><span>${bugHistory.tracked} 个 · 开放 ${bugHistory.open} 个 · 本次新增 ${bugHistory.newBugs} / 复发 ${bugHistory.recurringBugs} / 未再出现 ${bugHistory.notSeenBugs}</span></div>
+      <div><span class="label">口径</span><span>未再出现只表示本次探索已完成且未复现，不等同于已修复；状态保留至再次观察或人工复核</span></div>
+    </div>
+    ${bugHistory.warning ? `<p class="muted">${escapeHtml(bugHistory.warning)}</p>` : ''}
+    ${bugHistory.notSeen.length > 0
+      ? `<table class="checks">
+      <thead><tr><th>指纹</th><th>标题</th><th>严重度</th><th>上次出现运行</th><th>连续未出现</th></tr></thead>
+      <tbody>${bugHistory.notSeen.map((item) => `
+        <tr>
+          <td class="mono">${escapeHtml(item.fingerprint)}</td>
+          <td>${escapeHtml(item.title)}</td>
+          <td><span class="chip ${SEVERITY_CLASS[item.severity]}">${SEVERITY_LABEL[item.severity]}</span></td>
+          <td class="mono">${escapeHtml(item.lastSeenRun)}</td>
+          <td>${item.missedRuns}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>`
+      : ''}`;
 
   const findingRows = explore.findings.length > 0
     ? explore.findings.map((finding) => `
@@ -699,6 +729,7 @@ function renderExplore(result: RunResult): string {
     ${explore.reasons.length > 0 ? `<ul class="reasons">${explore.reasons.map((reason) => `<li>${escapeHtml(reason)}</li>`).join('')}</ul>` : ''}
     <h3>Bug 单</h3>
     ${bugCards}
+    ${historyHtml ? `<h3>Bug 历史追踪</h3>${historyHtml}` : ''}
     <h3>探索发现</h3>
     <table class="checks">
       <thead><tr><th>ID</th><th>来源</th><th>类型</th><th>严重度</th><th>描述</th></tr></thead>
@@ -859,6 +890,17 @@ export function renderHtml(result: RunResult): string {
       { label: '探索 Bug', value: `${result.explore.bugs.length}（可复现 ${result.explore.bugs.filter((bug) => bug.reproducible).length}）` },
       { label: '自主发现', value: String(result.explore.findings.length) },
     );
+    if (result.bugHistory && result.bugHistory.status !== 'skipped') {
+      stats.push({
+        label: 'Bug 历史',
+        value: result.bugHistory.status === 'error'
+          ? '写入失败'
+          : `${result.bugHistory.tracked} 追踪 · ${result.bugHistory.newBugs} 新增 / ${result.bugHistory.recurringBugs} 复发`,
+        hint: result.bugHistory.status === 'error'
+          ? '本次结论已阻断'
+          : `未再出现 ${result.bugHistory.notSeenBugs}（不等于已修复）`,
+      });
+    }
     if (result.explore.chaos) {
       stats.push({
         label: '混沌实验 / 发现',
@@ -1050,7 +1092,8 @@ footer p{margin:6px 0}
   <div class="wrap">
     <p>适配器范围：统一门禁内核 + Web / API / CLI / 2D 游戏 / 3D 游戏 / 桌面 / 库 / 性能 / 嵌入式适配器。Web 与游戏走浏览器与视觉链路；API / CLI / 库 / 性能 / 嵌入式不启动浏览器，以协议、指标、请求与执行产物取证；桌面走 Windows UI Automation。视觉、控制台、截图类检查在不适用时标记为不适用。</p>
     <p>可发布 = 确定性/协议/指标检查全过 + Web 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 界面评审无中高严重度问题且评分不冲突 + 录屏成功且无帧间异常 + 引擎探针检查全过且 2D/3D 游历无异常 + 覆盖率达标 + 风险预算内 + 自主探索无确定性/不变式问题且未超预算。</p>
-    <p>需复核 = 候选基线、差异超阈值、视觉冲突/unknown、界面评审低分或评分冲突、录屏失败、帧间异常、2D/3D 游历未完成、比对异常、自主发现、混沌发现、混沌/探索预算耗尽或执行异常；阻断 = 断言失败、协议/指标失败、请求/执行动作失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、2D/3D 游历卡地形/穿墙/出界/坠落/偏离网格/航点不可走、探索确定性/不变式问题、覆盖率不达标、风险预算熔断、运行失败。</p>
+    <p>需复核 = 候选基线、差异超阈值、视觉冲突/unknown、界面评审低分或评分冲突、录屏失败、帧间异常、2D/3D 游历未完成、比对异常、自主发现、混沌发现、混沌/探索预算耗尽或执行异常；阻断 = 断言失败、协议/指标失败、请求/执行动作失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、2D/3D 游历卡地形/穿墙/出界/坠落/偏离网格/航点不可走、探索确定性/不变式问题、Bug 历史索引写入失败、覆盖率不达标、风险预算熔断、运行失败。</p>
+    <p>Bug 历史中的「未再出现」只表示该次探索已完成且未复现，不等于已修复；EyeGuard 不会自动把历史 Bug 标记为已修复。</p>
     <p>视觉模型只做筛查，不参与主观审美终审；报告中的「人工」项需人工终审。</p>
   </div>
 </footer>

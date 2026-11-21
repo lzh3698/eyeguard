@@ -624,6 +624,72 @@ export interface ExploreBug {
   screenshot?: string;
   artifact: string;
   createdAt: string;
+  fingerprint: string;
+  historyStatus?: 'new' | 'recurring';
+  historyFirstSeenRun?: string;
+  historyOccurrences?: number;
+}
+
+export interface BugHistorySeen {
+  runId: string;
+  at: string;
+}
+
+export interface BugHistoryExample {
+  runId: string;
+  bugId: string;
+  artifact: string;
+  at: string;
+}
+
+export interface BugHistoryEntry {
+  fingerprint: string;
+  title: string;
+  severity: IssueSeverity;
+  source: FindingSource;
+  type: string;
+  description: string;
+  status: 'open' | 'not_seen';
+  occurrences: number;
+  missedRuns: number;
+  firstSeen: BugHistorySeen;
+  lastSeen: BugHistorySeen;
+  lastMissed?: BugHistorySeen;
+  examples: BugHistoryExample[];
+}
+
+export interface BugHistoryScope {
+  project: string;
+  type: ProjectType;
+  lastRunId?: string;
+  lastRunAt?: string;
+  bugs: BugHistoryEntry[];
+}
+
+export interface BugHistoryFile {
+  schemaVersion: 'eyeguard.bug-history/1';
+  updatedAt: string;
+  scopes: BugHistoryScope[];
+}
+
+export interface BugHistorySummary {
+  status: 'updated' | 'skipped' | 'error';
+  reason?: string;
+  warning?: string;
+  path: string;
+  tracked: number;
+  open: number;
+  newBugs: number;
+  recurringBugs: number;
+  notSeenBugs: number;
+  runBugs: number;
+  notSeen: Array<{
+    fingerprint: string;
+    title: string;
+    severity: IssueSeverity;
+    lastSeenRun: string;
+    missedRuns: number;
+  }>;
 }
 
 export interface ExploreBudgetUsage {
@@ -1217,6 +1283,10 @@ export interface RunSummary {
   exploreSteps: number;
   exploreStates: number;
   exploreBugs: number;
+  bugHistoryNew?: number;
+  bugHistoryRecurring?: number;
+  bugHistoryNotSeen?: number;
+  bugHistoryTracked?: number;
   autonomousFindings: number;
   invariantFailures: number;
   chaosExperiments: number;
@@ -1299,6 +1369,7 @@ export interface RunResult {
   coverage: CoverageReport;
   risk: RiskBudgetReport;
   explore?: ExploreResult;
+  bugHistory?: BugHistorySummary;
   environment: RunEnvironment;
   artifacts: RunArtifacts;
 }

@@ -227,7 +227,7 @@ function checkBasics(label, run, expected) {
   const { result, proc } = run;
   record(`${label} 退出码`, proc.status === expected.exit, `实际 ${proc.status}`);
   record(`${label} 总结论`, result.verdict === expected.verdict, result.verdict);
-  record(`${label} schema`, result.schemaVersion === 'eyeguard.p2-adapters/5', String(result.schemaVersion));
+  record(`${label} schema`, result.schemaVersion === 'eyeguard.p2-adapters/6', String(result.schemaVersion));
   record(`${label} 探索状态`, result.explore?.status === expected.status, String(result.explore?.status));
   record(`${label} 探索结论`, result.explore?.verdict === expected.exploreVerdict, String(result.explore?.verdict));
   return true;
@@ -300,7 +300,7 @@ async function scenarioDead() {
   record('dead 最小步骤', Array.isArray(bug?.minimizedSteps) && bug.minimizedSteps.length >= 1, JSON.stringify(bug?.minimizedSteps));
   record('dead bug 截图存在', Boolean(bug?.screenshot) && await exists(path.join(runDir, bug.screenshot ?? 'missing')));
   const bugJson = bug ? await latestBugFile(runDir, bug.id) : null;
-  record('dead bug 单落盘', bugJson?.schema_version === 'eyeguard.bug/1' && bugJson.reproducible === true);
+  record('dead bug 单落盘', bugJson?.schema_version === 'eyeguard.bug/2' && bugJson.reproducible === true);
   record('dead 摘要', result.summary.exploreBugs === 1 && result.summary.autonomousFindings === 1);
   const html = await readFile(path.join(runDir, 'report.html'), 'utf8');
   record('dead HTML bug 卡', html.includes('BUG-001') && html.includes('死按钮') && html.includes('ok-text'));

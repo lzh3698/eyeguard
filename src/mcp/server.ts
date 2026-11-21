@@ -9,10 +9,11 @@ import { parseBudgetDuration } from '../explore/budget.js';
 import { chaosSafetyError } from '../explore/safety.js';
 import { approveSceneBaseline, readRunResult } from '../baseline/approve.js';
 import { adapterDeclaration, listAdapters } from '../adapters/registry.js';
+import { bugHistoryPath, readBugHistory } from '../history/bugs.js';
 import type { Config, ExplorerBudgetConfig, RunResult } from '../types.js';
 import { fileExists, truncate } from '../util.js';
 
-const VERSION = '0.14.0';
+const VERSION = '0.15.0';
 
 function toolText(payload: unknown): { content: Array<{ type: 'text'; text: string }> } {
   return { content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }] };
@@ -258,6 +259,10 @@ function summarizeRun(result: RunResult, runDir: string): Record<string, unknown
             reproducible: bug.reproducible,
             verification: bug.verification,
             attempts: bug.attempts,
+            fingerprint: bug.fingerprint,
+            history_status: bug.historyStatus ?? null,
+            history_first_seen_run: bug.historyFirstSeenRun ?? null,
+            history_occurrences: bug.historyOccurrences ?? null,
             original_steps: bug.originalSteps,
             minimized_steps: bug.minimizedSteps,
             artifact: path.join(runDir, bug.artifact),
@@ -299,6 +304,27 @@ function summarizeRun(result: RunResult, runDir: string): Record<string, unknown
               ? { chaos_traces: path.join(runDir, 'explore', 'chaos-traces.json') }
               : {}),
           },
+        }
+      : null,
+    bug_history: result.bugHistory
+      ? {
+          status: result.bugHistory.status,
+          reason: result.bugHistory.reason ?? null,
+          warning: result.bugHistory.warning ?? null,
+          path: result.bugHistory.path,
+          tracked: result.bugHistory.tracked,
+          open: result.bugHistory.open,
+          new_bugs: result.bugHistory.newBugs,
+          recurring_bugs: result.bugHistory.recurringBugs,
+          not_seen_bugs: result.bugHistory.notSeenBugs,
+          run_bugs: result.bugHistory.runBugs,
+          not_seen: result.bugHistory.notSeen.map((item) => ({
+            fingerprint: item.fingerprint,
+            title: item.title,
+            severity: item.severity,
+            last_seen_run: item.lastSeenRun,
+            missed_runs: item.missedRuns,
+          })),
         }
       : null,
     artifacts: {
@@ -440,6 +466,65 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
       try {
         const { result, runDir } = await readRunResult(defaultConfig, run_id);
         return toolText(summarizeRun(result, runDir));
+      } catch (error) {
+        return toolError(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    'list_bug_history',
+    {
+      title: '查看 Bug 历史索引',
+      description: '读取跨运行 Bug 历史索引，返回当前项目的新增、复发、开放、未再出现条目及首见/最近出现运行与证据链。未再出现不等同于已修复。',
+      inputSchema: {
+        project: z.string().optional().describe('项目名或 eyeguard.yaml 路径；省略则使用 MCP 启动时的配置'),
+      },
+    },
+    async ({ project }) => {
+      try {
+        const config = await resolveConfig(defaultConfig, project);
+        const file = bugHistoryPath(config);
+        const { history, exists, warning } = await readBugHistory(file);
+        const scope = history.scopes.find(
+          (item) => item.project === config.project && item.type === config.type,
+        );
+        const open = scope ? scope.bugs.filter((entry) => entry.status === 'open').length : 0;
+        return toolText({
+          path: file,
+          exists,
+          warning: warning ?? null,
+          updated_at: history.updatedAt,
+          scope: scope
+            ? {
+                project: scope.project,
+                type: scope.type,
+                last_run_id: scope.lastRunId ?? null,
+                last_run_at: scope.lastRunAt ?? null,
+                tracked: scope.bugs.length,
+                open,
+                not_seen: scope.bugs.length - open,
+                bugs: scope.bugs.map((entry) => ({
+                  fingerprint: entry.fingerprint,
+                  title: entry.title,
+                  severity: entry.severity,
+                  source: entry.source,
+                  type: entry.type,
+                  status: entry.status,
+                  occurrences: entry.occurrences,
+                  missed_runs: entry.missedRuns,
+                  first_seen_run: entry.firstSeen.runId,
+                  first_seen_at: entry.firstSeen.at,
+                  last_seen_run: entry.lastSeen.runId,
+                  last_seen_at: entry.lastSeen.at,
+                  last_missed_run: entry.lastMissed?.runId ?? null,
+                  latest_artifact: entry.examples[entry.examples.length - 1]?.artifact ?? null,
+                  examples: entry.examples,
+                })),
+              }
+            : null,
+          note: '未再出现只表示该次探索已完成且未复现，不等同于已修复；EyeGuard 不会自动关闭历史 Bug。',
+        });
       } catch (error) {
         return toolError(error);
       }

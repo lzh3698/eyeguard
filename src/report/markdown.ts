@@ -440,6 +440,13 @@ function renderExplore(result: RunResult): string {
   const reproducible = explore.bugs.filter((bug) => bug.reproducible).length;
   lines.push(`- 发现：${explore.findings.length} 个（自主 ${autonomous} / 确定性 ${deterministic} / 不变式 ${invariant} / 混沌 ${chaosFindings}）· bug 单 ${explore.bugs.length} 个（可复现 ${reproducible}）`);
   lines.push(`- 产物：\`explore/state-graph.json\` · \`explore/action-traces.json\` · \`explore/findings.json\`${explore.chaos ? ' · `explore/chaos-traces.json`' : ''} · \`bugs/\``);
+  if (result.bugHistory && result.bugHistory.status !== 'skipped') {
+    const history = result.bugHistory;
+    lines.push(`- Bug 历史：${history.status === 'updated'
+      ? `追踪 ${history.tracked} 个（开放 ${history.open}）· 本次新增 ${history.newBugs} / 复发 ${history.recurringBugs} / 未再出现 ${history.notSeenBugs}`
+      : `写入失败（${history.reason ?? '未知原因'}）`}`);
+    if (history.warning) lines.push(`- Bug 历史提示：${history.warning}`);
+  }
   if (explore.recording) {
     if (explore.recording.status === 'recorded') {
       lines.push(`- 探索录屏：\`${explore.recording.video ?? '-'}\` · 关键帧 ${explore.recording.keyframes.length} 张`);
@@ -548,18 +555,46 @@ function renderExplore(result: RunResult): string {
       ? '（桌面探索暂不生成自动复现 bug 单，发现见上表）'
       : '（没有生成 bug 单）');
   } else {
-    lines.push('| ID | 标题 | 严重度 | 复现 | 最小步骤 | 证据 |');
-    lines.push('| --- | --- | --- | --- | --- | --- |');
+    lines.push('| ID | 标题 | 严重度 | 复现 | 历史 | 最小步骤 | 证据 |');
+    lines.push('| --- | --- | --- | --- | --- | --- | --- |');
     for (const bug of explore.bugs) {
       const minimized = bug.minimizedSteps && bug.minimizedSteps.length > 0
         ? bug.minimizedSteps.map(markdownCell).join(' → ')
         : '-';
+      const history = bug.historyStatus === 'recurring'
+        ? `复发（首见 ${bug.historyFirstSeenRun ?? '-'}，第 ${bug.historyOccurrences ?? '-'} 次）`
+        : bug.historyStatus === 'new'
+          ? '新增'
+          : '-';
       lines.push(
-        `| ${bug.id} | ${markdownCell(bug.title)} | ${bug.severity} | ${bug.reproducible ? '是' : '否'}（${VERIFICATION_LABEL[bug.verification] ?? bug.verification}，${bug.attempts} 次） | ${minimized} | \`${bug.artifact}\` |`,
+        `| ${bug.id} | ${markdownCell(bug.title)} | ${bug.severity} | ${bug.reproducible ? '是' : '否'}（${VERIFICATION_LABEL[bug.verification] ?? bug.verification}，${bug.attempts} 次） | ${markdownCell(history)} | ${minimized} | \`${bug.artifact}\` |`,
       );
     }
   }
   lines.push('');
+
+  const history = result.bugHistory;
+  if (history && history.status !== 'skipped') {
+    lines.push('### Bug 历史追踪');
+    lines.push('');
+    if (history.status === 'error') {
+      lines.push(`历史索引写入失败：${history.reason ?? '未知原因'}（本次结论已阻断）`);
+    } else {
+      lines.push(`- 索引文件：\`${history.path}\``);
+      lines.push(`- 追踪：${history.tracked} 个 · 开放 ${history.open} 个 · 本次新增 ${history.newBugs} / 复发 ${history.recurringBugs} / 未再出现 ${history.notSeenBugs}`);
+      lines.push('- 口径：未再出现只表示本次探索已完成且未复现，不等同于已修复；状态保留至再次观察或人工复核');
+      if (history.warning) lines.push(`- 提示：${history.warning}`);
+      if (history.notSeen.length > 0) {
+        lines.push('');
+        lines.push('| 指纹 | 标题 | 严重度 | 上次出现运行 | 连续未出现 |');
+        lines.push('| --- | --- | --- | --- | --- |');
+        for (const item of history.notSeen) {
+          lines.push(`| \`${item.fingerprint}\` | ${markdownCell(item.title)} | ${item.severity} | ${item.lastSeenRun} | ${item.missedRuns} |`);
+        }
+      }
+    }
+    lines.push('');
+  }
 
   return `${lines.join('\n')}\n`;
 }
@@ -803,7 +838,8 @@ export function renderMarkdown(result: RunResult): string {
   lines.push('');
   lines.push('适配器范围：统一门禁内核 + Web / API / CLI / 2D 游戏 / 3D 游戏 / 桌面 / 库 / 性能 / 嵌入式适配器。Web 与游戏走浏览器与视觉链路；API / CLI / 库 / 性能 / 嵌入式不启动浏览器，以协议、指标、请求与执行产物取证；桌面走 Windows UI Automation。视觉、控制台、截图类检查在不适用时标记为不适用。');
   lines.push('');
-  lines.push('可发布 = 确定性/协议/指标检查全过 + Web 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 界面评审无中高严重度问题且评分不冲突 + 录屏成功且无帧间异常 + 覆盖率达标 + 风险预算内 + 探索无确定性异常、无自主发现；需复核 = 基线候选、差异超阈值、视觉冲突/unknown、界面评审低分或评分冲突、录屏失败、帧间异常、比对异常、自主发现异常、混沌发现、混沌预算耗尽或执行异常、探索预算耗尽或未完成；阻断 = 断言失败、协议/指标失败、请求/执行动作失败、Web 控制台/网络错误、未编译检查项、视觉一致高严重度失败、探索确定性异常/不变式失败、覆盖率不达标、风险预算熔断、运行失败。');
+  lines.push('可发布 = 确定性/协议/指标检查全过 + Web 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 界面评审无中高严重度问题且评分不冲突 + 录屏成功且无帧间异常 + 覆盖率达标 + 风险预算内 + 探索无确定性异常、无自主发现；需复核 = 基线候选、差异超阈值、视觉冲突/unknown、界面评审低分或评分冲突、录屏失败、帧间异常、比对异常、自主发现异常、混沌发现、混沌预算耗尽或执行异常、探索预算耗尽或未完成；阻断 = 断言失败、协议/指标失败、请求/执行动作失败、Web 控制台/网络错误、未编译检查项、视觉一致高严重度失败、探索确定性异常/不变式失败、Bug 历史索引写入失败、覆盖率不达标、风险预算熔断、运行失败。');
+  lines.push('Bug 历史中的「未再出现」只表示该次探索已完成且未复现，不等于已修复；EyeGuard 不会自动把历史 Bug 标记为已修复。');
   lines.push('');
   return lines.join('\n');
 }

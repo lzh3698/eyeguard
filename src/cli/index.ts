@@ -7,12 +7,13 @@ import { runProject } from '../run.js';
 import { approveSceneBaseline } from '../baseline/approve.js';
 import { renderConsoleSummary } from '../report/summary.js';
 import { renderAdapterTable } from '../adapters/registry.js';
+import { bugHistoryPath, readBugHistory } from '../history/bugs.js';
 import { parseBudgetDuration } from '../explore/budget.js';
 import { chaosSafetyError } from '../explore/safety.js';
 import type { ExplorerBudgetConfig, RunResult } from '../types.js';
 import { ensureDir, fileExists, readJson } from '../util.js';
 
-const VERSION = '0.14.0';
+const VERSION = '0.15.0';
 
 async function guard(action: () => Promise<void>): Promise<void> {
   try {
@@ -231,8 +232,56 @@ async function main(): Promise<void> {
     });
 
   program
+    .command('bugs')
+    .description('查看跨运行 Bug 历史索引：新增、复发、未再出现与证据链')
+    .option('-c, --config <path>', '配置文件路径', 'eyguard.yaml')
+    .action(async (options: { config: string }) => {
+      await guard(async () => {
+        const config = await loadConfig(options.config);
+        const file = bugHistoryPath(config);
+        const { history, exists, warning } = await readBugHistory(file);
+        console.log(`Bug 历史索引：${file}`);
+        if (warning) console.log(`提示：${warning}`);
+        if (!exists) {
+          console.log('暂无历史记录。完成一次自主探索后会自动建立。');
+          return;
+        }
+        if (history.scopes.length === 0) {
+          console.log('索引中没有项目记录。');
+          return;
+        }
+        for (const scope of history.scopes) {
+          const current = scope.project === config.project && scope.type === config.type
+            ? '（当前项目）'
+            : '';
+          const open = scope.bugs.filter((entry) => entry.status === 'open').length;
+          const notSeen = scope.bugs.length - open;
+          console.log('');
+          console.log(`项目：${scope.project} [${scope.type}]${current}`);
+          console.log(`最后运行：${scope.lastRunId ?? '-'}（${scope.lastRunAt ?? '-'}）`);
+          console.log(`追踪：${scope.bugs.length} 个（开放 ${open} / 未再出现 ${notSeen}）`);
+          if (scope.bugs.length === 0) {
+            console.log('（没有历史 Bug）');
+            continue;
+          }
+          for (const entry of scope.bugs) {
+            const latest = entry.examples[entry.examples.length - 1];
+            const status = entry.status === 'open' ? '开放' : '未再出现';
+            console.log(
+              `- [${status}] ${entry.fingerprint} ${entry.title}（${entry.severity} / ${entry.source} / ${entry.type}）· 出现 ${entry.occurrences} 次 · 首见 ${entry.firstSeen.runId} · 最近 ${entry.lastSeen.runId}`
+              + (entry.status === 'not_seen' ? ` · 连续未出现 ${entry.missedRuns} 次` : '')
+              + (latest ? ` · 证据 ${latest.artifact}` : ''),
+            );
+          }
+        }
+        console.log('');
+        console.log('口径：未再出现只表示该次探索已完成且未复现，不等同于已修复。');
+      });
+    });
+
+  program
     .command('mcp')
-    .description('以 MCP Server（stdio）运行，供 Agent 调用 run_check/run_explore/get_report/approve_baseline/list_projects')
+    .description('以 MCP Server（stdio）运行，供 Agent 调用 run_check/run_explore/get_report/approve_baseline/list_projects/list_adapters/list_bug_history')
     .option('-c, --config <path>', '配置文件路径', 'eyeguard.yaml')
     .action(async (options: { config: string }) => {
       await guard(async () => {

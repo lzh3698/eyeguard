@@ -8,6 +8,7 @@ import type {
   ExplorerStep,
   IssueSeverity,
 } from '../types.js';
+import { bugFingerprint } from '../history/bugs.js';
 import { ensureDir, nowIso, truncate, writeJson } from '../util.js';
 import { attachActivity } from './activity.js';
 import { describeExplorerAction, executeExplorerAction } from './actions.js';
@@ -465,11 +466,13 @@ export async function buildBugs(input: BuildBugsInput): Promise<ExploreBug[]> {
       screenshot: cluster.screenshot ?? sourceStep?.screenshot ?? sourceStep?.beforeScreenshot,
       artifact: `bugs/${id}.json`,
       createdAt: nowIso(),
+      fingerprint: bugFingerprint(input.config.project, input.config.type, finding),
     };
     bugs.push(bug);
     await writeJson(path.join(bugDir, `${id}.json`), {
-      schema_version: 'eyeguard.bug/1',
+      schema_version: 'eyeguard.bug/2',
       id: bug.id,
+      fingerprint: bug.fingerprint,
       title: bug.title,
       severity: bug.severity,
       source: bug.source,
