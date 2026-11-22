@@ -13,7 +13,7 @@ import { chaosSafetyError } from '../explore/safety.js';
 import type { ExplorerBudgetConfig, RunResult } from '../types.js';
 import { ensureDir, fileExists, readJson } from '../util.js';
 
-const VERSION = '0.15.0';
+const VERSION = '0.16.0';
 
 async function guard(action: () => Promise<void>): Promise<void> {
   try {
@@ -280,8 +280,69 @@ async function main(): Promise<void> {
     });
 
   program
+    .command('causal <run_id>')
+    .description('查看跨系统因果假设：证据清单、接缝覆盖、采纳与拒绝原因')
+    .option('-c, --config <path>', '配置文件路径', 'eyguard.yaml')
+    .action(async (runId: string, options: { config: string }) => {
+      await guard(async () => {
+        const config = await loadConfig(options.config);
+        const runDir = path.resolve(config.configDir, '.eyeguard', 'runs', runId);
+        const result = await readRunResult(runDir);
+        const causal = result.causal;
+        if (!causal) {
+          console.log('本次运行未启用跨系统因果假设（config.causal.enabled=true 且配置 provider 后生效）。');
+          return;
+        }
+        const statusLabel = {
+          ran: '已完成',
+          error: '生成异常',
+          disabled: '未启用',
+          no_evidence: '无可用证据',
+        }[causal.status];
+        console.log(`跨系统因果假设：${result.project} / ${result.runId}`);
+        console.log(`状态：${statusLabel}${causal.reason ? `（${causal.reason}）` : ''}`);
+        if (causal.provider) console.log(`模型：${causal.provider.name} / ${causal.provider.model}`);
+        console.log(`证据：${causal.evidence.length} 条 · 假设：${causal.hypotheses.length} 条（有据 ${causal.hypotheses.filter((item) => item.status === 'supported').length} / 待验证 ${causal.hypotheses.filter((item) => item.status === 'unverified').length}）· 拒绝 ${causal.rejected.length} 条`);
+        const cost = causal.costUsd === undefined ? '未配置单价' : `$${causal.costUsd.toFixed(6)}`;
+        console.log(`用量：${causal.calls} 次调用（错误 ${causal.errors}）· ${causal.totalTokens} tokens · 成本 ${cost}`);
+        console.log(`接缝：${causal.seams.filter((seam) => seam.observations > 0).map((seam) => `${seam.seam}(${seam.observations} 证据 / ${seam.hypotheses} 假设)`).join('、') || '无'}`);
+        if (causal.evidence.length > 0) {
+          console.log('');
+          console.log('证据清单：');
+          for (const item of causal.evidence) {
+            console.log(`- ${item.id} [${item.bad ? '失败' : '正常'}] ${item.system}${item.scene ? ` @${item.scene}` : ''} ${item.kind}：${item.summary}`);
+            if (item.artifact) console.log(`  产物：${item.artifact}`);
+          }
+        }
+        if (causal.hypotheses.length > 0) {
+          console.log('');
+          console.log('采纳的假设：');
+          for (const item of causal.hypotheses) {
+            console.log(`- ${item.id} [${item.status === 'supported' ? '有据' : '待验证'}] ${item.title}（${item.seam} / ${item.confidence} / ${item.severity}）`);
+            console.log(`  系统：${item.systems.join('、')} · 证据：${item.evidence.join(' / ')}（失败 ${item.badEvidence}）`);
+            console.log(`  因果链：${item.cause}`);
+            if (item.prediction) console.log(`  预测：${item.prediction}`);
+          }
+        }
+        if (causal.rejected.length > 0) {
+          console.log('');
+          console.log('被拒绝的候选：');
+          for (const item of causal.rejected) {
+            console.log(`- ${item.title}（${item.seam ?? '无接缝'}）· ${item.evidence.join(' / ') || '无证据'} · ${item.reason}`);
+          }
+        }
+        if (result.artifacts.causalJson) {
+          console.log('');
+          console.log(`数据：${path.join(runDir, result.artifacts.causalJson)}`);
+        }
+        console.log('');
+        console.log('口径：有据只代表引用了失败证据，仍需人工确认因果链；有据假设只把结论压到需复核，不直接阻断。');
+      });
+    });
+
+  program
     .command('mcp')
-    .description('以 MCP Server（stdio）运行，供 Agent 调用 run_check/run_explore/get_report/approve_baseline/list_projects/list_adapters/list_bug_history')
+    .description('以 MCP Server（stdio）运行，供 Agent 调用 run_check/run_explore/get_report/approve_baseline/list_projects/list_adapters/list_bug_history/list_causal_hypotheses')
     .option('-c, --config <path>', '配置文件路径', 'eyeguard.yaml')
     .action(async (options: { config: string }) => {
       await guard(async () => {

@@ -6,6 +6,7 @@ import type {
   ApiConfig,
   BaselineConfig,
   CaptureConfig,
+  CausalConfig,
   ChaosConfig,
   ChaosStrategy,
   CheckConfig,
@@ -818,6 +819,34 @@ function parseExplorer(value: unknown, type: ProjectType): ExplorerConfig {
   };
 }
 
+function parseCausal(value: unknown): CausalConfig {
+  if (value === undefined || value === null) {
+    return {
+      enabled: false,
+      maxHypotheses: 5,
+      maxEvidence: 60,
+    };
+  }
+  const obj = asObject(value, 'causal');
+  const enabled = obj.enabled === undefined ? false : asBool(obj.enabled, 'causal.enabled');
+  const provider = obj.provider === undefined || obj.provider === null
+    ? undefined
+    : parseOpenAiProvider(obj.provider, 'causal.provider');
+  if (enabled && !provider) {
+    throw new ConfigError('causal.enabled=true 时必须配置 causal.provider（因果假设模型）');
+  }
+  return {
+    enabled,
+    provider,
+    maxHypotheses: obj.max_hypotheses === undefined
+      ? 5
+      : asInt(obj.max_hypotheses, 'causal.max_hypotheses', 1, 10),
+    maxEvidence: obj.max_evidence === undefined
+      ? 60
+      : asInt(obj.max_evidence, 'causal.max_evidence', 10, 200),
+  };
+}
+
 const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 
 function parseRequestAction(value: unknown, label: string): ActionConfig {
@@ -1298,6 +1327,7 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
   }
 
   const explorer = parseExplorer(raw.explorer, type);
+  const causal = parseCausal(raw.causal);
   if (type !== 'web') {
     const unsupported: string[] = [];
     if (explorer.enabled && type !== 'desktop') {
@@ -1437,6 +1467,7 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
     vision,
     critic,
     explorer,
+    causal,
     scenes,
     configPath,
     configDir,
@@ -1624,6 +1655,20 @@ explorer:
       max_tokens: 60000
   # provider:                 # 决策模型（OpenAI 兼容，需具备视觉能力）
   #   name: explorer-planner
+  #   kind: openai-compatible
+  #   model: openai/gpt-4o-mini
+  #   base_url: https://openrouter.ai/api/v1
+  #   api_key_env: OPENROUTER_API_KEY
+  #   timeout_ms: 60000
+  #   max_tokens: 1200
+  #   temperature: 0
+
+causal:                        # 跨系统因果假设（P3-C），默认关闭
+  enabled: false
+  max_hypotheses: 5            # 每次运行最多保留的假设数
+  max_evidence: 60             # 喂给模型的证据条目上限
+  # provider:                 # 因果假设模型（OpenAI 兼容；与 explorer.provider 独立）
+  #   name: causal-hypothesis
   #   kind: openai-compatible
   #   model: openai/gpt-4o-mini
   #   base_url: https://openrouter.ai/api/v1

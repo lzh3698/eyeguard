@@ -514,6 +514,13 @@ export interface ExplorerConfig {
   chaos: ChaosConfig;
 }
 
+export interface CausalConfig {
+  enabled: boolean;
+  provider?: VisionProviderConfig;
+  maxHypotheses: number;
+  maxEvidence: number;
+}
+
 export interface ExplorerElement {
   index: number;
   tag: string;
@@ -690,6 +697,92 @@ export interface BugHistorySummary {
     lastSeenRun: string;
     missedRuns: number;
   }>;
+}
+
+export type CausalSystem =
+  | 'ui'
+  | 'network'
+  | 'api'
+  | 'check'
+  | 'cli'
+  | 'filesystem'
+  | 'library'
+  | 'perf'
+  | 'embedded'
+  | 'fixture'
+  | 'probe'
+  | 'desktop';
+
+export type CausalSeam =
+  | 'ui_network'
+  | 'ui_state'
+  | 'api_contract'
+  | 'cli_filesystem'
+  | 'perf_metric'
+  | 'embedded_timing'
+  | 'probe_visual'
+  | 'desktop_state';
+
+export type CausalHypothesisStatus = 'supported' | 'unverified';
+
+export interface CausalObservation {
+  id: string;
+  system: CausalSystem;
+  scene?: string;
+  kind: string;
+  bad: boolean;
+  summary: string;
+  artifact?: string;
+}
+
+export interface CausalHypothesis {
+  id: string;
+  title: string;
+  seam: CausalSeam;
+  cause: string;
+  prediction?: string;
+  confidence: 'low' | 'medium' | 'high';
+  severity: IssueSeverity;
+  evidence: string[];
+  systems: CausalSystem[];
+  status: CausalHypothesisStatus;
+  badEvidence: number;
+}
+
+export interface CausalRejection {
+  title: string;
+  seam?: string;
+  evidence: string[];
+  reason: string;
+}
+
+export interface CausalSeamCoverage {
+  seam: CausalSeam;
+  label: string;
+  systems: CausalSystem[];
+  observations: number;
+  hypotheses: number;
+}
+
+export interface CausalResult {
+  enabled: boolean;
+  status: 'ran' | 'error' | 'disabled' | 'no_evidence';
+  reason?: string;
+  provider?: { name: string; model: string };
+  startedAt: string;
+  finishedAt: string;
+  durationMs: number;
+  evidence: CausalObservation[];
+  seams: CausalSeamCoverage[];
+  hypotheses: CausalHypothesis[];
+  rejected: CausalRejection[];
+  calls: number;
+  errors: number;
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  costUsd?: number;
+  verdictImpact: 'none' | 'needs_review';
 }
 
 export interface ExploreBudgetUsage {
@@ -885,6 +978,7 @@ export interface Config {
   vision: VisionConfig;
   critic: CriticConfig;
   explorer: ExplorerConfig;
+  causal: CausalConfig;
   scenes: SceneConfig[];
   configPath: string;
   configDir: string;
@@ -1287,6 +1381,12 @@ export interface RunSummary {
   bugHistoryRecurring?: number;
   bugHistoryNotSeen?: number;
   bugHistoryTracked?: number;
+  causalHypotheses: number;
+  causalSupported: number;
+  causalUnverified: number;
+  causalRejected: number;
+  causalSeamTypes: number;
+  causalCostUsd?: number;
   autonomousFindings: number;
   invariantFailures: number;
   chaosExperiments: number;
@@ -1335,6 +1435,7 @@ export interface RunArtifacts {
   configSnapshot: string;
   coverageJson: string;
   riskJson: string;
+  causalJson?: string;
   exploreDir?: string;
   stateGraphJson?: string;
   actionTracesJson?: string;
@@ -1370,6 +1471,7 @@ export interface RunResult {
   risk: RiskBudgetReport;
   explore?: ExploreResult;
   bugHistory?: BugHistorySummary;
+  causal?: CausalResult;
   environment: RunEnvironment;
   artifacts: RunArtifacts;
 }

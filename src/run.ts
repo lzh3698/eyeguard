@@ -5,6 +5,7 @@ import type {
   ActionTrace,
   BaselineInfo,
   CaptureResult,
+  CausalResult,
   CheckResult,
   CompiledCheck,
   Config,
@@ -69,6 +70,7 @@ import {
 } from './adapters/desktop.js';
 import { adapterDeclaration, getAdapter } from './adapters/registry.js';
 import { emptyBugHistorySummary, updateBugHistory } from './history/bugs.js';
+import { runCausal } from './causal/run.js';
 import { renderMarkdown } from './report/markdown.js';
 import { renderHtml } from './report/html.js';
 import {
@@ -1371,6 +1373,48 @@ export async function runProject(
     }
   }
 
+  let causal: CausalResult | undefined;
+  if (config.causal.enabled) {
+    options.onProgress?.('开始跨系统因果假设');
+    try {
+      causal = await runCausal({
+        config,
+        scenes: sceneResults,
+        explore,
+        onProgress: options.onProgress,
+      });
+    } catch (error) {
+      causal = {
+        enabled: true,
+        status: 'error',
+        reason: `因果假设内部错误：${(error as Error).message}`,
+        startedAt: nowIso(),
+        finishedAt: nowIso(),
+        durationMs: 0,
+        evidence: [],
+        seams: [],
+        hypotheses: [],
+        rejected: [],
+        calls: 0,
+        errors: 1,
+        inputTokens: 0,
+        outputTokens: 0,
+        totalTokens: 0,
+        verdictImpact: 'needs_review',
+      };
+    }
+    if (causal.status === 'error') {
+      gateReasons.push(causal.reason ?? '因果假设生成失败');
+      if (overallVerdict === 'pass') overallVerdict = 'needs_review';
+    } else if (causal.verdictImpact === 'needs_review') {
+      const supported = causal.hypotheses.filter((item) => item.status === 'supported');
+      gateReasons.push(
+        `跨系统因果假设需人工复核：${supported.map((item) => item.title).join('；')}`,
+      );
+      if (overallVerdict === 'pass') overallVerdict = 'needs_review';
+    }
+  }
+
   const summary = {
     sceneCount: sceneResults.length,
     passed: sceneResults.filter((scene) => scene.verdict === 'pass').length,
@@ -1445,6 +1489,12 @@ export async function runProject(
     bugHistoryNew: bugHistory?.newBugs ?? 0,
     bugHistoryRecurring: bugHistory?.recurringBugs ?? 0,
     bugHistoryNotSeen: bugHistory?.notSeenBugs ?? 0,
+    causalHypotheses: causal?.hypotheses.length ?? 0,
+    causalSupported: causal?.hypotheses.filter((item) => item.status === 'supported').length ?? 0,
+    causalUnverified: causal?.hypotheses.filter((item) => item.status === 'unverified').length ?? 0,
+    causalRejected: causal?.rejected.length ?? 0,
+    causalSeamTypes: causal ? new Set(causal.hypotheses.map((item) => item.seam)).size : 0,
+    causalCostUsd: causal?.costUsd,
     autonomousFindings: explore
       ? explore.findings.filter((finding) => finding.source === 'autonomous').length
       : 0,
@@ -1572,7 +1622,7 @@ export async function runProject(
   }
 
   const result: RunResult = {
-    schemaVersion: 'eyeguard.p2-adapters/6',
+    schemaVersion: 'eyeguard.p2-adapters/7',
     runId,
     project: config.project,
     type: config.type,
@@ -1589,6 +1639,7 @@ export async function runProject(
     risk,
     explore,
     bugHistory,
+    causal,
     environment: {
       node: process.version,
       platform: `${process.platform}-${process.arch}`,
@@ -1604,6 +1655,7 @@ export async function runProject(
       coverageJson: 'coverage.json',
       riskJson: 'risk.json',
       ...(config.critic.enabled ? { criticJson: 'critic.json' } : {}),
+      ...(causal ? { causalJson: 'causal.json' } : {}),
       ...(sceneResults.some((scene) => scene.recording?.video) || explore?.recording?.video
         ? {
           videos: [
@@ -1669,6 +1721,35 @@ export async function runProject(
   await writeJson(path.join(runDir, 'result.json'), result);
   await writeJson(path.join(runDir, 'coverage.json'), coverage);
   await writeJson(path.join(runDir, 'risk.json'), risk);
+  if (causal) {
+    await writeJson(path.join(runDir, 'causal.json'), {
+      schema_version: 'eyeguard.causal/1',
+      run_id: runId,
+      generated_at: nowIso(),
+      status: causal.status,
+      reason: causal.reason ?? null,
+      provider: causal.provider ?? null,
+      evidence: causal.evidence,
+      seams: causal.seams.map((seam) => ({
+        seam: seam.seam,
+        label: seam.label,
+        systems: seam.systems,
+        observations: seam.observations,
+        hypotheses: seam.hypotheses,
+      })),
+      hypotheses: causal.hypotheses,
+      rejected: causal.rejected,
+      usage: {
+        calls: causal.calls,
+        errors: causal.errors,
+        input_tokens: causal.inputTokens,
+        output_tokens: causal.outputTokens,
+        total_tokens: causal.totalTokens,
+        cost_usd: causal.costUsd ?? null,
+      },
+      verdict_impact: causal.verdictImpact,
+    });
+  }
   if (config.critic.enabled) {
     const criticScenes = sceneResults.flatMap((scene) =>
       scene.critic ? [{ scene: scene.name, ...scene.critic }] : []);

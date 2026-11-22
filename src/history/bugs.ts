@@ -18,7 +18,7 @@ const MAX_EXAMPLES = 5;
 const MAX_NOT_SEEN = 10;
 
 export function bugHistoryPath(config: Config): string {
-  return path.join(config.configDir, '.eyguard', 'bug-history.json');
+  return path.join(config.configDir, '.eyeguard', 'bug-history.json');
 }
 
 export function bugFingerprint(

@@ -109,6 +109,28 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
       }
     }
   }
+  const causal = result.causal;
+  if (causal) {
+    const causalStatus = {
+      ran: '完成',
+      error: '生成异常',
+      disabled: '未启用',
+      no_evidence: '无可用证据',
+    }[causal.status];
+    const cost = causal.costUsd === undefined ? '未配置单价' : `$${causal.costUsd.toFixed(6)}`;
+    lines.push(
+      `因果假设：${causalStatus} · 证据 ${causal.evidence.length} 条 · 假设 ${causal.hypotheses.length} 条（有据 ${result.summary.causalSupported} / 待验证 ${result.summary.causalUnverified} / 拒绝 ${causal.rejected.length}）· 接缝 ${result.summary.causalSeamTypes} 类 · 调用 ${causal.calls}（错误 ${causal.errors}）· ${causal.totalTokens} tokens · 成本 ${cost}`,
+    );
+    for (const item of causal.hypotheses.filter((hypothesis) => hypothesis.status === 'supported').slice(0, 3)) {
+      lines.push(`有据假设：${item.title}（${item.seam}：${item.evidence.join(' / ')}）`);
+    }
+    if (causal.status === 'error' || causal.status === 'no_evidence') {
+      lines.push(`因果提示：${causal.reason ?? '无可用证据'}`);
+    }
+    if (result.artifacts.causalJson) {
+      lines.push(`因果产物：${path.join(runDir, result.artifacts.causalJson)}`);
+    }
+  }
   if (result.vision.enabled || result.summary.visionChecks > 0) {
     const cost = result.vision.costUsd === undefined ? '未配置单价' : `$${result.vision.costUsd.toFixed(6)}`;
     lines.push(

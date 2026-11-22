@@ -13,7 +13,7 @@ import { bugHistoryPath, readBugHistory } from '../history/bugs.js';
 import type { Config, ExplorerBudgetConfig, RunResult } from '../types.js';
 import { fileExists, truncate } from '../util.js';
 
-const VERSION = '0.15.0';
+const VERSION = '0.16.0';
 
 function toolText(payload: unknown): { content: Array<{ type: 'text'; text: string }> } {
   return { content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }] };
@@ -327,10 +327,53 @@ function summarizeRun(result: RunResult, runDir: string): Record<string, unknown
           })),
         }
       : null,
+    causal: result.causal
+      ? {
+          enabled: result.causal.enabled,
+          status: result.causal.status,
+          reason: result.causal.reason ?? null,
+          provider: result.causal.provider ?? null,
+          evidence: result.causal.evidence.length,
+          seams: result.causal.seams.map((seam) => ({
+            seam: seam.seam,
+            label: seam.label,
+            systems: seam.systems,
+            observations: seam.observations,
+            hypotheses: seam.hypotheses,
+          })),
+          hypotheses: result.causal.hypotheses.map((item) => ({
+            id: item.id,
+            title: item.title,
+            seam: item.seam,
+            status: item.status,
+            confidence: item.confidence,
+            severity: item.severity,
+            systems: item.systems,
+            evidence: item.evidence,
+            bad_evidence: item.badEvidence,
+            cause: truncate(item.cause, 500),
+            prediction: item.prediction ?? null,
+          })),
+          rejected: result.causal.rejected.map((item) => ({
+            title: item.title,
+            seam: item.seam ?? null,
+            evidence: item.evidence,
+            reason: item.reason,
+          })),
+          calls: result.causal.calls,
+          errors: result.causal.errors,
+          tokens: result.causal.totalTokens,
+          cost_usd: result.causal.costUsd ?? null,
+          verdict_impact: result.causal.verdictImpact,
+        }
+      : null,
     artifacts: {
       report_html: path.join(runDir, 'report.html'),
       report_md: path.join(runDir, 'report.md'),
       result_json: path.join(runDir, 'result.json'),
+      ...(result.artifacts.causalJson
+        ? { causal_json: path.join(runDir, result.artifacts.causalJson) }
+        : {}),
       ...(result.artifacts.criticJson
         ? { critic_json: path.join(runDir, 'critic.json') }
         : {}),
@@ -532,6 +575,79 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
   );
 
   server.registerTool(
+    'list_causal_hypotheses',
+    {
+      title: '查看跨系统因果假设',
+      description: '按 run_id 返回证据清单、接缝覆盖、采纳的因果假设（有据/待验证）与被拒绝候选。有据只代表引用了失败证据，仍需人工确认因果链；有据假设只进需复核。',
+      inputSchema: {
+        run_id: z.string().describe('运行 ID（eyeguard list 可查看）'),
+      },
+    },
+    async ({ run_id }) => {
+      try {
+        const { result, runDir } = await readRunResult(defaultConfig, run_id);
+        const causal = result.causal;
+        if (!causal) {
+          return toolText({
+            run_id,
+            enabled: false,
+            note: '本次运行未启用跨系统因果假设（可在 eyeguard.yaml 配置 causal.enabled=true 与 causal.provider）。',
+          });
+        }
+        return toolText({
+          run_id,
+          project: result.project,
+          verdict: result.verdict,
+          status: causal.status,
+          reason: causal.reason ?? null,
+          provider: causal.provider ?? null,
+          evidence: causal.evidence.map((item) => ({
+            id: item.id,
+            system: item.system,
+            scene: item.scene ?? null,
+            kind: item.kind,
+            bad: item.bad,
+            summary: truncate(item.summary, 300),
+            artifact: item.artifact ? path.join(runDir, item.artifact) : null,
+          })),
+          seams: causal.seams.map((seam) => ({
+            seam: seam.seam,
+            label: seam.label,
+            systems: seam.systems,
+            observations: seam.observations,
+            hypotheses: seam.hypotheses,
+          })),
+          hypotheses: causal.hypotheses.map((item) => ({
+            id: item.id,
+            title: item.title,
+            seam: item.seam,
+            status: item.status,
+            confidence: item.confidence,
+            severity: item.severity,
+            systems: item.systems,
+            evidence: item.evidence,
+            bad_evidence: item.badEvidence,
+            cause: truncate(item.cause, 500),
+            prediction: item.prediction ?? null,
+          })),
+          rejected: causal.rejected,
+          usage: {
+            calls: causal.calls,
+            errors: causal.errors,
+            total_tokens: causal.totalTokens,
+            cost_usd: causal.costUsd ?? null,
+          },
+          verdict_impact: causal.verdictImpact,
+          artifact: result.artifacts.causalJson ? path.join(runDir, result.artifacts.causalJson) : null,
+          note: '有据只代表引用了失败证据，仍需人工确认因果链；EyeGuard 不自动归因，也不会据此直接阻断。',
+        });
+      } catch (error) {
+        return toolError(error);
+      }
+    },
+  );
+
+  server.registerTool(
     'approve_baseline',
     {
       title: '人工批准基线',
@@ -625,6 +741,15 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
             chaos_enabled: defaultConfig.explorer.chaos.enabled,
             chaos_strategies: defaultConfig.explorer.chaos.strategies,
             chaos_budget: defaultConfig.explorer.chaos.enabled ? defaultConfig.explorer.chaos.budget : null,
+            causal_enabled: defaultConfig.causal.enabled,
+            causal_provider: defaultConfig.causal.provider
+              ? {
+                  name: defaultConfig.causal.provider.name,
+                  model: defaultConfig.causal.provider.model,
+                  max_hypotheses: defaultConfig.causal.maxHypotheses,
+                  max_evidence: defaultConfig.causal.maxEvidence,
+                }
+              : null,
             record_video: defaultConfig.record.video,
             record_keyframes: defaultConfig.record.keyframes,
             engine: {

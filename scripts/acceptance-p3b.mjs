@@ -11,7 +11,7 @@ const cli = path.join(root, 'dist', 'cli', 'index.js');
 const mockServer = path.join(root, 'scripts', 'mock-explorer-server.mjs');
 const tempDir = path.join(root, '.tmp', 'acceptance-p3b');
 const configPath = path.join(tempDir, 'eyeguard.yaml');
-const historyPath = path.join(tempDir, '.eyguard', 'bug-history.json');
+const historyPath = path.join(tempDir, '.eyeguard', 'bug-history.json');
 const sitePort = 5331;
 const siteUrl = `http://127.0.0.1:${sitePort}`;
 const mockPort = 5332;
@@ -214,7 +214,7 @@ function checkBasics(label, run, expected) {
   const { result, proc } = run;
   record(`${label} 退出码`, proc.status === expected.exit, `实际 ${proc.status}`);
   record(`${label} 总结论`, result.verdict === expected.verdict, result.verdict);
-  record(`${label} result schema`, result.schemaVersion === 'eyeguard.p2-adapters/6', String(result.schemaVersion));
+  record(`${label} result schema`, result.schemaVersion === 'eyeguard.p2-adapters/7', String(result.schemaVersion));
   record(`${label} 探索状态`, result.explore?.status === expected.status, String(result.explore?.status));
   return true;
 }
@@ -365,7 +365,7 @@ async function scenarioBudgetDoesNotMarkFixed(happyRun) {
 
 async function scenarioCli(first) {
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', String(version.stdout).trim() === '0.15.0', String(version.stdout).trim());
+  record('CLI 版本', String(version.stdout).trim() === '0.16.0', String(version.stdout).trim());
   const proc = runCli(['bugs', '--config', configPath], 60000);
   const text = `${proc.stdout ?? ''}\n${proc.stderr ?? ''}`;
   record('CLI bugs 退出码', proc.status === 0, String(proc.status));
@@ -390,11 +390,11 @@ async function scenarioCorrupt(first) {
     && history?.open === 1
     && history?.newBugs === 1
     && String(history?.warning ?? '').includes('已另存为'), JSON.stringify(history));
-  const entries = await readdir(path.join(tempDir, '.eyguard'));
+  const entries = await readdir(path.join(tempDir, '.eyeguard'));
   const backups = entries.filter((name) => name.startsWith('bug-history.json.corrupt-'));
   record('corrupt 损坏文件留证', backups.length === 1, backups.join(', '));
   if (backups.length === 1) {
-    const backup = await readFile(path.join(tempDir, '.eyguard', backups[0]), 'utf8');
+    const backup = await readFile(path.join(tempDir, '.eyeguard', backups[0]), 'utf8');
     record('corrupt 备份内容保留', backup.includes('BROKEN'), backup.slice(0, 80));
   }
   const rebuilt = await readHistory();

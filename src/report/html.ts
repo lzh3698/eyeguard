@@ -9,6 +9,7 @@ import type {
 } from '../types.js';
 import path from 'node:path';
 import { escapeHtml, formatPercent, truncate, verdictLabel } from '../util.js';
+import { SEAM_LABELS, systemLabel } from '../causal/evidence.js';
 
 const STATUS_LABEL: Record<CheckStatus, string> = {
   pass: '通过',
@@ -753,6 +754,106 @@ function renderExplore(result: RunResult): string {
   </section>`;
 }
 
+const CAUSAL_STATUS_LABEL: Record<string, string> = {
+  ran: '已完成',
+  error: '生成异常',
+  disabled: '未启用',
+  no_evidence: '无可用证据',
+};
+
+function renderCausal(result: RunResult): string {
+  const causal = result.causal;
+  if (!causal) return '';
+  const statusClass = causal.status === 'ran' ? 'ok' : causal.status === 'error' ? 'bad' : 'warn';
+  const supported = causal.hypotheses.filter((item) => item.status === 'supported').length;
+  const unverified = causal.hypotheses.length - supported;
+
+  const evidenceRows = causal.evidence.length > 0
+    ? causal.evidence.map((item) => `
+      <tr class="${item.bad ? 'failed' : ''}">
+        <td class="mono">${escapeHtml(item.id)}</td>
+        <td>${escapeHtml(systemLabel(item.system))}</td>
+        <td>${escapeHtml(item.scene ?? '-')}</td>
+        <td>${escapeHtml(item.kind)}</td>
+        <td><span class="chip ${item.bad ? 'bad' : 'ok'}">${item.bad ? '失败' : '正常'}</span></td>
+        <td>${escapeHtml(truncate(item.summary, 200))}${item.artifact ? `<div class="detail"><code>${escapeHtml(item.artifact)}</code></div>` : ''}</td>
+      </tr>`).join('')
+    : '<tr><td colspan="6" class="muted">没有收集到证据。</td></tr>';
+
+  const seamRows = causal.seams.length > 0
+    ? causal.seams.map((seam) => `
+      <tr>
+        <td class="mono">${escapeHtml(seam.seam)}</td>
+        <td>${escapeHtml(seam.label)}</td>
+        <td>${escapeHtml(seam.systems.map((system) => systemLabel(system)).join('、') || '-')}</td>
+        <td>${seam.observations}</td>
+        <td>${seam.hypotheses}</td>
+      </tr>`).join('')
+    : '<tr><td colspan="5" class="muted">没有可用接缝。</td></tr>';
+
+  const hypothesisCards = causal.hypotheses.length > 0
+    ? `<div class="bugs">${causal.hypotheses.map((item) => `
+      <article class="bug ${SEVERITY_CLASS[item.severity]}">
+        <header class="bug-head">
+          <div><span class="mono">${escapeHtml(item.id)}</span> <b>${escapeHtml(item.title)}</b></div>
+          <span class="chip ${item.status === 'supported' ? 'warn' : ''}">${item.status === 'supported' ? '有据' : '待验证'}</span>
+        </header>
+        <p class="bug-desc">${escapeHtml(item.cause)}</p>
+        <div class="bug-meta">
+          <span>接缝：${escapeHtml(SEAM_LABELS[item.seam] ?? item.seam)}（<span class="mono">${escapeHtml(item.seam)}</span>）</span>
+          <span>置信度：${escapeHtml(item.confidence)} · 严重度：<span class="chip ${SEVERITY_CLASS[item.severity]}">${SEVERITY_LABEL[item.severity]}</span></span>
+          <span>系统：${escapeHtml(item.systems.map((system) => systemLabel(system)).join('、'))}</span>
+          <span>证据：${escapeHtml(item.evidence.join(' / '))}（失败 ${item.badEvidence}）</span>
+          ${item.prediction ? `<span>预测：${escapeHtml(item.prediction)}</span>` : ''}
+        </div>
+      </article>`).join('')}</div>`
+    : '<p class="muted">本次没有采纳任何因果假设。</p>';
+
+  const rejectedRows = causal.rejected.length > 0
+    ? causal.rejected.map((item) => `
+      <tr>
+        <td>${escapeHtml(item.title)}</td>
+        <td class="mono">${escapeHtml(item.seam ?? '-')}</td>
+        <td>${escapeHtml(item.evidence.join(' / ') || '-')}</td>
+        <td>${escapeHtml(item.reason)}</td>
+      </tr>`).join('')
+    : '';
+
+  return `
+  <section class="explore">
+    <header class="explore-head">
+      <div>
+        <h2>跨系统因果假设 <span class="chip ${statusClass}">${escapeHtml(CAUSAL_STATUS_LABEL[causal.status] ?? causal.status)}</span></h2>
+        <p class="muted">${causal.provider ? `${escapeHtml(causal.provider.name)} / ${escapeHtml(causal.provider.model)} · ` : ''}${escapeHtml(causal.reason ?? '证据编号与接缝系统均经内核校验')}</p>
+      </div>
+    </header>
+    <div class="explore-facts">
+      <div><span class="label">证据</span><span>${causal.evidence.length} 条 · 候选接缝 ${causal.seams.filter((seam) => seam.observations > 0).length} 类</span></div>
+      <div><span class="label">假设</span><span>采纳 ${causal.hypotheses.length} 条（有据 ${supported} / 待验证 ${unverified}）· 拒绝 ${causal.rejected.length} 条 · 覆盖接缝 ${result.summary.causalSeamTypes} 类</span></div>
+      <div><span class="label">用量</span><span>${causal.calls} 次调用（错误 ${causal.errors}）· ${causal.totalTokens} tokens · ${formatCost(causal.costUsd)}</span></div>
+      <div><span class="label">结论</span><span>有据假设与生成异常只进「需复核」，不直接阻断；待验证假设只作线索</span></div>
+      ${result.artifacts.causalJson ? `<div><span class="label">产物</span><span><code>${escapeHtml(result.artifacts.causalJson)}</code></span></div>` : ''}
+    </div>
+    <h3>证据清单</h3>
+    <table class="checks">
+      <thead><tr><th>ID</th><th>系统</th><th>场景</th><th>类型</th><th>状态</th><th>摘要</th></tr></thead>
+      <tbody>${evidenceRows}</tbody>
+    </table>
+    <h3>接缝覆盖</h3>
+    <table class="checks">
+      <thead><tr><th>接缝</th><th>名称</th><th>涉及系统</th><th>证据</th><th>假设</th></tr></thead>
+      <tbody>${seamRows}</tbody>
+    </table>
+    <h3>假设</h3>
+    ${hypothesisCards}
+    ${rejectedRows ? `<h3>被拒绝的候选</h3>
+    <table class="checks">
+      <thead><tr><th>标题</th><th>接缝</th><th>引用证据</th><th>拒绝原因</th></tr></thead>
+      <tbody>${rejectedRows}</tbody>
+    </table>` : ''}
+  </section>`;
+}
+
 function renderScene(scene: SceneResult, isVisual: boolean, projectType: string): string {
   const reasons = scene.reasons.length > 0
     ? `<ul class="reasons">${scene.reasons.map((reason) => `<li>${escapeHtml(reason)}</li>`).join('')}</ul>`
@@ -908,6 +1009,13 @@ export function renderHtml(result: RunResult): string {
         hint: '混沌发现最高需复核',
       });
     }
+  }
+  if (result.causal) {
+    stats.push({
+      label: '因果假设',
+      value: `${result.summary.causalSupported} 有据 / ${result.summary.causalUnverified} 待验证`,
+      hint: `${result.summary.causalSeamTypes} 类接缝 · 拒绝 ${result.summary.causalRejected}`,
+    });
   }
   const statCards = stats.map((stat) => `
     <div class="stat">
@@ -1086,14 +1194,16 @@ footer p{margin:6px 0}
   ${renderGates(result)}
   ${reasons}
   ${renderExplore(result)}
+  ${renderCausal(result)}
   ${sceneHtml}
 </main>
 <footer>
   <div class="wrap">
     <p>适配器范围：统一门禁内核 + Web / API / CLI / 2D 游戏 / 3D 游戏 / 桌面 / 库 / 性能 / 嵌入式适配器。Web 与游戏走浏览器与视觉链路；API / CLI / 库 / 性能 / 嵌入式不启动浏览器，以协议、指标、请求与执行产物取证；桌面走 Windows UI Automation。视觉、控制台、截图类检查在不适用时标记为不适用。</p>
     <p>可发布 = 确定性/协议/指标检查全过 + Web 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 界面评审无中高严重度问题且评分不冲突 + 录屏成功且无帧间异常 + 引擎探针检查全过且 2D/3D 游历无异常 + 覆盖率达标 + 风险预算内 + 自主探索无确定性/不变式问题且未超预算。</p>
-    <p>需复核 = 候选基线、差异超阈值、视觉冲突/unknown、界面评审低分或评分冲突、录屏失败、帧间异常、2D/3D 游历未完成、比对异常、自主发现、混沌发现、混沌/探索预算耗尽或执行异常；阻断 = 断言失败、协议/指标失败、请求/执行动作失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、2D/3D 游历卡地形/穿墙/出界/坠落/偏离网格/航点不可走、探索确定性/不变式问题、Bug 历史索引写入失败、覆盖率不达标、风险预算熔断、运行失败。</p>
+    <p>需复核 = 候选基线、差异超阈值、视觉冲突/unknown、界面评审低分或评分冲突、录屏失败、帧间异常、2D/3D 游历未完成、比对异常、自主发现、混沌发现、混沌/探索预算耗尽或执行异常、跨系统因果假设有据或生成异常；阻断 = 断言失败、协议/指标失败、请求/执行动作失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、2D/3D 游历卡地形/穿墙/出界/坠落/偏离网格/航点不可走、探索确定性/不变式问题、Bug 历史索引写入失败、覆盖率不达标、风险预算熔断、运行失败。</p>
     <p>Bug 历史中的「未再出现」只表示该次探索已完成且未复现，不等于已修复；EyeGuard 不会自动把历史 Bug 标记为已修复。</p>
+    <p>跨系统因果假设由模型生成、经证据编号与接缝系统校验；「有据」只代表引用了失败证据，仍需人工确认因果链，EyeGuard 不自动归因。</p>
     <p>视觉模型只做筛查，不参与主观审美终审；报告中的「人工」项需人工终审。</p>
   </div>
 </footer>

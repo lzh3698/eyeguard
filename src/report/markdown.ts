@@ -6,6 +6,7 @@ import type {
   VisionVerdict,
 } from '../types.js';
 import { formatPercent, truncate, verdictLabel } from '../util.js';
+import { SEAM_LABELS, systemLabel } from '../causal/evidence.js';
 
 const CHECK_STATUS_LABEL: Record<CheckStatus, string> = {
   pass: '通过',
@@ -599,6 +600,85 @@ function renderExplore(result: RunResult): string {
   return `${lines.join('\n')}\n`;
 }
 
+const CAUSAL_STATUS_LABEL: Record<string, string> = {
+  ran: '已完成',
+  error: '生成异常',
+  disabled: '未启用',
+  no_evidence: '无可用证据',
+};
+
+function renderCausal(result: RunResult): string {
+  const causal = result.causal;
+  if (!causal) return '';
+  const lines: string[] = [];
+  lines.push('## 跨系统因果假设');
+  lines.push('');
+  lines.push(`- 状态：${CAUSAL_STATUS_LABEL[causal.status] ?? causal.status}${causal.reason ? `（${causal.reason}）` : ''}`);
+  if (causal.provider) lines.push(`- 模型：${causal.provider.name} / ${causal.provider.model}`);
+  lines.push(`- 证据：${causal.evidence.length} 条 · 候选接缝 ${causal.seams.filter((seam) => seam.observations > 0).length} 类`);
+  const supported = causal.hypotheses.filter((item) => item.status === 'supported').length;
+  const unverified = causal.hypotheses.length - supported;
+  lines.push(`- 假设：采纳 ${causal.hypotheses.length} 条（有据 ${supported} / 待验证 ${unverified}）· 拒绝 ${causal.rejected.length} 条 · 覆盖接缝 ${result.summary.causalSeamTypes} 类`);
+  lines.push(`- 用量：${causal.calls} 次调用（错误 ${causal.errors}）· ${causal.totalTokens} tokens · 成本 ${formatCost(causal.costUsd)}`);
+  lines.push(`- 结论下限：有据假设与生成异常只把结论压到「需复核」，不会直接阻断；待验证假设只作线索`);
+  if (causal.evidence.length > 0) {
+    lines.push('');
+    lines.push('### 证据清单');
+    lines.push('');
+    lines.push('| ID | 系统 | 场景 | 类型 | 状态 | 摘要 | 产物 |');
+    lines.push('| --- | --- | --- | --- | --- | --- | --- |');
+    for (const item of causal.evidence) {
+      lines.push(
+        `| ${item.id} | ${systemLabel(item.system)} | ${markdownCell(item.scene ?? '-')} | ${markdownCell(item.kind)} | ${item.bad ? '失败' : '正常'} | ${markdownCell(truncate(item.summary, 160))} | ${item.artifact ? `\`${item.artifact}\`` : '-'} |`,
+      );
+    }
+  }
+  if (causal.seams.length > 0) {
+    lines.push('');
+    lines.push('### 接缝覆盖');
+    lines.push('');
+    lines.push('| 接缝 | 名称 | 涉及系统 | 证据 | 假设 |');
+    lines.push('| --- | --- | --- | --- | --- |');
+    for (const seam of causal.seams) {
+      lines.push(
+        `| ${seam.seam} | ${markdownCell(seam.label)} | ${seam.systems.map((system) => systemLabel(system)).join('、') || '-'} | ${seam.observations} | ${seam.hypotheses} |`,
+      );
+    }
+  }
+  lines.push('');
+  lines.push('### 假设');
+  lines.push('');
+  if (causal.hypotheses.length === 0) {
+    lines.push('（本次没有采纳任何因果假设）');
+  } else {
+    lines.push('| ID | 标题 | 接缝 | 状态 | 置信度 | 严重度 | 系统 | 证据 | 因果链 | 预测 |');
+    lines.push('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+    for (const item of causal.hypotheses) {
+      lines.push(
+        `| ${item.id} | ${markdownCell(item.title)} | ${SEAM_LABELS[item.seam] ?? item.seam} | ${item.status === 'supported' ? `有据（失败证据 ${item.badEvidence}）` : '待验证'} | ${item.confidence} | ${item.severity} | ${item.systems.map((system) => systemLabel(system)).join('、')} | ${item.evidence.join(' / ')} | ${markdownCell(truncate(item.cause, 240))} | ${markdownCell(truncate(item.prediction ?? '-', 160))} |`,
+      );
+    }
+  }
+  if (causal.rejected.length > 0) {
+    lines.push('');
+    lines.push('### 被拒绝的候选');
+    lines.push('');
+    lines.push('| 标题 | 接缝 | 引用证据 | 拒绝原因 |');
+    lines.push('| --- | --- | --- | --- |');
+    for (const item of causal.rejected) {
+      lines.push(
+        `| ${markdownCell(item.title)} | ${markdownCell(item.seam ?? '-')} | ${item.evidence.join(' / ') || '-'} | ${markdownCell(item.reason)} |`,
+      );
+    }
+  }
+  lines.push('');
+  if (result.artifacts.causalJson) {
+    lines.push(`数据：\`${result.artifacts.causalJson}\``);
+    lines.push('');
+  }
+  return lines.join('\n');
+}
+
 function renderRecordingAndTemporal(scene: SceneResult): string {
   const lines: string[] = [];
   if (scene.recording) {
@@ -736,6 +816,12 @@ export function renderMarkdown(result: RunResult): string {
       lines.push(`- 混沌探索：${result.summary.chaosExperiments} 个实验 / ${result.summary.chaosFindings} 个发现（最高需复核）`);
     }
   }
+  if (result.causal) {
+    const causal = result.causal;
+    lines.push(
+      `- 跨系统因果假设：${CAUSAL_STATUS_LABEL[causal.status] ?? causal.status} / 证据 ${causal.evidence.length} 条 / 假设 ${causal.hypotheses.length} 条（有据 ${result.summary.causalSupported}，待验证 ${result.summary.causalUnverified}）/ 拒绝 ${causal.rejected.length} 条 / 接缝 ${result.summary.causalSeamTypes} 类（有据假设最高需复核）`,
+    );
+  }
   lines.push('');
 
   if (result.reasons.length > 0) {
@@ -748,6 +834,8 @@ export function renderMarkdown(result: RunResult): string {
   lines.push(renderGates(result));
   const exploreSection = renderExplore(result);
   if (exploreSection) lines.push(exploreSection);
+  const causalSection = renderCausal(result);
+  if (causalSection) lines.push(causalSection);
   lines.push('## 场景详情');
   lines.push('');
   const isVisual = result.type === 'web'
@@ -838,8 +926,9 @@ export function renderMarkdown(result: RunResult): string {
   lines.push('');
   lines.push('适配器范围：统一门禁内核 + Web / API / CLI / 2D 游戏 / 3D 游戏 / 桌面 / 库 / 性能 / 嵌入式适配器。Web 与游戏走浏览器与视觉链路；API / CLI / 库 / 性能 / 嵌入式不启动浏览器，以协议、指标、请求与执行产物取证；桌面走 Windows UI Automation。视觉、控制台、截图类检查在不适用时标记为不适用。');
   lines.push('');
-  lines.push('可发布 = 确定性/协议/指标检查全过 + Web 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 界面评审无中高严重度问题且评分不冲突 + 录屏成功且无帧间异常 + 覆盖率达标 + 风险预算内 + 探索无确定性异常、无自主发现；需复核 = 基线候选、差异超阈值、视觉冲突/unknown、界面评审低分或评分冲突、录屏失败、帧间异常、比对异常、自主发现异常、混沌发现、混沌预算耗尽或执行异常、探索预算耗尽或未完成；阻断 = 断言失败、协议/指标失败、请求/执行动作失败、Web 控制台/网络错误、未编译检查项、视觉一致高严重度失败、探索确定性异常/不变式失败、Bug 历史索引写入失败、覆盖率不达标、风险预算熔断、运行失败。');
+  lines.push('可发布 = 确定性/协议/指标检查全过 + Web 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 界面评审无中高严重度问题且评分不冲突 + 录屏成功且无帧间异常 + 覆盖率达标 + 风险预算内 + 探索无确定性异常、无自主发现 + 因果假设无有据项；需复核 = 基线候选、差异超阈值、视觉冲突/unknown、界面评审低分或评分冲突、录屏失败、帧间异常、比对异常、自主发现异常、混沌发现、混沌预算耗尽或执行异常、探索预算耗尽或未完成、跨系统因果假设有据或生成异常；阻断 = 断言失败、协议/指标失败、请求/执行动作失败、Web 控制台/网络错误、未编译检查项、视觉一致高严重度失败、探索确定性异常/不变式失败、Bug 历史索引写入失败、覆盖率不达标、风险预算熔断、运行失败。');
   lines.push('Bug 历史中的「未再出现」只表示该次探索已完成且未复现，不等于已修复；EyeGuard 不会自动把历史 Bug 标记为已修复。');
+  lines.push('跨系统因果假设由模型生成、经证据编号与接缝系统校验；「有据」只代表引用了失败证据，仍需人工确认因果链，EyeGuard 不自动归因。');
   lines.push('');
   return lines.join('\n');
 }
