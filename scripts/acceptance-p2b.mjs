@@ -412,7 +412,7 @@ async function scenarioMcp() {
     ]);
     const tools = await client.listTools();
     const names = tools.tools.map((tool) => tool.name).sort();
-    record('MCP 工具清单', names.join(',') === 'approve_baseline,get_report,list_adapters,list_bug_history,list_causal_hypotheses,list_projects,run_check,run_explore',
+    record('MCP 工具清单', names.join(',') === 'approve_baseline,baseline_impact,get_report,list_adapters,list_baselines,list_bug_history,list_causal_hypotheses,list_projects,run_check,run_explore',
       names.join(','));
 
     const response = await client.callTool(

@@ -1061,12 +1061,21 @@ export interface DiffResult {
 
 export type BaselineStatus = 'approved' | 'candidate' | 'missing' | 'mismatch' | 'not_applicable';
 
+export interface BaselineDriftInfo {
+  status: 'ok' | 'watch' | 'alert';
+  consecutive: number;
+  alertRuns: number;
+  threshold: number;
+  ratios: number[];
+}
+
 export interface BaselineInfo {
   status: BaselineStatus;
   approvedAt?: string;
   approvedBy?: string;
   runId?: string;
   viewport?: [number, number];
+  drift?: BaselineDriftInfo;
   message?: string;
 }
 

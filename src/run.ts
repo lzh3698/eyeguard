@@ -37,6 +37,7 @@ import {
   installBaseline,
   readBaselineMeta,
 } from './baseline/store.js';
+import { evaluateSceneDrift } from './baseline/governance.js';
 import { startProjectServer, type ServerHandle } from './runner/start-command.js';
 import { executeAction, describeAction } from './runner/actions.js';
 import { combineVerdicts, evaluateSceneVerdict } from './verdict/engine.js';
@@ -80,6 +81,7 @@ import {
   nowIso,
   relativeTo,
   safeSegment,
+  sha256File,
   truncate,
   verdictLabel,
   writeJson,
@@ -1047,13 +1049,25 @@ async function evaluateBaselineAndDiff(
       message: `基线分辨率 ${meta.viewport[0]}x${meta.viewport[1]} 与当前视口 ${viewport[0]}x${viewport[1]} 不一致`,
     };
   } else {
-    baselineInfo = {
-      status: 'approved',
-      approvedAt: meta.approvedAt,
-      approvedBy: meta.approvedBy,
-      runId: meta.runId,
-      viewport: meta.viewport,
-    };
+    const actualSha = meta.sha256 ? await sha256File(baselineAbs) : '';
+    if (meta.sha256 && actualSha !== meta.sha256) {
+      baselineInfo = {
+        status: 'mismatch',
+        approvedAt: meta.approvedAt,
+        approvedBy: meta.approvedBy,
+        runId: meta.runId,
+        viewport: meta.viewport,
+        message: `基线文件哈希与审批记录不一致（记录 ${meta.sha256.slice(0, 12)}…，实际 ${actualSha.slice(0, 12)}…），可能被外部修改；请重新批准基线`,
+      };
+    } else {
+      baselineInfo = {
+        status: 'approved',
+        approvedAt: meta.approvedAt,
+        approvedBy: meta.approvedBy,
+        runId: meta.runId,
+        viewport: meta.viewport,
+      };
+    }
   }
 
   try {
@@ -1064,8 +1078,9 @@ async function evaluateBaselineAndDiff(
       pixelmatchThreshold: config.diff.pixelmatchThreshold,
       ignoreRegions: config.diff.ignoreRegions,
     });
+    const drift = await evaluateSceneDrift(config, sceneName, runId);
     return {
-      baseline: baselineInfo,
+      baseline: { ...baselineInfo, drift },
       diff: {
         status: 'compared',
         threshold,

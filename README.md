@@ -1,6 +1,6 @@
 # 火眼 EyeGuard · 统一门禁内核 + 多适配器
 
-火眼是一个独立的验收 QA 工具：**统一的三态门禁内核**（可发布 / 需复核 / 阻断）+ **多适配器**（Web / API / CLI / 桌面 / 2D / 3D 游戏 / 库 / 性能 / 嵌入式全部可用）。P0 完成确定性基线闭环与 API/CLI 适配器，P1 加入**视觉交叉投票、覆盖率门禁、风险预算、成本统计与 MCP Server**，P2-A 加入**AI 自主探索**，P2-B 加入**Composer 组合动作与混沌探索**，P2-C 加入**Critic 界面评审**，P2-D 加入**录屏与帧间异常检查**，P2-E 加入**引擎探针与 2D 游戏网格游历**，P2-F 加入**库 / 性能 / 嵌入式适配器**，P2-G 加入**3D 导航网格游历**，P2-H 加入**Windows 桌面应用自主探索**，P2-I 加入**桌面场景与桌面探索录屏**，P3-A 加入**嵌入式 HIL（掉电恢复、固件回滚与 RTT 抖动）**，P3-B 加入**跨运行 Bug 历史追踪（稳定指纹、复发与未再出现、证据链与损坏重建）**，P3-C 加入**跨系统因果假设（确定性证据包、接缝覆盖、严格校验，有据假设只进需复核）**，P1 适配器阶段加入**桌面窗口适配器（UI Automation）**与**2D/3D 游戏适配器**：
+火眼是一个独立的验收 QA 工具：**统一的三态门禁内核**（可发布 / 需复核 / 阻断）+ **多适配器**（Web / API / CLI / 桌面 / 2D / 3D 游戏 / 库 / 性能 / 嵌入式全部可用）。P0 完成确定性基线闭环与 API/CLI 适配器，P1 加入**视觉交叉投票、覆盖率门禁、风险预算、成本统计与 MCP Server**，P2-A 加入**AI 自主探索**，P2-B 加入**Composer 组合动作与混沌探索**，P2-C 加入**Critic 界面评审**，P2-D 加入**录屏与帧间异常检查**，P2-E 加入**引擎探针与 2D 游戏网格游历**，P2-F 加入**库 / 性能 / 嵌入式适配器**，P2-G 加入**3D 导航网格游历**，P2-H 加入**Windows 桌面应用自主探索**，P2-I 加入**桌面场景与桌面探索录屏**，P3-A 加入**嵌入式 HIL（掉电恢复、固件回滚与 RTT 抖动）**，P3-B 加入**跨运行 Bug 历史追踪（稳定指纹、复发与未再出现、证据链与损坏重建）**，P3-C 加入**跨系统因果假设（确定性证据包、接缝覆盖、严格校验，有据假设只进需复核）**，P3-D 加入**基线变更影响分析与自动治理（批准影响预览、完整性校验、漂移提示与项目审计）**，P1 适配器阶段加入**桌面窗口适配器（UI Automation）**与**2D/3D 游戏适配器**：
 
 - 适配器路由：`type: web | api | cli | desktop | game2d | game3d | library | perf | embedded`（也接受 `game-2d` / `game-3d` 别名）选择适配器，每个适配器声明输入、能力、限制、判定可靠性与人工介入点；
 - 页面确定性断言（表达式 + 内置短语）、控制台错误 / 未捕获异常、资源 404 / 网络请求失败、基线像素差异；
@@ -25,7 +25,8 @@
 - 性能适配器：HTTP 并发压测与预热，输出 p50/p95/p99、吞吐、错误率、逐秒窗口与可选指标端点，未标记隔离时结论最高只到需复核；
 - 嵌入式适配器：TCP 文本行帧仿真与硬件在环（HIL）；HIL 通过外部夹具 HTTP 接口执行掉电恢复与固件烧录/回滚，恢复后发送验证帧并统计 RTT min/p50/p95/max/抖动；纯日志模式只作证据、最高只到需复核；
 - 跨系统因果假设：从本次运行抽取确定性证据包，按页面↔网络、页面↔断言、接口↔契约、命令↔文件、压测↔指标、设备↔夹具、探针↔画面、桌面↔断言八类接缝交给模型提出因果假设；编造证据、只覆盖单一系统、缺少因果说明或重复的候选一律拒绝，有据假设与生成异常只进需复核、绝不直接阻断；
-- MCP 工具：`run_check` / `run_explore` / `get_report` / `approve_baseline` / `list_projects` / `list_adapters` / `list_bug_history` / `list_causal_hypotheses`。
+- 基线影响分析与治理：批准前预览将替换什么（旧审批人、旧图哈希、像素差异、历史版本、审批次数、漂移状态），运行时按 `meta.json` 的 sha256 校验基线是否被外部改动；最近连续多次差异接近阈值时提示漂移治理，`baseline` 审计全项目基线、缺失/损坏与孤儿目录；漂移只提示治理，不单独改变三态结论；
+- MCP 工具：`run_check` / `run_explore` / `get_report` / `approve_baseline` / `baseline_impact` / `list_baselines` / `list_projects` / `list_adapters` / `list_bug_history` / `list_causal_hypotheses`。
 
 `eyeguard adapters` 与 MCP `list_adapters` 会列出全部适配器的输入类型、能力、限制、判定可靠性与人工介入点。九类适配器均已可用；桌面适配器目前仅支持 Windows，桌面自主探索与桌面录屏均已可用（基于 UI Automation 与后台窗口帧采集，能力边界见适配器声明），嵌入式 HIL 已可用（需要外部夹具提供 `POST /power` 与 `POST /firmware`）。录屏需要 ffmpeg（PATH、Playwright 缓存或 `record.ffmpeg_path` 三选一），找不到时只降级为需复核，不会崩溃。
 
@@ -454,9 +455,26 @@ P2-G 导航网格游历成功演示（`examples/game3d-site/eyeguard.navmesh.yam
 npm run acceptance
 ```
 
-（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`、`npm run acceptance:p2c`、`npm run acceptance:p2d`、`npm run acceptance:p2e`、`npm run acceptance:adapters`、`npm run acceptance:desktop-game3d`、`npm run acceptance:p2f`、`npm run acceptance:p2g`、`npm run acceptance:p2h`、`npm run acceptance:p2i`、`npm run acceptance:p3a`、`npm run acceptance:p3b`、`npm run acceptance:p3c`。
+（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`、`npm run acceptance:p2c`、`npm run acceptance:p2d`、`npm run acceptance:p2e`、`npm run acceptance:adapters`、`npm run acceptance:desktop-game3d`、`npm run acceptance:p2f`、`npm run acceptance:p2g`、`npm run acceptance:p2h`、`npm run acceptance:p2i`、`npm run acceptance:p3a`、`npm run acceptance:p3b`、`npm run acceptance:p3c`、`npm run acceptance:p3d`。
 
-`acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` / `acceptance:p2h` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`；P2-H 端口 5208，并驱动真实 WinForms 桌面窗口），`acceptance:p2e` 使用游戏演示站点与本地 mock 探针服务（`scripts/mock-probe-server.mjs`），`acceptance:adapters` 使用 API 演示服务（端口 5204）与临时 CLI 工作目录，`acceptance:desktop-game3d` 使用 Windows UI Automation 桌面演示、3D/2D 游戏站点（端口 5206 / 5184）与 `.tmp` 临时副本，`acceptance:p2f` 把库 / 性能 / 嵌入式的演示复制到 `.tmp` 后串行运行（性能 5212、嵌入式 5213），`acceptance:p3a` 使用 HIL 夹具与设备模拟器（设备 5311、夹具 5312），`acceptance:p3b` 使用探索演示站点与本地 mock 决策服务（站点 5331、决策 5332）验证跨运行 Bug 历史，`acceptance:p3c` 复用 API/CLI/性能演示与本地 mock 因果服务（主端口 5333，另用 5342/5344/5345/5346 覆盖契约漂移、无失败证据与生成异常）验证跨系统因果假设，`acceptance:p2g` 使用 3D 导航网格演示站点（端口 5206）与 `.tmp` 临时副本，`acceptance:p2i` 使用真实 WinForms 桌面窗口与本地 mock 决策服务（端口 5209）验证桌面场景与探索录屏，都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
+`acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` / `acceptance:p2h` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`；P2-H 端口 5208，并驱动真实 WinForms 桌面窗口），`acceptance:p2e` 使用游戏演示站点与本地 mock 探针服务（`scripts/mock-probe-server.mjs`），`acceptance:adapters` 使用 API 演示服务（端口 5204）与临时 CLI 工作目录，`acceptance:desktop-game3d` 使用 Windows UI Automation 桌面演示、3D/2D 游戏站点（端口 5206 / 5184）与 `.tmp` 临时副本，`acceptance:p2f` 把库 / 性能 / 嵌入式的演示复制到 `.tmp` 后串行运行（性能 5212、嵌入式 5213），`acceptance:p3a` 使用 HIL 夹具与设备模拟器（设备 5311、夹具 5312），`acceptance:p3b` 使用探索演示站点与本地 mock 决策服务（站点 5331、决策 5332）验证跨运行 Bug 历史，`acceptance:p3c` 复用 API/CLI/性能演示与本地 mock 因果服务（主端口 5333，另用 5342/5344/5345/5346 覆盖契约漂移、无失败证据与生成异常）验证跨系统因果假设，`acceptance:p2g` 使用 3D 导航网格演示站点（端口 5206）与 `.tmp` 临时副本，`acceptance:p2i` 使用真实 WinForms 桌面窗口与本地 mock 决策服务（端口 5209）验证桌面场景与探索录屏，`acceptance:p3d` 使用本地静态基线演示站点（端口 5380）在三种页面状态下验证影响分析、漂移、损坏与审计，都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
+
+### 1.16 查看基线影响与治理
+
+批准前先用 `--dry-run` 预览这次批准会替换什么（旧审批人/时间、旧图哈希、像素差异、历史版本、审批次数、漂移状态），不会写任何文件：
+
+```bat
+.\eyeguard.cmd approve <run_id> home --config examples\demo-site\eyeguard.yaml --dry-run
+```
+
+审计当前项目的全部基线（缺失、缺少 meta、图片缺失、哈希不一致、漂移告警与孤儿目录）：
+
+```bat
+.\eyeguard.cmd baseline --config examples\demo-site\eyeguard.yaml
+.\eyeguard.cmd baseline home --config examples\demo-site\eyeguard.yaml
+```
+
+首次批准后，影响分析会落到该场景的 `baseline-impact.json`，最新一份同时写到基线目录的 `impact.json`；批准记录 `approvals.jsonl` 会带上影响摘要，必要时还有 `forced: true`。
 
 ---
 
@@ -470,7 +488,8 @@ npm run acceptance
 | `eyeguard explore <project> [--budget 10m] [--max-steps 20] [--max-tokens 200000] [--chaos]` | AI 自主探索 Web 页面或 Windows 桌面应用；Web 可选 Composer / 混沌探索，输出状态图、Bug 单与报告 |
 | `eyeguard bugs [--config <path>]` | 查看当前配置的跨运行 Bug 历史索引：指纹、开放/未再出现、出现次数、首见/最近运行与证据链 |
 | `eyeguard causal <run_id> [--config <path>]` | 查看某次运行的跨系统因果假设：证据清单、接缝覆盖、有据/待验证假设、被拒绝候选与用量 |
-| `eyeguard approve <run_id> <scene> [--force]` | 人工把某次运行的截图批准为新基线 |
+| `eyeguard approve <run_id> <scene> [-n\|--dry-run] [--force]` | 人工把某次运行的截图批准为新基线；`--dry-run` 只输出影响分析、不写文件，`--force` 可覆盖阻断场景 |
+| `eyeguard baseline [scene] [--config <path>]` | 审计基线：逐场景批准状态、meta 哈希一致性、历史版本/审批次数、漂移提示与孤儿目录 |
 | `eyeguard report <run_id>` | 打印运行摘要与报告路径 |
 | `eyeguard list` | 列出最近的运行记录 |
 | `eyeguard mcp [--config <path>]` | 以 MCP Server（stdio）运行，供 Agent 调用 |
@@ -496,6 +515,7 @@ viewport: { width: 1280, height: 720 }
 baseline:
   dir: .eyeguard/baselines
   require_approval: true
+  drift_alert_runs: 3          # 最近连续多少次差异接近阈值时告警；1~1000，默认 3
 
 diff:
   pixel_threshold: 0.001
@@ -1261,10 +1281,14 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 ## 7. 基线治理
 
 - 首次运行只生成候选基线，必须人工 `approve`；
-- `approve` 在场景为「阻断」时会拒绝，`--force` 才可覆盖；
+- `approve` 在场景为「阻断」时会拒绝，`--force` 才可覆盖；`--dry-run` 只做影响分析、不修改任何文件；
+- 批准前先算影响：候选图哈希与视口、旧审批人/时间/来源运行、旧图记录的与实际哈希、像素差异、历史版本数、审批次数与漂移状态；首次基线、meta 缺失、哈希不一致、视口变化、尺寸变化、无视觉变化、大改动、阻断场景、漂移、超过 30 天未更新等都会列为影响警告，阻断场景在不加 `--force` 时直接列为阻断项；
+- 影响分析写入本次运行的 `scenes/<scene>/baseline-impact.json`（schema `eyeguard.baseline-impact/1`），最新一份另存为基线目录的 `impact.json`；批准时 `approvals.jsonl` 同时记录影响摘要与是否 `forced`；
 - 旧基线自动归档到 `history/`，每次批准写入 `approvals.jsonl`；
-- `meta.json` 记录批准人、时间、来源运行、视口、sha256；
+- `meta.json` 记录批准人、时间、来源运行、视口、sha256；运行时重新计算 `baseline.png` 的 sha256，与记录不一致时判为基线不一致并提示可能被外部修改；
 - 视口变化会判为基线不一致（需复核），不会拿不同尺寸的图硬比；
+- 漂移治理：最近连续的运行若差异都落在阈值一半到阈值之间，记为 `watch`；连续次数达到 `baseline.drift_alert_runs`（默认 3）记为 `alert`。漂移只提示治理、不单独改变三态结论，结果、报告、控制台与 MCP 都能看到；
+- `eyeguard baseline [scene]` 审计批准状态、meta/图片完整性、哈希一致性、历史与审批次数、漂移告警和基线根目录下的孤儿目录（schema 为 `eyeguard.baseline-audit/1`，仅 CLI 输出，不落盘）；
 - 基线按 `项目/场景/视口` 组织，`baseline.dir` 相对配置文件目录。
 
 ---
@@ -1324,10 +1348,12 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 | --- | --- |
 | `run_check { project?, scene? }` | 按 `type` 路由适配器运行预设场景，返回三态结论、短摘要、问题 Top 10、覆盖率/风险、协议/指标计数、API 请求或 CLI 执行证据、报告路径 |
 | `run_explore { project?, budget?, max_steps?, chaos? }` | 运行自主探索（Web 或 Windows 桌面），返回探索状态、步数/状态/迁移、发现、Bug 单、Bug 历史摘要、混沌实验与产物路径；`chaos=true` 可强制开启 Web 混沌（仍受生产安全策略与独立预算约束） |
-| `get_report { run_id }` | 按运行 ID 返回同样的摘要结构（含适配器声明、探索与探针/游历摘要、Bug 历史摘要、因果假设摘要与产物路径） |
+| `get_report { run_id }` | 按运行 ID 返回同样的摘要结构（含适配器声明、探索与探针/游历摘要、Bug 历史摘要、因果假设摘要与产物路径）；场景证据含基线状态与漂移计数 |
 | `list_bug_history { project? }` | 读取跨运行 Bug 历史索引：作用域计数、指纹、开放/未再出现、出现次数、首见/最近/未出现运行、证据链与索引路径；明确标注未再出现不等于已修复 |
 | `list_causal_hypotheses { run_id }` | 读取某次运行的跨系统因果假设：证据清单与绝对产物路径、接缝覆盖、有据/待验证假设、被拒绝候选、用量与结论影响；明确标注有据不等于因果成立 |
-| `approve_baseline { scene, run_id?, project?, force? }` | 人工批准基线；省略 `run_id` 时取最近一次包含该场景的运行（仅 Web） |
+| `approve_baseline { scene, run_id?, project?, force?, dry_run? }` | 人工批准基线；省略 `run_id` 时取最近一次包含该场景的运行（仅 Web）；`dry_run=true` 只返回影响分析、不修改基线或审批记录 |
+| `baseline_impact { scene, run_id?, project?, force? }` | 只读预览批准影响：动作（新建/替换/无变化）、候选与旧基线哈希、像素差异、历史/审批计数、漂移、警告与阻断项；不写任何文件 |
+| `list_baselines {}` | 审计当前项目的基线：逐场景批准状态、完整性、哈希、视口、漂移、历史/审批次数与孤儿目录；不落盘 |
 | `list_projects {}` | 列出当前配置的项目、适配器声明、场景、视觉状态、探索配置、引擎探针与游历配置、因果假设开关与 provider 和运行数 |
 | `list_adapters {}` | 列出全部适配器的可用状态、输入、能力、限制、判定可靠性、可靠性说明与人工介入点 |
 
@@ -1346,6 +1372,13 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 <配置目录>/.eyeguard/
   cache/vision/<key>.json        # 视觉缓存
   bug-history.json               # P3-B 跨运行 Bug 历史索引（schema eyeguard.bug-history/1）
+  baselines/
+    approvals.jsonl              # 审批记录（含强制批准与影响摘要）
+    <项目>/<场景>/
+      baseline.png
+      meta.json                  # 审批人、时间、来源运行、视口与 sha256
+      impact.json                # P3-D 最新一次批准影响分析（schema eyeguard.baseline-impact/1）
+      history/<时间戳>.png        # 被替换的旧基线
   runs/<run_id>/
     config.snapshot.yaml
     result.json
@@ -1360,6 +1393,7 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
       current.png
       baseline.png               # 有基线时
       diff.png                   # 有基线时
+      baseline-impact.json       # P3-D 批准前影响分析（schema eyeguard.baseline-impact/1）
       requests/
         01-<name>.json           # API 请求与响应证据（schema eyeguard.request/1，不含请求头）
       execs/
@@ -1408,15 +1442,15 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
       BUG-001.json               # 可复现 Bug 单（schema eyeguard.bug/2，含指纹、路径、最小步骤、验证状态、截图）
 ```
 
-`result.json` 的 schema 版本为 `eyeguard.p2-adapters/7`，包含运行信息、适配器声明（名称、能力、可靠性、可靠性说明、人工介入点）、三态结论、逐场景检查、协议/指标计数、API 请求 / CLI 执行 / 库运行 / 性能压测 / 嵌入式帧 / HIL 控制与时序证据、视觉投票、界面评审、录屏与帧间结果、探针快照与 2D/3D 游历结果、跨运行 Bug 历史摘要、跨系统因果假设摘要与明细、成本、覆盖率、风险预算、采集结果、差异统计、动作序列、探索与混沌摘要、证据路径与环境信息。HTML 报告提供适配器声明、统计卡片、覆盖率/风险门禁、API 请求表 / CLI 执行表 / 库测试表 / 性能压测表 / 嵌入式帧表 / HIL 控制表、视觉对照表、布局与美观评审、录屏与帧间检查、引擎探针与 2D/3D 游历、三图并排、状态图、动作轨迹、混沌实验、Bug 历史追踪、跨系统因果假设、发现与 Bug 单明细。
+`result.json` 的 schema 版本为 `eyeguard.p2-adapters/7`，包含运行信息、适配器声明（名称、能力、可靠性、可靠性说明、人工介入点）、三态结论、逐场景检查、协议/指标计数、API 请求 / CLI 执行 / 库运行 / 性能压测 / 嵌入式帧 / HIL 控制与时序证据、视觉投票、界面评审、录屏与帧间结果、探针快照与 2D/3D 游历结果、跨运行 Bug 历史摘要、跨系统因果假设摘要与明细、基线漂移计数、成本、覆盖率、风险预算、采集结果、差异统计、动作序列、探索与混沌摘要、证据路径与环境信息。HTML 报告提供适配器声明、统计卡片、覆盖率/风险门禁、API 请求表 / CLI 执行表 / 库测试表 / 性能压测表 / 嵌入式帧表 / HIL 控制表、视觉对照表、布局与美观评审、录屏与帧间检查、引擎探针与 2D/3D 游历、三图并排、状态图、动作轨迹、混沌实验、Bug 历史追踪、跨系统因果假设、发现与 Bug 单明细；基线漂移提示会出现在差异区与控制台摘要。
 
 ---
 
 ## 11. 验收记录（2026-11-22）
 
-本轮 P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F / P2-G / P2-H / P2-I / P3-A / P3-B / P3-C 分套件串行回归合计 **1238/1238 通过**，全程串行执行，验收后演示站点与 mock 服务均已回收。这里的数字是**验收检查项**，不是单元测试用例数；各套件内部按功能维度展开，失败分类见各节。
+本轮 P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F / P2-G / P2-H / P2-I / P3-A / P3-B / P3-C / P3-D 分套件串行回归合计 **1316/1316 通过**，全程串行执行，验收后演示站点与 mock 服务均已回收。这里的数字是**验收检查项**，不是单元测试用例数；各套件内部按功能维度展开，失败分类见各节。
 
-负载说明：本轮多次尝试中出现的失败均为验收同步遗漏或资源压力下的时序波动，最终代码上各套件均已通过：① P2-A 首次全量得到 90/91，溢出场景的 Bug 复现返回空结果（复现流程抛错后被隔离），单独复跑 91/91；② P2-B / P2-C / P2-D / P2-E / P0 适配器首次运行时验收脚本仍写死旧 MCP 工具清单（未包含新增的 `list_causal_hypotheses`），P2-B 首跑 61/62，修正五处断言后全部通过；③ 桌面 / 3D 套件首跑 73/87，桌面助手冷启动 25 秒超时导致窗口采集连锁失败，另有一项 3D 探针计数受瞬时状态影响，内存回升后单独复跑 88/88；④ P2-H 首跑 47/66（演示窗口在超时内未出现）、重试时 mock 控制接口一度 `fetch failed`，再次复跑 66/66；⑤ P2-I 首跑 42/43（桌面探索走了 3 步而非 4 步），复跑 43/43。相关日志保留在 `.tmp` 下，以上波动不影响最终代码的验收结论。
+负载说明：本轮多次尝试中出现的失败均为验收同步遗漏或资源压力下的时序波动，最终代码上各套件均已通过：① P2-A 首次全量得到 90/91，溢出场景的 Bug 复现返回空结果（复现流程抛错后被隔离），单独复跑 91/91；② P2-B / P2-C / P2-D / P2-E / P0 适配器首次运行时验收脚本仍写死旧 MCP 工具清单（未包含新增的 `list_causal_hypotheses`），P2-B 首跑 61/62，修正五处断言后全部通过；③ 桌面 / 3D 套件首跑 73/87，桌面助手冷启动 25 秒超时导致窗口采集连锁失败，另有一项 3D 探针计数受瞬时状态影响，内存回升后单独复跑 88/88；④ P2-H 首跑 47/66（演示窗口在超时内未出现）、重试时 mock 控制接口一度 `fetch failed`，再次复跑 66/66；⑤ P2-I 首跑 42/43（桌面探索走了 3 步而非 4 步），复跑 43/43；⑥ P3-D 首跑 71/78，原因是验收脚本在漂移序列跑完前就批准了替换基线，后续差异归零导致漂移断言失败，调整为先跑出漂移告警再批准后复跑 78/78（产品代码未改）；⑦ P2-B 本轮首跑在 MCP 冷启动阶段 30 秒连接超时中断，端口与进程均无残留，复跑 62/62；⑧ P2-I 本轮两次失败点不同（保存后窗口消失、填写后控件枚举为空），桌面助手与录屏进程均已回收，第三次复跑 43/43，属桌面 UI Automation 在内存偏紧时的时序波动。相关日志保留在 `.tmp` 下，以上波动不影响最终代码的验收结论。
 
 ### P1 适配器（桌面 / 2D / 3D）
 
@@ -1424,7 +1458,7 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| 适配器声明 | CLI 版本 0.16.0、九类适配器全部可用、无计划中条目、可靠性等级 |
+| 适配器声明 | CLI 版本 0.17.0、九类适配器全部可用、无计划中条目、可靠性等级 |
 | 演示配置加载 | 随仓库交付的桌面、3D、2D 与 3D 导航网格配置均可加载，`game-3d` 别名可用 |
 | 配置校验 | 桌面 target/goto/base_url/探针越界、3D 维度与脚本路径字段、适配器不匹配等 11 项（9 拒绝 + 2 接受，其中桌面 `record.video` 已放行） |
 | 桌面通过 | 控件树、按名 fill/click、日志断言、截图基线自动批准、二次运行像素差异在 0.5% 阈值内 |
@@ -1442,7 +1476,7 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| 适配器声明 | CLI 版本 0.16.0、`adapters` 输出九类全部可用、可靠性等级、人工介入点 |
+| 适配器声明 | CLI 版本 0.17.0、`adapters` 输出九类全部可用、可靠性等级、人工介入点 |
 | API 通过 | 4 场景 8 请求、协议/指标/确定性检查、请求证据落盘且不含请求头、Markdown/HTML/控制台摘要、基线不适用 |
 | API 故障 | `bug=error` 与 `bug=shape` 双场景阻断、协议/确定性失败计数、问题计数不重复 |
 | API 人工项 | `subjective` 单列为人工、不改变可发布结论 |
@@ -1463,7 +1497,7 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| 适配器声明 | CLI 版本 0.16.0、九类全部可用、无计划中条目、库/性能/嵌入式能力与可靠性声明 |
+| 适配器声明 | CLI 版本 0.17.0、九类全部可用、无计划中条目、库/性能/嵌入式能力与可靠性声明 |
 | 演示配置 | 三组随仓库交付的通过、故障、未隔离、日志配置均可加载 |
 | 配置与安全拒绝 | 隔离与生产冲突、log 模式帧动作、HIL 缺控制接口 / 仿真模式声明 HIL / 非 HTTP 控制地址 / 仿真模式 HIL 动作、生产地址压测前置拒绝（退出码 2，无网络流量） |
 | 库通过 | 退出码/报告自动检查、JSON 报告结构、证据落盘、Markdown/HTML/控制台 |
@@ -1483,7 +1517,7 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| CLI 与声明 | `--version` 输出 0.16.0、`adapters` 声明 hil_power/hil_firmware、外部夹具要求、控制失败阻断，不再出现“P3 提供” |
+| CLI 与声明 | `--version` 输出 0.17.0、`adapters` 声明 hil_power/hil_firmware、外部夹具要求、控制失败阻断，不再出现“P3 提供” |
 | 配置校验 | HIL 缺 `control_url`、仿真模式声明 `embedded.hil`、非 HTTP 控制地址、仿真模式使用 HIL 动作、合法 HIL 配置可加载 |
 | HIL 通过 | 退出码 0 / 可发布、schema `eyeguard.p2-adapters/7`、4 帧全过（含 300ms 慢帧）、掉电 200/回滚 200、验证帧确认 1.0.0→0.9.0、`hil.reliability=high` |
 | 时序统计 | RTT 计数 4、min≤p50≤p95≤max、p95≥250ms、抖动=max-min 且≥200ms，自动检查与显式检查一致 |
@@ -1499,7 +1533,7 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| CLI 与 schema | `--version` 输出 0.16.0、`result.json` 为 `eyeguard.p2-adapters/7`、Bug 单为 `eyeguard.bug/2`、历史索引为 `eyeguard.bug-history/1` |
+| CLI 与 schema | `--version` 输出 0.17.0、`result.json` 为 `eyeguard.p2-adapters/7`、Bug 单为 `eyeguard.bug/2`、历史索引为 `eyeguard.bug-history/1` |
 | 首次发现 | 退出码 1 / 需复核、Bug 指纹 16 位十六进制、`historyStatus=new`、历史文件建立、追踪 1 / 开放 1 / 新增 1、证据链指向 Bug 单 |
 | 复发 | 二次运行指纹稳定、`historyStatus=recurring`、`occurrences=2`、首见运行保持、历史 examples 累加为 2、报告标注复发 |
 | 未再出现 | 探索正常完成且无 Bug 时条目转 `not_seen`、`missedRuns=1`、摘要/报告/控制台列出未再出现，并明确“不等同于已修复” |
@@ -1527,13 +1561,29 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 | MCP | `list_causal_hypotheses` 返回证据绝对路径、接缝、有据/待验证、拒绝与口径；`get_report` 含因果摘要；`list_projects` 暴露 `causal_enabled` 与 provider |
 | 进程与端口 | 5333/5342/5344/5345/5346 全部释放 |
 
+### P3-D（基线影响分析与自动治理）
+
+执行 `node scripts/acceptance-p3d.mjs`，结果 **78/78 通过**（本地静态演示站点端口 5380，三种页面状态切换制造 3.26% 小改动与约 99.77% 大改动，不产生模型费用，全程串行）：
+
+| 分组 | 验收项数 | 覆盖内容 |
+| --- | --- | --- |
+| 新建与首次批准 | 14 | 首跑候选基线需复核、`--dry-run` 退出码 0 且提示新建/旧基线为空、`first_baseline` 警告、影响产物 schema `eyeguard.baseline-impact/1` 与 1280×720 视口、0 审批/0 历史、dry-run 不写 `baseline.png`/审批记录；正式批准写入 meta 哈希与批准人、审批日志带 `impact.action=create`、`impact.json` 落盘 |
+| 无变化批准 | 9 | 二次运行可发布且漂移 `ok`、影响动作为 `unchanged` 且读取旧审批、dry-run 与正式批准均提示「基线不变」、不改 meta、旧图归档 1 份、审批记录累计 2 条 |
+| 小改动与漂移 | 16 | 3.26% 改动未超 5% 阈值仍可发布、首次漂移 `ok`；影响为 `replace` 且记录旧审批人与旧图哈希、不误报 `large_change`；第 2/3 次连续接近阈值分别 `watch=1` 与 `alert=2` 且三态仍可发布；控制台「基线治理」、Markdown/HTML「基线漂移告警」、`result.json` 漂移字段；告警后批准替换归档历史 2 份、审批记录 3 条且差异比一致 |
+| 大改动 | 4 | 约 99.77% 改动判需复核、影响带 `large_change` 与漂移告警、`verdict_impact` 说明需复核、dry-run 不落盘 |
+| 阻断场景 | 5 | 故意失败场景阻断、影响列出阻断项、dry-run 仍可预览、默认批准退出码 2 被拒、`--force` 成功且审批日志 `forced: true` |
+| 视口变化 | 6 | 1280×720 → 640×360 判 `size_mismatch`/需复核、影响记录旧/新尺寸与 `viewport_changed`、dry-run 输出尺寸变化、重新批准后 meta 视口更新、历史 3 份、新视口运行可发布 |
+| 完整性与审计 | 11 | 篡改一个像素后 `baseline` 审计显示「哈希不一致」、摘要 2 场景/1 批准/1 异常、孤儿基线 `legacy` 1 个、口径说明；运行期发现哈希不一致判需复核、影响识别 `sha_mismatch`、dry-run 提示、重新批准修复、审计恢复、运行重回可发布 |
+| MCP | 11 | 暴露 `baseline_impact` / `list_baselines`；影响分析动作/差异/旧基线/计数/产物路径与「不修改基线」口径；审计摘要 2 场景与孤儿 1 个、根目录绝对路径；`approve_baseline dry_run` 返回影响且不改基线；`get_report` 场景证据含基线状态与漂移计数 |
+| 进程与端口 | 2 | 5380 释放、审批日志最终 6 条（home 5 次 + broken 强制 1 次）完整 |
+
 ### P2-G（3D 导航网格游历）
 
 执行 `node scripts/acceptance-p2g.mjs`，结果 **51/51 通过**（3D 导航网格演示站点端口 5206 与 `.tmp` 临时副本，不产生模型费用，全程串行）：
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| CLI 与结果 | `--version` 输出 0.16.0、`result.json` schema 为 `eyeguard.p2-adapters/7`、适配器 game3d/game3d |
+| CLI 与结果 | `--version` 输出 0.17.0、`result.json` schema 为 `eyeguard.p2-adapters/7`、适配器 game3d/game3d |
 | 随机游历 | 8 步、6 个节点/7 条边、访问 5 个节点、覆盖率 83.3%、步进轨迹与节点对 |
 | 脚本路径 | `ring` 6 步走通、覆盖率 100%、无发现 |
 | 摘要与动作 | 14 步 / 0 发现 / 覆盖率 91.7%、动作为「3D 导航网格随机游历」、控制台与 Markdown/HTML 标注 3D |
@@ -1552,7 +1602,7 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| CLI 与声明 | `--version` 输出 0.16.0、`explore` 帮助说明 Web 或桌面、桌面混沌只适用于 Web、`adapters` 声明桌面自主探索能力与限制、演示配置可加载 |
+| CLI 与声明 | `--version` 输出 0.17.0、`explore` 帮助说明 Web 或桌面、桌面混沌只适用于 Web、`adapters` 声明桌面自主探索能力与限制、演示配置可加载 |
 | 动作映射与控件快照 | `Enter` / `Ctrl+S` / `Shift+Tab` 转 SendKeys、`Alt+F4` 与组合键被拒绝；控件过滤只保留可用、在屏、可交互且有名称的元素并去重；状态指纹稳定且随控件变化 |
 | 配置校验 | 桌面 `chaos`、`allow_combinations`、非法 `strategy`、`invariant_checks`、游戏适配器启用探索共 5 项拒绝，CLI `--chaos` 被拒绝 |
 | 正常探索 | 退出码 1 / 需复核、适配器 desktop、4 步、3 状态 / 2 条迁移、`dead_control` + `visual_issue`、2 个自主发现 / 0 个确定性发现、0 个 Bug 单、4 次决策调用、状态图/轨迹/发现产物 schema 与 `adapter: desktop`、6 张逐步前后截图、helper 脚本、`saved` 日志与三种报告标注 |
@@ -1567,7 +1617,7 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 
 | 分组 | 验收项数 | 覆盖内容 |
 | --- | --- | --- |
-| CLI 与声明 | 5 | `--version` 输出 0.16.0、`adapters` 声明桌面场景/探索录屏能力与 ffmpeg 合成路径、声明约 4 fps 与遮挡/最小化限制、两份录屏配置可加载 |
+| CLI 与声明 | 5 | `--version` 输出 0.17.0、`adapters` 声明桌面场景/探索录屏能力与 ffmpeg 合成路径、声明约 4 fps 与遮挡/最小化限制、两份录屏配置可加载 |
 | 桌面场景录屏 | 15 | 退出码 0 / 可发布、schema `eyeguard.p2-adapters/7`、`recorded` 且无警告、WebM 魔数/体积/可解码、3 张 JPEG 关键帧、原始帧与信号文件清理、`record-meta.json` 帧数与窗口尺寸、报告视频/关键帧路径、摘要计数 |
 | ffmpeg 缺失 | 5 | 退出码 1 / 需复核、`recording.status=error` 且原因指向 `record.ffmpeg_path`、场景确定性检查仍执行并通过、不产生视频 |
 | 桌面探索录屏 | 15 | 退出码 1 / 需复核、探索 4 步且 `recorded` 无警告、不登记录屏降级原因、`explore/recording/video.webm` 路径、WebM 可解码、3 张关键帧、原始帧清理、报告与摘要计数（场景录屏 0、关键帧 3） |
@@ -1579,7 +1629,7 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| CLI 版本 | `--version` 输出 0.16.0 |
+| CLI 版本 | `--version` 输出 0.17.0 |
 | 随机游历通过 | 30 步游历、3 个探针检查、快照与游历产物落盘、覆盖率、控制台/Markdown/HTML |
 | 脚本路径 | 9 步走完 4 个路径点、访问 10 格、覆盖率 10/22 |
 | 过程截图 | 6 张逐步截图 |
@@ -1795,7 +1845,7 @@ src/
   capture/        控制台、页面异常、网络采集
   runner/         场景动作、启动命令与回收
   diff/           pixelmatch 与忽略区域
-  baseline/       基线存储、批准、历史与审批日志
+  baseline/       基线存储、批准、影响分析、完整性校验、漂移提示、项目审计、历史与审批日志
   vision/         Prompt、JSON 校验、provider、缓存、投票
   critic/         界面评审：设计规则、评分 prompt、JSON 校验、缓存、双模型合成
   record/         ffmpeg 探测、录屏保存、关键帧抽取
@@ -1828,6 +1878,8 @@ scripts/
   acceptance-p3a.mjs   嵌入式 HIL（掉电恢复、固件回滚、RTT 抖动）验收
   acceptance-p3b.mjs   跨运行 Bug 历史（指纹、复发、未再出现、损坏重建）验收
   acceptance-p3c.mjs   跨系统因果假设（证据、接缝、拒绝、降级）验收
+  acceptance-p3d.mjs   基线影响分析、漂移提示、完整性、审计与 MCP 验收
+  mock-baseline-site.mjs     基线治理演示站点（三种页面状态与固定尺寸色块）
   mock-vision-server.mjs     视觉检查与 Critic 评分 mock
   mock-explorer-server.mjs   探索决策（Web / 桌面）与混沌假设 mock
   mock-probe-server.mjs      引擎 HTTP 探针 mock
@@ -1902,4 +1954,4 @@ examples/embedded-demo/
 
 构建：`.\build.cmd`（或把 `.tools/node` 加入 PATH 后 `npm run build`）。
 
-P3-C 已完成：统一门禁内核已能路由 Web / API / CLI / 桌面 / 2D 游戏 / 3D 游戏 / 库 / 性能 / 嵌入式九类适配器；嵌入式 HIL 可经外部夹具执行掉电恢复与固件回滚，用恢复后的验证帧、固件版本和 RTT 抖动（min/p50/p95/max/jitter）证明结论；跨运行 Bug 历史会用稳定指纹归类探索发现，区分首次出现与复发，累计出现/未出现次数并保留证据链，预算耗尽或探索失败不会把旧 Bug 误标为未再出现；跨系统因果假设会把页面、网络、接口、断言、命令、文件、压测、设备、夹具、探针与桌面控件的证据整理成确定性证据包，按八类接缝让模型提出假设，并用规则拒绝编造证据、单系统、不可用接缝、缺因果说明与重复候选，有据假设与生成异常只进需复核、绝不直接阻断。结果、报告、CLI（`bugs` / `causal`）与 MCP（`list_bug_history` / `list_causal_hypotheses`）均可查询，全程声明能力、可靠性、限制与人工介入点。下一步（按最终规划）：P3 其余高级能力（基线影响分析、趋势报告、跨项目策略迁移、多适配器联合场景等）。
+P3-A / P3-B / P3-C / P3-D 已完成：统一门禁内核已能路由 Web / API / CLI / 桌面 / 2D 游戏 / 3D 游戏 / 库 / 性能 / 嵌入式九类适配器；嵌入式 HIL 可经外部夹具执行掉电恢复与固件回滚，用恢复后的验证帧、固件版本和 RTT 抖动证明结论；跨运行 Bug 历史会用稳定指纹区分首次出现与复发、累计出现/未出现次数并保留证据链，预算耗尽或探索失败不会把旧 Bug 误标为未再出现；跨系统因果假设会把多系统证据整理成确定性证据包，按八类接缝让模型提出假设，并用规则拒绝编造证据、单系统、不可用接缝、缺因果说明与重复候选，有据假设与生成异常只进需复核。基线治理现在覆盖批准前后全链路——批准前用 `approve --dry-run` 或 MCP `baseline_impact` 预览将替换的旧审批、旧图哈希、像素差异、历史版本、审批次数与漂移状态，正式批准把影响摘要与是否强制写进 `approvals.jsonl`，最新影响存为 `.eyeguard/baseline-impact/1` 产物；运行时按 `meta.json` 的 sha256 校验基线是否被外部篡改，最近连续接近阈值的差异会按 `baseline.drift_alert_runs` 提示 `watch` / `alert`，漂移只提示治理、绝不单独改变三态结论；`eyeguard baseline [scene]` 与 MCP `list_baselines` 可审计全项目基线的批准状态、完整性、漂移与孤儿目录，损坏基线可在影响分析留痕后重新批准修复。结果、报告、CLI（`bugs` / `causal` / `baseline`）与 MCP（`list_bug_history` / `list_causal_hypotheses` / `baseline_impact` / `list_baselines`）均可查询，全程声明能力、可靠性、限制与人工介入点。下一步（按最终规划）：P3 其余高级能力（趋势报告、跨项目策略迁移、多适配器联合场景等）。

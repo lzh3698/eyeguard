@@ -20,6 +20,10 @@ export interface InstallBaselineOptions {
   runId: string;
   viewport: [number, number];
   approvedBy?: string;
+  audit?: {
+    forced?: boolean;
+    impact?: Record<string, unknown>;
+  };
 }
 
 function timestampForFile(): string {
@@ -84,6 +88,11 @@ export async function installBaseline(
     sha256: await sha256File(target),
   };
   await writeJson(baselineMetaPath(config, scene), meta);
-  await appendApprovalLog(config, { action: 'approve', ...meta });
+  await appendApprovalLog(config, {
+    action: 'approve',
+    ...meta,
+    ...(options.audit?.forced ? { forced: true } : {}),
+    ...(options.audit?.impact ? { impact: options.audit.impact } : {}),
+  });
   return meta;
 }

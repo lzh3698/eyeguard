@@ -230,7 +230,7 @@ function recordBasics(label, run, expected) {
 
 async function scenarioRegistry(validConfig, badConfig) {
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', String(version.stdout).trim() === '0.16.0', String(version.stdout).trim());
+  record('CLI 版本', String(version.stdout).trim() === '0.17.0', String(version.stdout).trim());
 
   const help = runCli(['explore', '--help'], 60000);
   const helpText = `${help.stdout ?? ''}\n${help.stderr ?? ''}`;

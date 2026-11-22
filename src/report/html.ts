@@ -871,6 +871,9 @@ function renderScene(scene: SceneResult, isVisual: boolean, projectType: string)
     : scene.diff.status === 'compared'
       ? `${formatPercent(scene.diff.ratio)} <span class="muted">/ 阈值 ${formatPercent(scene.diff.threshold)}</span>`
       : escapeHtml(scene.diff.message ?? scene.diff.status);
+  const driftNote = scene.baseline.drift && scene.baseline.drift.status !== 'ok'
+    ? `<p class="muted">${scene.baseline.drift.status === 'alert' ? '基线漂移告警' : '基线漂移提示'}：最近连续 ${scene.baseline.drift.consecutive} 次差异接近阈值（${scene.baseline.drift.ratios.map((ratio) => formatPercent(ratio)).join('、')}，阈值 ${formatPercent(scene.baseline.drift.threshold)}），建议治理基线。</p>`
+    : '';
 
   return `
   <article class="scene ${verdictClass(scene.verdict)}">
@@ -887,6 +890,7 @@ function renderScene(scene: SceneResult, isVisual: boolean, projectType: string)
       <div><span class="label">像素差异</span><span>${diffText}</span></div>
       <div><span class="label">检查项</span><span>${scene.checks.length} 项</span></div>
     </div>
+    ${driftNote}
     <h3>检查项</h3>
     ${renderChecks(scene)}
     ${isVisual ? `<h3>视觉交叉投票</h3>${renderVision(scene)}` : ''}
@@ -1204,6 +1208,7 @@ footer p{margin:6px 0}
     <p>需复核 = 候选基线、差异超阈值、视觉冲突/unknown、界面评审低分或评分冲突、录屏失败、帧间异常、2D/3D 游历未完成、比对异常、自主发现、混沌发现、混沌/探索预算耗尽或执行异常、跨系统因果假设有据或生成异常；阻断 = 断言失败、协议/指标失败、请求/执行动作失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、2D/3D 游历卡地形/穿墙/出界/坠落/偏离网格/航点不可走、探索确定性/不变式问题、Bug 历史索引写入失败、覆盖率不达标、风险预算熔断、运行失败。</p>
     <p>Bug 历史中的「未再出现」只表示该次探索已完成且未复现，不等于已修复；EyeGuard 不会自动把历史 Bug 标记为已修复。</p>
     <p>跨系统因果假设由模型生成、经证据编号与接缝系统校验；「有据」只代表引用了失败证据，仍需人工确认因果链，EyeGuard 不自动归因。</p>
+    <p>基线漂移提示只说明最近连续运行接近阈值，建议人工治理，不单独改变三态结论；批准前可用 approve --dry-run 查看基线影响分析。</p>
     <p>视觉模型只做筛查，不参与主观审美终审；报告中的「人工」项需人工终审。</p>
   </div>
 </footer>

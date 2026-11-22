@@ -93,6 +93,11 @@ function renderDiff(scene: SceneResult): string {
   } else {
     lines.push(`- 差异比对：${scene.diff.status}${scene.diff.message ? `（${scene.diff.message}）` : ''}`);
   }
+  if (scene.baseline.drift && scene.baseline.drift.status !== 'ok') {
+    const label = scene.baseline.drift.status === 'alert' ? '基线漂移告警' : '基线漂移提示';
+    const ratios = scene.baseline.drift.ratios.map((ratio) => formatPercent(ratio)).join('、');
+    lines.push(`- ${label}：最近连续 ${scene.baseline.drift.consecutive} 次差异接近阈值（${ratios}，阈值 ${formatPercent(scene.baseline.drift.threshold)}），建议治理基线`);
+  }
   return lines.join('\n');
 }
 
@@ -929,6 +934,7 @@ export function renderMarkdown(result: RunResult): string {
   lines.push('可发布 = 确定性/协议/指标检查全过 + Web 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 界面评审无中高严重度问题且评分不冲突 + 录屏成功且无帧间异常 + 覆盖率达标 + 风险预算内 + 探索无确定性异常、无自主发现 + 因果假设无有据项；需复核 = 基线候选、差异超阈值、视觉冲突/unknown、界面评审低分或评分冲突、录屏失败、帧间异常、比对异常、自主发现异常、混沌发现、混沌预算耗尽或执行异常、探索预算耗尽或未完成、跨系统因果假设有据或生成异常；阻断 = 断言失败、协议/指标失败、请求/执行动作失败、Web 控制台/网络错误、未编译检查项、视觉一致高严重度失败、探索确定性异常/不变式失败、Bug 历史索引写入失败、覆盖率不达标、风险预算熔断、运行失败。');
   lines.push('Bug 历史中的「未再出现」只表示该次探索已完成且未复现，不等于已修复；EyeGuard 不会自动把历史 Bug 标记为已修复。');
   lines.push('跨系统因果假设由模型生成、经证据编号与接缝系统校验；「有据」只代表引用了失败证据，仍需人工确认因果链，EyeGuard 不自动归因。');
+  lines.push('基线漂移提示只说明最近连续运行接近阈值，建议人工治理，不单独改变三态结论；批准前可用 approve --dry-run 查看基线影响分析。');
   lines.push('');
   return lines.join('\n');
 }

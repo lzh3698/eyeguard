@@ -5,6 +5,12 @@ import path from 'node:path';
 import { CONFIG_TEMPLATE, ConfigError, loadConfig } from '../config/load.js';
 import { runProject } from '../run.js';
 import { approveSceneBaseline } from '../baseline/approve.js';
+import {
+  analyzeBaselineImpact,
+  auditBaselines,
+  type BaselineImpact,
+} from '../baseline/governance.js';
+import { baselineImagePath } from '../baseline/store.js';
 import { renderConsoleSummary } from '../report/summary.js';
 import { renderAdapterTable } from '../adapters/registry.js';
 import { bugHistoryPath, readBugHistory } from '../history/bugs.js';
@@ -13,7 +19,7 @@ import { chaosSafetyError } from '../explore/safety.js';
 import type { ExplorerBudgetConfig, RunResult } from '../types.js';
 import { ensureDir, fileExists, readJson } from '../util.js';
 
-const VERSION = '0.16.0';
+const VERSION = '0.17.0';
 
 async function guard(action: () => Promise<void>): Promise<void> {
   try {
@@ -34,6 +40,55 @@ async function readRunResult(runDir: string): Promise<RunResult> {
     throw new Error(`找不到运行结果：${resultPath}`);
   }
   return readJson<RunResult>(resultPath);
+}
+
+function formatRatio(value: number | undefined): string {
+  return typeof value === 'number' && Number.isFinite(value) ? `${(value * 100).toFixed(2)}%` : '未知';
+}
+
+const INTEGRITY_LABELS: Record<string, string> = {
+  ok: '正常',
+  missing_meta: '缺少 meta.json',
+  missing_image: '图片缺失',
+  sha_mismatch: '哈希不一致',
+};
+
+const DRIFT_LABELS: Record<string, string> = {
+  ok: '无漂移',
+  watch: '接近阈值',
+  alert: '漂移告警',
+};
+
+function printBaselineImpact(impact: BaselineImpact): void {
+  const actionLabel = { create: '新建基线', replace: '替换基线', unchanged: '基线不变' }[impact.action];
+  console.log(`基线影响：${actionLabel}`);
+  if (impact.diff.status === 'compared') {
+    console.log(`像素差异：${formatRatio(impact.diff.ratio)}（阈值 ${formatRatio(impact.diff.threshold)}，差异像素 ${impact.diff.diffPixels ?? 0}/${impact.diff.totalPixels ?? 0}）`);
+  } else if (impact.diff.status === 'size_mismatch') {
+    console.log(`尺寸变化：${impact.diff.previousSize?.join('x') ?? '?'} → ${impact.diff.candidateSize?.join('x') ?? '?'}`);
+  } else {
+    console.log(`像素差异：${impact.diff.message ?? impact.diff.status}`);
+  }
+  if (impact.previous.exists) {
+    console.log(`旧基线：${impact.previous.approvedAt ?? '未知时间'} · ${impact.previous.approvedBy ?? '未知审批人'} · 运行 ${impact.previous.runId ?? '-'}`);
+    console.log(`旧基线状态：${INTEGRITY_LABELS[impact.previous.integrity] ?? impact.previous.integrity} · 历史 ${impact.previous.historyVersions} 版 · 已审批 ${impact.previous.approvals} 次`);
+  } else {
+    console.log('旧基线：无');
+  }
+  console.log(`漂移：${DRIFT_LABELS[impact.drift.status] ?? impact.drift.status}${impact.drift.consecutive > 0 ? `（最近连续 ${impact.drift.consecutive} 次接近阈值：${impact.drift.ratios.map((ratio) => formatRatio(ratio)).join('、')}）` : ''}`);
+  if (impact.warnings.length > 0) {
+    console.log('影响警告：');
+    for (const warning of impact.warnings) {
+      console.log(`- [${warning.code}] ${warning.message}`);
+    }
+  }
+  if (impact.blocking.length > 0) {
+    console.log(`阻断：${impact.blocking.join('；')}`);
+  }
+  console.log(`影响范围：${impact.scope}`);
+  console.log(`后续运行：${impact.futureRuns}`);
+  console.log(`本次结论：${impact.verdictImpact}`);
+  console.log(`影响产物：${impact.artifact}`);
 }
 
 async function main(): Promise<void> {
@@ -149,22 +204,88 @@ async function main(): Promise<void> {
 
   program
     .command('approve <run_id> <scene>')
-    .description('人工批准某次运行的截图作为新基线')
+    .description('人工批准某次运行的截图作为新基线（先做影响分析）')
     .option('-c, --config <path>', '配置文件路径', 'eyeguard.yaml')
     .option('-f, --force', '即使场景被阻断也批准（不推荐）')
-    .action(async (runId: string, sceneName: string, options: { config: string; force?: boolean }) => {
+    .option('-n, --dry-run', '只分析影响，不修改基线')
+    .action(async (runId: string, sceneName: string, options: { config: string; force?: boolean; dryRun?: boolean }) => {
       await guard(async () => {
         const config = await loadConfig(options.config);
+        if (options.dryRun) {
+          const impact = await analyzeBaselineImpact({
+            config,
+            runId,
+            scene: sceneName,
+            force: options.force,
+          });
+          printBaselineImpact(impact);
+          console.log('');
+          console.log('未写入：dry-run 只做影响分析，不修改基线。');
+          return;
+        }
         const approved = await approveSceneBaseline({
           config,
           runId,
           scene: sceneName,
           force: options.force,
         });
+        printBaselineImpact(approved.impact);
+        console.log('');
         console.log(`已批准基线：${config.project} / ${sceneName}`);
         console.log(`批准人：${approved.meta.approvedBy}`);
         console.log(`批准时间：${approved.meta.approvedAt}`);
-        console.log(`基线文件：${path.join(config.configDir, config.baseline.dir, config.project, sceneName, 'baseline.png')}`);
+        console.log(`基线文件：${baselineImagePath(config, sceneName)}`);
+        console.log(`最新影响：${approved.latestImpactArtifact}`);
+      });
+    });
+
+  program
+    .command('baseline [scene]')
+    .description('查看基线治理状态：批准信息、完整性、历史版本、审批次数、漂移与孤儿基线')
+    .option('-c, --config <path>', '配置文件路径', 'eyguard.yaml')
+    .action(async (sceneName: string | undefined, options: { config: string }) => {
+      await guard(async () => {
+        const config = await loadConfig(options.config);
+        const audit = await auditBaselines(config);
+        const scenes = sceneName
+          ? audit.scenes.filter((entry) => entry.scene === sceneName)
+          : audit.scenes;
+        if (sceneName && scenes.length === 0) {
+          console.log(`配置中没有场景「${sceneName}」。`);
+          return;
+        }
+        console.log(`基线治理：${audit.project}`);
+        console.log(`根目录：${audit.root}`);
+        console.log(`摘要：共 ${audit.summary.total} 个场景 · 已批准 ${audit.summary.approved} · 缺失 ${audit.summary.missing} · 异常 ${audit.summary.damaged} · 漂移告警 ${audit.summary.driftAlerts}`);
+        for (const entry of scenes) {
+          const statusLabel = {
+            approved: '已批准',
+            missing: '缺失',
+            meta_missing: '缺少 meta',
+            image_missing: '图片缺失',
+            sha_mismatch: '哈希不一致',
+          }[entry.status];
+          const driftLabel = entry.drift
+            ? ` · 漂移 ${DRIFT_LABELS[entry.drift.status] ?? entry.drift.status}${entry.drift.consecutive > 0 ? `(${entry.drift.consecutive} 次接近阈值)` : ''}`
+            : '';
+          console.log('');
+          console.log(`- [${statusLabel}] ${entry.scene} · 历史 ${entry.historyVersions} 版 · 审批 ${entry.approvals} 次${driftLabel}`);
+          if (entry.approvedAt) {
+            console.log(`  批准：${entry.approvedAt} · ${entry.approvedBy ?? '未知审批人'} · 运行 ${entry.runId ?? '-'} · 视口 ${entry.viewport?.join('x') ?? '-'}`);
+          }
+          if (entry.warnings.length > 0) {
+            console.log(`  提示：${entry.warnings.join('、')}`);
+          }
+        }
+        if (audit.orphans.length > 0) {
+          console.log('');
+          console.log(`孤儿基线（配置中已无该场景）：${audit.orphans.length} 个`);
+          for (const entry of audit.orphans) {
+            console.log(`- ${entry.scene} · ${entry.status} · 历史 ${entry.historyVersions} 版 · 审批 ${entry.approvals} 次`);
+          }
+        }
+        console.log('');
+        console.log('口径：哈希按 meta.json 的 sha256 核对；漂移只统计最近连续接近阈值的运行，提示治理但不单独改变三态结论；影响分析不会修改基线。');
       });
     });
 
@@ -342,7 +463,7 @@ async function main(): Promise<void> {
 
   program
     .command('mcp')
-    .description('以 MCP Server（stdio）运行，供 Agent 调用 run_check/run_explore/get_report/approve_baseline/list_projects/list_adapters/list_bug_history/list_causal_hypotheses')
+    .description('以 MCP Server（stdio）运行，供 Agent 调用 run_check/run_explore/get_report/approve_baseline/baseline_impact/list_baselines/list_projects/list_adapters/list_bug_history/list_causal_hypotheses')
     .option('-c, --config <path>', '配置文件路径', 'eyeguard.yaml')
     .action(async (options: { config: string }) => {
       await guard(async () => {

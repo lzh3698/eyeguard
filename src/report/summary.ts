@@ -206,6 +206,13 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
       lines.push(`录屏产物：${path.join(runDir, video)}`);
     }
   }
+  const driftScenes = result.scenes.filter((scene) => scene.baseline.drift && scene.baseline.drift.status !== 'ok');
+  if (driftScenes.length > 0) {
+    const alerts = driftScenes.filter((scene) => scene.baseline.drift?.status === 'alert').length;
+    lines.push(
+      `基线治理：${driftScenes.length} 个场景差异接近阈值${alerts > 0 ? `（其中 ${alerts} 个告警）` : ''} · ${driftScenes.map((scene) => `${scene.name}（连续 ${scene.baseline.drift?.consecutive ?? 0} 次）`).join('、')} · 建议核对后重新批准`,
+    );
+  }
   lines.push(`覆盖率门禁：${result.coverage.passed ? '通过' : '未通过'} · 风险预算：${result.risk.passed ? '未超限' : '熔断'}`);
 
   if (result.reasons.length > 0) {

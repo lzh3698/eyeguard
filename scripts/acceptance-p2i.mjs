@@ -290,7 +290,7 @@ explorer:
 
 async function scenarioRegistry(scenePath, explorerPath) {
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', String(version.stdout).trim() === '0.16.0', String(version.stdout).trim());
+  record('CLI 版本', String(version.stdout).trim() === '0.17.0', String(version.stdout).trim());
 
   const adapters = runCli(['adapters'], 60000);
   const text = `${adapters.stdout ?? ''}\n${adapters.stderr ?? ''}`;

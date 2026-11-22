@@ -7,13 +7,19 @@ import { loadConfig } from '../config/load.js';
 import { runProject } from '../run.js';
 import { parseBudgetDuration } from '../explore/budget.js';
 import { chaosSafetyError } from '../explore/safety.js';
-import { approveSceneBaseline, readRunResult } from '../baseline/approve.js';
+import { approveSceneBaseline } from '../baseline/approve.js';
+import { readRunResult } from '../baseline/run-store.js';
+import {
+  analyzeBaselineImpact,
+  auditBaselines,
+  type BaselineImpact,
+} from '../baseline/governance.js';
 import { adapterDeclaration, listAdapters } from '../adapters/registry.js';
 import { bugHistoryPath, readBugHistory } from '../history/bugs.js';
 import type { Config, ExplorerBudgetConfig, RunResult } from '../types.js';
 import { fileExists, truncate } from '../util.js';
 
-const VERSION = '0.16.0';
+const VERSION = '0.17.0';
 
 function toolText(payload: unknown): { content: Array<{ type: 'text'; text: string }> } {
   return { content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }] };
@@ -23,6 +29,54 @@ function toolError(error: unknown): { content: Array<{ type: 'text'; text: strin
   return {
     content: [{ type: 'text', text: `错误：${(error as Error).message}` }],
     isError: true,
+  };
+}
+
+function baselineImpactPayload(impact: BaselineImpact): Record<string, unknown> {
+  return {
+    scene: impact.scene,
+    run_id: impact.runId,
+    checked_at: impact.checkedAt,
+    action: impact.action,
+    candidate: {
+      image: impact.candidate.image,
+      sha256: impact.candidate.sha256,
+      viewport: impact.candidate.viewport,
+    },
+    previous: {
+      exists: impact.previous.exists,
+      image: impact.previous.image ?? null,
+      meta_path: impact.previous.metaPath ?? null,
+      approved_at: impact.previous.approvedAt ?? null,
+      approved_by: impact.previous.approvedBy ?? null,
+      run_id: impact.previous.runId ?? null,
+      viewport: impact.previous.viewport ?? null,
+      integrity: impact.previous.integrity,
+      history_versions: impact.previous.historyVersions,
+      approvals: impact.previous.approvals,
+    },
+    diff: {
+      status: impact.diff.status,
+      threshold: impact.diff.threshold,
+      ratio: impact.diff.ratio ?? null,
+      diff_pixels: impact.diff.diffPixels ?? null,
+      total_pixels: impact.diff.totalPixels ?? null,
+      diff_image: impact.diff.diffImage ?? null,
+      message: impact.diff.message ?? null,
+    },
+    drift: {
+      status: impact.drift.status,
+      consecutive: impact.drift.consecutive,
+      alert_runs: impact.drift.alertRuns,
+      threshold: impact.drift.threshold,
+      ratios: impact.drift.ratios,
+    },
+    scope: impact.scope,
+    future_runs: impact.futureRuns,
+    verdict_impact: impact.verdictImpact,
+    warnings: impact.warnings,
+    blocking: impact.blocking,
+    artifact: impact.artifact,
   };
 }
 
@@ -44,6 +98,15 @@ function summarizeRun(result: RunResult, runDir: string): Record<string, unknown
     verdict: scene.verdict,
     current: scene.currentImage ? path.join(runDir, scene.currentImage) : null,
     baseline: scene.diff.baselineImage ? path.join(runDir, scene.diff.baselineImage) : null,
+    baseline_status: scene.baseline.status,
+    baseline_drift: scene.baseline.drift
+      ? {
+          status: scene.baseline.drift.status,
+          consecutive: scene.baseline.drift.consecutive,
+          alert_runs: scene.baseline.drift.alertRuns,
+          ratios: scene.baseline.drift.ratios,
+        }
+      : null,
     diff: scene.diff.diffImage ? path.join(runDir, scene.diff.diffImage) : null,
     requests: (scene.requests ?? []).map((request) => ({
       name: request.name,
@@ -651,18 +714,28 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
     'approve_baseline',
     {
       title: '人工批准基线',
-      description: '把指定运行（默认最近一次包含该场景的运行）的截图批准为新基线。被阻断的场景默认拒绝。',
+      description: '把指定运行（默认最近一次包含该场景的运行）的截图批准为新基线。返回批准影响分析；dry_run=true 只分析不写入。被阻断的场景默认拒绝。',
       inputSchema: {
         scene: z.string().describe('场景名'),
         run_id: z.string().optional().describe('运行 ID；省略则使用最近一次包含该场景的运行'),
         project: z.string().optional().describe('项目名或配置路径；省略则使用 MCP 启动时的配置'),
         force: z.boolean().optional().describe('即使场景被阻断也批准（不推荐）'),
+        dry_run: z.boolean().optional().describe('只做影响分析，不修改基线'),
       },
     },
-    async ({ scene, run_id, project, force }) => {
+    async ({ scene, run_id, project, force, dry_run }) => {
       try {
         const config = await resolveConfig(defaultConfig, project);
         const resolvedRunId = run_id ?? await latestRunForScene(config, scene);
+        if (dry_run) {
+          const impact = await analyzeBaselineImpact({ config, runId: resolvedRunId, scene, force });
+          return toolText({
+            ok: true,
+            dry_run: true,
+            ...baselineImpactPayload(impact),
+            note: 'dry_run 只做影响分析，不修改 baseline.png、meta.json 或审批记录。',
+          });
+        }
         const approved = await approveSceneBaseline({ config, runId: resolvedRunId, scene, force });
         return toolText({
           ok: true,
@@ -671,6 +744,89 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
           approved_at: approved.meta.approvedAt,
           approved_by: approved.meta.approvedBy,
           baseline: path.join(config.configDir, config.baseline.dir, config.project, scene, 'baseline.png'),
+          forced: force === true,
+          impact: baselineImpactPayload(approved.impact),
+          latest_impact: approved.latestImpactArtifact,
+        });
+      } catch (error) {
+        return toolError(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    'baseline_impact',
+    {
+      title: '基线影响分析',
+      description: '只读分析：把某次运行的截图批准为基线会发生什么——动作（新建/替换/不变）、与旧基线的像素差异、旧审批记录、历史版本、审批次数、漂移状态、风险警告与影响范围。不修改基线。',
+      inputSchema: {
+        scene: z.string().describe('场景名'),
+        run_id: z.string().optional().describe('运行 ID；省略则使用最近一次包含该场景的运行'),
+        project: z.string().optional().describe('项目名或配置路径；省略则使用 MCP 启动时的配置'),
+        force: z.boolean().optional().describe('按强制批准的口径分析（阻断场景不再计入 blocking）'),
+      },
+    },
+    async ({ scene, run_id, project, force }) => {
+      try {
+        const config = await resolveConfig(defaultConfig, project);
+        const resolvedRunId = run_id ?? await latestRunForScene(config, scene);
+        const impact = await analyzeBaselineImpact({ config, runId: resolvedRunId, scene, force });
+        return toolText({
+          ok: true,
+          ...baselineImpactPayload(impact),
+          note: '影响分析只读，不修改基线；批准后才会替换 baseline.png。漂移提示不改变三态结论。',
+        });
+      } catch (error) {
+        return toolError(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    'list_baselines',
+    {
+      title: '基线治理审计',
+      description: '审计当前项目的基线：已批准/缺失/损坏（meta 缺失、图片缺失、哈希不一致）、历史版本数、审批次数、漂移状态与孤儿基线。',
+      inputSchema: {},
+    },
+    async () => {
+      try {
+        const audit = await auditBaselines(defaultConfig);
+        return toolText({
+          schema: audit.schema,
+          project: audit.project,
+          root: audit.root,
+          checked_at: audit.checkedAt,
+          summary: audit.summary,
+          scenes: audit.scenes.map((entry) => ({
+            scene: entry.scene,
+            status: entry.status,
+            image: entry.image ?? null,
+            meta_path: entry.metaPath ?? null,
+            approved_at: entry.approvedAt ?? null,
+            approved_by: entry.approvedBy ?? null,
+            run_id: entry.runId ?? null,
+            viewport: entry.viewport ?? null,
+            history_versions: entry.historyVersions,
+            approvals: entry.approvals,
+            drift: entry.drift
+              ? {
+                  status: entry.drift.status,
+                  consecutive: entry.drift.consecutive,
+                  alert_runs: entry.drift.alertRuns,
+                  ratios: entry.drift.ratios,
+                }
+              : null,
+            warnings: entry.warnings,
+          })),
+          orphans: audit.orphans.map((entry) => ({
+            scene: entry.scene,
+            status: entry.status,
+            history_versions: entry.historyVersions,
+            approvals: entry.approvals,
+            warnings: entry.warnings,
+          })),
+          note: '完整性按 meta.json 的 sha256 核对；漂移只看最近连续接近阈值的运行，提示治理但不单独改变三态结论。',
         });
       } catch (error) {
         return toolError(error);
