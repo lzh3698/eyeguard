@@ -47,6 +47,13 @@ function renderChecks(scene: SceneResult): string {
   return lines.join('\n');
 }
 
+function desktopRetryLine(scene: SceneResult): string | null {
+  const failed = (scene.desktop?.attempts ?? []).filter((attempt) => !attempt.ok);
+  if (failed.length === 0) return null;
+  const detail = failed.map((item) => `第 ${item.attempt} 次 ${item.code ?? '失败'}（${item.durationMs}ms）`).join('；');
+  return `- 重试：${detail}，后续尝试成功`;
+}
+
 function renderCapture(scene: SceneResult): string {
   if (scene.desktop) {
     const { window, process, controls, logs } = scene.desktop;
@@ -57,6 +64,8 @@ function renderCapture(scene: SceneResult): string {
       `- 日志：${logs.length} 个文件${logs.some((log) => log.error) ? '（存在读取失败）' : ''}`,
     ];
     lines.push(`- 快照：\`${scene.desktop.snapshot}\``);
+    const retry = desktopRetryLine(scene);
+    if (retry) lines.push(retry);
     return lines.join('\n');
   }
   if (scene.requests || scene.executions || scene.libraryRuns || scene.perfLoads || scene.embedded) {
@@ -120,6 +129,8 @@ function renderDesktop(scene: SceneResult): string {
   lines.push(`- 窗口：${window.title} · 类名 ${window.className ?? '-'} · 位置 ${window.bounds.x},${window.bounds.y} · 尺寸 ${window.bounds.width}x${window.bounds.height}`);
   lines.push(`- 进程：${process.name || '-'}（PID ${process.pid}）· 响应：${process.responding ? '是' : '否'} · 存活：${process.alive ? '是' : '否'}`);
   lines.push(`- 快照文件：\`${scene.desktop.snapshot}\``);
+  const retry = desktopRetryLine(scene);
+  if (retry) lines.push(retry);
   lines.push('');
   lines.push('| # | 控件名称 | 类型 | 启用 | 可见 | 边界 | 模式 |');
   lines.push('| --- | --- | --- | --- | --- | --- | --- |');

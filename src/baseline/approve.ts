@@ -2,7 +2,7 @@ import path from 'node:path';
 import type { Config } from '../types.js';
 import { writeJson } from '../util.js';
 import { baselineSceneDir, installBaseline, type BaselineMeta } from './store.js';
-import { analyzeBaselineImpact, summarizeImpactForLog, type BaselineImpact } from './governance.js';
+import { analyzeBaselineImpact, pngSize, summarizeImpactForLog, type BaselineImpact } from './governance.js';
 
 export interface ApproveSceneInput {
   config: Config;
@@ -31,10 +31,13 @@ export async function approveSceneBaseline(input: ApproveSceneInput): Promise<Ap
     throw new Error(impact.blocking.join('；'));
   }
   const currentAbs = impact.candidate.image;
+  const viewport: [number, number] = config.type === 'desktop'
+    ? await pngSize(currentAbs)
+    : [config.viewport.width, config.viewport.height];
   const meta = await installBaseline(config, scene, {
     sourceImage: currentAbs,
     runId,
-    viewport: [config.viewport.width, config.viewport.height],
+    viewport,
     audit: {
       forced: input.force === true,
       impact: summarizeImpactForLog(impact),

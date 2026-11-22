@@ -11,6 +11,7 @@ import type {
   Config,
   CriticIssue,
   CriticResult,
+  DesktopAttemptInfo,
   DesktopLogInfo,
   DiffResult,
   ExploreResult,
@@ -37,7 +38,7 @@ import {
   installBaseline,
   readBaselineMeta,
 } from './baseline/store.js';
-import { evaluateSceneDrift } from './baseline/governance.js';
+import { evaluateSceneDrift, pngSize } from './baseline/governance.js';
 import { startProjectServer, type ServerHandle } from './runner/start-command.js';
 import { executeAction, describeAction } from './runner/actions.js';
 import { combineVerdicts, evaluateSceneVerdict } from './verdict/engine.js';
@@ -614,6 +615,10 @@ function desktopScreenshotName(rawName: string, counts: Map<string, number>): st
   return count === 0 ? name : `${name}-${count + 1}`;
 }
 
+function desktopRetryNote(attempts: DesktopAttemptInfo[]): string {
+  return attempts.length > 1 ? `，重试 ${attempts.length - 1} 次后成功` : '';
+}
+
 async function runDesktopScene(
   config: Config,
   scene: SceneConfig,
@@ -632,6 +637,7 @@ async function runDesktopScene(
   let lastScreenshotAbs: string | null = null;
   let sceneError: string | undefined;
   let snapshot: DesktopSnapshot | null = null;
+  const desktopAttempts: DesktopAttemptInfo[] = [];
   let recorder: DesktopRecorder | undefined;
   let recording: RecordingResult | undefined;
   const compiled = compileScene(scene);
@@ -657,6 +663,7 @@ async function runDesktopScene(
     );
     snapshot = initial.snapshot;
     lastScreenshotAbs = initialAbs;
+    desktopAttempts.push(...initial.attempts);
     screenshots.push(relativeTo(runDir, initialAbs));
   } catch (error) {
     sceneError = `桌面窗口采集失败：${truncate((error as Error).message, 1000)}`;
@@ -705,6 +712,7 @@ async function runDesktopScene(
           );
           snapshot = outcome.snapshot;
           lastScreenshotAbs = absolute;
+          desktopAttempts.push(...outcome.attempts);
           screenshots.push(relativeTo(runDir, absolute));
           recordAction(index + 1, `screenshot ${action.name}`, true, actionStart);
           continue;
@@ -717,7 +725,8 @@ async function runDesktopScene(
             action.selector,
           );
           snapshot = outcome.snapshot;
-          recordAction(index + 1, `click 控件 ${action.selector}（${outcome.method ?? 'uia'}）`, true, actionStart);
+          desktopAttempts.push(...outcome.attempts);
+          recordAction(index + 1, `click 控件 ${action.selector}（${outcome.method ?? 'uia'}${desktopRetryNote(outcome.attempts)}）`, true, actionStart);
           continue;
         }
         if (action.kind === 'fill') {
@@ -729,7 +738,8 @@ async function runDesktopScene(
             action.value,
           );
           snapshot = outcome.snapshot;
-          recordAction(index + 1, `fill 控件 ${action.selector}（${outcome.method ?? 'uia'}）`, true, actionStart);
+          desktopAttempts.push(...outcome.attempts);
+          recordAction(index + 1, `fill 控件 ${action.selector}（${outcome.method ?? 'uia'}${desktopRetryNote(outcome.attempts)}）`, true, actionStart);
           continue;
         }
         if (action.kind === 'press') {
@@ -740,7 +750,8 @@ async function runDesktopScene(
             action.key,
           );
           snapshot = outcome.snapshot;
-          recordAction(index + 1, `press ${action.key}`, true, actionStart);
+          desktopAttempts.push(...outcome.attempts);
+          recordAction(index + 1, `press ${action.key}${desktopRetryNote(outcome.attempts)}`, true, actionStart);
           continue;
         }
         throw new Error(`desktop 适配器不支持动作：${action.kind}`);
@@ -767,19 +778,21 @@ async function runDesktopScene(
       );
       snapshot = final.snapshot;
       lastScreenshotAbs = finalAbs;
+      desktopAttempts.push(...final.attempts);
       screenshots.push(relativeTo(runDir, finalAbs));
       logs = await readDesktopLogs(config);
       const artifactAbs = path.join(sceneDir, 'desktop.json');
       await writeJson(artifactAbs, {
-        schema_version: 'eyeguard.desktop/1',
+        schema_version: 'eyeguard.desktop/2',
         scene: scene.name,
         captured_at: nowIso(),
         window: snapshot.window,
         process: snapshot.process,
         controls: snapshot.controls,
         logs,
+        attempts: desktopAttempts,
       });
-      desktopInfo = desktopCapture(snapshot, logs, relativeTo(runDir, artifactAbs));
+      desktopInfo = { ...desktopCapture(snapshot, logs, relativeTo(runDir, artifactAbs)), attempts: desktopAttempts };
     } catch (error) {
       sceneError = `桌面窗口终态采集失败：${truncate((error as Error).message, 1000)}`;
     }
@@ -831,11 +844,17 @@ async function runDesktopScene(
     currentAbs = copyPath;
   }
 
-  const viewport: [number, number] | undefined = snapshot
-    && snapshot.window.bounds.width > 0
-    && snapshot.window.bounds.height > 0
-    ? [snapshot.window.bounds.width, snapshot.window.bounds.height]
-    : undefined;
+  let viewport: [number, number] | undefined;
+  if (currentAbs) {
+    try {
+      viewport = await pngSize(currentAbs);
+    } catch {
+      viewport = undefined;
+    }
+  }
+  if (!viewport && snapshot && snapshot.window.bounds.width > 0 && snapshot.window.bounds.height > 0) {
+    viewport = [snapshot.window.bounds.width, snapshot.window.bounds.height];
+  }
   const { baseline, diff } = await evaluateBaselineAndDiff(
     config,
     scene.name,
@@ -1637,7 +1656,7 @@ export async function runProject(
   }
 
   const result: RunResult = {
-    schemaVersion: 'eyeguard.p2-adapters/7',
+    schemaVersion: 'eyeguard.p2-adapters/8',
     runId,
     project: config.project,
     type: config.type,

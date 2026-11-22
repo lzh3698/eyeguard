@@ -8,9 +8,12 @@ export const DESKTOP_HELPER_SCRIPT = String.raw`param(
   [string]$Keys = '',
   [string]$ScreenshotOut = '',
   [int]$SettleMs = 0,
-  [int]$TimeoutMs = 8000
+  [int]$TimeoutMs = 8000,
+  [int]$ControlTimeoutMs = 2000
 )
 $ErrorActionPreference = 'Stop'
+$script:LastErrorCode = ''
+$script:RunStarted = Get-Date
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 Add-Type -AssemblyName System.Windows.Forms
@@ -35,6 +38,9 @@ public class EyeGuardWin32 {
 [EyeGuardWin32]::SetProcessDPIAware() | Out-Null
 
 function Write-Result($payload) {
+  if ($payload -is [hashtable] -and -not $payload.ContainsKey('elapsed_ms')) {
+    $payload.elapsed_ms = [int]((Get-Date) - $script:RunStarted).TotalMilliseconds
+  }
   $json = $payload | ConvertTo-Json -Depth 8
   [System.IO.File]::WriteAllText($Out, $json, (New-Object System.Text.UTF8Encoding($false)))
 }
@@ -238,19 +244,25 @@ function Save-WindowScreenshot($win) {
 }
 
 function Find-Control($win, $name) {
-  $exact = $null
-  $partial = $null
-  $found = $win.FindAll(
-    [System.Windows.Automation.TreeScope]::Descendants,
-    [System.Windows.Automation.Condition]::TrueCondition)
-  foreach ($el in $found) {
-    try { $n = [string]$el.Current.Name } catch { continue }
-    if ($exact -eq $null -and $n -eq $name) { $exact = $el }
-    if ($partial -eq $null -and $n -like ('*' + $name + '*')) { $partial = $el }
-    if ($exact -ne $null) { break }
-  }
-  if ($exact -ne $null) { return $exact }
-  return $partial
+  $deadline = (Get-Date).AddMilliseconds([Math]::Max(0, $ControlTimeoutMs))
+  do {
+    $exact = $null
+    $partial = $null
+    $found = $win.FindAll(
+      [System.Windows.Automation.TreeScope]::Descendants,
+      [System.Windows.Automation.Condition]::TrueCondition)
+    foreach ($el in $found) {
+      try { $n = [string]$el.Current.Name } catch { continue }
+      if ($exact -eq $null -and $n -eq $name) { $exact = $el }
+      if ($partial -eq $null -and $n -like ('*' + $name + '*')) { $partial = $el }
+      if ($exact -ne $null) { break }
+    }
+    if ($exact -ne $null) { return $exact }
+    if ($partial -ne $null) { return $partial }
+    if ((Get-Date) -ge $deadline) { break }
+    Start-Sleep -Milliseconds 150
+  } while ($true)
+  return $null
 }
 
 function Focus-Window($win) {
@@ -260,7 +272,10 @@ function Focus-Window($win) {
 
 function Invoke-Control($win) {
   $el = Find-Control $win $ControlName
-  if ($el -eq $null) { throw ('找不到控件：' + $ControlName) }
+  if ($el -eq $null) {
+    $script:LastErrorCode = 'control_not_found'
+    throw ('找不到控件：' + $ControlName)
+  }
   Focus-Window $win
   $pattern = $null
   if ($el.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
@@ -281,6 +296,7 @@ function Invoke-Control($win) {
   }
   $bounds = Get-Bounds $el
   if ($bounds.width -le 0 -or $bounds.height -le 0) {
+    $script:LastErrorCode = 'control_not_clickable'
     throw ('控件不可点击：' + $ControlName)
   }
   $cx = [int]($bounds.x + $bounds.width / 2)
@@ -294,7 +310,10 @@ function Invoke-Control($win) {
 
 function Set-ControlValue($win) {
   $el = Find-Control $win $ControlName
-  if ($el -eq $null) { throw ('找不到控件：' + $ControlName) }
+  if ($el -eq $null) {
+    $script:LastErrorCode = 'control_not_found'
+    throw ('找不到控件：' + $ControlName)
+  }
   Focus-Window $win
   $pattern = $null
   if ($el.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$pattern)) {
@@ -308,6 +327,7 @@ function Set-ControlValue($win) {
     [System.Windows.Forms.SendKeys]::SendWait($Value)
     return 'keys'
   } catch {
+    $script:LastErrorCode = 'control_write_failed'
     throw ('控件不支持写入：' + $ControlName)
   }
 }
@@ -335,7 +355,7 @@ function Get-ActionResult($win) {
 try {
   $win = Find-Window
   if ($win -eq $null) {
-    Write-Result @{ ok = $false; action = $Action; error = '在超时时间内未找到窗口（检查 desktop.window_title / desktop.process_name）' }
+    Write-Result @{ ok = $false; action = $Action; code = 'window_not_found'; error = ('在超时时间内未找到窗口（' + $TimeoutMs + 'ms，检查 desktop.window_title / desktop.process_name）') }
     exit 2
   }
   if ($Action -eq 'snapshot') {
@@ -377,10 +397,13 @@ try {
     $info.action = $Action
     Write-Result $info
   } else {
+    $script:LastErrorCode = 'unknown_action'
     throw ('未知动作：' + $Action)
   }
 } catch {
-  Write-Result @{ ok = $false; action = $Action; error = [string]$_.Exception.Message }
+  $code = 'action_failed'
+  if ($script:LastErrorCode -ne '') { $code = $script:LastErrorCode }
+  Write-Result @{ ok = $false; action = $Action; code = $code; error = [string]$_.Exception.Message }
   exit 1
 }
 `;

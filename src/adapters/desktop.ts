@@ -6,6 +6,7 @@ import type {
   CheckResult,
   CompiledCheck,
   Config,
+  DesktopAttemptInfo,
   DesktopCapture,
   DesktopControlInfo,
   DesktopLogInfo,
@@ -28,7 +29,34 @@ export interface DesktopActionOutcome {
   snapshot: DesktopSnapshot;
   method?: string;
   screenshotAbs?: string;
+  attempts: DesktopAttemptInfo[];
 }
+
+export type DesktopErrorCode =
+  | 'window_not_found'
+  | 'control_not_found'
+  | 'control_not_clickable'
+  | 'control_write_failed'
+  | 'unknown_action'
+  | 'action_failed'
+  | 'helper_timeout'
+  | 'helper_no_result'
+  | 'helper_start_failed';
+
+export class DesktopInvokeError extends Error {
+  readonly code: DesktopErrorCode;
+  readonly attempts: DesktopAttemptInfo[];
+
+  constructor(code: DesktopErrorCode, message: string, attempts: DesktopAttemptInfo[] = []) {
+    super(message);
+    this.name = 'DesktopInvokeError';
+    this.code = code;
+    this.attempts = attempts;
+  }
+}
+
+const READ_ONLY_ACTIONS = new Set(['snapshot', 'screenshot']);
+const SAFE_RETRY_CODES = new Set<DesktopErrorCode>(['window_not_found', 'control_not_found']);
 
 type Dict = Record<string, unknown>;
 
@@ -111,6 +139,50 @@ export async function ensureDesktopHelper(runDir: string): Promise<string> {
   return scriptPath;
 }
 
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+const KNOWN_ERROR_CODES: DesktopErrorCode[] = [
+  'window_not_found',
+  'control_not_found',
+  'control_not_clickable',
+  'control_write_failed',
+  'unknown_action',
+  'action_failed',
+  'helper_timeout',
+  'helper_no_result',
+  'helper_start_failed',
+];
+
+function normalizeErrorCode(raw: unknown, message: string): DesktopErrorCode {
+  const text = asString(raw);
+  if ((KNOWN_ERROR_CODES as string[]).includes(text)) return text as DesktopErrorCode;
+  if (message.includes('未找到窗口')) return 'window_not_found';
+  if (message.includes('找不到控件')) return 'control_not_found';
+  return 'action_failed';
+}
+
+async function writeAttemptsFile(
+  filePath: string,
+  action: string,
+  attempts: DesktopAttemptInfo[],
+  finalError?: string,
+): Promise<void> {
+  try {
+    await writeFile(filePath, `${JSON.stringify({
+      schema_version: 'eyeguard.desktop-attempts/1',
+      action,
+      ok: !finalError,
+      total_ms: attempts.reduce((sum, item) => sum + item.durationMs, 0),
+      attempts,
+      ...(finalError ? { error: truncate(finalError, 1000) } : {}),
+    }, null, 2)}\n`, 'utf8');
+  } catch {
+    // 诊断文件写失败不应覆盖原始错误
+  }
+}
+
 async function invokeDesktop(
   config: Config,
   scriptPath: string,
@@ -151,8 +223,10 @@ async function invokeDesktop(
     String(options.settleMs ?? 0),
     '-TimeoutMs',
     String(config.desktop.timeoutMs),
+    '-ControlTimeoutMs',
+    String(config.desktop.controlTimeoutMs),
   ];
-  const timeout = config.desktop.timeoutMs + 15000;
+  const timeout = config.desktop.timeoutMs + config.desktop.controlTimeoutMs + 15000;
 
   const { code, stderr } = await new Promise<{ code: number | null; stderr: string }>((resolve, reject) => {
     let child;
@@ -162,24 +236,37 @@ async function invokeDesktop(
         stdio: ['ignore', 'ignore', 'pipe'],
       });
     } catch (error) {
-      reject(new Error(`无法启动 PowerShell 桌面助手：${(error as Error).message}`));
+      reject(new DesktopInvokeError(
+        'helper_start_failed',
+        `无法启动 PowerShell 桌面助手：${(error as Error).message}`,
+      ));
       return;
     }
     let errorText = '';
+    let settled = false;
     const timer = setTimeout(() => {
       child.kill();
-      reject(new Error(`桌面助手执行超时（${timeout}ms）`));
+      if (!settled) {
+        settled = true;
+        reject(new DesktopInvokeError('helper_timeout', `桌面助手执行超时（${timeout}ms）`));
+      }
     }, timeout);
     child.stderr?.on('data', (chunk: Buffer) => {
       errorText = (errorText + chunk.toString('utf8')).slice(-8000);
     });
     child.on('error', (error) => {
       clearTimeout(timer);
-      reject(new Error(`桌面助手启动失败：${error.message}`));
+      if (!settled) {
+        settled = true;
+        reject(new DesktopInvokeError('helper_start_failed', `桌面助手启动失败：${error.message}`));
+      }
     });
     child.on('close', (exitCode) => {
       clearTimeout(timer);
-      resolve({ code: exitCode, stderr: errorText });
+      if (!settled) {
+        settled = true;
+        resolve({ code: exitCode, stderr: errorText });
+      }
     });
   });
 
@@ -187,12 +274,14 @@ async function invokeDesktop(
   try {
     payload = asDict(JSON.parse(await readFile(options.outPath, 'utf8')));
   } catch {
-    throw new Error(
+    throw new DesktopInvokeError(
+      'helper_no_result',
       `桌面助手没有返回有效结果（exit=${code ?? 'null'}）：${truncate(stderr.trim() || '无输出', 600)}`,
     );
   }
   if (payload.ok !== true) {
-    throw new Error(asString(payload.error) || truncate(stderr.trim() || '桌面助手执行失败', 600));
+    const message = asString(payload.error) || truncate(stderr.trim() || '桌面助手执行失败', 600);
+    throw new DesktopInvokeError(normalizeErrorCode(payload.code, message), message);
   }
 
   return {
@@ -203,7 +292,65 @@ async function invokeDesktop(
     },
     method: asString(payload.method) || undefined,
     screenshotAbs: options.screenshotPath,
+    attempts: [],
   };
+}
+
+async function runDesktopAction(
+  config: Config,
+  scriptPath: string,
+  action: string,
+  options: {
+    outPath: string;
+    controlName?: string;
+    value?: string;
+    keys?: string;
+    screenshotPath?: string;
+    settleMs?: number;
+  },
+): Promise<DesktopActionOutcome> {
+  const attempts: DesktopAttemptInfo[] = [];
+  const maxAttempts = 1 + config.desktop.retries;
+  const attemptsPath = `${options.outPath.replace(/\.json$/i, '')}-attempts.json`;
+  let last: DesktopInvokeError | null = null;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const started = Date.now();
+    try {
+      const outcome = await invokeDesktop(config, scriptPath, action, options);
+      attempts.push({ action, attempt, ok: true, durationMs: Date.now() - started });
+      await writeAttemptsFile(attemptsPath, action, attempts);
+      return { ...outcome, attempts };
+    } catch (error) {
+      last = error instanceof DesktopInvokeError
+        ? error
+        : new DesktopInvokeError(
+          'action_failed',
+          truncate((error as Error).message ?? String(error), 1000),
+        );
+      attempts.push({
+        action,
+        attempt,
+        ok: false,
+        durationMs: Date.now() - started,
+        code: last.code,
+        error: truncate(last.message, 500),
+      });
+      const retryable = READ_ONLY_ACTIONS.has(action) || SAFE_RETRY_CODES.has(last.code);
+      if (!retryable || attempt >= maxAttempts) break;
+      if (config.desktop.retryBackoffMs > 0) await delay(config.desktop.retryBackoffMs);
+    }
+  }
+
+  await writeAttemptsFile(attemptsPath, action, attempts, last?.message);
+  const totalMs = attempts.reduce((sum, item) => sum + item.durationMs, 0);
+  const failures = attempts
+    .filter((item) => !item.ok)
+    .map((item) => `第 ${item.attempt} 次 ${item.code ?? '失败'}（${item.durationMs}ms）`);
+  const message = attempts.length > 1
+    ? `${last?.message ?? '桌面动作失败'}（已尝试 ${attempts.length} 次，累计 ${totalMs}ms：${failures.join('；')}）`
+    : last?.message ?? '桌面动作失败';
+  throw new DesktopInvokeError(last?.code ?? 'action_failed', message, attempts);
 }
 
 export async function desktopSnapshot(
@@ -211,7 +358,7 @@ export async function desktopSnapshot(
   scriptPath: string,
   outPath: string,
 ): Promise<DesktopActionOutcome> {
-  return invokeDesktop(config, scriptPath, 'snapshot', { outPath });
+  return runDesktopAction(config, scriptPath, 'snapshot', { outPath });
 }
 
 export async function desktopScreenshot(
@@ -220,7 +367,7 @@ export async function desktopScreenshot(
   outPath: string,
   screenshotPath: string,
 ): Promise<DesktopActionOutcome> {
-  return invokeDesktop(config, scriptPath, 'screenshot', { outPath, screenshotPath });
+  return runDesktopAction(config, scriptPath, 'screenshot', { outPath, screenshotPath });
 }
 
 export async function desktopClick(
@@ -231,7 +378,7 @@ export async function desktopClick(
   screenshotPath?: string,
   settleMs?: number,
 ): Promise<DesktopActionOutcome> {
-  return invokeDesktop(config, scriptPath, 'click', {
+  return runDesktopAction(config, scriptPath, 'click', {
     outPath,
     controlName,
     screenshotPath,
@@ -248,7 +395,7 @@ export async function desktopFill(
   screenshotPath?: string,
   settleMs?: number,
 ): Promise<DesktopActionOutcome> {
-  return invokeDesktop(config, scriptPath, 'fill', {
+  return runDesktopAction(config, scriptPath, 'fill', {
     outPath,
     controlName,
     value,
@@ -265,7 +412,7 @@ export async function desktopKeys(
   screenshotPath?: string,
   settleMs?: number,
 ): Promise<DesktopActionOutcome> {
-  return invokeDesktop(config, scriptPath, 'keys', {
+  return runDesktopAction(config, scriptPath, 'keys', {
     outPath,
     keys,
     screenshotPath,

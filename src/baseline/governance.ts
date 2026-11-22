@@ -153,7 +153,7 @@ async function countApprovals(config: Config, scene: string): Promise<number> {
   return entries.filter((entry) => entry.action === 'approve' && entry.project === config.project && entry.scene === scene).length;
 }
 
-async function pngSize(filePath: string): Promise<[number, number]> {
+export async function pngSize(filePath: string): Promise<[number, number]> {
   const buffer = await readFile(filePath);
   const png = PNG.sync.read(buffer);
   return [png.width, png.height];

@@ -143,6 +143,7 @@ const ADAPTERS: AdapterDescriptor[] = [
       '截图基线、像素差异、视觉投票与界面评审',
       '桌面自主探索：控件快照、状态图、动作轨迹、死控件与日志错误发现',
       '桌面场景与桌面探索录屏：后台窗口帧采集，结束后合成 WebM、抽取关键帧',
+      '窗口查找与控件枚举轮询重试、助手超时恢复与逐次尝试诊断（desktop.retries / control_timeout_ms）',
     ],
     limitations: [
       '当前仅支持 Windows（UI Automation）',
@@ -150,6 +151,7 @@ const ADAPTERS: AdapterDescriptor[] = [
       '高 DPI 与多显示器下坐标/截图需要分基线',
       '桌面探索暂不支持混沌/组合探索与自动复现 bug 单',
       '桌面录屏约 4 fps 采集窗口可见区域；窗口被遮挡、最小化或移到屏幕外时画面会缺失',
+      '点击/输入在助手超时后不会自动重试，避免重复输入；仅在窗口或控件未找到时安全重试',
     ],
     reliability: 'medium-high',
     reliabilityNotes: [

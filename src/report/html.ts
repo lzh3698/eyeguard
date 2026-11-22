@@ -80,6 +80,10 @@ function renderDesktop(scene: SceneResult): string {
       <td>${escapeHtml(control.patterns.slice(0, 3).join('、') || '-')}</td>
     </tr>`).join('');
   const logItems = logs.map((log) => `<li>${escapeHtml(log.path)}：${log.error ? escapeHtml(log.error) : `${log.text.length} 字符`}</li>`).join('');
+  const failedAttempts = (scene.desktop.attempts ?? []).filter((attempt) => !attempt.ok);
+  const retryNote = failedAttempts.length > 0
+    ? `<p class="muted">重试：${failedAttempts.map((item) => `第 ${item.attempt} 次 ${escapeHtml(item.code ?? '失败')}（${item.durationMs}ms）`).join('；')}，后续尝试成功</p>`
+    : '';
   return `
     <div class="capture">
       <div class="counts">
@@ -89,6 +93,7 @@ function renderDesktop(scene: SceneResult): string {
         <span>控件 <b>${controls.length}</b></span>
       </div>
       <p class="muted">进程${process.alive && process.responding ? '存活且响应' : '已退出或无响应'} · 快照 <a href="${escapeHtml(scene.desktop.snapshot)}">desktop.json</a></p>
+      ${retryNote}
       <table class="checks">
         <thead><tr><th>#</th><th>控件名称</th><th>类型</th><th>启用</th><th>可见</th><th>边界</th><th>模式</th></tr></thead>
         <tbody>${rows}</tbody>

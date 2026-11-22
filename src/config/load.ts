@@ -415,6 +415,15 @@ function parseDesktop(value: unknown, required: boolean): DesktopConfig {
     timeoutMs: obj.timeout_ms === undefined
       ? 8000
       : asInt(obj.timeout_ms, 'desktop.timeout_ms', 500, 60000),
+    retries: obj.retries === undefined
+      ? 1
+      : asInt(obj.retries, 'desktop.retries', 0, 3),
+    retryBackoffMs: obj.retry_backoff_ms === undefined
+      ? 400
+      : asInt(obj.retry_backoff_ms, 'desktop.retry_backoff_ms', 0, 5000),
+    controlTimeoutMs: obj.control_timeout_ms === undefined
+      ? 2000
+      : asInt(obj.control_timeout_ms, 'desktop.control_timeout_ms', 200, 15000),
   };
 }
 
@@ -1545,6 +1554,9 @@ game:
 #   process_name: notepad       # 进程名（不含 .exe），用于崩溃与响应检测
 #   logs: [demo.log]            # 相对配置文件目录的日志文件，供 logText()/logHasError() 断言
 #   timeout_ms: 8000            # 等待窗口出现的超时
+#   retries: 1                  # 助手尝试次数（0-3）；只读动作总是可重试，点击/输入仅在窗口或控件未找到时重试
+#   retry_backoff_ms: 400       # 两次尝试之间的等待（0-5000）
+#   control_timeout_ms: 2000    # 等待控件出现的时间（200-15000），用于晚加载的控件
 
 # 库适配器（type: library）：
 # library:

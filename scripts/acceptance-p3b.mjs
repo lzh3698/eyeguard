@@ -214,7 +214,7 @@ function checkBasics(label, run, expected) {
   const { result, proc } = run;
   record(`${label} 退出码`, proc.status === expected.exit, `实际 ${proc.status}`);
   record(`${label} 总结论`, result.verdict === expected.verdict, result.verdict);
-  record(`${label} result schema`, result.schemaVersion === 'eyeguard.p2-adapters/7', String(result.schemaVersion));
+  record(`${label} result schema`, result.schemaVersion === 'eyeguard.p2-adapters/8', String(result.schemaVersion));
   record(`${label} 探索状态`, result.explore?.status === expected.status, String(result.explore?.status));
   return true;
 }
@@ -365,7 +365,7 @@ async function scenarioBudgetDoesNotMarkFixed(happyRun) {
 
 async function scenarioCli(first) {
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', String(version.stdout).trim() === '0.18.0', String(version.stdout).trim());
+  record('CLI 版本', String(version.stdout).trim() === '0.19.0', String(version.stdout).trim());
   const proc = runCli(['bugs', '--config', configPath], 60000);
   const text = `${proc.stdout ?? ''}\n${proc.stderr ?? ''}`;
   record('CLI bugs 退出码', proc.status === 0, String(proc.status));

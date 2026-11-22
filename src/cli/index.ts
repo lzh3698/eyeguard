@@ -20,7 +20,7 @@ import { buildTrend, renderTrendConsole, saveTrendReport } from '../trend/trend.
 import type { ExplorerBudgetConfig, RunResult } from '../types.js';
 import { ensureDir, fileExists, readJson } from '../util.js';
 
-const VERSION = '0.18.0';
+const VERSION = '0.19.0';
 
 async function guard(action: () => Promise<void>): Promise<void> {
   try {

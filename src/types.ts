@@ -284,12 +284,22 @@ export interface DesktopLogInfo {
   error?: string;
 }
 
+export interface DesktopAttemptInfo {
+  action: string;
+  attempt: number;
+  ok: boolean;
+  durationMs: number;
+  code?: string;
+  error?: string;
+}
+
 export interface DesktopCapture {
   window: DesktopWindowInfo;
   process: DesktopProcessInfo;
   controls: DesktopControlInfo[];
   logs: DesktopLogInfo[];
   snapshot: string;
+  attempts?: DesktopAttemptInfo[];
 }
 
 export interface DesktopConfig {
@@ -297,6 +307,9 @@ export interface DesktopConfig {
   processName?: string;
   logs: string[];
   timeoutMs: number;
+  retries: number;
+  retryBackoffMs: number;
+  controlTimeoutMs: number;
 }
 
 export type ProbeSource = 'page' | 'endpoint';

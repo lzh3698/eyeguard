@@ -1,0 +1,52 @@
+# 火眼 EyeGuard 桌面稳定性演示：窗口晚出现（WinForms）
+# 运行：node dist/cli/index.js run desktop-late-demo --config examples/desktop-demo/eyeguard.late.yaml
+# late-app.ps1 -Mode window 会先等待 4 秒再创建窗口；助手按 desktop.retries 重试并记录每次尝试。
+project: desktop-late-demo
+type: desktop
+start_command: powershell -NoProfile -ExecutionPolicy Bypass -File late-app.ps1 -Mode window
+ready_wait_ms: 200
+baseline:
+  dir: .eyeguard/baselines
+  require_approval: false
+  drift_alert_runs: 3
+
+diff:
+  pixel_threshold: 0.02
+  pixelmatch_threshold: 0.1
+  ignore_regions: []
+
+desktop:
+  window_title: EyeGuard Late Demo
+  process_name: powershell
+  logs: [late.log]
+  timeout_ms: 1500
+  retries: 3
+  retry_backoff_ms: 300
+  control_timeout_ms: 2500
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+scenes:
+  - name: 晚启动窗口
+    actions:
+      - fill:
+          selector: nameBox
+          value: 火眼重试验收
+      - click: saveButton
+      - wait_ms: 300
+      - screenshot: saved
+    checks:
+      - type: deterministic
+        expr: "controlExists('saveButton') && control('saveButton').enabled"
+        description: "重试后保存按钮可用"
+      - type: deterministic
+        expr: "logText.includes('saved') && !logHasError()"
+        description: "重试后保存日志写入"
+      - type: deterministic
+        expr: "noCrash()"
+        description: "进程存活且响应"
+      - type: subjective
+        text: "晚启动窗口的恢复过程对用户无感"
