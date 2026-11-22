@@ -26,6 +26,9 @@ public class EyeGuardWin32 {
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
+  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hWnd, IntPtr hdcBlt, uint nFlags);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
   public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
 }
 '@
@@ -169,11 +172,59 @@ function Describe-Window($win) {
   return @{ window = $winInfo; process = $procInfo }
 }
 
+function Test-BlankBitmap($bmp) {
+  $points = @(
+    @(0, 0),
+    @(($bmp.Width - 1), 0),
+    @(0, ($bmp.Height - 1)),
+    @(($bmp.Width - 1), ($bmp.Height - 1)),
+    @([int]($bmp.Width / 2), [int]($bmp.Height / 2))
+  )
+  $first = $null
+  foreach ($point in $points) {
+    $color = $bmp.GetPixel($point[0], $point[1])
+    if ($first -eq $null) {
+      $first = $color
+    } elseif ($color.ToArgb() -ne $first.ToArgb()) {
+      return $false
+    }
+  }
+  return $true
+}
+
 function Save-WindowScreenshot($win) {
   $bounds = Get-Bounds $win
   if ($bounds.width -le 0 -or $bounds.height -le 0) {
     throw '窗口尺寸无效，无法截图'
   }
+  $hwnd = [IntPtr]::Zero
+  try { $hwnd = [IntPtr]$win.Current.NativeWindowHandle } catch { }
+  if ($hwnd -ne [IntPtr]::Zero) {
+    try {
+      if ([EyeGuardWin32]::IsIconic($hwnd)) {
+        [EyeGuardWin32]::ShowWindow($hwnd, 9) | Out-Null
+        Start-Sleep -Milliseconds 250
+      }
+    } catch { }
+    $bmp = $null
+    $graphics = $null
+    try {
+      $bmp = New-Object System.Drawing.Bitmap($bounds.width, $bounds.height)
+      $graphics = [System.Drawing.Graphics]::FromImage($bmp)
+      $hdc = $graphics.GetHdc()
+      $printed = $false
+      try { $printed = [EyeGuardWin32]::PrintWindow($hwnd, $hdc, 2) } finally { $graphics.ReleaseHdc($hdc) }
+      if ($printed -and -not (Test-BlankBitmap $bmp)) {
+        $bmp.Save($ScreenshotOut, [System.Drawing.Imaging.ImageFormat]::Png)
+        return 'printwindow'
+      }
+    } catch {
+    } finally {
+      if ($graphics -ne $null) { $graphics.Dispose() }
+      if ($bmp -ne $null) { $bmp.Dispose() }
+    }
+  }
+  Focus-Window $win
   $bmp = New-Object System.Drawing.Bitmap($bounds.width, $bounds.height)
   $graphics = [System.Drawing.Graphics]::FromImage($bmp)
   try {
@@ -183,6 +234,7 @@ function Save-WindowScreenshot($win) {
     $graphics.Dispose()
     $bmp.Dispose()
   }
+  return 'screen'
 }
 
 function Find-Control($win, $name) {
@@ -267,12 +319,16 @@ function Send-Keys($win) {
 
 function Get-ActionResult($win) {
   if ($SettleMs -gt 0) { Start-Sleep -Milliseconds $SettleMs }
+  $captureMethod = ''
   if ($ScreenshotOut -ne '') {
-    Save-WindowScreenshot $win
+    $captureMethod = Save-WindowScreenshot $win
   }
   $info = Describe-Window $win
   $info.controls = Get-ControlList $win
-  if ($ScreenshotOut -ne '') { $info.screenshot = $ScreenshotOut }
+  if ($ScreenshotOut -ne '') {
+    $info.screenshot = $ScreenshotOut
+    $info.capture_method = $captureMethod
+  }
   return $info
 }
 
@@ -289,11 +345,12 @@ try {
     $info.action = $Action
     Write-Result $info
   } elseif ($Action -eq 'screenshot') {
-    Save-WindowScreenshot $win
+    $captureMethod = Save-WindowScreenshot $win
     $info = Describe-Window $win
     $info.controls = Get-ControlList $win
     $info.ok = $true
     $info.action = $Action
+    $info.capture_method = $captureMethod
     $info.screenshot = $ScreenshotOut
     Write-Result $info
   } elseif ($Action -eq 'click') {

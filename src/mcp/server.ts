@@ -16,10 +16,11 @@ import {
 } from '../baseline/governance.js';
 import { adapterDeclaration, listAdapters } from '../adapters/registry.js';
 import { bugHistoryPath, readBugHistory } from '../history/bugs.js';
+import { buildTrend } from '../trend/trend.js';
 import type { Config, ExplorerBudgetConfig, RunResult } from '../types.js';
 import { fileExists, truncate } from '../util.js';
 
-const VERSION = '0.17.0';
+const VERSION = '0.18.0';
 
 function toolText(payload: unknown): { content: Array<{ type: 'text'; text: string }> } {
   return { content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }] };
@@ -747,6 +748,125 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
           forced: force === true,
           impact: baselineImpactPayload(approved.impact),
           latest_impact: approved.latestImpactArtifact,
+        });
+      } catch (error) {
+        return toolError(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    'get_trend',
+    {
+      title: '查看运行趋势',
+      description: '只读聚合最近 N 次运行的结论、问题、差异、性能、Bug、因果成本与场景热点，给出较上次变化与治理提示。不写入产物，不改变三态结论。',
+      inputSchema: {
+        project: z.string().optional().describe('项目名或 eyeguard.yaml 路径；省略则使用 MCP 启动时的配置'),
+        limit: z.number().int().min(1).max(100).optional().describe('分析最近多少次运行，默认 10，最大 100'),
+      },
+    },
+    async ({ project, limit }) => {
+      try {
+        const config = await resolveConfig(defaultConfig, project);
+        const report = await buildTrend(config, { limit: limit ?? 10 });
+        return toolText({
+          schema: report.schema,
+          project: report.project,
+          type: report.type,
+          generated_at: report.generatedAt,
+          window: {
+            limit: report.window.limit,
+            runs: report.window.runs,
+            scanned: report.window.scanned,
+            first_at: report.window.firstAt ?? null,
+            last_at: report.window.lastAt ?? null,
+          },
+          summary: {
+            passed_runs: report.summary.passedRuns,
+            needs_review_runs: report.summary.needsReviewRuns,
+            blocked_runs: report.summary.blockedRuns,
+            current_blocked_streak: report.summary.currentBlockedStreak,
+            latest_issues: report.summary.latestIssues,
+            total_issues: report.summary.totalIssues,
+            total_new_bugs: report.summary.totalNewBugs,
+            total_cost_usd: report.summary.totalCostUsd ?? null,
+            avg_perf_p95_ms: report.summary.avgPerfP95Ms ?? null,
+            drift_alerts: report.summary.driftAlerts,
+          },
+          latest: report.latest
+            ? {
+                run_id: report.latest.runId,
+                created_at: report.latest.createdAt,
+                verdict: report.latest.verdict,
+                verdict_label: report.latest.verdictLabel,
+                scenes: report.latest.scenes,
+                passed: report.latest.passed,
+                needs_review: report.latest.needsReview,
+                blocked: report.latest.blocked,
+                issues: report.latest.issues,
+                deterministic_failures: report.latest.deterministicFailures,
+                diff_exceeded: report.latest.diffExceeded,
+                diff_avg_ratio: report.latest.diffAvgRatio ?? null,
+                perf_p95_ms: report.latest.perfP95Ms ?? null,
+                explore_bugs: report.latest.exploreBugs,
+                bug_history_new: report.latest.bugHistoryNew,
+                bug_history_recurring: report.latest.bugHistoryRecurring,
+                causal_hypotheses: report.latest.causalHypotheses,
+                causal_cost_usd: report.latest.causalCostUsd ?? null,
+                provider_errors: report.latest.providerErrors,
+                duration_ms: report.latest.durationMs,
+                drift_alerts: report.latest.driftAlerts,
+              }
+            : null,
+          deltas: report.deltas
+            ? {
+                blocked: report.deltas.blocked,
+                needs_review: report.deltas.needsReview,
+                issues: report.deltas.issues,
+                deterministic_failures: report.deltas.deterministicFailures,
+                diff_exceeded: report.deltas.diffExceeded,
+                perf_p95_ms: report.deltas.perfP95Ms ?? null,
+                bug_history_new: report.deltas.bugHistoryNew ?? null,
+                causal_cost_usd: report.deltas.causalCostUsd ?? null,
+              }
+            : null,
+          series: report.series.map((point) => ({
+            run_id: point.runId,
+            created_at: point.createdAt,
+            verdict: point.verdict,
+            verdict_label: point.verdictLabel,
+            scenes: point.scenes,
+            passed: point.passed,
+            needs_review: point.needsReview,
+            blocked: point.blocked,
+            issues: point.issues,
+            deterministic_failures: point.deterministicFailures,
+            diff_exceeded: point.diffExceeded,
+            diff_avg_ratio: point.diffAvgRatio ?? null,
+            perf_p95_ms: point.perfP95Ms ?? null,
+            explore_bugs: point.exploreBugs,
+            bug_history_new: point.bugHistoryNew,
+            bug_history_recurring: point.bugHistoryRecurring,
+            causal_hypotheses: point.causalHypotheses,
+            causal_cost_usd: point.causalCostUsd ?? null,
+            provider_errors: point.providerErrors,
+            duration_ms: point.durationMs,
+            drift_alerts: point.driftAlerts,
+          })),
+          hotspots: report.hotspots.map((hotspot) => ({
+            scene: hotspot.scene,
+            runs: hotspot.runs,
+            blocked: hotspot.blocked,
+            needs_review: hotspot.needsReview,
+            diff_exceeded: hotspot.diffExceeded,
+            avg_diff_ratio: hotspot.avgDiffRatio ?? null,
+            max_diff_ratio: hotspot.maxDiffRatio ?? null,
+            drift_alerts: hotspot.driftAlerts,
+          })),
+          alerts: report.alerts,
+          empty_reason: report.emptyReason ?? null,
+          notes: report.notes,
+          note: '只读聚合，不写入趋势产物；需要落盘可用 eyeguard trend 命令。趋势不改变单次运行的三态结论。',
         });
       } catch (error) {
         return toolError(error);

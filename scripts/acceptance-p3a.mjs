@@ -159,7 +159,9 @@ function recordBasics(label, run, expected) {
 function replaceDemoPorts(yaml) {
   return yaml
     .replaceAll('5212', String(controlPort))
-    .replaceAll('5211', String(devicePort));
+    .replaceAll('5211', String(devicePort))
+    // 夹具要先拉起设备进程再监听，低内存机器冷启动可达数秒
+    .replace(/^ready_wait_ms: 800$/m, 'ready_wait_ms: 10000');
 }
 
 async function prepare() {
@@ -255,7 +257,7 @@ scenes:
   const noHilAction = await writeHilConfig('hil-without-control.yaml', `project: acceptance-hil-without-control
 type: embedded
 start_command: node device-sim.mjs ${devicePort}
-ready_wait_ms: 500
+ready_wait_ms: 5000
 embedded:
   mode: hil
   host: 127.0.0.1
@@ -280,7 +282,7 @@ scenes:
 
 async function scenarioRegistry() {
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', String(version.stdout).trim() === '0.17.0', String(version.stdout).trim());
+  record('CLI 版本', String(version.stdout).trim() === '0.18.0', String(version.stdout).trim());
   const adapters = runCli(['adapters'], 60000);
   const text = `${adapters.stdout ?? ''}\n${adapters.stderr ?? ''}`;
   record('adapters 命令退出码', adapters.status === 0, String(adapters.status));

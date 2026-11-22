@@ -16,10 +16,11 @@ import { renderAdapterTable } from '../adapters/registry.js';
 import { bugHistoryPath, readBugHistory } from '../history/bugs.js';
 import { parseBudgetDuration } from '../explore/budget.js';
 import { chaosSafetyError } from '../explore/safety.js';
+import { buildTrend, renderTrendConsole, saveTrendReport } from '../trend/trend.js';
 import type { ExplorerBudgetConfig, RunResult } from '../types.js';
 import { ensureDir, fileExists, readJson } from '../util.js';
 
-const VERSION = '0.17.0';
+const VERSION = '0.18.0';
 
 async function guard(action: () => Promise<void>): Promise<void> {
   try {
@@ -344,6 +345,31 @@ async function main(): Promise<void> {
     });
 
   program
+    .command('trend [project]')
+    .description('聚合最近运行的结论、问题、性能、Bug 与成本趋势，并写入 .eyeguard/trends')
+    .option('-c, --config <path>', '配置文件路径', 'eyguard.yaml')
+    .option('-n, --limit <n>', '分析最近多少次运行（1-100）', '10')
+    .option('--no-write', '只输出趋势，不写入产物')
+    .action(async (projectName: string | undefined, options: { config: string; limit: string; write: boolean }) => {
+      await guard(async () => {
+        const config = await loadConfig(options.config);
+        const limit = Number.parseInt(options.limit, 10);
+        if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+          throw new Error('--limit 需要是 1-100 的整数。');
+        }
+        const report = await buildTrend(config, { project: projectName, limit });
+        console.log(renderTrendConsole(report));
+        if (report.emptyReason) return;
+        if (options.write) {
+          const artifacts = await saveTrendReport(config, report);
+          console.log('');
+          console.log(`数据：${artifacts.json}`);
+          console.log(`报告：${artifacts.markdown}`);
+        }
+      });
+    });
+
+  program
     .command('adapters')
     .description('列出适配器能力、限制、判定可靠性与人工介入点')
     .action(async () => {
@@ -463,7 +489,7 @@ async function main(): Promise<void> {
 
   program
     .command('mcp')
-    .description('以 MCP Server（stdio）运行，供 Agent 调用 run_check/run_explore/get_report/approve_baseline/baseline_impact/list_baselines/list_projects/list_adapters/list_bug_history/list_causal_hypotheses')
+    .description('以 MCP Server（stdio）运行，供 Agent 调用 run_check/run_explore/get_report/approve_baseline/baseline_impact/list_baselines/list_projects/list_adapters/list_bug_history/list_causal_hypotheses/get_trend')
     .option('-c, --config <path>', '配置文件路径', 'eyeguard.yaml')
     .action(async (options: { config: string }) => {
       await guard(async () => {

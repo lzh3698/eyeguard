@@ -365,7 +365,7 @@ async function scenarioBudgetDoesNotMarkFixed(happyRun) {
 
 async function scenarioCli(first) {
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', String(version.stdout).trim() === '0.17.0', String(version.stdout).trim());
+  record('CLI 版本', String(version.stdout).trim() === '0.18.0', String(version.stdout).trim());
   const proc = runCli(['bugs', '--config', configPath], 60000);
   const text = `${proc.stdout ?? ''}\n${proc.stderr ?? ''}`;
   record('CLI bugs 退出码', proc.status === 0, String(proc.status));
