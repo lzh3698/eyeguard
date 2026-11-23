@@ -7,7 +7,19 @@ const state = {
   malformedSent: false,
   lastUrl: '',
   lastAction: '',
+  strategyHints: 0,
+  strategyHintTexts: [],
+  strategyRequests: 0,
 };
+
+function extractStrategyHints(text) {
+  const section = /跨项目探索经验[^\n]*\n([\s\S]*?)\n\n历史动作：/.exec(text)?.[1] ?? '';
+  return section
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith('- '))
+    .map((line) => line.slice(2));
+}
 
 function extractUserText(body) {
   const chunks = [];
@@ -168,6 +180,28 @@ function plan(mode, prompt) {
     return happyAction(pathname, text, selectors);
   }
 
+  if (effective === 'form') {
+    if (pathname === '/checkout.html') {
+      if (!history.includes('填写 #input-name') && has('#input-name')) {
+        return {
+          action: { type: 'fill', selector: '#input-name', value: '张三（策略演示）' },
+          state_label: '结算页',
+        };
+      }
+      if (!history.includes('填写 #input-phone') && has('#input-phone')) {
+        return {
+          action: { type: 'fill', selector: '#input-phone', value: '13800000000' },
+          state_label: '结算页',
+        };
+      }
+      if (!history.includes('点击 #btn-submit') && has('#btn-submit')) {
+        return { action: { type: 'click', selector: '#btn-submit' }, state_label: '结算页' };
+      }
+      return { action: { type: 'finish' }, state_label: '订单已提交' };
+    }
+    return happyAction(pathname, text, selectors);
+  }
+
   if (effective === 'overflow') {
     if (pathname === '/cart.html' && !parsed.search.includes('bug=overflow')) {
       return {
@@ -227,6 +261,9 @@ const server = http.createServer((req, res) => {
       requests: state.requests,
       last_url: state.lastUrl,
       last_action: state.lastAction,
+      strategy_hints: state.strategyHints,
+      strategy_hint_texts: state.strategyHintTexts,
+      strategy_requests: state.strategyRequests,
     }));
     return;
   }
@@ -242,6 +279,9 @@ const server = http.createServer((req, res) => {
         state.malformedSent = false;
         state.lastUrl = '';
         state.lastAction = '';
+        state.strategyHints = 0;
+        state.strategyHintTexts = [];
+        state.strategyRequests = 0;
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ ok: true, mode: state.mode }));
       } catch (error) {
@@ -264,6 +304,10 @@ const server = http.createServer((req, res) => {
         // 解析失败时按默认场景返回
       }
       const text = extractUserText(body);
+      const strategyHints = extractStrategyHints(text);
+      state.strategyHints = strategyHints.length;
+      state.strategyHintTexts = strategyHints;
+      if (strategyHints.length > 0) state.strategyRequests += 1;
       state.lastUrl = text.match(/当前 URL：(.+)/)?.[1]?.trim()
         ?? text.match(/当前窗口：(.+)/)?.[1]?.trim()
         ?? '';

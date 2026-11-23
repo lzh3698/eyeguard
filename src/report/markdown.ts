@@ -410,6 +410,21 @@ const CHAOS_STRATEGY_LABEL: Record<string, string> = {
   llm_hypothesis: 'LLM 假设',
 };
 
+const STRATEGY_STATUS_LABEL: Record<string, string> = {
+  applied: '已应用',
+  disabled: '未启用',
+  no_sources: '无其它项目档案',
+  no_hints: '档案不足以生成提示',
+};
+
+const STRATEGY_HINT_LABEL: Record<string, string> = {
+  dead: '死控件提醒',
+  failure: '失败提醒',
+  success: '成功经验',
+  input: '表单组合',
+  sequence: '点击组合',
+};
+
 const VERIFICATION_LABEL: Record<string, string> = {
   reproduced: '重放通过',
   not_reproduced: '重放未复现',
@@ -456,7 +471,21 @@ function renderExplore(result: RunResult): string {
   const chaosFindings = explore.findings.filter((finding) => finding.source === 'chaos').length;
   const reproducible = explore.bugs.filter((bug) => bug.reproducible).length;
   lines.push(`- 发现：${explore.findings.length} 个（自主 ${autonomous} / 确定性 ${deterministic} / 不变式 ${invariant} / 混沌 ${chaosFindings}）· bug 单 ${explore.bugs.length} 个（可复现 ${reproducible}）`);
-  lines.push(`- 产物：\`explore/state-graph.json\` · \`explore/action-traces.json\` · \`explore/findings.json\`${explore.chaos ? ' · `explore/chaos-traces.json`' : ''} · \`bugs/\``);
+  lines.push(`- 产物：\`explore/state-graph.json\` · \`explore/action-traces.json\` · \`explore/findings.json\`${explore.chaos ? ' · `explore/chaos-traces.json`' : ''}${explore.strategy ? ' · `explore/strategy.json`' : ''} · \`bugs/\``);
+  if (explore.strategy) {
+    const strategy = explore.strategy;
+    const update = strategy.profileUpdate;
+    const updateText = update
+      ? {
+        written: `档案已更新（${update.runs ?? 0} 次运行 / ${update.steps ?? 0} 步）`,
+        skipped: '档案未更新',
+        error: `档案更新失败（${update.reason ?? '未知原因'}）`,
+      }[update.status]
+      : '档案未记录';
+    if (strategy.enabled || update) {
+      lines.push(`- 策略迁移：${STRATEGY_STATUS_LABEL[strategy.status] ?? strategy.status} · 来源 ${strategy.sources.length} 个项目 · 提示 ${strategy.hints.length} 条 · ${updateText}${update?.path ? `（\`${update.path}\`）` : ''}`);
+    }
+  }
   if (result.bugHistory && result.bugHistory.status !== 'skipped') {
     const history = result.bugHistory;
     lines.push(`- Bug 历史：${history.status === 'updated'
@@ -610,6 +639,48 @@ function renderExplore(result: RunResult): string {
         }
       }
     }
+    lines.push('');
+  }
+
+  if (explore.strategy) {
+    const strategy = explore.strategy;
+    lines.push('### 跨项目策略迁移');
+    lines.push('');
+    lines.push(`- 状态：${STRATEGY_STATUS_LABEL[strategy.status] ?? strategy.status}${strategy.reason ? `（${strategy.reason}）` : ''}`);
+    const update = strategy.profileUpdate;
+    if (update) {
+      const updateText = {
+        written: `已写入（${update.runs ?? 0} 次运行 / ${update.steps ?? 0} 步）`,
+        skipped: '跳过',
+        error: `失败（${update.reason ?? '未知原因'}）`,
+      }[update.status];
+      lines.push(`- 本地档案：${updateText}${update.path ? ` · \`${update.path}\`` : ''}`);
+    }
+    if (strategy.sources.length > 0) {
+      lines.push('');
+      lines.push('| 来源项目 | 类型 | 适配器 | 相关度 | 步数 | 更新时间 |');
+      lines.push('| --- | --- | --- | --- | --- | --- |');
+      for (const source of strategy.sources) {
+        lines.push(`| ${markdownCell(source.project)} | ${source.type} | ${source.adapter}${source.sameAdapter ? '' : '（跨适配器）'} | ${source.relevance} | ${source.steps} | ${source.updatedAt} |`);
+      }
+    }
+    lines.push('');
+    if (strategy.hints.length === 0) {
+      lines.push('（没有生成迁移提示）');
+    } else {
+      lines.push('| ID | 类型 | 置信度 | 提示 | 来源项目 |');
+      lines.push('| --- | --- | --- | --- | --- |');
+      for (const hint of strategy.hints) {
+        lines.push(`| ${hint.id} | ${STRATEGY_HINT_LABEL[hint.kind] ?? hint.kind} | ${hint.confidence} | ${markdownCell(hint.text)} | ${markdownCell(hint.sourceProjects.join('、'))} |`);
+      }
+    }
+    if (strategy.warnings.length > 0) {
+      lines.push('');
+      for (const warning of strategy.warnings) lines.push(`- 警告：${warning}`);
+    }
+    lines.push('');
+    lines.push('- 隐私：档案只含聚合计数与固定语义关键词，不保存 selector、URL、截图、输入值或原始控件文本');
+    lines.push('- 口径：迁移提示只是启发式参考，selector 仍必须来自当前页面快照；不改变可发布/需复核/阻断结论');
     lines.push('');
   }
 
@@ -944,6 +1015,7 @@ export function renderMarkdown(result: RunResult): string {
   lines.push('');
   lines.push('可发布 = 确定性/协议/指标检查全过 + Web 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 界面评审无中高严重度问题且评分不冲突 + 录屏成功且无帧间异常 + 覆盖率达标 + 风险预算内 + 探索无确定性异常、无自主发现 + 因果假设无有据项；需复核 = 基线候选、差异超阈值、视觉冲突/unknown、界面评审低分或评分冲突、录屏失败、帧间异常、比对异常、自主发现异常、混沌发现、混沌预算耗尽或执行异常、探索预算耗尽或未完成、跨系统因果假设有据或生成异常；阻断 = 断言失败、协议/指标失败、请求/执行动作失败、Web 控制台/网络错误、未编译检查项、视觉一致高严重度失败、探索确定性异常/不变式失败、Bug 历史索引写入失败、覆盖率不达标、风险预算熔断、运行失败。');
   lines.push('Bug 历史中的「未再出现」只表示该次探索已完成且未复现，不等于已修复；EyeGuard 不会自动把历史 Bug 标记为已修复。');
+  lines.push('跨项目策略迁移只注入聚合后的语义提示，不包含 selector、URL、截图、输入值或原始控件文本；提示不改变三态结论，selector 仍必须来自当前页面快照。');
   lines.push('跨系统因果假设由模型生成、经证据编号与接缝系统校验；「有据」只代表引用了失败证据，仍需人工确认因果链，EyeGuard 不自动归因。');
   lines.push('基线漂移提示只说明最近连续运行接近阈值，建议人工治理，不单独改变三态结论；批准前可用 approve --dry-run 查看基线影响分析。');
   lines.push('');

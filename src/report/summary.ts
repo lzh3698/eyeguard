@@ -75,6 +75,29 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
     lines.push(
       `探索决策：${result.explore.plannerCalls} 次调用（错误 ${result.explore.plannerErrors}）· ${result.explore.plannerTokens} tokens · 成本 ${cost}`,
     );
+    const strategy = result.explore.strategy;
+    const strategyUpdate = strategy?.profileUpdate;
+    if (strategy && (strategy.enabled || strategyUpdate?.status === 'error')) {
+      const strategyStatus = {
+        applied: '已应用',
+        disabled: '未启用',
+        no_sources: '无其它项目档案',
+        no_hints: '档案不足以生成提示',
+      }[strategy.status];
+      const updateText = strategyUpdate
+        ? {
+          written: `档案已更新（${strategyUpdate.runs ?? 0} 次运行 / ${strategyUpdate.steps ?? 0} 步）`,
+          skipped: '档案未更新',
+          error: `档案更新失败（${strategyUpdate.reason ?? '未知原因'}）`,
+        }[strategyUpdate.status]
+        : '';
+      lines.push(
+        `策略迁移：${strategyStatus} · 来源 ${strategy.sources.length} · 提示 ${strategy.hints.length}${strategyUpdate?.path ? ` · ${updateText} · ${strategyUpdate.path}` : ''}`,
+      );
+      for (const warning of strategy.warnings.slice(0, 2)) {
+        lines.push(`策略提示：${warning}`);
+      }
+    }
     if (result.explore.chaos) {
       const chaos = result.explore.chaos;
       const chaosStatus = {

@@ -1,6 +1,6 @@
 # 火眼 EyeGuard · 统一门禁内核 + 多适配器
 
-火眼是一个独立的验收 QA 工具：**统一的三态门禁内核**（可发布 / 需复核 / 阻断）+ **多适配器**（Web / API / CLI / 桌面 / 2D / 3D 游戏 / 库 / 性能 / 嵌入式全部可用）。P0 完成确定性基线闭环与 API/CLI 适配器，P1 加入**视觉交叉投票、覆盖率门禁、风险预算、成本统计与 MCP Server**，P2-A 加入**AI 自主探索**，P2-B 加入**Composer 组合动作与混沌探索**，P2-C 加入**Critic 界面评审**，P2-D 加入**录屏与帧间异常检查**，P2-E 加入**引擎探针与 2D 游戏网格游历**，P2-F 加入**库 / 性能 / 嵌入式适配器**，P2-G 加入**3D 导航网格游历**，P2-H 加入**Windows 桌面应用自主探索**，P2-I 加入**桌面场景与桌面探索录屏**，P3-A 加入**嵌入式 HIL（掉电恢复、固件回滚与 RTT 抖动）**，P3-B 加入**跨运行 Bug 历史追踪（稳定指纹、复发与未再出现、证据链与损坏重建）**，P3-C 加入**跨系统因果假设（确定性证据包、接缝覆盖、严格校验，有据假设只进需复核）**，P3-D 加入**基线变更影响分析与自动治理（批准影响预览、完整性校验、漂移提示与项目审计）**，P3-E 加入**跨运行趋势报告（结论/问题/性能/Bug/成本聚合、场景热点与较上次变化）**，P3-F 加入**桌面链路稳定性加固（窗口/控件晚出现轮询重试、只读动作超时恢复、逐次尝试诊断与可复现演示）**，P1 适配器阶段加入**桌面窗口适配器（UI Automation）**与**2D/3D 游戏适配器**：
+火眼是一个独立的验收 QA 工具：**统一的三态门禁内核**（可发布 / 需复核 / 阻断）+ **多适配器**（Web / API / CLI / 桌面 / 2D / 3D 游戏 / 库 / 性能 / 嵌入式全部可用）。P0 完成确定性基线闭环与 API/CLI 适配器，P1 加入**视觉交叉投票、覆盖率门禁、风险预算、成本统计与 MCP Server**，P2-A 加入**AI 自主探索**，P2-B 加入**Composer 组合动作与混沌探索**，P2-C 加入**Critic 界面评审**，P2-D 加入**录屏与帧间异常检查**，P2-E 加入**引擎探针与 2D 游戏网格游历**，P2-F 加入**库 / 性能 / 嵌入式适配器**，P2-G 加入**3D 导航网格游历**，P2-H 加入**Windows 桌面应用自主探索**，P2-I 加入**桌面场景与桌面探索录屏**，P3-A 加入**嵌入式 HIL（掉电恢复、固件回滚与 RTT 抖动）**，P3-B 加入**跨运行 Bug 历史追踪（稳定指纹、复发与未再出现、证据链与损坏重建）**，P3-C 加入**跨系统因果假设（确定性证据包、接缝覆盖、严格校验，有据假设只进需复核）**，P3-D 加入**基线变更影响分析与自动治理（批准影响预览、完整性校验、漂移提示与项目审计）**，P3-E 加入**跨运行趋势报告（结论/问题/性能/Bug/成本聚合、场景热点与较上次变化）**，P3-F 加入**桌面链路稳定性加固（窗口/控件晚出现轮询重试、只读动作超时恢复、逐次尝试诊断与可复现演示）**，P3-G 加入**跨项目探索策略迁移（语义策略档案自动累积、跨项目相关度筛选、只读提示注入与导出/导入清洗）**，P1 适配器阶段加入**桌面窗口适配器（UI Automation）**与**2D/3D 游戏适配器**：
 
 - 适配器路由：`type: web | api | cli | desktop | game2d | game3d | library | perf | embedded`（也接受 `game-2d` / `game-3d` 别名）选择适配器，每个适配器声明输入、能力、限制、判定可靠性与人工介入点；
 - 页面确定性断言（表达式 + 内置短语）、控制台错误 / 未捕获异常、资源 404 / 网络请求失败、基线像素差异；
@@ -28,7 +28,8 @@
 - 跨系统因果假设：从本次运行抽取确定性证据包，按页面↔网络、页面↔断言、接口↔契约、命令↔文件、压测↔指标、设备↔夹具、探针↔画面、桌面↔断言八类接缝交给模型提出因果假设；编造证据、只覆盖单一系统、缺少因果说明或重复的候选一律拒绝，有据假设与生成异常只进需复核、绝不直接阻断；
 - 基线影响分析与治理：批准前预览将替换什么（旧审批人、旧图哈希、像素差异、历史版本、审批次数、漂移状态），运行时按 `meta.json` 的 sha256 校验基线是否被外部改动；最近连续多次差异接近阈值时提示漂移治理，`baseline` 审计全项目基线、缺失/损坏与孤儿目录；漂移只提示治理，不单独改变三态结论；
 - 跨运行趋势报告：聚合同一项目最近 N 次运行的三态分布、问题数、差异超阈值、性能 p95、新增 Bug、因果成本与场景热点，给出较上次的升降方向、连续阻断/重复阻断/性能回退/成本上涨等治理提示，并落盘 JSON / Markdown（schema `eyeguard.trend/1`）；趋势只读聚合，不改变任何单次运行的三态结论；
-- MCP 工具：`run_check` / `run_explore` / `get_report` / `approve_baseline` / `baseline_impact` / `list_baselines` / `list_projects` / `list_adapters` / `list_bug_history` / `list_causal_hypotheses` / `get_trend`。
+- 跨项目探索策略迁移：自主探索结束后按固定语义词表把动作目标与动作组合聚合为策略档案（只含计数与语义关键词，不保存 selector、URL、截图、输入值或原始控件文本）；启用后从同配置目录的其它项目档案中按适配器、类型、样本量与新鲜度筛选，生成有上限的迁移提示注入决策提示词，写入 `explore/strategy.json`；提示只作启发式参考，不改变三态结论，selector 仍必须来自当前快照；支持 `strategy` 命令导出/导入（严格校验并清洗未知字段）与 MCP 只读预览；
+- MCP 工具：`run_check` / `run_explore` / `get_report` / `approve_baseline` / `baseline_impact` / `list_baselines` / `list_projects` / `list_adapters` / `list_bug_history` / `list_causal_hypotheses` / `get_trend` / `get_strategy`。
 
 `eyeguard adapters` 与 MCP `list_adapters` 会列出全部适配器的输入类型、能力、限制、判定可靠性与人工介入点。九类适配器均已可用；桌面适配器目前仅支持 Windows，支持窗口/控件晚出现的重试、控件枚举轮询与逐次尝试诊断，桌面自主探索与桌面录屏均已可用（基于 UI Automation 与后台窗口帧采集，能力边界见适配器声明），嵌入式 HIL 已可用（需要外部夹具提供 `POST /power` 与 `POST /firmware`）。录屏需要 ffmpeg（PATH、Playwright 缓存或 `record.ffmpeg_path` 三选一），找不到时只降级为需复核，不会崩溃。
 
@@ -469,9 +470,9 @@ P2-G 导航网格游历成功演示（`examples/game3d-site/eyeguard.navmesh.yam
 npm run acceptance
 ```
 
-（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`、`npm run acceptance:p2c`、`npm run acceptance:p2d`、`npm run acceptance:p2e`、`npm run acceptance:adapters`、`npm run acceptance:desktop-game3d`、`npm run acceptance:p2f`、`npm run acceptance:p2g`、`npm run acceptance:p2h`、`npm run acceptance:p2i`、`npm run acceptance:p3a`、`npm run acceptance:p3b`、`npm run acceptance:p3c`、`npm run acceptance:p3d`、`npm run acceptance:p3e`。
+（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`、`npm run acceptance:p2c`、`npm run acceptance:p2d`、`npm run acceptance:p2e`、`npm run acceptance:adapters`、`npm run acceptance:desktop-game3d`、`npm run acceptance:p2f`、`npm run acceptance:p2g`、`npm run acceptance:p2h`、`npm run acceptance:p2i`、`npm run acceptance:p3a`、`npm run acceptance:p3b`、`npm run acceptance:p3c`、`npm run acceptance:p3d`、`npm run acceptance:p3e`、`npm run acceptance:p3f`、`npm run acceptance:p3g`。
 
-`acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` / `acceptance:p2h` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`；P2-H 端口 5208，并驱动真实 WinForms 桌面窗口），`acceptance:p2e` 使用游戏演示站点与本地 mock 探针服务（`scripts/mock-probe-server.mjs`），`acceptance:adapters` 使用 API 演示服务（端口 5204）与临时 CLI 工作目录，`acceptance:desktop-game3d` 使用 Windows UI Automation 桌面演示、3D/2D 游戏站点（端口 5206 / 5184）与 `.tmp` 临时副本，`acceptance:p2f` 把库 / 性能 / 嵌入式的演示复制到 `.tmp` 后串行运行（性能 5212、嵌入式 5213），`acceptance:p3a` 使用 HIL 夹具与设备模拟器（设备 5311、夹具 5312），`acceptance:p3b` 使用探索演示站点与本地 mock 决策服务（站点 5331、决策 5332）验证跨运行 Bug 历史，`acceptance:p3c` 复用 API/CLI/性能演示与本地 mock 因果服务（主端口 5333，另用 5342/5344/5345/5346 覆盖契约漂移、无失败证据与生成异常）验证跨系统因果假设，`acceptance:p2g` 使用 3D 导航网格演示站点（端口 5206）与 `.tmp` 临时副本，`acceptance:p2i` 使用真实 WinForms 桌面窗口与本地 mock 决策服务（端口 5209）验证桌面场景与探索录屏，`acceptance:p3d` 使用本地静态基线演示站点（端口 5380）在三种页面状态下验证影响分析、漂移、损坏与审计，`acceptance:p3e` 用临时目录中的合成运行记录验证趋势聚合、CLI/MCP 与产物（无端口、无模型调用），都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
+`acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` / `acceptance:p2h` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`；P2-H 端口 5208，并驱动真实 WinForms 桌面窗口），`acceptance:p2e` 使用游戏演示站点与本地 mock 探针服务（`scripts/mock-probe-server.mjs`），`acceptance:adapters` 使用 API 演示服务（端口 5204）与临时 CLI 工作目录，`acceptance:desktop-game3d` 使用 Windows UI Automation 桌面演示、3D/2D 游戏站点（端口 5206 / 5184）与 `.tmp` 临时副本，`acceptance:p2f` 把库 / 性能 / 嵌入式的演示复制到 `.tmp` 后串行运行（性能 5212、嵌入式 5213），`acceptance:p3a` 使用 HIL 夹具与设备模拟器（设备 5311、夹具 5312），`acceptance:p3b` 使用探索演示站点与本地 mock 决策服务（站点 5331、决策 5332）验证跨运行 Bug 历史，`acceptance:p3c` 复用 API/CLI/性能演示与本地 mock 因果服务（主端口 5333，另用 5342/5344/5345/5346 覆盖契约漂移、无失败证据与生成异常）验证跨系统因果假设，`acceptance:p2g` 使用 3D 导航网格演示站点（端口 5206）与 `.tmp` 临时副本，`acceptance:p2i` 使用真实 WinForms 桌面窗口与本地 mock 决策服务（端口 5209）验证桌面场景与探索录屏，`acceptance:p3d` 使用本地静态基线演示站点（端口 5380）在三种页面状态下验证影响分析、漂移、损坏与审计，`acceptance:p3e` 用临时目录中的合成运行记录验证趋势聚合、CLI/MCP 与产物（无端口、无模型调用），`acceptance:p3g` 使用探索演示站点（站点 5188）与本地 mock 决策服务（决策 5221）验证策略档案、跨项目迁移提示、导出/导入清洗与 MCP 只读视图，都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
 
 ### 1.16 查看基线影响与治理
 
@@ -517,6 +518,7 @@ npm run acceptance
 | `eyeguard approve <run_id> <scene> [-n\|--dry-run] [--force]` | 人工把某次运行的截图批准为新基线；`--dry-run` 只输出影响分析、不写文件，`--force` 可覆盖阻断场景 |
 | `eyeguard baseline [scene] [--config <path>]` | 审计基线：逐场景批准状态、meta 哈希一致性、历史版本/审批次数、漂移提示与孤儿目录 |
 | `eyeguard trend [project] [-n\|--limit <n>] [--no-write]` | 聚合最近 N 次运行的三态、问题、性能、Bug、成本与场景热点，给出较上次变化与治理提示；默认写 `.eyeguard/trends/` |
+| `eyeguard strategy [--export <file> \| --import <file>] [--preview] [--json]` | 查看当前项目策略档案、其它项目档案与迁移提示；`--export` 导出、`--import` 严格校验并清洗未知字段、`--preview` 在未启用时也预览提示；不改变三态结论 |
 | `eyeguard report <run_id>` | 打印运行摘要与报告路径 |
 | `eyeguard list` | 列出最近的运行记录 |
 | `eyeguard mcp [--config <path>]` | 以 MCP Server（stdio）运行，供 Agent 调用 |
@@ -669,6 +671,10 @@ explorer:                      # P2-A/P2-B/P2-H 自主探索（web / desktop）�
   max_elements: 40             # 每步喂给决策模型的可交互元素上限
   verify_repro: true           # 对问题做全新页面重放与最小化
   invariant_checks: [no_horizontal_overflow]
+  strategy_migration:          # P3-G 跨项目策略迁移；默认关闭，档案总会自动记录
+    enabled: false
+    max_sources: 3             # 1~5；最多参考多少个其它项目的档案
+    max_hints: 6               # 0~10；最多注入多少条迁移提示
   budget:
     max_steps: 20
     max_minutes: 10
@@ -1286,6 +1292,47 @@ MCP 提供 `list_bug_history` 工具（可传 `project` 切换配置），`run_e
 - 结果、Markdown / HTML 报告、控制台、CLI `causal <run_id>` 与 MCP `list_causal_hypotheses` 都能看到同一份假设清单；数据落在 `runs/<run_id>/causal.json`（schema `eyeguard.causal/1`）。
 - 接缝覆盖只表示「这类证据本次存在」，不等于因果成立；模型可能给出错误或遗漏的假设，必须人工核对证据与真实链路。
 
+### 5.4 跨项目策略迁移（P3-G）
+
+每次自主探索（Web / 桌面）结束且执行过至少一个动作后，都会自动把本次动作聚合进策略档案，**不受** `strategy_migration.enabled` 影响。档案固定在配置文件目录下的 `.eyguard/strategies/<项目>.json`（schema `eyeguard.strategy-profile/1`），按项目名隔离；同一配置目录下的多个项目共享这个目录，可直接互相参考。
+
+**档案内容**：只保存动作类型计数、固定语义目标计数、动作组合计数与运行/步数/成功/失败/死控件/新状态等汇总。语义目标来自内置固定词表（登录、注册、搜索、筛选、排序、购物车、加入购物车、结算、提交、确认、取消、关闭、返回、下一页、删除、支付、新增、编辑、导出、导入、上传、下载、分享、设置、菜单、标签页、重置、帮助、首页、商品列表、详情等）与角色兜底（按钮 / 链接 / 输入框 / 标签页 / 菜单项 / 复选 / 下拉 / 折叠）；**不保存 selector、URL、截图、输入值或原始控件文本**。档案最多保留最近 100 次运行 ID、60 个语义目标与 40 个动作组合。
+
+**迁移提示**（默认关闭）：
+
+```yaml
+explorer:
+  strategy_migration:
+    enabled: true
+    max_sources: 3
+    max_hints: 6
+```
+
+- 只读取**其它项目**的档案；相关度综合适配器一致（Web ↔ Web、桌面 ↔ 桌面）、项目类型一致、累计步数与更新时间，按 `max_sources` 截取。
+- 提示分五类：成功经验、死控件提醒、失败提醒、表单组合（填写 → 点击）、点击组合（点击 → 点击）；每条带来源项目、样本数与置信度，按 `max_hints` 截取。
+- 提示会作为带「仅供参考、可能不适用」说明的文本段进入决策提示词，并明确要求 selector 仍必须来自当前页面快照；不会照搬历史 selector。
+- 迁移状态：`applied`（已生成提示）、`no_sources`（没有其它项目档案）、`no_hints`（档案样本不足以形成提示）、`disabled`（未启用）。每次探索的迁移结果写入 `explore/strategy.json`（schema `eyeguard.strategy-migration/1`），`result.json` 的 `summary.strategySources` / `summary.strategyHints` 给出计数，Markdown / HTML 报告有「跨项目策略迁移」章节。
+- 本项目的档案更新状态单独记录为 `written` / `skipped` / `error`；写入失败只给出警告，不改变三态结论。
+
+**明确边界**：
+
+- 迁移提示是**启发式参考，不改变可发布/需复核/阻断结论**，也不影响门禁、覆盖率或风险预算。
+- 输入值不进入档案；填写动作只计入「填写」次数与角色兜底目标，不会记录填了什么。
+- 跨适配器档案相关度更低，但仍可能被选中；跨适配器提示同样只是参考。
+- 档案导入会严格校验 schema、项目和类型，只保留合法的动作、目标、组合与固定说明字段，未知字段与非法目标/组合直接丢弃；零步档案拒绝导入。导入的计数仍可能人为夸大，只应从可信项目导入。
+- 档案写入是「临时文件 + 改名」的原子替换，但**没有跨进程锁**；同一配置目录下不要并发写同一项目的档案。
+
+查看、导出与导入：
+
+```bat
+.\eyeguard.cmd strategy --config examples\explorer-site\eyeguard.yaml
+.\eyeguard.cmd strategy --config examples\explorer-site\eyeguard.yaml --preview
+.\eyeguard.cmd strategy --config examples\explorer-site\eyeguard.yaml --export .tmp\explorer-profile.json
+.\eyeguard.cmd strategy --config examples\explorer-site\eyeguard.yaml --import .tmp\explorer-profile.json
+```
+
+`--preview` 在配置未启用时也会生成提示预览；`--json` 输出 schema `eyeguard.strategy-cli/1`。MCP 对应只读工具 `get_strategy { project? }`，返回本地档案摘要、其它项目列表、迁移来源与提示，schema `eyeguard.strategy-view/1`；即使配置未启用也返回预览（`preview: true`），且不写档案或产物。
+
 ---
 
 ## 6. 三态规则
@@ -1305,6 +1352,8 @@ MCP 提供 `list_bug_history` 工具（可传 `project` 切换配置），`run_e
 Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug 增加跨运行标记，未再出现也不会把需复核或阻断自动升级为可发布；唯一的例外是历史索引写入失败，此时无法保留跨运行证据链，整体结论阻断。
 
 跨系统因果假设同样不直接阻断：有据假设与生成异常只把「可发布」压到「需复核」，`unverified` / `no_evidence` / 未启用都不改变结论。有据只代表假设引用了失败证据，因果链是否成立仍需人工确认。
+
+跨项目策略迁移不改变三态结论：迁移提示只是决策提示词中的参考段，档案写入失败只给警告；无论提示多少、置信度高低，都不能替代当前页面的快照、确定性断言或人工复核。
 
 ---
 
@@ -1382,6 +1431,7 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 | `list_bug_history { project? }` | 读取跨运行 Bug 历史索引：作用域计数、指纹、开放/未再出现、出现次数、首见/最近/未出现运行、证据链与索引路径；明确标注未再出现不等于已修复 |
 | `list_causal_hypotheses { run_id }` | 读取某次运行的跨系统因果假设：证据清单与绝对产物路径、接缝覆盖、有据/待验证假设、被拒绝候选、用量与结论影响；明确标注有据不等于因果成立 |
 | `get_trend { project?, limit? }` | 只读聚合最近 N 次运行：三态分布、问题/差异/性能/Bug/成本汇总、较上次变化、场景热点与治理提示；不写趋势产物、不改变三态结论 |
+| `get_strategy { project? }` | 只读返回当前项目策略档案、其它项目档案来源、相关度与迁移提示；schema `eyeguard.strategy-view/1`，配置未启用时也预览（`preview: true`），不写档案或产物，不改变三态结论 |
 | `approve_baseline { scene, run_id?, project?, force?, dry_run? }` | 人工批准基线；省略 `run_id` 时取最近一次包含该场景的运行（仅 Web）；`dry_run=true` 只返回影响分析、不修改基线或审批记录 |
 | `baseline_impact { scene, run_id?, project?, force? }` | 只读预览批准影响：动作（新建/替换/无变化）、候选与旧基线哈希、像素差异、历史/审批计数、漂移、警告与阻断项；不写任何文件 |
 | `list_baselines {}` | 审计当前项目的基线：逐场景批准状态、完整性、哈希、视口、漂移、历史/审批次数与孤儿目录；不落盘 |
@@ -1403,6 +1453,8 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 <配置目录>/.eyeguard/
   cache/vision/<key>.json        # 视觉缓存
   bug-history.json               # P3-B 跨运行 Bug 历史索引（schema eyeguard.bug-history/1）
+  strategies/
+    <项目>.json                  # P3-G 跨项目探索策略档案（schema eyeguard.strategy-profile/1）
   trends/
     <项目>.json                  # P3-E 趋势报告（schema eyeguard.trend/1）
     <项目>.md                    # P3-E 趋势 Markdown
@@ -1466,6 +1518,7 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
       state-graph.json           # 探索状态图
       action-traces.json         # 每步动作、决策与前后变化
       findings.json              # 探索发现（含混沌发现）
+      strategy.json              # P3-G 本次迁移来源、提示与档案更新（schema eyeguard.strategy-migration/1）
       chaos-traces.json          # P2-B 混沌实验、预算、假设与发现序列
       chaos/
         ch-001-after.png         # 每个混沌实验的落地截图
@@ -1476,15 +1529,17 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
       BUG-001.json               # 可复现 Bug 单（schema eyeguard.bug/2，含指纹、路径、最小步骤、验证状态、截图）
 ```
 
-`result.json` 的 schema 版本为 `eyeguard.p2-adapters/8`，包含运行信息、适配器声明（名称、能力、可靠性、可靠性说明、人工介入点）、三态结论、逐场景检查、协议/指标计数、API 请求 / CLI 执行 / 库运行 / 性能压测 / 嵌入式帧 / HIL 控制与时序证据、视觉投票、界面评审、录屏与帧间结果、探针快照与 2D/3D 游历结果、桌面控件树与逐次尝试诊断、跨运行 Bug 历史摘要、跨系统因果假设摘要与明细、基线漂移计数、成本、覆盖率、风险预算、采集结果、差异统计、动作序列、探索与混沌摘要、证据路径与环境信息。HTML 报告提供适配器声明、统计卡片、覆盖率/风险门禁、API 请求表 / CLI 执行表 / 库测试表 / 性能压测表 / 嵌入式帧表 / HIL 控制表、视觉对照表、布局与美观评审、录屏与帧间检查、引擎探针与 2D/3D 游历、三图并排、状态图、动作轨迹、混沌实验、Bug 历史追踪、跨系统因果假设、发现与 Bug 单明细；基线漂移提示会出现在差异区与控制台摘要。
+`result.json` 的 schema 版本为 `eyeguard.p2-adapters/9`，包含运行信息、适配器声明（名称、能力、可靠性、可靠性说明、人工介入点）、三态结论、逐场景检查、协议/指标计数、API 请求 / CLI 执行 / 库运行 / 性能压测 / 嵌入式帧 / HIL 控制与时序证据、视觉投票、界面评审、录屏与帧间结果、探针快照与 2D/3D 游历结果、桌面控件树与逐次尝试诊断、跨运行 Bug 历史摘要、跨系统因果假设摘要与明细、跨项目策略迁移摘要与提示、基线漂移计数、成本、覆盖率、风险预算、采集结果、差异统计、动作序列、探索与混沌摘要、证据路径与环境信息。HTML 报告提供适配器声明、统计卡片、覆盖率/风险门禁、API 请求表 / CLI 执行表 / 库测试表 / 性能压测表 / 嵌入式帧表 / HIL 控制表、视觉对照表、布局与美观评审、录屏与帧间检查、引擎探针与 2D/3D 游历、三图并排、状态图、动作轨迹、混沌实验、Bug 历史追踪、跨系统因果假设、跨项目策略迁移、发现与 Bug 单明细；基线漂移提示会出现在差异区与控制台摘要。
 
 ---
 
-## 11. 验收记录（2026-11-22）
+## 11. 验收记录（2026-11-22 ～ 2026-11-23）
 
-本轮 P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F / P2-G / P2-H / P2-I / P3-A / P3-B / P3-C / P3-D / P3-E / P3-F 分套件串行回归合计 **1411/1411 通过**，全程串行执行，验收后演示站点与 mock 服务均已回收。这里的数字是**验收检查项**，不是单元测试用例数；各套件内部按功能维度展开，失败分类见各节。
+P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F / P2-G / P2-H / P2-I / P3-A / P3-B / P3-C / P3-D / P3-E / P3-F / P3-G 分套件串行回归合计 **1482/1482 通过**（2026-11-23 最终代码），全程串行执行，验收后演示站点与 mock 服务均已回收。这里的数字是**验收检查项**，不是单元测试用例数；各套件内部按功能维度展开，失败分类见各节。
 
 负载说明：本轮多次尝试中出现的失败均为验收同步遗漏或资源压力下的时序波动，最终代码上各套件均已通过：① P2-A 首次全量得到 90/91，溢出场景的 Bug 复现返回空结果（复现流程抛错后被隔离），单独复跑 91/91；② P2-B / P2-C / P2-D / P2-E / P0 适配器首次运行时验收脚本仍写死旧 MCP 工具清单（未包含新增的 `list_causal_hypotheses`），P2-B 首跑 61/62，修正五处断言后全部通过；③ 桌面 / 3D 套件首跑 73/87，桌面助手冷启动 25 秒超时导致窗口采集连锁失败，另有一项 3D 探针计数受瞬时状态影响，内存回升后单独复跑 88/88；④ P2-H 首跑 47/66（演示窗口在超时内未出现）、重试时 mock 控制接口一度 `fetch failed`，再次复跑 66/66；⑤ P2-I 首跑 42/43（桌面探索走了 3 步而非 4 步），复跑 43/43；⑥ P3-D 首跑 71/78，原因是验收脚本在漂移序列跑完前就批准了替换基线，后续差异归零导致漂移断言失败，调整为先跑出漂移告警再批准后复跑 78/78（产品代码未改）；⑦ P2-B 本轮首跑在 MCP 冷启动阶段 30 秒连接超时中断，端口与进程均无残留，复跑 62/62；⑧ P2-I 本轮两次失败点不同（保存后窗口消失、填写后控件枚举为空），桌面助手与录屏进程均已回收，第三次复跑 43/43，属桌面 UI Automation 在内存偏紧时的时序波动；⑨ P3-E 首跑 48/49，合成运行数据只改了场景差异比例、未同步 `summary.diffExceeded`，导致控制台「差异 ↓1」断言失败，补齐测试数据后 49/49（产品代码未改）；⑩ 桌面 / 3D 套件本轮首跑 85/88：桌面截图原来按窗口坐标抓屏，运行时 IDE 窗口盖住了演示窗口，基线复跑截到了别的程序（像素差 7.4%）；桌面助手与录屏改为优先 `PrintWindow` 直接渲染窗口自身内容、失败再回退抓屏后复跑 88/88。修复过程中，单击 / 填写后的截图路径把 `capture_method` 写在 `$info` 初始化之前，P2-H 复跑暴露「属性找不到」并因连续动作失败阻断；调整赋值顺序后 P2-H 66/66、P2-I 43/43；⑪ P3-A 首跑 41/48，HIL 夹具要先拉起设备进程再监听，低内存下冷启动约 4.4 秒，而验收配置只等 800ms / 500ms，验证帧与掉电控制均连接被拒；把验收配置的启动等待改为 10s / 5s 后 64/64（产品代码未改）；⑫ P3-F 首跑 19/45，新演示应用 `late-app.ps1` 带中文注释但没有 UTF-8 BOM，Windows PowerShell 5.1 按 ANSI 解析直接报 ParserError，窗口从未出现，重试按设计耗尽；把演示应用改成纯 ASCII 后恢复正常，重试逻辑本身无需修改。残留进程检查一度把查询用的 PowerShell 自身算进去（命令行包含 `late-app.ps1`），排除 `$PID` 后为 0；晚加载控件场景有一次点击后的截图遇到瞬时窗口不可见，演示配置改用 `retries: 1` 作为只读兜底，同时断言点击仍靠 `control_timeout_ms` 轮询在第一次尝试内完成。修正后 P3-F 46/46。⑬ 本轮 P3-F 复跑遇到两种高负载时序波动：全量链中第二次运行的首帧截图连续三次助手超时（单次 20-27 秒）后第 4 次成功，导致「连续运行仍记录重试」断言因只接受 `window_not_found` 而失败；单独复跑时晚加载控件的一次点击又遇到 26 秒助手超时。同一配置随后手动运行 16.6 秒通过，说明是桌面 UI Automation / PowerShell 在本机多 IDE 并发下的停顿而非产品逻辑问题。验收脚本因此做了三处收敛：① 晚启动窗口的验收演示延迟放大到 20 秒、每次窗口等待放宽到 8 秒，保证即使助手冷启动 4-9 秒也一定先走失败重试再成功；② 桌面演示场景首次被阻断时自动重跑一次并打印提示（连续两次阻断仍判失败），无重试场景不参与自动重跑；③ 逐次尝试断言改为接受任意已编码的失败类型（`window_not_found` 的具体语义仍由首轮场景、无重试场景与 P2-H 失败路径断言）。过程中还修复了一处桌面基线隐患：基线 `meta.json` 的视口原来取运行末尾的窗口边界，窗口恰好被最小化时会记成 160×28（最小化窗口的占位尺寸），下一次运行就会误报「基线分辨率不一致」；现在自动安装与手动批准桌面基线都改用截图 PNG 的实际尺寸，而运行时的比对尺寸也取当前截图尺寸快照。加固后 P3-F 46/46（其中连续第二次运行首跑被阻断，自动重跑后通过，验证了兜底逻辑本身）。相关日志保留在 `.tmp` 下，以上波动不影响最终代码的验收结论。
+
+本轮 P3-G 追加回归说明（2026-11-23）：最终代码上 P0～P2-G 在一次连续链中通过；随后 P2-H 单独通过，P2-I～P3-G 在第二次连续链中通过，合计 **1482/1482**（检查项口径，非单次进程链）。过程中发现并修复：① 新策略 schema 命名一度误写为 `eyguard`，已统一为 `eyeguard`；② 档案角色兜底使用子串匹配，导致 `tab` / `textarea` 被误判为链接，已改为角色枚举精确匹配加长度不小于 4 的子串兜底，并补回归断言；③ 新增 `get_strategy` 后五份旧验收脚本仍写死旧 MCP 工具清单，补齐后 P2-B / P2-C / P2-D / P2-E 与适配器套件通过；④ P2-A 一次 console 复现验证在浏览器页面初始化阶段抛错，导致整批 bug 记录丢失，已把重放页面创建、监控挂载与清理纳入异常保护，复跑 91/91；⑤ P2-H 的 mock 控制请求出现瞬时 `fetch failed`，验收请求增加有限重试；桌面演示窗口在本机负载下偶发保存后消失，清理残留窗口并单独复跑后 66/66。上述改动不改变三态判定口径；最终 P3-G 71/71。
 
 ### P1 适配器（桌面 / 2D / 3D）
 
@@ -1492,7 +1547,7 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| 适配器声明 | CLI 版本 0.19.0、九类适配器全部可用、无计划中条目、可靠性等级 |
+| 适配器声明 | CLI 版本 0.20.0、九类适配器全部可用、无计划中条目、可靠性等级 |
 | 演示配置加载 | 随仓库交付的桌面、3D、2D 与 3D 导航网格配置均可加载，`game-3d` 别名可用 |
 | 配置校验 | 桌面 target/goto/base_url/探针越界、3D 维度与脚本路径字段、适配器不匹配等 11 项（9 拒绝 + 2 接受，其中桌面 `record.video` 已放行） |
 | 桌面通过 | 控件树、按名 fill/click、日志断言、截图基线自动批准、二次运行像素差异在 0.5% 阈值内 |
@@ -1510,7 +1565,7 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| 适配器声明 | CLI 版本 0.19.0、`adapters` 输出九类全部可用、可靠性等级、人工介入点 |
+| 适配器声明 | CLI 版本 0.20.0、`adapters` 输出九类全部可用、可靠性等级、人工介入点 |
 | API 通过 | 4 场景 8 请求、协议/指标/确定性检查、请求证据落盘且不含请求头、Markdown/HTML/控制台摘要、基线不适用 |
 | API 故障 | `bug=error` 与 `bug=shape` 双场景阻断、协议/确定性失败计数、问题计数不重复 |
 | API 人工项 | `subjective` 单列为人工、不改变可发布结论 |
@@ -1531,7 +1586,7 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| 适配器声明 | CLI 版本 0.19.0、九类全部可用、无计划中条目、库/性能/嵌入式能力与可靠性声明 |
+| 适配器声明 | CLI 版本 0.20.0、九类全部可用、无计划中条目、库/性能/嵌入式能力与可靠性声明 |
 | 演示配置 | 三组随仓库交付的通过、故障、未隔离、日志配置均可加载 |
 | 配置与安全拒绝 | 隔离与生产冲突、log 模式帧动作、HIL 缺控制接口 / 仿真模式声明 HIL / 非 HTTP 控制地址 / 仿真模式 HIL 动作、生产地址压测前置拒绝（退出码 2，无网络流量） |
 | 库通过 | 退出码/报告自动检查、JSON 报告结构、证据落盘、Markdown/HTML/控制台 |
@@ -1551,9 +1606,9 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| CLI 与声明 | `--version` 输出 0.19.0、`adapters` 声明 hil_power/hil_firmware、外部夹具要求、控制失败阻断，不再出现“P3 提供” |
+| CLI 与声明 | `--version` 输出 0.20.0、`adapters` 声明 hil_power/hil_firmware、外部夹具要求、控制失败阻断，不再出现“P3 提供” |
 | 配置校验 | HIL 缺 `control_url`、仿真模式声明 `embedded.hil`、非 HTTP 控制地址、仿真模式使用 HIL 动作、合法 HIL 配置可加载 |
-| HIL 通过 | 退出码 0 / 可发布、schema `eyeguard.p2-adapters/8`、4 帧全过（含 300ms 慢帧）、掉电 200/回滚 200、验证帧确认 1.0.0→0.9.0、`hil.reliability=high` |
+| HIL 通过 | 退出码 0 / 可发布、schema `eyeguard.p2-adapters/9`、4 帧全过（含 300ms 慢帧）、掉电 200/回滚 200、验证帧确认 1.0.0→0.9.0、`hil.reliability=high` |
 | 时序统计 | RTT 计数 4、min≤p50≤p95≤max、p95≥250ms、抖动=max-min 且≥200ms，自动检查与显式检查一致 |
 | 证据与报告 | `eyeguard.embedded/2`、4 个帧 JSON、2 个 HIL JSON、HTTP 200 与验证帧、Markdown/HTML 控制表、控制台 HIL 计数、夹具与设备日志 |
 | 验证帧不一致 | 期望 9.9.9 实际 0.9.0 → 帧与固件动作 mismatch、低可靠、检查失败、退出码 2 / 阻断 |
@@ -1567,7 +1622,7 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| CLI 与 schema | `--version` 输出 0.19.0、`result.json` 为 `eyeguard.p2-adapters/8`、Bug 单为 `eyeguard.bug/2`、历史索引为 `eyeguard.bug-history/1` |
+| CLI 与 schema | `--version` 输出 0.20.0、`result.json` 为 `eyeguard.p2-adapters/9`、Bug 单为 `eyeguard.bug/2`、历史索引为 `eyeguard.bug-history/1` |
 | 首次发现 | 退出码 1 / 需复核、Bug 指纹 16 位十六进制、`historyStatus=new`、历史文件建立、追踪 1 / 开放 1 / 新增 1、证据链指向 Bug 单 |
 | 复发 | 二次运行指纹稳定、`historyStatus=recurring`、`occurrences=2`、首见运行保持、历史 examples 累加为 2、报告标注复发 |
 | 未再出现 | 探索正常完成且无 Bug 时条目转 `not_seen`、`missedRuns=1`、摘要/报告/控制台列出未再出现，并明确“不等同于已修复” |
@@ -1617,7 +1672,7 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 
 | 分组 | 验收项数 | 覆盖内容 |
 | --- | --- | --- |
-| CLI 版本与帮助 | 2 | `--version` 为 0.19.0；`trend --help` 暴露 `--limit` 与 `--no-write` |
+| CLI 版本与帮助 | 2 | `--version` 为 0.20.0；`trend --help` 暴露 `--limit` 与 `--no-write` |
 | 控制台与只读 | 5 | 窗口/结论分布/问题与新增 Bug/成本与 p95 汇总、较上次升降方向、提示分级、场景热点、「--no-write 不落盘」 |
 | 落盘与产物 | 3 | 默认写出 JSON/Markdown、产物路径回显、文件存在 |
 | JSON 产物 | 17 | schema `eyeguard.trend/1`、窗口/扫描数/时间范围、三态与问题/Bug/漂移/成本/p95 汇总、最近运行点、序列顺序与问题数、三组 deltas（阻断/复核/问题、性能/成本）、恢复与重复阻断提示、热点排序与三场景数据、口径说明、产物路径回写 |
@@ -1631,13 +1686,28 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 
 | 分组 | 验收项数 | 覆盖内容 |
 | --- | --- | --- |
-| CLI 与声明 | 5 | `--version` 为 0.19.0；`adapters` 声明窗口/控件轮询重试、助手超时恢复、`desktop.retries / control_timeout_ms` 与「点击/输入超时后不自动重试」的安全边界；两份稳定性演示配置可加载 |
+| CLI 与声明 | 5 | `--version` 为 0.20.0；`adapters` 声明窗口/控件轮询重试、助手超时恢复、`desktop.retries / control_timeout_ms` 与「点击/输入超时后不自动重试」的安全边界；两份稳定性演示配置可加载 |
 | 配置校验 | 4 | `retries` 上界 3 / 负值、`retry_backoff_ms` 上界 5000、`control_timeout_ms` 下界 200 均被拒绝并给出范围 |
-| 晚启动窗口 | 15 | 退出码 0 / 可发布、schema `eyeguard.p2-adapters/8`、场景与两项检查通过、4 个动作全成功；首次尝试失败（正常为 `window_not_found`，机器高负载下也可能是助手超时）后重试成功、逐次尝试进入结果；`desktop-initial-attempts.json` schema `eyeguard.desktop-attempts/1` 且首败后成功；最终截图单次成功也留痕；`desktop.json` 升级为 `eyeguard.desktop/2` 并含聚合 `attempts`；Markdown/HTML 显示重试原因；助手脚本包含控件轮询与错误码；截图与日志证据 |
+| 晚启动窗口 | 15 | 退出码 0 / 可发布、schema `eyeguard.p2-adapters/9`、场景与两项检查通过、4 个动作全成功；首次尝试失败（正常为 `window_not_found`，机器高负载下也可能是助手超时）后重试成功、逐次尝试进入结果；`desktop-initial-attempts.json` schema `eyeguard.desktop-attempts/1` 且首败后成功；最终截图单次成功也留痕；`desktop.json` 升级为 `eyeguard.desktop/2` 并含聚合 `attempts`；Markdown/HTML 显示重试原因；助手脚本包含控件轮询与错误码；截图与日志证据 |
 | 连续第二次运行 | 5 | 独立配置再次冷启动仍可发布，重试诊断保留、动作全成功（验证连续运行无状态泄漏） |
 | 晚加载控件 | 10 | 窗口立即可见但按钮 1.6 秒后才入控件树；点击成功、检查通过、按钮进入最终控件树；`control_timeout_ms` 轮询使点击第一次尝试即成功且从未触发外层重试；日志证据 |
 | 关闭重试 | 6 | `retries: 0` + 500ms 等待快速阻断，错误明确「未找到窗口」，无桌面快照；诊断文件只有 1 次 `window_not_found` 尝试 |
 | 进程清理 | 1 | 所有演示运行结束后无 `late-app.ps1` 残留进程（排除检查命令自身） |
+
+### P3-G（跨项目探索策略迁移）
+
+执行 `node scripts/acceptance-p3g.mjs`，结果 **71/71 通过**（探索演示站点 5188、本地 mock 决策服务 5221，临时配置目录中三个项目共享档案目录，不产生模型费用，全程串行）：
+
+| 分组 | 验收项数 | 覆盖内容 |
+| --- | --- | --- |
+| 版本与源项目档案 | 21 | `--version` 为 0.20.0；源项目用表单流程走完 8 个动作，探索默认不迁移但自动写入档案（1 次运行 / 8 步 / 9 个状态）；填写动作与「输入框」角色兜底、6 个语义点击目标（含「加入购物车」「提交」）、`click>click` 等动作组合；档案与 `explore/strategy.json` 均不含输入值、selector、URL、原始控件文本；报告出现「跨项目策略迁移」并标注未启用；直接调用档案聚合验证 `role=tab` 不误判为链接、`textarea` 归入输入框 |
+| 导出与导入清洗 | 10 | `--export` 输出 schema 与 8 步档案；篡改副本加入原始 selector/URL/输入值、非法目标键、非法序列、恶意说明与重复目标后，`--import` 成功但重算语义标签、丢弃 `click:scripts` 与 `../../etc/passwd`、保留合法 `fill>click`、固定三条说明；落盘文件不含任何原始标记 |
+| 目标迁移与决策注入 | 15 | 目标项目启用迁移后选择两个来源（相关度 0.97/0.98、同适配器），生成 6 条成功经验 + 1 条表单组合 + 1 条点击组合共 8 条提示；`summary.strategySources=2` / `strategyHints=8`；mock 决策请求实际收到 8 条提示，含「商品列表」「填写 → 点击」「点击 → 点击」且无原始值；`explore/strategy.json` schema `eyeguard.strategy-migration/1`、`verdict_impact=none` 与隐私说明；Markdown / HTML 报告含来源表、提示表与隐私/口径说明 |
+| CLI 预览 | 5 | `--preview --json` 在未运行过的项目上返回 schema `eyeguard.strategy-cli/1`、`max_sources=1` / `max_hints=3` 截断、不落盘；`--export` 与 `--import` 同时使用被拒绝 |
+| MCP | 5 | 暴露 `get_strategy`；schema `eyeguard.strategy-view/1`、本地 5 步档案、3 个项目档案、2 个来源、8 条提示、`preview=false`、`verdict_impact=none`；返回文本与调用前后档案哈希一致（只读不写） |
+| 禁用与手动预览 | 6 | 配置关闭时不注入提示、不产生来源，但仍写入 5 步档案；`strategy --preview` 在关闭状态下仍返回 3 个来源 / 6 条提示预览 |
+| 非法配置与导入 | 5 | `max_hints=11`、非布尔 `enabled` 均在配置加载阶段拒绝；零步档案、错误 schema 导入被拒绝且不落盘 |
+| 进程与端口 | 4 | mock 与站点停止，5188 / 5221 均释放 |
 
 ### P2-G（3D 导航网格游历）
 
@@ -1645,7 +1715,7 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| CLI 与结果 | `--version` 输出 0.19.0、`result.json` schema 为 `eyeguard.p2-adapters/8`、适配器 game3d/game3d |
+| CLI 与结果 | `--version` 输出 0.20.0、`result.json` schema 为 `eyeguard.p2-adapters/9`、适配器 game3d/game3d |
 | 随机游历 | 8 步、6 个节点/7 条边、访问 5 个节点、覆盖率 83.3%、步进轨迹与节点对 |
 | 脚本路径 | `ring` 6 步走通、覆盖率 100%、无发现 |
 | 摘要与动作 | 14 步 / 0 发现 / 覆盖率 91.7%、动作为「3D 导航网格随机游历」、控制台与 Markdown/HTML 标注 3D |
@@ -1664,7 +1734,7 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| CLI 与声明 | `--version` 输出 0.19.0、`explore` 帮助说明 Web 或桌面、桌面混沌只适用于 Web、`adapters` 声明桌面自主探索能力与限制、演示配置可加载 |
+| CLI 与声明 | `--version` 输出 0.20.0、`explore` 帮助说明 Web 或桌面、桌面混沌只适用于 Web、`adapters` 声明桌面自主探索能力与限制、演示配置可加载 |
 | 动作映射与控件快照 | `Enter` / `Ctrl+S` / `Shift+Tab` 转 SendKeys、`Alt+F4` 与组合键被拒绝；控件过滤只保留可用、在屏、可交互且有名称的元素并去重；状态指纹稳定且随控件变化 |
 | 配置校验 | 桌面 `chaos`、`allow_combinations`、非法 `strategy`、`invariant_checks`、游戏适配器启用探索共 5 项拒绝，CLI `--chaos` 被拒绝 |
 | 正常探索 | 退出码 1 / 需复核、适配器 desktop、4 步、3 状态 / 2 条迁移、`dead_control` + `visual_issue`、2 个自主发现 / 0 个确定性发现、0 个 Bug 单、4 次决策调用、状态图/轨迹/发现产物 schema 与 `adapter: desktop`、6 张逐步前后截图、helper 脚本、`saved` 日志与三种报告标注 |
@@ -1679,8 +1749,8 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 
 | 分组 | 验收项数 | 覆盖内容 |
 | --- | --- | --- |
-| CLI 与声明 | 5 | `--version` 输出 0.19.0、`adapters` 声明桌面场景/探索录屏能力与 ffmpeg 合成路径、声明约 4 fps 与遮挡/最小化限制、两份录屏配置可加载 |
-| 桌面场景录屏 | 15 | 退出码 0 / 可发布、schema `eyeguard.p2-adapters/8`、`recorded` 且无警告、WebM 魔数/体积/可解码、3 张 JPEG 关键帧、原始帧与信号文件清理、`record-meta.json` 帧数与窗口尺寸、报告视频/关键帧路径、摘要计数 |
+| CLI 与声明 | 5 | `--version` 输出 0.20.0、`adapters` 声明桌面场景/探索录屏能力与 ffmpeg 合成路径、声明约 4 fps 与遮挡/最小化限制、两份录屏配置可加载 |
+| 桌面场景录屏 | 15 | 退出码 0 / 可发布、schema `eyeguard.p2-adapters/9`、`recorded` 且无警告、WebM 魔数/体积/可解码、3 张 JPEG 关键帧、原始帧与信号文件清理、`record-meta.json` 帧数与窗口尺寸、报告视频/关键帧路径、摘要计数 |
 | ffmpeg 缺失 | 5 | 退出码 1 / 需复核、`recording.status=error` 且原因指向 `record.ffmpeg_path`、场景确定性检查仍执行并通过、不产生视频 |
 | 桌面探索录屏 | 15 | 退出码 1 / 需复核、探索 4 步且 `recorded` 无警告、不登记录屏降级原因、`explore/recording/video.webm` 路径、WebM 可解码、3 张关键帧、原始帧清理、报告与摘要计数（场景录屏 0、关键帧 3） |
 | 进程与端口 | 3 | mock 决策服务停止、无残留录屏 PowerShell 进程、两个桌面演示窗口均已关闭 |
@@ -1691,7 +1761,7 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| CLI 版本 | `--version` 输出 0.19.0 |
+| CLI 版本 | `--version` 输出 0.20.0 |
 | 随机游历通过 | 30 步游历、3 个探针检查、快照与游历产物落盘、覆盖率、控制台/Markdown/HTML |
 | 脚本路径 | 9 步走完 4 个路径点、访问 10 格、覆盖率 10/22 |
 | 过程截图 | 6 张逐步截图 |

@@ -32,6 +32,7 @@ import type {
   RecordConfig,
   RiskBudgetConfig,
   SceneConfig,
+  StrategyMigrationConfig,
   TemporalConfig,
   Viewport,
   VisionConfig,
@@ -751,6 +752,24 @@ function parseChaos(value: unknown): ChaosConfig {
   };
 }
 
+function parseStrategyMigration(value: unknown): StrategyMigrationConfig {
+  if (value === undefined || value === null) {
+    return { enabled: false, maxSources: 3, maxHints: 6 };
+  }
+  const obj = asObject(value, 'explorer.strategy_migration');
+  return {
+    enabled: obj.enabled === undefined
+      ? false
+      : asBool(obj.enabled, 'explorer.strategy_migration.enabled'),
+    maxSources: obj.max_sources === undefined
+      ? 3
+      : asInt(obj.max_sources, 'explorer.strategy_migration.max_sources', 1, 5),
+    maxHints: obj.max_hints === undefined
+      ? 6
+      : asInt(obj.max_hints, 'explorer.strategy_migration.max_hints', 0, 10),
+  };
+}
+
 function parseExplorer(value: unknown, type: ProjectType): ExplorerConfig {
   const obj = isObject(value) ? value : {};
   const enabled = obj.enabled === undefined ? false : asBool(obj.enabled, 'explorer.enabled');
@@ -825,6 +844,7 @@ function parseExplorer(value: unknown, type: ProjectType): ExplorerConfig {
     invariantChecks,
     verifyRepro: obj.verify_repro === undefined ? true : asBool(obj.verify_repro, 'explorer.verify_repro'),
     chaos,
+    strategyMigration: parseStrategyMigration(obj.strategy_migration),
   };
 }
 
@@ -1665,6 +1685,10 @@ explorer:
       max_steps: 20
       max_minutes: 3
       max_tokens: 60000
+  strategy_migration:         # 跨项目探索策略迁移（P3-G），默认关闭；档案总是自动记录
+    enabled: false
+    max_sources: 3            # 最多参考多少个其它项目的档案（1~5）
+    max_hints: 6              # 最多注入多少条迁移提示（0~10）
   # provider:                 # 决策模型（OpenAI 兼容，需具备视觉能力）
   #   name: explorer-planner
   #   kind: openai-compatible

@@ -17,10 +17,16 @@ import {
 import { adapterDeclaration, listAdapters } from '../adapters/registry.js';
 import { bugHistoryPath, readBugHistory } from '../history/bugs.js';
 import { buildTrend } from '../trend/trend.js';
+import {
+  loadStrategyProfiles,
+  prepareStrategy,
+  readStrategyProfile,
+  strategyProfilePath,
+} from '../strategy/strategy.js';
 import type { Config, ExplorerBudgetConfig, RunResult } from '../types.js';
 import { fileExists, truncate } from '../util.js';
 
-const VERSION = '0.19.0';
+const VERSION = '0.20.0';
 
 function toolText(payload: unknown): { content: Array<{ type: 'text'; text: string }> } {
   return { content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }] };
@@ -704,6 +710,77 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
           verdict_impact: causal.verdictImpact,
           artifact: result.artifacts.causalJson ? path.join(runDir, result.artifacts.causalJson) : null,
           note: '有据只代表引用了失败证据，仍需人工确认因果链；EyeGuard 不自动归因，也不会据此直接阻断。',
+        });
+      } catch (error) {
+        return toolError(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    'get_strategy',
+    {
+      title: '查看跨项目探索策略迁移',
+      description: '只读返回当前项目策略档案、其它项目档案来源与迁移提示预览（固定语义关键词与聚合计数，不含 selector/URL/截图/输入值）。不写入档案或产物，不改变三态结论。',
+      inputSchema: {
+        project: z.string().optional().describe('项目名或 eyguard.yaml 路径；省略则使用 MCP 启动时的配置'),
+      },
+    },
+    async ({ project }) => {
+      try {
+        const config = await resolveConfig(defaultConfig, project);
+        const profilePath = strategyProfilePath(config);
+        const local = await readStrategyProfile(profilePath);
+        const { profiles, warnings } = await loadStrategyProfiles(config);
+        const migration = await prepareStrategy(config, true);
+        return toolText({
+          schema: 'eyeguard.strategy-view/1',
+          project: config.project,
+          type: config.type,
+          profile_path: profilePath,
+          exists: Boolean(local.profile),
+          local: local.profile
+            ? {
+                project: local.profile.project,
+                type: local.profile.type,
+                adapter: local.profile.adapter,
+                updated_at: local.profile.updatedAt,
+                last_run_id: local.profile.lastRunId ?? null,
+                totals: local.profile.totals,
+                targets: local.profile.targets.slice(0, 8).map((target) => ({
+                  key: target.key,
+                  label: target.label,
+                  attempts: target.attempts,
+                  ok: target.ok,
+                  failed: target.failed,
+                  new_states: target.newStates,
+                  dead: target.dead,
+                })),
+                sequences: local.profile.sequences.slice(0, 8),
+              }
+            : null,
+          local_warning: local.warning ?? null,
+          profiles: profiles.map((profile) => ({
+            project: profile.project,
+            type: profile.type,
+            adapter: profile.adapter,
+            current: profile.project === config.project,
+            updated_at: profile.updatedAt,
+            runs: profile.totals.runs,
+            steps: profile.totals.steps,
+          })),
+          warnings,
+          enabled_in_config: config.explorer.strategyMigration.enabled,
+          preview: !config.explorer.strategyMigration.enabled,
+          migration: {
+            status: migration.status,
+            reason: migration.reason ?? null,
+            sources: migration.sources,
+            hints: migration.hints,
+            warnings: migration.warnings,
+          },
+          verdict_impact: 'none',
+          note: '只读预览：迁移提示不会写入档案或运行产物，也不改变可发布/需复核/阻断结论；selector 仍必须来自当前页面快照。',
         });
       } catch (error) {
         return toolError(error);

@@ -1,4 +1,4 @@
-import type { BrowserContext } from 'playwright';
+import type { BrowserContext, Page } from 'playwright';
 import path from 'node:path';
 import type {
   Config,
@@ -10,7 +10,7 @@ import type {
 } from '../types.js';
 import { bugFingerprint } from '../history/bugs.js';
 import { ensureDir, nowIso, truncate, writeJson } from '../util.js';
-import { attachActivity } from './activity.js';
+import { attachActivity, type ActivityMonitor } from './activity.js';
 import { describeExplorerAction, executeExplorerAction } from './actions.js';
 import { evaluateInvariants } from './invariants.js';
 import { prepareExplorerPage, screenshotBuffer, settle } from './page.js';
@@ -121,14 +121,19 @@ async function attemptReplay(input: {
 
   const { config, context, trigger } = input;
   const replaySettle = Math.min(config.explorer.settleMs, 300);
-  const page = await context.newPage();
-  const pagesBefore = new Set(context.pages());
-  const pageCountBefore = pagesBefore.size;
-  page.setDefaultTimeout(config.capture.timeoutMs);
-  await prepareExplorerPage(page);
-  const monitor = attachActivity(page, config.capture);
+  let page: Page | null = null;
+  let monitor: ActivityMonitor | null = null;
+  const pagesBefore = new Set<Page>();
+  let pageCountBefore = 0;
 
   try {
+    page = await context.newPage();
+    for (const item of context.pages()) pagesBefore.add(item);
+    pageCountBefore = pagesBefore.size;
+    page.setDefaultTimeout(config.capture.timeoutMs);
+    await prepareExplorerPage(page);
+    monitor = attachActivity(page, config.capture);
+
     await page.goto(config.baseUrl, { waitUntil: 'load', timeout: config.capture.timeoutMs });
     await settle(page, 150);
 
@@ -221,11 +226,19 @@ async function attemptReplay(input: {
   } catch {
     return 'not_reproduced';
   } finally {
-    monitor.dispose();
-    for (const item of context.pages()) {
-      if (!pagesBefore.has(item)) await item.close().catch(() => undefined);
+    try {
+      monitor?.dispose();
+    } catch {
+      // 清理失败不影响复现结论
     }
-    await page.close().catch(() => undefined);
+    try {
+      for (const item of context.pages()) {
+        if (!pagesBefore.has(item)) await item.close().catch(() => undefined);
+      }
+      if (page) await page.close().catch(() => undefined);
+    } catch {
+      // 浏览器上下文可能已关闭，清理失败不影响复现结论
+    }
   }
 }
 
@@ -242,13 +255,17 @@ async function attemptSequenceReplay(input: {
 
   const { config, context, trigger } = input;
   const replaySettle = Math.min(config.explorer.settleMs, 300);
-  const page = await context.newPage();
-  const pagesBefore = new Set(context.pages());
-  page.setDefaultTimeout(config.capture.timeoutMs);
-  await prepareExplorerPage(page);
-  const monitor = attachActivity(page, config.capture);
+  let page: Page | null = null;
+  let monitor: ActivityMonitor | null = null;
+  const pagesBefore = new Set<Page>();
 
   try {
+    page = await context.newPage();
+    for (const item of context.pages()) pagesBefore.add(item);
+    page.setDefaultTimeout(config.capture.timeoutMs);
+    await prepareExplorerPage(page);
+    monitor = attachActivity(page, config.capture);
+
     await page.goto(config.baseUrl, { waitUntil: 'load', timeout: config.capture.timeoutMs });
     await settle(page, 150);
 
@@ -295,11 +312,19 @@ async function attemptSequenceReplay(input: {
   } catch {
     return 'not_reproduced';
   } finally {
-    monitor.dispose();
-    for (const item of context.pages()) {
-      if (!pagesBefore.has(item)) await item.close().catch(() => undefined);
+    try {
+      monitor?.dispose();
+    } catch {
+      // 清理失败不影响复现结论
     }
-    await page.close().catch(() => undefined);
+    try {
+      for (const item of context.pages()) {
+        if (!pagesBefore.has(item)) await item.close().catch(() => undefined);
+      }
+      if (page) await page.close().catch(() => undefined);
+    } catch {
+      // 浏览器上下文可能已关闭，清理失败不影响复现结论
+    }
   }
 }
 

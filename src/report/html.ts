@@ -551,6 +551,21 @@ const CHAOS_STATUS_LABEL: Record<string, string> = {
   error: '执行异常',
 };
 
+const STRATEGY_STATUS_LABEL: Record<string, string> = {
+  applied: '已应用',
+  disabled: '未启用',
+  no_sources: '无其它项目档案',
+  no_hints: '档案不足以生成提示',
+};
+
+const STRATEGY_HINT_LABEL: Record<string, string> = {
+  dead: '死控件提醒',
+  failure: '失败提醒',
+  success: '成功经验',
+  input: '表单组合',
+  sequence: '点击组合',
+};
+
 const EXPLORE_STATUS_LABEL: Record<string, string> = {
   explored: '已完成',
   budget_exhausted: '预算耗尽',
@@ -712,6 +727,64 @@ function renderExplore(result: RunResult): string {
     })()
     : '';
 
+  const strategyHtml = explore.strategy
+    ? (() => {
+      const strategy = explore.strategy;
+      const strategyClass = strategy.status === 'applied'
+        ? 'ok'
+        : strategy.status === 'disabled'
+          ? 'warn'
+          : 'warn';
+      const update = strategy.profileUpdate;
+      const updateText = update
+        ? {
+          written: `已写入（${update.runs ?? 0} 次运行 / ${update.steps ?? 0} 步）`,
+          skipped: '跳过',
+          error: `失败（${escapeHtml(update.reason ?? '未知原因')}）`,
+        }[update.status]
+        : '未记录';
+      const sourceRows = strategy.sources.length > 0
+        ? strategy.sources.map((source) => `
+          <tr>
+            <td>${escapeHtml(source.project)}</td>
+            <td>${escapeHtml(source.type)}</td>
+            <td>${escapeHtml(source.adapter)}${source.sameAdapter ? '' : '（跨适配器）'}</td>
+            <td>${source.relevance}</td>
+            <td>${source.steps}</td>
+            <td class="mono">${escapeHtml(source.updatedAt)}</td>
+          </tr>`).join('')
+        : '<tr><td colspan="6" class="muted">没有参考其它项目档案。</td></tr>';
+      const hintRows = strategy.hints.length > 0
+        ? strategy.hints.map((hint) => `
+          <tr>
+            <td class="mono">${escapeHtml(hint.id)}</td>
+            <td>${escapeHtml(STRATEGY_HINT_LABEL[hint.kind] ?? hint.kind)}</td>
+            <td>${escapeHtml(hint.confidence)}</td>
+            <td>${escapeHtml(hint.text)}</td>
+            <td>${escapeHtml(hint.sourceProjects.join('、'))}</td>
+          </tr>`).join('')
+        : '<tr><td colspan="5" class="muted">没有生成迁移提示。</td></tr>';
+      return `
+    <h3>跨项目策略迁移 <span class="chip ${strategyClass}">${escapeHtml(STRATEGY_STATUS_LABEL[strategy.status] ?? strategy.status)}</span></h3>
+    ${strategy.reason ? `<p class="muted">${escapeHtml(strategy.reason)}</p>` : ''}
+    <div class="explore-facts">
+      <div><span class="label">本地档案</span><span>${updateText}${update?.path ? ` · <code>${escapeHtml(update.path)}</code>` : ''}</span></div>
+      <div><span class="label">参考来源</span><span>${strategy.sources.length} 个项目 · ${strategy.hints.length} 条提示</span></div>
+      <div><span class="label">隐私</span><span>只含聚合计数与固定语义关键词，不保存 selector、URL、截图、输入值或原始控件文本</span></div>
+      <div><span class="label">口径</span><span>迁移提示只是启发式参考，selector 仍必须来自当前页面快照；不改变可发布/需复核/阻断结论</span></div>
+    </div>
+    ${strategy.warnings.length > 0 ? `<ul class="reasons">${strategy.warnings.map((warning) => `<li>${escapeHtml(warning)}</li>`).join('')}</ul>` : ''}
+    <table class="checks">
+      <thead><tr><th>来源项目</th><th>类型</th><th>适配器</th><th>相关度</th><th>步数</th><th>更新时间</th></tr></thead>
+      <tbody>${sourceRows}</tbody>
+    </table>
+    <table class="checks">
+      <thead><tr><th>ID</th><th>类型</th><th>置信度</th><th>提示</th><th>来源项目</th></tr></thead>
+      <tbody>${hintRows}</tbody>
+    </table>`;
+    })()
+    : '';
+
   return `
   <section class="explore">
     <header class="explore-head">
@@ -728,14 +801,16 @@ function renderExplore(result: RunResult): string {
       <div><span class="label">决策</span><span>${explore.plannerCalls} 次调用（失败 ${explore.plannerErrors}） · ${formatCost(explore.plannerCostUsd)}</span></div>
       <div><span class="label">发现</span><span>${explore.findings.length} 项问题 · ${explore.bugs.length} 个 bug 单（可复现 ${reproducible}）</span></div>
       ${explore.chaos ? `<div><span class="label">混沌</span><span>${explore.chaos.experiments.length} 个实验 · ${explore.chaos.findings} 个发现 · 假设 ${explore.chaos.hypotheses}（失败 ${explore.chaos.hypothesisErrors}）</span></div>` : ''}
+      ${explore.strategy ? `<div><span class="label">策略迁移</span><span>${escapeHtml(STRATEGY_STATUS_LABEL[explore.strategy.status] ?? explore.strategy.status)} · 来源 ${explore.strategy.sources.length} · 提示 ${explore.strategy.hints.length}${explore.strategy.profileUpdate ? ` · 档案${explore.strategy.profileUpdate.status === 'written' ? `已更新 ${explore.strategy.profileUpdate.runs ?? 0} 次` : explore.strategy.profileUpdate.status === 'error' ? '更新失败' : '未更新'}` : ''}</span></div>` : ''}
       ${explore.recording ? `<div><span class="label">探索录屏</span><span>${explore.recording.status === 'recorded' && explore.recording.video ? `<a href="${escapeHtml(explore.recording.video)}">video.webm</a> · 关键帧 ${explore.recording.keyframes.length} 张` : `失败：${escapeHtml(explore.recording.reason ?? '未知原因')}`}</span></div>` : ''}
-      <div><span class="label">产物</span><span><code>explore/state-graph.json</code> · <code>explore/action-traces.json</code>${explore.chaos ? ' · <code>explore/chaos-traces.json</code>' : ''} · <code>bugs/</code></span></div>
+      <div><span class="label">产物</span><span><code>explore/state-graph.json</code> · <code>explore/action-traces.json</code>${explore.chaos ? ' · <code>explore/chaos-traces.json</code>' : ''}${explore.strategy ? ' · <code>explore/strategy.json</code>' : ''} · <code>bugs/</code></span></div>
     </div>
     ${explore.recording?.status === 'recorded' && explore.recording.video ? `<video class="recording-video" controls preload="metadata" src="${escapeHtml(explore.recording.video)}"></video>` : ''}
     ${explore.reasons.length > 0 ? `<ul class="reasons">${explore.reasons.map((reason) => `<li>${escapeHtml(reason)}</li>`).join('')}</ul>` : ''}
     <h3>Bug 单</h3>
     ${bugCards}
     ${historyHtml ? `<h3>Bug 历史追踪</h3>${historyHtml}` : ''}
+    ${strategyHtml}
     <h3>探索发现</h3>
     <table class="checks">
       <thead><tr><th>ID</th><th>来源</th><th>类型</th><th>严重度</th><th>描述</th></tr></thead>
@@ -1214,6 +1289,7 @@ footer p{margin:6px 0}
     <p>Bug 历史中的「未再出现」只表示该次探索已完成且未复现，不等于已修复；EyeGuard 不会自动把历史 Bug 标记为已修复。</p>
     <p>跨系统因果假设由模型生成、经证据编号与接缝系统校验；「有据」只代表引用了失败证据，仍需人工确认因果链，EyeGuard 不自动归因。</p>
     <p>基线漂移提示只说明最近连续运行接近阈值，建议人工治理，不单独改变三态结论；批准前可用 approve --dry-run 查看基线影响分析。</p>
+    <p>跨项目策略迁移只注入聚合后的语义提示，不包含 selector、URL、截图、输入值或原始控件文本；提示不改变三态结论，selector 仍必须来自当前页面快照。</p>
     <p>视觉模型只做筛查，不参与主观审美终审；报告中的「人工」项需人工终审。</p>
   </div>
 </footer>

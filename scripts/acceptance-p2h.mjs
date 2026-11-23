@@ -145,12 +145,22 @@ async function writeConfig(name, yaml) {
 }
 
 async function control(mode) {
-  const response = await fetch(`${mockBase}/control`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ mode }),
-  });
-  if (!response.ok) throw new Error(`mock control 失败：${response.status}`);
+  let lastError;
+  for (let attempt = 1; attempt <= 5; attempt += 1) {
+    try {
+      const response = await fetch(`${mockBase}/control`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ mode }),
+      });
+      if (!response.ok) throw new Error(`mock control 失败：${response.status}`);
+      return;
+    } catch (error) {
+      lastError = error;
+      await sleep(200 * attempt);
+    }
+  }
+  throw lastError;
 }
 
 async function waitForMock() {
@@ -223,14 +233,14 @@ function recordBasics(label, run, expected) {
   if (!run) return false;
   record(`${label} 退出码`, run.proc.status === expected.exit, `实际 ${run.proc.status}`);
   record(`${label} 总结论`, run.result.verdict === expected.verdict, String(run.result.verdict));
-  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p2-adapters/8',
+  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p2-adapters/9',
     String(run.result.schemaVersion));
   return true;
 }
 
 async function scenarioRegistry(validConfig, badConfig) {
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', String(version.stdout).trim() === '0.19.0', String(version.stdout).trim());
+  record('CLI 版本', String(version.stdout).trim() === '0.20.0', String(version.stdout).trim());
 
   const help = runCli(['explore', '--help'], 60000);
   const helpText = `${help.stdout ?? ''}\n${help.stderr ?? ''}`;

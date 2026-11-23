@@ -32,6 +32,12 @@ import { describeExplorerAction } from './actions.js';
 import { planNextStep } from './planner.js';
 import { bufferHash } from './snapshot.js';
 import { mergeBudget, verdictFor } from './verdict.js';
+import {
+  prepareStrategy,
+  recordStrategyProfile,
+  strategyHintTexts,
+  writeStrategyArtifact,
+} from '../strategy/strategy.js';
 
 export interface RunDesktopExplorerOptions {
   runId: string;
@@ -213,6 +219,8 @@ export async function runDesktopExplorer(
   let recording: RecordingResult | undefined;
 
   const usage: ExploreBudgetUsage = { steps: 0, minutes: 0, tokens: 0 };
+  const strategy = await prepareStrategy(config);
+  const strategyHints = strategyHintTexts(strategy);
 
   const addFinding = (finding: Omit<ExplorerFinding, 'id'>, dedupeKey: string): void => {
     if (findingKeys.has(dedupeKey)) return;
@@ -440,6 +448,7 @@ export async function runDesktopExplorer(
             outcome: step.error ? `失败：${truncate(step.error, 80)}` : '成功',
           })),
           findings,
+          strategyHints,
           screenshotDataUrl: `data:image/png;base64,${currentShot.toString('base64')}`,
         });
 
@@ -656,6 +665,10 @@ export async function runDesktopExplorer(
           actionFailureStreak = 0;
         }
 
+        const actedElement = action.kind === 'click' || action.kind === 'fill'
+          ? elements.find((element) => element.selector === action.selector)
+          : undefined;
+
         steps.push({
           index: stepIndex,
           stateId: currentState.id,
@@ -674,6 +687,9 @@ export async function runDesktopExplorer(
           newState: target.created,
           error: actionError,
           planner: decision.call,
+          ...(actedElement
+            ? { target: { tag: actedElement.tag, role: actedElement.role, name: actedElement.name } }
+            : {}),
         });
 
         usage.steps = steps.length;
@@ -778,7 +794,7 @@ export async function runDesktopExplorer(
   });
   await writeJson(path.join(exploreDir, 'findings.json'), findings);
 
-  return {
+  const result: ExploreResult = {
     enabled: true,
     adapter: 'desktop',
     status,
@@ -803,4 +819,29 @@ export async function runDesktopExplorer(
     verdict: baseVerdict,
     reasons,
   };
+
+  const migration = { ...strategy };
+  try {
+    migration.profileUpdate = await recordStrategyProfile({
+      config,
+      runId: options.runId,
+      explore: result,
+    });
+  } catch (error) {
+    migration.profileUpdate = {
+      status: 'error',
+      reason: `策略档案更新异常：${truncate((error as Error).message, 300)}`,
+    };
+  }
+  try {
+    await writeStrategyArtifact({
+      exploreDir,
+      runId: options.runId,
+      migration,
+    });
+  } catch (error) {
+    migration.warnings.push(`策略迁移产物写入失败：${truncate((error as Error).message, 300)}`);
+  }
+  result.strategy = migration;
+  return result;
 }

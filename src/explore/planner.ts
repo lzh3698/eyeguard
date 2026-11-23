@@ -31,6 +31,7 @@ export interface PlannerInput {
   elements: ExplorerElement[];
   history: PlannerHistoryItem[];
   findings: ExplorerFinding[];
+  strategyHints?: string[];
   screenshotDataUrl: string;
   desktop?: {
     processName: string;
@@ -171,6 +172,13 @@ function buildUserPrompt(input: PlannerInput): string {
 页面标题：${input.title || '(空)'}
 当前状态标签：${input.stateLabel || '(未知)'}`;
 
+  const strategy = input.strategyHints && input.strategyHints.length > 0
+    ? `跨项目探索经验（来自其它项目的历史探索，仅供参考，可能不适用；selector 仍必须来自当前快照，不要照搬）：
+${input.strategyHints.slice(0, 10).map((hint) => `- ${hint}`).join('\n')}
+
+`
+    : '';
+
   return `当前是第 ${input.stepIndex} 步。
 预算剩余：约 ${remainingSteps} 步 / ${remainingMinutes.toFixed(1)} 分钟 / ${remainingTokens} tokens。
 ${context}
@@ -178,7 +186,7 @@ ${context}
 ${input.mode === 'desktop' ? '可交互控件' : '可见交互元素'}（最多 ${input.elements.length} 个）：
 ${elements || '（没有可交互元素）'}
 
-历史动作：
+${strategy}历史动作：
 ${history}
 
 已记录缺陷：

@@ -132,14 +132,14 @@ function recordBasics(label, run, expected) {
   if (!run?.result) return false;
   record(`${label} 退出码`, run.proc.status === expected.exit, `实际 ${run.proc.status}`);
   record(`${label} 总结论`, run.result.verdict === expected.verdict, String(run.result.verdict));
-  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p2-adapters/8',
+  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p2-adapters/9',
     String(run.result.schemaVersion));
   return true;
 }
 
 async function scenarioRegistry() {
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', String(version.stdout).trim() === '0.19.0', String(version.stdout).trim());
+  record('CLI 版本', String(version.stdout).trim() === '0.20.0', String(version.stdout).trim());
   const adapters = runCli(['adapters'], 60000);
   const text = `${adapters.stdout ?? ''}\n${adapters.stderr ?? ''}`;
   record('adapters 命令退出码', adapters.status === 0, String(adapters.status));
@@ -663,7 +663,7 @@ async function scenarioMcp() {
     ]);
     const tools = await client.listTools();
     const names = tools.tools.map((tool) => tool.name).sort();
-    record('MCP 工具清单', names.join(',') === 'approve_baseline,baseline_impact,get_report,get_trend,list_adapters,list_baselines,list_bug_history,list_causal_hypotheses,list_projects,run_check,run_explore',
+    record('MCP 工具清单', names.join(',') === 'approve_baseline,baseline_impact,get_report,get_strategy,get_trend,list_adapters,list_baselines,list_bug_history,list_causal_hypotheses,list_projects,run_check,run_explore',
       names.join(','));
 
     const adaptersResponse = await client.callTool({ name: 'list_adapters', arguments: {} });

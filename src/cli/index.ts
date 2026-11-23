@@ -17,10 +17,19 @@ import { bugHistoryPath, readBugHistory } from '../history/bugs.js';
 import { parseBudgetDuration } from '../explore/budget.js';
 import { chaosSafetyError } from '../explore/safety.js';
 import { buildTrend, renderTrendConsole, saveTrendReport } from '../trend/trend.js';
-import type { ExplorerBudgetConfig, RunResult } from '../types.js';
+import {
+  exportStrategyProfile,
+  importStrategyProfile,
+  loadStrategyProfiles,
+  prepareStrategy,
+  profileTopTargets,
+  readStrategyProfile,
+  strategyProfilePath,
+} from '../strategy/strategy.js';
+import type { ExplorerBudgetConfig, RunResult, StrategyMigration } from '../types.js';
 import { ensureDir, fileExists, readJson } from '../util.js';
 
-const VERSION = '0.19.0';
+const VERSION = '0.20.0';
 
 async function guard(action: () => Promise<void>): Promise<void> {
   try {
@@ -90,6 +99,32 @@ function printBaselineImpact(impact: BaselineImpact): void {
   console.log(`后续运行：${impact.futureRuns}`);
   console.log(`本次结论：${impact.verdictImpact}`);
   console.log(`影响产物：${impact.artifact}`);
+}
+
+function printStrategyMigration(migration: StrategyMigration, preview: boolean): void {
+  const statusLabel = {
+    applied: '已生成迁移提示',
+    disabled: '未启用',
+    no_sources: '无其它项目档案',
+    no_hints: '档案不足以生成提示',
+  }[migration.status];
+  console.log(`迁移${preview && !migration.enabled ? '预览' : ''}：${statusLabel}${migration.reason ? `（${migration.reason}）` : ''}`);
+  if (migration.sources.length > 0) {
+    console.log('参考来源：');
+    for (const source of migration.sources) {
+      console.log(`- ${source.project} [${source.type}/${source.adapter}] · 相关度 ${source.relevance} · ${source.steps} 步 · ${source.sameAdapter ? '同适配器' : '跨适配器'}`);
+    }
+  }
+  if (migration.hints.length > 0) {
+    console.log('迁移提示：');
+    for (const hint of migration.hints) {
+      console.log(`- ${hint.id} [${hint.kind}/${hint.confidence}] ${hint.text}（来源 ${hint.sourceProjects.join('、')}）`);
+    }
+  }
+  if (migration.warnings.length > 0) {
+    console.log('迁移警告：');
+    for (const warning of migration.warnings) console.log(`- ${warning}`);
+  }
 }
 
 async function main(): Promise<void> {
@@ -427,6 +462,126 @@ async function main(): Promise<void> {
     });
 
   program
+    .command('strategy')
+    .description('查看、导出或导入跨项目探索策略档案，并预览迁移提示（不影响任何结论）')
+    .option('-c, --config <path>', '配置文件路径', 'eyguard.yaml')
+    .option('--export <file>', '把当前项目的策略档案导出到指定文件')
+    .option('--import <file>', '从文件导入策略档案（严格校验并清洗未知字段）')
+    .option('--preview', '即使配置未启用也生成迁移提示预览')
+    .option('--json', '以 JSON 输出')
+    .action(async (options: {
+      config: string;
+      export?: string;
+      import?: string;
+      preview?: boolean;
+      json?: boolean;
+    }) => {
+      await guard(async () => {
+        if (options.export && options.import) {
+          throw new Error('--export 与 --import 不能同时使用');
+        }
+        const config = await loadConfig(options.config);
+        if (options.import) {
+          const output = await importStrategyProfile(config, path.resolve(options.import));
+          if (options.json) {
+            console.log(JSON.stringify({
+              action: 'import',
+              file: output.file,
+              warnings: output.warnings,
+              profile: output.profile,
+            }, null, 2));
+            return;
+          }
+          console.log(`已导入策略档案：${output.file}`);
+          console.log(`项目：${output.profile.project} [${output.profile.type}/${output.profile.adapter}] · ${output.profile.totals.runs} 次运行 / ${output.profile.totals.steps} 步`);
+          if (output.warnings.length > 0) {
+            console.log('清洗提示：');
+            for (const warning of output.warnings) console.log(`- ${warning}`);
+          }
+          console.log('口径：导入只接受聚合计数与语义关键词，未知字段会被丢弃，不写入任何原始 selector/URL/截图/输入值。');
+          return;
+        }
+        if (options.export) {
+          const output = await exportStrategyProfile(config, path.resolve(options.export));
+          if (options.json) {
+            console.log(JSON.stringify({
+              action: 'export',
+              file: output.file,
+              profile: output.profile,
+            }, null, 2));
+            return;
+          }
+          console.log(`已导出策略档案：${output.file}`);
+          console.log(`项目：${output.profile.project} [${output.profile.type}/${output.profile.adapter}] · ${output.profile.totals.runs} 次运行 / ${output.profile.totals.steps} 步`);
+          return;
+        }
+
+        const profilePath = strategyProfilePath(config);
+        const local = await readStrategyProfile(profilePath);
+        const { profiles, warnings } = await loadStrategyProfiles(config);
+        const forcePreview = options.preview === true;
+        const migration = forcePreview || config.explorer.strategyMigration.enabled
+          ? await prepareStrategy(config, forcePreview)
+          : undefined;
+
+        if (options.json) {
+          console.log(JSON.stringify({
+            schema: 'eyeguard.strategy-cli/1',
+            profile_path: profilePath,
+            local: local.profile ?? null,
+            local_warning: local.warning ?? null,
+            profiles,
+            warnings,
+            enabled_in_config: config.explorer.strategyMigration.enabled,
+            migration: migration ?? null,
+          }, null, 2));
+          return;
+        }
+
+        console.log(`策略档案：${profilePath}`);
+        if (local.warning) console.log(`提示：${local.warning}`);
+        if (!local.profile) {
+          console.log('当前项目暂无档案。完成一次带动作的自主探索后会自动建立。');
+        } else {
+          const profile = local.profile;
+          console.log(`当前项目：${profile.project} [${profile.type}/${profile.adapter}] · 更新 ${profile.updatedAt}`);
+          console.log(`累计：${profile.totals.runs} 次运行 / ${profile.totals.steps} 步 · 成功 ${profile.totals.ok} / 失败 ${profile.totals.failed} · 死控件 ${profile.totals.deadButtons} · 新状态 ${profile.totals.newStates}`);
+          const targets = profileTopTargets(profile, 6);
+          if (targets.length > 0) {
+            console.log('高频语义目标：');
+            for (const target of targets) {
+              console.log(`- ${target.label}（${target.key}）· 尝试 ${target.attempts} / 新状态 ${target.newStates} / 死控件 ${target.dead}`);
+            }
+          }
+          if (profile.sequences.length > 0) {
+            console.log(`动作组合：${profile.sequences.slice(0, 5).map((item) => `${item.pattern}（${item.attempts} 次 / 新状态 ${item.newStates}）`).join('、')}`);
+          }
+        }
+
+        const others = profiles.filter(
+          (profile) => profile.project !== config.project && profile.totals.steps > 0,
+        );
+        console.log('');
+        console.log(`其它项目档案：${others.length} 个`);
+        for (const profile of others) {
+          console.log(`- ${profile.project} [${profile.type}/${profile.adapter}] · ${profile.totals.runs} 次运行 / ${profile.totals.steps} 步 · 更新 ${profile.updatedAt}`);
+        }
+        if (warnings.length > 0) {
+          console.log('档案提示：');
+          for (const warning of warnings) console.log(`- ${warning}`);
+        }
+
+        console.log('');
+        if (!migration) {
+          console.log('迁移：未启用（explorer.strategy_migration.enabled=false）。使用 --preview 可预览提示。');
+        } else {
+          printStrategyMigration(migration, forcePreview);
+        }
+        console.log('口径：档案只含聚合计数与固定语义关键词；迁移提示只是启发式参考，不改变可发布/需复核/阻断三态结论。');
+      });
+    });
+
+  program
     .command('causal <run_id>')
     .description('查看跨系统因果假设：证据清单、接缝覆盖、采纳与拒绝原因')
     .option('-c, --config <path>', '配置文件路径', 'eyguard.yaml')
@@ -489,7 +644,7 @@ async function main(): Promise<void> {
 
   program
     .command('mcp')
-    .description('以 MCP Server（stdio）运行，供 Agent 调用 run_check/run_explore/get_report/approve_baseline/baseline_impact/list_baselines/list_projects/list_adapters/list_bug_history/list_causal_hypotheses/get_trend')
+    .description('以 MCP Server（stdio）运行，供 Agent 调用 run_check/run_explore/get_report/approve_baseline/baseline_impact/list_baselines/list_projects/list_adapters/list_bug_history/list_causal_hypotheses/get_trend/get_strategy')
     .option('-c, --config <path>', '配置文件路径', 'eyeguard.yaml')
     .action(async (options: { config: string }) => {
       await guard(async () => {

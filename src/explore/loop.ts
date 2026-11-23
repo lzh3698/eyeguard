@@ -28,6 +28,12 @@ import { buildBugs, type FindingTrigger, type InternalFinding } from './repro.js
 import { bufferHash, snapshotPage } from './snapshot.js';
 import { finalizePageVideo } from '../record/video.js';
 import { mergeBudget, verdictFor } from './verdict.js';
+import {
+  prepareStrategy,
+  recordStrategyProfile,
+  strategyHintTexts,
+  writeStrategyArtifact,
+} from '../strategy/strategy.js';
 
 export interface RunExplorerOptions {
   runId: string;
@@ -69,6 +75,8 @@ export async function runExplorer(
   let actionFailureStreak = 0;
 
   const usage: ExploreBudgetUsage = { steps: 0, minutes: 0, tokens: 0 };
+  const strategy = await prepareStrategy(config);
+  const strategyHints = strategyHintTexts(strategy);
 
   const addFinding = (
     finding: Omit<ExplorerFinding, 'id'>,
@@ -318,6 +326,7 @@ export async function runExplorer(
               outcome: step.error ? `失败：${truncate(step.error, 80)}` : '成功',
             })),
             findings: internalFindings.map((item) => item.finding),
+            strategyHints,
             screenshotDataUrl: `data:image/png;base64,${beforeShot.toString('base64')}`,
           });
 
@@ -473,6 +482,13 @@ export async function runExplorer(
             actionFailureStreak = 0;
           }
 
+          const actedSelector = action.kind === 'click' || action.kind === 'dblclick' || action.kind === 'fill'
+            ? action.selector
+            : undefined;
+          const actedElement = actedSelector
+            ? beforeSnapshot.elements.find((element) => element.selector === actedSelector)
+            : undefined;
+
           steps.push({
             index: stepIndex,
             stateId: currentState.id,
@@ -491,6 +507,9 @@ export async function runExplorer(
             newState: target.created,
             error: actionError,
             planner: decision.call,
+            ...(actedElement
+              ? { target: { tag: actedElement.tag, role: actedElement.role, name: actedElement.name } }
+              : {}),
           });
 
           usage.steps = steps.length;
@@ -647,7 +666,7 @@ export async function runExplorer(
   });
   await writeJson(path.join(exploreDir, 'findings.json'), findings);
 
-  return {
+  const result: ExploreResult = {
     enabled: true,
     adapter: 'web',
     status,
@@ -673,5 +692,30 @@ export async function runExplorer(
     verdict,
     reasons,
   };
+
+  const migration = { ...strategy };
+  try {
+    migration.profileUpdate = await recordStrategyProfile({
+      config,
+      runId: options.runId,
+      explore: result,
+    });
+  } catch (error) {
+    migration.profileUpdate = {
+      status: 'error',
+      reason: `策略档案更新异常：${truncate((error as Error).message, 300)}`,
+    };
+  }
+  try {
+    await writeStrategyArtifact({
+      exploreDir,
+      runId: options.runId,
+      migration,
+    });
+  } catch (error) {
+    migration.warnings.push(`策略迁移产物写入失败：${truncate((error as Error).message, 300)}`);
+  }
+  result.strategy = migration;
+  return result;
 }
 

@@ -1529,6 +1529,8 @@ export async function runProject(
     causalRejected: causal?.rejected.length ?? 0,
     causalSeamTypes: causal ? new Set(causal.hypotheses.map((item) => item.seam)).size : 0,
     causalCostUsd: causal?.costUsd,
+    strategySources: explore?.strategy?.sources.length ?? 0,
+    strategyHints: explore?.strategy?.hints.length ?? 0,
     autonomousFindings: explore
       ? explore.findings.filter((finding) => finding.source === 'autonomous').length
       : 0,
@@ -1656,7 +1658,7 @@ export async function runProject(
   }
 
   const result: RunResult = {
-    schemaVersion: 'eyeguard.p2-adapters/8',
+    schemaVersion: 'eyeguard.p2-adapters/9',
     runId,
     project: config.project,
     type: config.type,
@@ -1690,6 +1692,7 @@ export async function runProject(
       riskJson: 'risk.json',
       ...(config.critic.enabled ? { criticJson: 'critic.json' } : {}),
       ...(causal ? { causalJson: 'causal.json' } : {}),
+      ...(explore?.strategy ? { strategyJson: 'explore/strategy.json' } : {}),
       ...(sceneResults.some((scene) => scene.recording?.video) || explore?.recording?.video
         ? {
           videos: [

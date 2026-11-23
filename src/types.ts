@@ -525,6 +525,7 @@ export interface ExplorerConfig {
   invariantChecks: string[];
   verifyRepro: boolean;
   chaos: ChaosConfig;
+  strategyMigration: StrategyMigrationConfig;
 }
 
 export interface CausalConfig {
@@ -532,6 +533,109 @@ export interface CausalConfig {
   provider?: VisionProviderConfig;
   maxHypotheses: number;
   maxEvidence: number;
+}
+
+export interface StrategyMigrationConfig {
+  enabled: boolean;
+  maxSources: number;
+  maxHints: number;
+}
+
+export type StrategyAdapter = 'web' | 'desktop';
+
+export type StrategyHintKind = 'success' | 'dead' | 'failure' | 'sequence' | 'input';
+
+export type StrategyConfidence = 'low' | 'medium' | 'high';
+
+export type StrategyProfileUpdateStatus = 'written' | 'skipped' | 'error';
+
+export type StrategyMigrationStatus = 'applied' | 'disabled' | 'no_sources' | 'no_hints';
+
+export interface StrategyActionStats {
+  attempts: number;
+  ok: number;
+  failed: number;
+  newStates: number;
+  dead: number;
+}
+
+export interface StrategyTargetStats {
+  key: string;
+  label: string;
+  attempts: number;
+  ok: number;
+  failed: number;
+  newStates: number;
+  dead: number;
+}
+
+export interface StrategySequenceStats {
+  pattern: string;
+  attempts: number;
+  newStates: number;
+}
+
+export interface StrategyProfile {
+  schema: 'eyeguard.strategy-profile/1';
+  project: string;
+  type: ProjectType;
+  adapter: StrategyAdapter;
+  updatedAt: string;
+  lastRunId?: string;
+  lastRunAt?: string;
+  seenRuns: string[];
+  totals: {
+    runs: number;
+    steps: number;
+    ok: number;
+    failed: number;
+    deadButtons: number;
+    newStates: number;
+    states: number;
+    findings: number;
+  };
+  actions: Record<string, StrategyActionStats>;
+  targets: StrategyTargetStats[];
+  sequences: StrategySequenceStats[];
+  notes: string[];
+}
+
+export interface StrategyHint {
+  id: string;
+  kind: StrategyHintKind;
+  key: string;
+  text: string;
+  sourceProjects: string[];
+  samples: number;
+  confidence: StrategyConfidence;
+}
+
+export interface StrategySourceInfo {
+  project: string;
+  type: ProjectType;
+  adapter: StrategyAdapter;
+  relevance: number;
+  steps: number;
+  updatedAt: string;
+  sameAdapter: boolean;
+}
+
+export interface StrategyProfileUpdate {
+  status: StrategyProfileUpdateStatus;
+  path?: string;
+  runs?: number;
+  steps?: number;
+  reason?: string;
+}
+
+export interface StrategyMigration {
+  enabled: boolean;
+  status: StrategyMigrationStatus;
+  reason?: string;
+  sources: StrategySourceInfo[];
+  hints: StrategyHint[];
+  warnings: string[];
+  profileUpdate?: StrategyProfileUpdate;
 }
 
 export interface ExplorerElement {
@@ -575,12 +679,19 @@ export interface ExplorerStepChange {
   newPage: boolean;
 }
 
+export interface ExplorerStepTarget {
+  tag?: string;
+  role?: string;
+  name?: string;
+}
+
 export interface ExplorerStep {
   index: number;
   stateId: string;
   stateLabel: string;
   action: string;
   actionJson: ExplorerAction;
+  target?: ExplorerStepTarget;
   thought: string;
   expectation?: string;
   ok: boolean;
@@ -859,6 +970,7 @@ export interface ExploreResult {
   plannerCostUsd?: number;
   chaos?: ChaosResult;
   recording?: RecordingResult;
+  strategy?: StrategyMigration;
   coverage: CoverageReport;
   verdict: Verdict;
   reasons: string[];
@@ -1409,6 +1521,8 @@ export interface RunSummary {
   causalRejected: number;
   causalSeamTypes: number;
   causalCostUsd?: number;
+  strategySources: number;
+  strategyHints: number;
   autonomousFindings: number;
   invariantFailures: number;
   chaosExperiments: number;
@@ -1458,6 +1572,7 @@ export interface RunArtifacts {
   coverageJson: string;
   riskJson: string;
   causalJson?: string;
+  strategyJson?: string;
   exploreDir?: string;
   stateGraphJson?: string;
   actionTracesJson?: string;
