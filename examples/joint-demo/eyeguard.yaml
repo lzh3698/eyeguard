@@ -1,0 +1,140 @@
+# 火眼 EyeGuard P3-H 多适配器联合场景演示
+# 运行：node dist/cli/index.js run joint-demo --config examples/joint-demo/eyeguard.yaml
+# 顺序执行 API 通道与 Web 通道：API 创建商品并提取变量，Web 用 {{变量}} 打开对应页面，
+# 最后用联合检查把两个通道的判定与提取结果放在同一上下文评估。
+project: joint-demo
+type: web
+base_url: http://127.0.0.1:5219
+start_command: node server.mjs
+ready_wait_ms: 15000
+browser: msedge
+headless: true
+viewport:
+  width: 1280
+  height: 720
+
+baseline:
+  dir: .eyeguard/baselines
+  require_approval: false
+
+capture:
+  console_errors: true
+  network_failures: true
+  ignore_network_patterns: []
+  full_page: false
+  stabilize: true
+  timeout_ms: 15000
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage:
+    required_check_types:
+      - metric
+
+scenes: []
+
+joint:
+  enabled: true
+  scenarios:
+    - name: api-ui-create
+      channels:
+        - name: api
+          type: api
+          base_url: http://127.0.0.1:5219
+          scenes:
+            - name: joint-api-create
+              actions:
+                - request:
+                    name: create
+                    method: POST
+                    url: /api/products
+                    json:
+                      title: 火眼联调商品
+                      price: 268
+              checks:
+                - type: protocol
+                  expr: "status === 201 && body.title === '火眼联调商品' && body.price === 268"
+                  description: "创建商品返回 201 与正确字段"
+          extracts:
+            - name: productId
+              expr: body.id
+            - name: productTitle
+              expr: body.title
+            - name: apiSecret
+              expr: body.secret
+              sensitive: true
+        - name: ui
+          type: web
+          scenes:
+            - name: joint-ui-product
+              actions:
+                - goto: /product/{{productId}}
+                - wait_ms: 200
+                - screenshot: joint-product
+              checks:
+                - type: deterministic
+                  expr: "document.querySelector('#title')?.textContent.trim() === '{{productTitle}}'"
+                  description: "页面标题来自 API 创建的商品"
+                - type: deterministic
+                  text: 无控制台 error
+                - type: deterministic
+                  text: 无资源 404
+      checks:
+        - type: deterministic
+          expr: "channels.api.verdict === 'pass' && channels.ui.verdict === 'pass'"
+          description: "API 与 Web 通道均通过"
+        - type: deterministic
+          expr: "variables.productId === channels.api.extracted.productId && scene('ui', 'joint-ui-product').verdict === 'pass'"
+          description: "提取变量贯穿到 Web 场景并可被联合检查读取"
+        - type: protocol
+          expr: "channels.api.scenes[0].requests[0].status === 201"
+          description: "联合检查可读取 API 场景的请求状态"
+        - type: metric
+          expr: "channels.api.scenes[0].requests[0].latencyMs < 5000"
+          description: "联合检查可读取 API 请求延迟"
+
+    - name: api-cli-audit
+      channels:
+        - name: api
+          type: api
+          base_url: http://127.0.0.1:5219
+          scenes:
+            - name: joint-api-audit
+              actions:
+                - request:
+                    name: create-audit
+                    method: POST
+                    url: /api/products
+                    json:
+                      title: 审计商品
+                      price: 88
+              checks:
+                - type: protocol
+                  expr: "status === 201 && body.title === '审计商品'"
+                  description: "创建审计商品成功"
+          extracts:
+            - name: auditProductId
+              expr: body.id
+        - name: cli
+          type: cli
+          scenes:
+            - name: joint-cli-audit
+              actions:
+                - exec:
+                    name: audit
+                    command: "node -e \"console.log('audit-ok')\""
+              checks:
+                - type: deterministic
+                  expr: "exitCode === 0 && stdout.includes('audit-ok')"
+                  description: "CLI 审计命令输出正确"
+          extracts:
+            - name: auditOutput
+              expr: stdout.trim()
+      checks:
+        - type: deterministic
+          expr: "channels.api.verdict === 'pass' && channels.cli.verdict === 'pass'"
+          description: "API 与 CLI 通道均通过"
+        - type: protocol
+          expr: "variables.auditProductId === channels.api.extracted.auditProductId && variables.auditOutput === 'audit-ok'"
+          description: "API 与 CLI 的提取变量均可被联合检查读取"

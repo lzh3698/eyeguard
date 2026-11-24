@@ -126,7 +126,7 @@ function makeScene(name, verdict, ratio, driftStatus) {
 function makeResult({ runId, at, project = 'trend-demo', verdict, scenes, summary = {} }) {
   const count = (target) => scenes.filter((scene) => scene.verdict === target).length;
   return {
-    schemaVersion: 'eyeguard.p2-adapters/9',
+    schemaVersion: 'eyeguard.p2-adapters/10',
     runId,
     project,
     type: 'web',
@@ -222,7 +222,7 @@ async function callJson(client, name, args = {}) {
 
 async function scenarioCli() {
   const version = runCli(['--version']);
-  record('CLI 版本为 0.20.0', version.status === 0 && String(version.stdout).trim() === '0.20.0',
+  record('CLI 版本为 0.21.0', version.status === 0 && String(version.stdout).trim() === '0.21.0',
     tail(version.stdout + version.stderr, 200));
 
   const help = runCli(['trend', '--help']);

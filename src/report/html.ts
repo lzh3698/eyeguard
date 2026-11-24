@@ -938,6 +938,9 @@ function renderScene(scene: SceneResult, isVisual: boolean, projectType: string)
   const reasons = scene.reasons.length > 0
     ? `<ul class="reasons">${scene.reasons.map((reason) => `<li>${escapeHtml(reason)}</li>`).join('')}</ul>`
     : '';
+  const jointTag = scene.jointScenario
+    ? `<p class="muted"><span class="chip note">联合 ${escapeHtml(scene.jointScenario)} / ${escapeHtml(scene.jointChannel ?? '-')}</span></p>`
+    : '';
   const probeSectionTitle = projectType === 'game3d'
     ? (scene.traversals?.some((item) => item.dimension === '3d') ? '引擎探针与 3D 游历' : '引擎探针')
     : '引擎探针与 2D 游历';
@@ -961,6 +964,7 @@ function renderScene(scene: SceneResult, isVisual: boolean, projectType: string)
       <div>
         <h2>${escapeHtml(scene.name)}</h2>
         <p class="muted">${escapeHtml(scene.startedAt)} · ${scene.durationMs}ms${scene.error ? ` · ${escapeHtml(truncate(scene.error, 200))}` : ''}</p>
+        ${jointTag}
       </div>
       <span class="badge ${verdictClass(scene.verdict)}">${verdictLabel(scene.verdict)}</span>
     </header>
@@ -985,6 +989,84 @@ function renderScene(scene: SceneResult, isVisual: boolean, projectType: string)
       ${renderActions(scene)}
     </details>
   </article>`;
+}
+
+function renderJointSection(result: RunResult): string {
+  const joint = result.joint;
+  if (!joint) return '';
+  const scenarioHtml = joint.scenarios.map((scenario) => {
+    const channelRows = scenario.channels.map((channel) => {
+      const extracts = channel.extracts.length === 0
+        ? '-'
+        : channel.extracts.map((extract) => {
+          if (extract.status !== 'ok') return `${escapeHtml(extract.name)}（失败）`;
+          const value = extract.sensitive
+            ? '已脱敏'
+            : escapeHtml(truncate(
+              typeof extract.value === 'string' ? extract.value : JSON.stringify(extract.value),
+              120,
+            ));
+          return `${escapeHtml(extract.name)}=${value}`;
+        }).join('<br>');
+      return `<tr><td>${escapeHtml(channel.name)}</td><td>${escapeHtml(channel.adapter.name)}（${escapeHtml(channel.type)}）</td><td><span class="chip ${channel.verdict === 'pass' ? 'ok' : channel.verdict === 'blocked' ? 'bad' : 'warn'}">${verdictLabel(channel.verdict)}</span></td><td>${escapeHtml(channel.sceneNames.join('、'))}</td><td>${extracts}</td></tr>`;
+    }).join('');
+    const variableEntries = Object.entries(scenario.variables);
+    const variableTable = variableEntries.length === 0 ? '' : `
+      <h3>提取变量</h3>
+      <table class="checks">
+        <thead><tr><th>变量</th><th>值</th></tr></thead>
+        <tbody>${variableEntries.map(([name, value]) => `<tr><td class="mono">${escapeHtml(name)}</td><td>${escapeHtml(truncate(typeof value === 'string' ? value : JSON.stringify(value), 200))}</td></tr>`).join('')}</tbody>
+      </table>`;
+    const checkRows = scenario.checks.map((check) => `
+      <tr>
+        <td class="mono">${escapeHtml(check.id)}</td>
+        <td>${escapeHtml(check.type)}</td>
+        <td><span class="chip ${check.status === 'pass' ? 'ok' : check.status === 'fail' ? 'bad' : 'muted'}">${check.status === 'pass' ? '通过' : check.status === 'fail' ? '失败' : escapeHtml(check.status)}</span></td>
+        <td>${escapeHtml(check.description)}</td>
+        <td class="detail">${escapeHtml(check.detail ?? '')}</td>
+      </tr>`).join('');
+    const checkTable = scenario.checks.length === 0 ? '' : `
+      <h3>联合检查</h3>
+      <table class="checks">
+        <thead><tr><th>ID</th><th>类型</th><th>状态</th><th>检查项</th><th>详情</th></tr></thead>
+        <tbody>${checkRows}</tbody>
+      </table>`;
+    const reasons = scenario.reasons.length > 0
+      ? `<ul class="reasons">${scenario.reasons.map((reason) => `<li>${escapeHtml(reason)}</li>`).join('')}</ul>`
+      : '';
+    return `
+      <section class="explore">
+        <div class="explore-head">
+          <div>
+            <h2>联合场景：${escapeHtml(scenario.name)} <span class="badge ${verdictClass(scenario.verdict)}">${verdictLabel(scenario.verdict)}</span></h2>
+            <p class="muted">${escapeHtml(scenario.startedAt)} · ${scenario.durationMs}ms</p>
+          </div>
+        </div>
+        ${scenario.error ? `<p class="muted">执行错误：${escapeHtml(scenario.error)}</p>` : ''}
+        ${reasons}
+        <h3>通道</h3>
+        <table class="checks">
+          <thead><tr><th>通道</th><th>适配器</th><th>判定</th><th>场景</th><th>提取变量</th></tr></thead>
+          <tbody>${channelRows}</tbody>
+        </table>
+        ${variableTable}
+        ${checkTable}
+      </section>`;
+  }).join('');
+  return `
+  <section class="explore">
+    <div class="explore-head">
+      <div>
+        <h2>多适配器联合场景</h2>
+        <p class="muted">按顺序执行通道，后续通道可使用前序通道提取的变量；联合检查把通道与场景判定放在同一上下文中评估。</p>
+      </div>
+    </div>
+    <div class="explore-facts">
+      <div><span class="label">场景</span><span>${joint.scenarios.length}</span></div>
+      <div><span class="label">提取变量</span><span>${joint.extracted}（失败 ${joint.extractionFailures}）</span></div>
+    </div>
+  </section>
+  ${scenarioHtml}`;
 }
 
 export function renderHtml(result: RunResult): string {
@@ -1101,6 +1183,26 @@ export function renderHtml(result: RunResult): string {
       hint: `${result.summary.causalSeamTypes} 类接缝 · 拒绝 ${result.summary.causalRejected}`,
     });
   }
+  if (result.joint) {
+    const jointChecks = result.joint.scenarios.reduce(
+      (sum, scenario) => sum + scenario.checks.length,
+      0,
+    );
+    const jointFailures = result.joint.scenarios.reduce(
+      (sum, scenario) => sum + scenario.checks.filter((check) => check.status === 'fail').length,
+      0,
+    );
+    stats.push({
+      label: '联合场景',
+      value: String(result.joint.scenarios.length),
+      hint: `通道 ${result.summary.jointChannels ?? 0} · 检查失败 ${jointFailures}/${jointChecks}`,
+    });
+    stats.push({
+      label: '联合变量',
+      value: String(result.joint.extracted),
+      hint: `提取失败 ${result.joint.extractionFailures}`,
+    });
+  }
   const statCards = stats.map((stat) => `
     <div class="stat">
       <div class="stat-value">${escapeHtml(stat.value)}</div>
@@ -1109,7 +1211,14 @@ export function renderHtml(result: RunResult): string {
     </div>`).join('');
 
   const sceneHtml = result.scenes.length > 0
-    ? result.scenes.map((scene) => renderScene(scene, isVisual, result.type)).join('')
+    ? result.scenes.map((scene) => {
+      const sceneType = scene.jointChannelType ?? result.type;
+      const sceneIsVisual = sceneType === 'web'
+        || sceneType === 'game2d'
+        || sceneType === 'game3d'
+        || sceneType === 'desktop';
+      return renderScene(scene, sceneIsVisual, sceneType);
+    }).join('')
     : result.explore
       ? ''
       : '<section class="scene"><p class="muted">本次运行没有完成任何场景。</p></section>';
@@ -1279,6 +1388,7 @@ footer p{margin:6px 0}
   ${reasons}
   ${renderExplore(result)}
   ${renderCausal(result)}
+  ${renderJointSection(result)}
   ${sceneHtml}
 </main>
 <footer>

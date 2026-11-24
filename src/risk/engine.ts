@@ -1,4 +1,5 @@
 import type {
+  CheckResult,
   Config,
   ExploreResult,
   RiskBudgetReport,
@@ -11,6 +12,7 @@ export function evaluateRiskBudget(
   scenes: SceneResult[],
   vision: VisionRunSummary,
   explore?: ExploreResult,
+  extraChecks: CheckResult[] = [],
 ): RiskBudgetReport {
   const limits = config.gate.riskBudget;
   const deterministicFindings = explore
@@ -18,22 +20,17 @@ export function evaluateRiskBudget(
       (finding) => finding.source === 'deterministic' || finding.source === 'invariant',
     ).length
     : 0;
+  const allChecks = [...scenes.flatMap((scene) => scene.checks), ...extraChecks];
   const usage = {
-    deterministicFailures: scenes.reduce(
-      (sum, scene) => sum + scene.checks.filter(
-        (check) => (
-          check.type === 'deterministic'
-          || check.type === 'protocol'
-          || check.type === 'metric'
-          || check.type === 'probe'
-        ) && check.status === 'fail',
-      ).length,
-      0,
-    ) + deterministicFindings,
-    unknown: scenes.reduce(
-      (sum, scene) => sum + scene.checks.filter((check) => check.status === 'unknown').length,
-      0,
-    ),
+    deterministicFailures: allChecks.filter(
+      (check) => (
+        check.type === 'deterministic'
+        || check.type === 'protocol'
+        || check.type === 'metric'
+        || check.type === 'probe'
+      ) && check.status === 'fail',
+    ).length + deterministicFindings,
+    unknown: allChecks.filter((check) => check.status === 'unknown').length,
     // Critic 只允许把场景升级为需复核，不能借风险预算间接阻断。
     visualConflicts: vision.conflicts,
     autonomousHighIssues: explore

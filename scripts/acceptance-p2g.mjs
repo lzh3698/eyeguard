@@ -248,7 +248,7 @@ function recordBasics(label, run, expected) {
   if (!run) return false;
   record(`${label} 退出码`, run.proc.status === expected.exit, `实际 ${run.proc.status}`);
   record(`${label} 总结论`, run.result.verdict === expected.verdict, run.result.verdict);
-  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p2-adapters/9',
+  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p2-adapters/10',
     String(run.result.schemaVersion));
   record(`${label} 适配器`, run.result.type === 'game3d' && run.result.adapter?.id === 'game3d',
     `${run.result.type}/${run.result.adapter?.id}`);
@@ -591,7 +591,7 @@ async function main() {
     throw new Error(`端口 ${sitePort} 已被占用；请先停止 3D 演示服务再跑验收`);
   }
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', String(version.stdout).trim() === '0.20.0', String(version.stdout).trim());
+  record('CLI 版本', String(version.stdout).trim() === '0.21.0', String(version.stdout).trim());
 
   const successRun = await scenarioSuccess();
   await scenarioBugs();

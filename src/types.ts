@@ -1077,6 +1077,32 @@ export interface SceneConfig {
   checks: CheckConfig[];
 }
 
+export interface JointExtractConfig {
+  name: string;
+  expr: string;
+  sensitive: boolean;
+}
+
+export interface JointChannelConfig {
+  name: string;
+  type: ProjectType;
+  baseUrl?: string;
+  scenes: SceneConfig[];
+  extracts: JointExtractConfig[];
+  config: Config;
+}
+
+export interface JointScenarioConfig {
+  name: string;
+  channels: JointChannelConfig[];
+  checks: CheckConfig[];
+}
+
+export interface JointConfig {
+  enabled: boolean;
+  scenarios: JointScenarioConfig[];
+}
+
 export interface Config {
   project: string;
   type: ProjectType;
@@ -1104,6 +1130,7 @@ export interface Config {
   critic: CriticConfig;
   explorer: ExplorerConfig;
   causal: CausalConfig;
+  joint: JointConfig;
   scenes: SceneConfig[];
   configPath: string;
   configDir: string;
@@ -1484,6 +1511,49 @@ export interface SceneResult {
   desktop?: DesktopCapture;
   vision?: SceneVisionResult;
   critic?: CriticResult;
+  jointScenario?: string;
+  jointChannel?: string;
+  jointChannelType?: ProjectType;
+}
+
+export interface JointExtractResult {
+  name: string;
+  expr: string;
+  sensitive: boolean;
+  status: 'ok' | 'error';
+  value?: unknown;
+  valueLength?: number;
+  error?: string;
+}
+
+export interface JointChannelResult {
+  name: string;
+  type: ProjectType;
+  adapter: AdapterDeclaration;
+  verdict: Verdict;
+  reasons: string[];
+  sceneNames: string[];
+  extracts: JointExtractResult[];
+}
+
+export interface JointScenarioResult {
+  name: string;
+  verdict: Verdict;
+  reasons: string[];
+  startedAt: string;
+  durationMs: number;
+  channels: JointChannelResult[];
+  checks: CheckResult[];
+  variables: Record<string, unknown>;
+  error?: string;
+}
+
+export interface JointRunResult {
+  schema: 'eyeguard.joint/1';
+  scenarios: JointScenarioResult[];
+  variables: Record<string, Record<string, unknown>>;
+  extracted: number;
+  extractionFailures: number;
 }
 
 export interface RunSummary {
@@ -1554,6 +1624,12 @@ export interface RunSummary {
   embeddedFailures: number;
   embeddedHilActions: number;
   embeddedHilFailures: number;
+  jointScenarios?: number;
+  jointChannels?: number;
+  jointChecks?: number;
+  jointFailures?: number;
+  jointExtracted?: number;
+  jointExtractionFailures?: number;
 }
 
 export interface RunEnvironment {
@@ -1571,6 +1647,7 @@ export interface RunArtifacts {
   configSnapshot: string;
   coverageJson: string;
   riskJson: string;
+  jointJson?: string;
   causalJson?: string;
   strategyJson?: string;
   exploreDir?: string;
@@ -1609,6 +1686,7 @@ export interface RunResult {
   explore?: ExploreResult;
   bugHistory?: BugHistorySummary;
   causal?: CausalResult;
+  joint?: JointRunResult;
   environment: RunEnvironment;
   artifacts: RunArtifacts;
 }

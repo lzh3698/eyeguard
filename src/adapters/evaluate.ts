@@ -6,6 +6,12 @@ export interface AdapterEvaluation {
   detail: string;
 }
 
+export interface AdapterValueEvaluation {
+  ok: boolean;
+  value?: unknown;
+  error?: string;
+}
+
 export function getPath(value: unknown, path: string): unknown {
   const parts = path
     .replace(/\[(\d+)\]/g, '.$1')
@@ -125,28 +131,43 @@ export function schemaErrors(value: unknown, schema: unknown): string[] {
   return error ? [error] : [];
 }
 
+export function evaluateAdapterValue(
+  expression: string,
+  context: Record<string, unknown>,
+): AdapterValueEvaluation {
+  try {
+    const sandbox = vm.createContext(context);
+    const value = vm.runInContext(`(${expression})`, sandbox, { timeout: 1000 });
+    return { ok: true, value };
+  } catch (error) {
+    return {
+      ok: false,
+      error: truncate((error as Error).message, 240),
+    };
+  }
+}
+
 export function evaluateAdapterExpr(
   expression: string,
   context: Record<string, unknown>,
 ): AdapterEvaluation {
-  try {
-    const sandbox = vm.createContext(context);
-    const value = vm.runInContext(`(${expression})`, sandbox, { timeout: 1000 });
-    let preview: string;
-    try {
-      preview = typeof value === 'string' ? value : JSON.stringify(value);
-    } catch {
-      preview = String(value);
-    }
-    const ok = Boolean(value);
-    return {
-      ok,
-      detail: `${ok ? '通过' : '失败'}，返回值：${truncate(String(preview), 240)}`,
-    };
-  } catch (error) {
+  const evaluation = evaluateAdapterValue(expression, context);
+  if (!evaluation.ok) {
     return {
       ok: false,
-      detail: `断言表达式执行出错：${truncate((error as Error).message, 240)}`,
+      detail: `断言表达式执行出错：${evaluation.error}`,
     };
   }
+  const value = evaluation.value;
+  let preview: string;
+  try {
+    preview = typeof value === 'string' ? value : JSON.stringify(value);
+  } catch {
+    preview = String(value);
+  }
+  const ok = Boolean(value);
+  return {
+    ok,
+    detail: `${ok ? '通过' : '失败'}，返回值：${truncate(String(preview), 240)}`,
+  };
 }

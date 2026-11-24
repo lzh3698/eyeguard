@@ -26,7 +26,7 @@ import {
 import type { Config, ExplorerBudgetConfig, RunResult } from '../types.js';
 import { fileExists, truncate } from '../util.js';
 
-const VERSION = '0.20.0';
+const VERSION = '0.21.0';
 
 function toolText(payload: unknown): { content: Array<{ type: 'text'; text: string }> } {
   return { content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }] };
@@ -102,6 +102,9 @@ function summarizeRun(result: RunResult, runDir: string): Record<string, unknown
 
   const evidence = result.scenes.map((scene) => ({
     scene: scene.name,
+    joint_scenario: scene.jointScenario ?? null,
+    joint_channel: scene.jointChannel ?? null,
+    joint_channel_type: scene.jointChannelType ?? null,
     verdict: scene.verdict,
     current: scene.currentImage ? path.join(runDir, scene.currentImage) : null,
     baseline: scene.diff.baselineImage ? path.join(runDir, scene.diff.baselineImage) : null,
@@ -180,6 +183,43 @@ function summarizeRun(result: RunResult, runDir: string): Record<string, unknown
       passed: result.risk.passed,
       reasons: result.risk.reasons,
     },
+    joint: result.joint
+      ? {
+          scenarios: result.joint.scenarios.length,
+          channels: result.summary.jointChannels ?? 0,
+          checks: result.summary.jointChecks ?? 0,
+          failures: result.summary.jointFailures ?? 0,
+          extracted: result.joint.extracted,
+          extraction_failures: result.joint.extractionFailures,
+          details: result.joint.scenarios.map((scenario) => ({
+            name: scenario.name,
+            verdict: scenario.verdict,
+            reasons: scenario.reasons.slice(0, 8).map((reason) => truncate(reason, 300)),
+            variables: scenario.variables,
+            channels: scenario.channels.map((channel) => ({
+              name: channel.name,
+              type: channel.type,
+              verdict: channel.verdict,
+              scenes: channel.sceneNames,
+              extracts: channel.extracts.map((extract) => ({
+                name: extract.name,
+                status: extract.status,
+                sensitive: extract.sensitive,
+                value: extract.value ?? null,
+                error: extract.error ?? null,
+              })),
+            })),
+            checks: scenario.checks.map((check) => ({
+              id: check.id,
+              type: check.type,
+              status: check.status,
+              description: check.description,
+              detail: truncate(check.detail ?? '', 300),
+            })),
+          })),
+          artifact: result.artifacts.jointJson ? path.join(runDir, result.artifacts.jointJson) : null,
+        }
+      : null,
     vision: {
       enabled: result.vision.enabled,
       checks: result.summary.visionChecks,

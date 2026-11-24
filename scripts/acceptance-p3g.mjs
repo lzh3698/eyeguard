@@ -271,12 +271,12 @@ function assertNoRaw(label, text) {
 
 async function scenarioVersionAndSource() {
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', version.status === 0 && version.stdout.trim() === '0.20.0', version.stdout.trim());
+  record('CLI 版本', version.status === 0 && version.stdout.trim() === '0.21.0', version.stdout.trim());
 
   const run = await runExplore('源项目', 'p3g-source', configs.source, 'form');
   if (!run?.result) return null;
   record('源项目退出码', run.proc.status === 0, String(run.proc.status));
-  record('源项目 schema', run.result.schemaVersion === 'eyeguard.p2-adapters/9', String(run.result.schemaVersion));
+  record('源项目 schema', run.result.schemaVersion === 'eyeguard.p2-adapters/10', String(run.result.schemaVersion));
   record('源项目探索状态', exploreOf(run)?.status === 'explored', String(exploreOf(run)?.status));
 
   const strategy = strategyOf(run);
@@ -429,7 +429,7 @@ async function scenarioTargetRun() {
   const run = await runExplore('目标项目', 'p3g-target', configs.target, 'happy');
   if (!run?.result) return null;
   record('目标项目退出码', run.proc.status === 0, String(run.proc.status));
-  record('目标项目 schema', run.result.schemaVersion === 'eyeguard.p2-adapters/9', String(run.result.schemaVersion));
+  record('目标项目 schema', run.result.schemaVersion === 'eyeguard.p2-adapters/10', String(run.result.schemaVersion));
 
   const strategy = strategyOf(run);
   record('目标项目迁移已应用', strategy?.enabled === true && strategy?.status === 'applied',

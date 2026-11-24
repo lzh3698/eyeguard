@@ -29,7 +29,7 @@ import {
 import type { ExplorerBudgetConfig, RunResult, StrategyMigration } from '../types.js';
 import { ensureDir, fileExists, readJson } from '../util.js';
 
-const VERSION = '0.20.0';
+const VERSION = '0.21.0';
 
 async function guard(action: () => Promise<void>): Promise<void> {
   try {
@@ -165,7 +165,7 @@ async function main(): Promise<void> {
     .command('run <project>')
     .description('运行场景检查并生成三态结论与报告')
     .option('-c, --config <path>', '配置文件路径', 'eyeguard.yaml')
-    .option('-s, --scene <name>', '只运行指定场景')
+    .option('-s, --scene <name>', '只运行指定场景（联合配置下为联合场景名）')
     .action(async (project: string, options: { config: string; scene?: string }) => {
       await guard(async () => {
         const config = await loadConfig(options.config);
@@ -200,6 +200,9 @@ async function main(): Promise<void> {
         const config = await loadConfig(options.config);
         if (project !== config.project) {
           throw new Error(`配置中的 project 是「${config.project}」，与命令参数「${project}」不一致`);
+        }
+        if (config.joint.enabled) {
+          throw new Error('联合场景不支持自主探索；请改用 eyeguard run');
         }
         if (!config.explorer.enabled) {
           throw new Error('配置中 explorer.enabled 未开启');

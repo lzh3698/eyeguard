@@ -26,6 +26,10 @@ import type {
   GameConfig,
   GateConfig,
   IgnoreRegion,
+  JointChannelConfig,
+  JointConfig,
+  JointExtractConfig,
+  JointScenarioConfig,
   LibraryConfig,
   PerfConfig,
   ProjectType,
@@ -1196,6 +1200,34 @@ function parseScene(raw: unknown, index: number): SceneConfig {
 
 const BROWSER_TYPES: ProjectType[] = ['web', 'game2d', 'game3d'];
 
+const TYPE_ALIASES: Record<string, ProjectType> = {
+  web: 'web',
+  api: 'api',
+  cli: 'cli',
+  desktop: 'desktop',
+  game2d: 'game2d',
+  'game-2d': 'game2d',
+  game3d: 'game3d',
+  'game-3d': 'game3d',
+  library: 'library',
+  perf: 'perf',
+  embedded: 'embedded',
+};
+
+function projectTypeFromString(raw: string, label: string): ProjectType {
+  const type = TYPE_ALIASES[raw.toLowerCase()];
+  if (!type) {
+    throw new ConfigError(
+      `${label} 只支持 web、api、cli、desktop、game2d（game-2d）、game3d（game-3d）、library、perf、embedded，当前为 ${raw}`,
+    );
+  }
+  return type;
+}
+
+function rawSection(raw: unknown, key: string): unknown {
+  return isObject(raw) ? raw[key] : undefined;
+}
+
 function validateAdapterScenes(type: ProjectType, scenes: SceneConfig[]): void {
   const isBrowser = BROWSER_TYPES.includes(type);
   for (const scene of scenes) {
@@ -1278,6 +1310,340 @@ function validateAdapterScenes(type: ProjectType, scenes: SceneConfig[]): void {
   }
 }
 
+function emptyJoint(): JointConfig {
+  return { enabled: false, scenarios: [] };
+}
+
+function parseJointExtracts(
+  value: unknown,
+  label: string,
+  isBrowser: boolean,
+): JointExtractConfig[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) throw new ConfigError(`${label} 必须是数组`);
+  if (value.length > 20) throw new ConfigError(`${label} 最多 20 项`);
+  if (isBrowser && value.length > 0) {
+    throw new ConfigError(`${label}：浏览器通道暂不支持变量提取；请从 api / cli / library / perf / embedded 通道提取`);
+  }
+  const names = new Set<string>();
+  return value.map((item, index) => {
+    const itemLabel = `${label}[${index}]`;
+    const obj = asObject(item, itemLabel);
+    const name = asString(obj.name, `${itemLabel}.name`);
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
+      throw new ConfigError(`${itemLabel}.name 必须是合法标识符（字母或下划线开头，仅含字母、数字、下划线）`);
+    }
+    if (names.has(name)) throw new ConfigError(`${label} 变量名重复：${name}`);
+    names.add(name);
+    return {
+      name,
+      expr: asString(obj.expr, `${itemLabel}.expr`),
+      sensitive: obj.sensitive === undefined
+        ? false
+        : asBool(obj.sensitive, `${itemLabel}.sensitive`),
+    };
+  });
+}
+
+function validatePageBaseUrl(value: string, label: string): void {
+  try {
+    const parsed = new URL(value);
+    if (!['http:', 'https:', 'file:'].includes(parsed.protocol)) throw new Error('protocol');
+  } catch {
+    throw new ConfigError(`${label} 必须是合法的 http(s) 或 file URL`);
+  }
+}
+
+function buildJointChannelConfig(
+  base: Config,
+  value: unknown,
+  scenarioIndex: number,
+  channelIndex: number,
+): JointChannelConfig {
+  const label = `joint.scenarios[${scenarioIndex}].channels[${channelIndex}]`;
+  const obj = asObject(value, label);
+  const name = asString(obj.name, `${label}.name`);
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
+    throw new ConfigError(`${label}.name 必须是合法标识符（用于 channels.${name} 表达式访问）`);
+  }
+  if (obj.start_command !== undefined) {
+    throw new ConfigError(`${label}.start_command 不支持；请使用顶层 start_command 统一启动服务`);
+  }
+  const type = projectTypeFromString(asString(obj.type, `${label}.type`), `${label}.type`);
+  if (type === 'desktop') {
+    throw new ConfigError(`${label}：桌面通道暂不支持联合场景（窗口焦点与 UI Automation 会互相干扰）；请单独运行 desktop 配置`);
+  }
+  const isBrowser = BROWSER_TYPES.includes(type);
+
+  const scenesRaw = obj.scenes;
+  if (!Array.isArray(scenesRaw) || scenesRaw.length === 0) {
+    throw new ConfigError(`${label}.scenes 必须是非空数组`);
+  }
+  const scenes = scenesRaw.map((item, index) => {
+    try {
+      return parseScene(item, index);
+    } catch (error) {
+      if (error instanceof ConfigError) throw new ConfigError(`${label}：${error.message}`);
+      throw error;
+    }
+  });
+  const sceneNames = new Set<string>();
+  for (const scene of scenes) {
+    if (sceneNames.has(scene.name)) {
+      throw new ConfigError(`${label}.scenes 场景名重复：${scene.name}`);
+    }
+    sceneNames.add(scene.name);
+  }
+  validateAdapterScenes(type, scenes);
+
+  const extracts = parseJointExtracts(obj.extracts, `${label}.extracts`, isBrowser);
+
+  const apiRaw = obj.api === undefined ? rawSection(base.raw, 'api') : obj.api;
+  const api = parseApi(apiRaw);
+  const cliRaw = obj.cli === undefined ? rawSection(base.raw, 'cli') : obj.cli;
+  const cli = parseCli(cliRaw);
+  const libraryRaw = obj.library === undefined ? rawSection(base.raw, 'library') : obj.library;
+  const library = parseLibrary(libraryRaw);
+  const perfRaw = obj.perf === undefined ? rawSection(base.raw, 'perf') : obj.perf;
+  const perf = parsePerf(perfRaw, type === 'perf');
+  const embeddedRaw = obj.embedded === undefined ? rawSection(base.raw, 'embedded') : obj.embedded;
+  const embedded = parseEmbedded(embeddedRaw, type === 'embedded');
+  const gameRaw = obj.game === undefined
+    ? (base.type === type ? rawSection(base.raw, 'game') : undefined)
+    : obj.game;
+  const game = parseGame(gameRaw, type);
+  const engineRaw = obj.engine === undefined ? rawSection(base.raw, 'engine') : obj.engine;
+  const engine = parseEngine(engineRaw);
+  if (!isBrowser && game.probeChecks.length > 0) {
+    throw new ConfigError(`${label}.game.probe_checks 仅 web / game2d / game3d 通道支持`);
+  }
+
+  const channelBaseRaw = optionalString(obj.base_url, `${label}.base_url`);
+  let baseUrl: string;
+  if (isBrowser) {
+    baseUrl = channelBaseRaw ?? base.baseUrl;
+    if (!baseUrl) throw new ConfigError(`${label} 的 ${type} 通道需要 base_url（通道或顶层）`);
+    validatePageBaseUrl(baseUrl, `${label}.base_url`);
+  } else if (type === 'api') {
+    const inheritedApiBase = obj.api === undefined ? base.api.baseUrl : undefined;
+    baseUrl = channelBaseRaw ?? api.baseUrl ?? inheritedApiBase ?? base.baseUrl ?? '';
+    assertHttpUrl(baseUrl || undefined, `${label}.base_url`);
+    if (baseUrl) api.baseUrl = baseUrl;
+  } else if (type === 'perf') {
+    baseUrl = channelBaseRaw ?? base.baseUrl;
+    if (!baseUrl) throw new ConfigError(`${label} 的 perf 通道需要 base_url（通道或顶层）`);
+    assertHttpUrl(baseUrl, `${label}.base_url`);
+  } else {
+    if (channelBaseRaw) {
+      throw new ConfigError(`${label}.base_url 不适用于 ${type} 通道；请移除 base_url`);
+    }
+    baseUrl = '';
+  }
+  if (type === 'perf' && !perf.allowOnProduction && !isLocalUrl(baseUrl)) {
+    throw new ConfigError(
+      `${label} 的 perf base_url「${baseUrl}」不是本机地址；请设置 perf.allow_on_production: true 或改用本机地址`,
+    );
+  }
+
+  if (type === 'library') {
+    for (const scene of scenes) {
+      for (const [index, action] of scene.actions.entries()) {
+        if (action.kind === 'library_run' && !action.command && !library.testCommand) {
+          throw new ConfigError(
+            `${label} 场景「${scene.name}」的动作 ${index + 1} 是 library_run，但没有 command；请在动作中填写 command 或配置 library.test_command`,
+          );
+        }
+      }
+    }
+  }
+  if (type === 'embedded' && embedded.mode === 'log') {
+    for (const scene of scenes) {
+      const frameIndex = scene.actions.findIndex((action) => action.kind === 'frame');
+      if (frameIndex >= 0) {
+        throw new ConfigError(
+          `${label} 场景「${scene.name}」的动作 ${frameIndex + 1} 是 frame，但 embedded.mode=log 不建立协议连接`,
+        );
+      }
+    }
+  }
+  if (type === 'embedded') {
+    for (const scene of scenes) {
+      for (const [index, action] of scene.actions.entries()) {
+        if ((action.kind === 'hil_power' || action.kind === 'hil_firmware') && embedded.mode !== 'hil') {
+          throw new ConfigError(
+            `${label} 场景「${scene.name}」的动作 ${index + 1} 是 ${action.kind}，仅 embedded.mode=hil 支持`,
+          );
+        }
+      }
+    }
+  }
+  if (type === 'api' && !baseUrl) {
+    for (const scene of scenes) {
+      for (const [index, action] of scene.actions.entries()) {
+        if (action.kind === 'request' && !/^https?:\/\//i.test(action.url)) {
+          throw new ConfigError(
+            `${label} 场景「${scene.name}」的动作 ${index + 1} 使用相对 URL「${action.url}」，请配置通道 base_url 或 api.base_url`,
+          );
+        }
+      }
+    }
+  }
+
+  const config: Config = {
+    project: base.project,
+    type,
+    baseUrl,
+    startCommand: undefined,
+    readyWaitMs: base.readyWaitMs,
+    browser: base.browser,
+    headless: base.headless,
+    viewport: base.viewport,
+    baseline: base.baseline,
+    diff: base.diff,
+    capture: base.capture,
+    record: base.record,
+    temporal: base.temporal,
+    engine,
+    game,
+    api,
+    cli,
+    library,
+    perf,
+    embedded,
+    desktop: base.desktop,
+    gate: base.gate,
+    vision: base.vision,
+    critic: base.critic,
+    explorer: parseExplorer(undefined, type),
+    causal: parseCausal(undefined),
+    joint: emptyJoint(),
+    scenes,
+    configPath: base.configPath,
+    configDir: base.configDir,
+    raw: obj,
+  };
+  return { name, type, ...(baseUrl ? { baseUrl } : {}), scenes, extracts, config };
+}
+
+const TEMPLATE_PATTERN = /\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g;
+
+function collectTemplateNames(value: unknown, names: Set<string>): void {
+  if (typeof value === 'string') {
+    for (const match of value.matchAll(TEMPLATE_PATTERN)) {
+      if (match[1]) names.add(match[1]);
+    }
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) collectTemplateNames(item, names);
+    return;
+  }
+  if (isObject(value)) {
+    for (const item of Object.values(value)) collectTemplateNames(item, names);
+  }
+}
+
+function parseJoint(value: unknown, base: Config): JointConfig {
+  if (value === undefined || value === null) return emptyJoint();
+  const obj = asObject(value, 'joint');
+  const enabled = obj.enabled === undefined ? false : asBool(obj.enabled, 'joint.enabled');
+  if (!enabled) return emptyJoint();
+  if (base.scenes.length > 0) {
+    throw new ConfigError('joint.enabled=true 时顶层 scenes 必须为空；请把场景放到 joint.scenarios[].channels[].scenes');
+  }
+  const scenariosRaw = obj.scenarios;
+  if (!Array.isArray(scenariosRaw) || scenariosRaw.length === 0) {
+    throw new ConfigError('joint.scenarios 必须是非空数组');
+  }
+
+  const scenarioNames = new Set<string>();
+  const sceneNames = new Set<string>();
+  const scenarios: JointScenarioConfig[] = [];
+  for (const [scenarioIndex, item] of scenariosRaw.entries()) {
+    const label = `joint.scenarios[${scenarioIndex}]`;
+    const scenarioObj = asObject(item, label);
+    const name = asString(scenarioObj.name, `${label}.name`);
+    validateSceneName(name);
+    if (scenarioNames.has(name)) throw new ConfigError(`联合场景名重复：${name}`);
+    scenarioNames.add(name);
+
+    const channelsRaw = scenarioObj.channels;
+    if (!Array.isArray(channelsRaw) || channelsRaw.length < 2) {
+      throw new ConfigError(`${label}.channels 至少需要两个通道（例如 api + web）`);
+    }
+    if (channelsRaw.length > 10) throw new ConfigError(`${label}.channels 最多 10 个通道`);
+    const channels = channelsRaw.map((channel, channelIndex) =>
+      buildJointChannelConfig(base, channel, scenarioIndex, channelIndex));
+    const channelNames = new Set<string>();
+    for (const channel of channels) {
+      if (channelNames.has(channel.name)) {
+        throw new ConfigError(`${label}.channels 通道名重复：${channel.name}`);
+      }
+      channelNames.add(channel.name);
+    }
+    if (new Set(channels.map((channel) => channel.type)).size < 2) {
+      throw new ConfigError(`${label}.channels 至少需要两种不同适配器类型；同类型多通道请直接合并场景`);
+    }
+
+    const checksRaw = scenarioObj.checks;
+    if (!Array.isArray(checksRaw) || checksRaw.length === 0) {
+      throw new ConfigError(`${label}.checks 至少需要一个跨通道检查，用表达式验证通道之间的联动`);
+    }
+    const checks = checksRaw.map((check, checkIndex) => {
+      let parsed: CheckConfig;
+      try {
+        parsed = parseCheck(check, checkIndex);
+      } catch (error) {
+        if (error instanceof ConfigError) throw new ConfigError(`${label}：${error.message}`);
+        throw error;
+      }
+      if (parsed.type !== 'deterministic' && parsed.type !== 'protocol' && parsed.type !== 'metric') {
+        throw new ConfigError(
+          `${label}.checks[${checkIndex}].type 只支持 deterministic / protocol / metric（联合检查必须可自动求值）`,
+        );
+      }
+      if (!parsed.expr) {
+        throw new ConfigError(`${label}.checks[${checkIndex}] 必须提供 expr 表达式`);
+      }
+      return parsed;
+    });
+
+    const available = new Set<string>();
+    for (const channel of channels) {
+      for (const scene of channel.scenes) {
+        if (sceneNames.has(scene.name)) {
+          throw new ConfigError(`场景名「${scene.name}」在联合场景中重复；所有通道的场景名必须全局唯一`);
+        }
+        sceneNames.add(scene.name);
+        const used = new Set<string>();
+        collectTemplateNames(scene, used);
+        for (const variable of used) {
+          if (!available.has(variable)) {
+            throw new ConfigError(
+              `${label} 通道「${channel.name}」场景「${scene.name}」引用了未定义的变量 {{${variable}}}；变量必须来自前面通道的 extracts`,
+            );
+          }
+        }
+      }
+      for (const extract of channel.extracts) {
+        if (available.has(extract.name)) {
+          throw new ConfigError(`${label} 变量「${extract.name}」重复；同一联合场景内变量名必须唯一`);
+        }
+        available.add(extract.name);
+      }
+    }
+
+    scenarios.push({ name, channels, checks });
+  }
+  if (!scenarios.some((scenario) =>
+    scenario.channels.some((channel) => channel.type === base.type))) {
+    throw new ConfigError(
+      `joint.scenarios 中至少有一个场景必须包含顶层 type「${base.type}」的通道；顶层 type 决定主适配器与报告口径`,
+    );
+  }
+  return { enabled: true, scenarios };
+}
+
 export async function loadConfig(configPathInput: string): Promise<Config> {
   const configPath = path.resolve(configPathInput);
   const configDir = path.dirname(configPath);
@@ -1297,26 +1663,8 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
   if (!isObject(raw)) throw new ConfigError('配置文件根节点必须是对象');
 
   const project = asString(raw.project, 'project');
-  const typeRaw = optionalString(raw.type, 'type') ?? 'web';
-  const TYPE_ALIASES: Record<string, ProjectType> = {
-    web: 'web',
-    api: 'api',
-    cli: 'cli',
-    desktop: 'desktop',
-    game2d: 'game2d',
-    'game-2d': 'game2d',
-    game3d: 'game3d',
-    'game-3d': 'game3d',
-    library: 'library',
-    perf: 'perf',
-    embedded: 'embedded',
-  };
-  const type = TYPE_ALIASES[typeRaw.toLowerCase()];
-  if (!type) {
-    throw new ConfigError(
-      `type 只支持 web、api、cli、desktop、game2d（game-2d）、game3d（game-3d）、library、perf、embedded，当前为 ${typeRaw}`,
-    );
-  }
+  const type = projectTypeFromString(optionalString(raw.type, 'type') ?? 'web', 'type');
+  const jointRequested = isObject(raw.joint) && raw.joint.enabled === true;
   const adapterRaw = optionalString(raw.adapter, 'adapter');
   if (adapterRaw && TYPE_ALIASES[adapterRaw.toLowerCase()] !== type) {
     throw new ConfigError(`adapter「${adapterRaw}」与 type「${type}」不一致；省略 adapter 时按 type 自动路由`);
@@ -1357,6 +1705,23 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
 
   const explorer = parseExplorer(raw.explorer, type);
   const causal = parseCausal(raw.causal);
+  if (jointRequested) {
+    if (Array.isArray(raw.scenes) && raw.scenes.length > 0) {
+      throw new ConfigError('joint.enabled=true 时顶层 scenes 必须为空；请把场景放到 joint.scenarios[].channels[].scenes');
+    }
+    if (explorer.enabled) {
+      throw new ConfigError('联合场景不支持 explorer；请移除 explorer.enabled=true 或单独运行 explore');
+    }
+    if (isObject(raw.vision) && raw.vision.enabled === true) {
+      throw new ConfigError('联合场景暂不支持视觉投票；请将 vision.enabled 设为 false');
+    }
+    if (isObject(raw.critic) && raw.critic.enabled === true) {
+      throw new ConfigError('联合场景暂不支持界面评审；请将 critic.enabled 设为 false');
+    }
+    if (isObject(raw.record) && raw.record.video === true) {
+      throw new ConfigError('联合场景暂不支持录屏；请将 record.video 设为 false');
+    }
+  }
   if (type !== 'web') {
     const unsupported: string[] = [];
     if (explorer.enabled && type !== 'desktop') {
@@ -1392,8 +1757,8 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
   if (!Array.isArray(scenesRaw)) {
     throw new ConfigError('scenes 必须是数组');
   }
-  if (scenesRaw.length === 0 && !explorer.enabled) {
-    throw new ConfigError('scenes 必须是非空数组（未启用 explorer 时）');
+  if (scenesRaw.length === 0 && !explorer.enabled && !jointRequested) {
+    throw new ConfigError('scenes 必须是非空数组（未启用 explorer 或 joint 时）');
   }
   const scenes = scenesRaw.map((item, i) => parseScene(item, i));
   const names = new Set<string>();
@@ -1470,7 +1835,7 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
   const vision = parseVision(raw.vision);
   const critic = parseCritic(raw.critic, vision.providers);
 
-  return {
+  const config: Config = {
     project,
     type,
     baseUrl,
@@ -1497,11 +1862,14 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
     critic,
     explorer,
     causal,
+    joint: emptyJoint(),
     scenes,
     configPath,
     configDir,
     raw,
   };
+  config.joint = parseJoint(raw.joint, config);
+  return config;
 }
 
 export const CONFIG_TEMPLATE = `# 火眼 EyeGuard 配置（统一门禁内核 + Web/API/CLI/Desktop/游戏/库/性能/嵌入式适配器）

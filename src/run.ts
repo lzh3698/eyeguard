@@ -16,6 +16,7 @@ import type {
   DiffResult,
   ExploreResult,
   ExplorerBudgetConfig,
+  JointRunResult,
   ProbeCapture,
   RecordingResult,
   RunResult,
@@ -73,6 +74,7 @@ import {
 import { adapterDeclaration, getAdapter } from './adapters/registry.js';
 import { emptyBugHistorySummary, updateBugHistory } from './history/bugs.js';
 import { runCausal } from './causal/run.js';
+import { runJointScenarios } from './joint/run.js';
 import { renderMarkdown } from './report/markdown.js';
 import { renderHtml } from './report/html.js';
 import {
@@ -1182,37 +1184,86 @@ export async function runProject(
 
   const createdAt = nowIso();
   const fatalReasons: string[] = [];
-  const sceneConfigs = options.sceneName
-    ? config.scenes.filter((scene) => scene.name === options.sceneName)
-    : config.scenes;
+  const jointMode = config.joint.enabled;
+  const sceneConfigs = jointMode
+    ? []
+    : (options.sceneName
+      ? config.scenes.filter((scene) => scene.name === options.sceneName)
+      : config.scenes);
   const runScenes = options.exploreOnly ? [] : sceneConfigs;
+  const scenarioConfigs = jointMode
+    ? (options.sceneName
+      ? config.joint.scenarios.filter((scenario) => scenario.name === options.sceneName)
+      : config.joint.scenarios)
+    : [];
   const exploreSupported = config.type === 'web' || config.type === 'desktop';
-  const shouldExplore = options.exploreOnly === true && !options.sceneName && exploreSupported;
+  const shouldExplore = options.exploreOnly === true
+    && !options.sceneName
+    && exploreSupported
+    && !jointMode;
   const browserType = config.type === 'web' || config.type === 'game2d' || config.type === 'game3d';
-  if (options.sceneName && sceneConfigs.length === 0) {
-    fatalReasons.push(`找不到场景：${options.sceneName}`);
-  }
-  if (options.exploreOnly && !exploreSupported) {
-    fatalReasons.push('自主探索目前仅支持 web 与 desktop 适配器（游戏/库/嵌入式探索在后续阶段提供）');
-  }
-  if (shouldExplore && !config.explorer.enabled) {
-    fatalReasons.push('explorer 未启用：请先在配置中设置 explorer.enabled=true');
-  }
-  if (shouldExplore && config.type === 'desktop' && options.chaos) {
-    fatalReasons.push('桌面探索暂不支持混沌探索；请移除 --chaos');
-  }
-  if (runScenes.length === 0 && !shouldExplore) {
-    fatalReasons.push('没有可运行的场景（自主探索请使用 eyeguard explore）');
+  const jointUsesBrowser = jointMode && config.joint.scenarios.some((scenario) =>
+    scenario.channels.some((channel) =>
+      channel.type === 'web' || channel.type === 'game2d' || channel.type === 'game3d'));
+  if (jointMode) {
+    if (options.exploreOnly) {
+      fatalReasons.push('联合场景暂不支持自主探索；请移除 --explore');
+    }
+    if (options.sceneName && scenarioConfigs.length === 0) {
+      fatalReasons.push(`找不到联合场景：${options.sceneName}`);
+    }
+    if (scenarioConfigs.length === 0) {
+      fatalReasons.push('没有可运行的联合场景');
+    }
+  } else {
+    if (options.sceneName && sceneConfigs.length === 0) {
+      fatalReasons.push(`找不到场景：${options.sceneName}`);
+    }
+    if (options.exploreOnly && !exploreSupported) {
+      fatalReasons.push('自主探索目前仅支持 web 与 desktop 适配器（游戏/库/嵌入式探索在后续阶段提供）');
+    }
+    if (shouldExplore && !config.explorer.enabled) {
+      fatalReasons.push('explorer 未启用：请先在配置中设置 explorer.enabled=true');
+    }
+    if (shouldExplore && config.type === 'desktop' && options.chaos) {
+      fatalReasons.push('桌面探索暂不支持混沌探索；请移除 --chaos');
+    }
+    if (runScenes.length === 0 && !shouldExplore) {
+      fatalReasons.push('没有可运行的场景（自主探索请使用 eyeguard explore）');
+    }
   }
 
   const sceneResults: SceneResult[] = [];
+  let joint: JointRunResult | undefined;
   let explore: ExploreResult | undefined;
   let server: ServerHandle | null = null;
   let browser: Browser | null = null;
   let videoRuntime: VideoRuntime = { enabled: false };
 
   try {
-    if (runScenes.length > 0 || shouldExplore) {
+    if (jointMode) {
+      const outcome = await runJointScenarios({
+        config,
+        runId,
+        runDir,
+        scenarioName: options.sceneName,
+        onProgress: options.onProgress,
+        runBrowserScene: async (channelConfig, context, scene) => {
+          const sceneOutcome = await runScene(
+            channelConfig,
+            context,
+            scene,
+            runDir,
+            runId,
+            { enabled: false },
+          );
+          return sceneOutcome.result;
+        },
+      });
+      sceneResults.push(...outcome.scenes);
+      joint = outcome.joint;
+      fatalReasons.push(...outcome.fatalReasons);
+    } else if (runScenes.length > 0 || shouldExplore) {
       if (config.startCommand) {
         options.onProgress?.(`启动项目：${config.startCommand}`);
         server = await startProjectServer(config, runDir);
@@ -1369,12 +1420,14 @@ export async function runProject(
   }
 
   const visionSummary = summarizeVision(config, sceneResults);
-  const coverage = evaluateCoverage(config, sceneResults, explore);
-  const risk = evaluateRiskBudget(config, sceneResults, visionSummary, explore);
+  const jointChecks = joint?.scenarios.flatMap((scenario) => scenario.checks) ?? [];
+  const coverage = evaluateCoverage(config, sceneResults, explore, jointChecks);
+  const risk = evaluateRiskBudget(config, sceneResults, visionSummary, explore, jointChecks);
   if (explore) explore.coverage = coverage;
 
   const verdictInputs = sceneResults.map((scene) => scene.verdict);
   if (explore) verdictInputs.push(explore.verdict);
+  if (joint) verdictInputs.push(...joint.scenarios.map((scenario) => scenario.verdict));
   let overallVerdict: Verdict = combineVerdicts(verdictInputs, fatalReasons);
   const gateReasons: string[] = [];
   if (!coverage.passed) {
@@ -1647,18 +1700,33 @@ export async function runProject(
         + (scene.embedded?.hil?.actions.filter((action) => action.status !== 'ok').length ?? 0),
       0,
     ),
+    ...(joint
+      ? {
+        jointScenarios: joint.scenarios.length,
+        jointChannels: joint.scenarios.reduce((sum, scenario) => sum + scenario.channels.length, 0),
+        jointChecks: jointChecks.length,
+        jointFailures: jointChecks.filter((check) => check.status === 'fail').length,
+        jointExtracted: joint.extracted,
+        jointExtractionFailures: joint.extractionFailures,
+      }
+      : {}),
   };
 
   const reasons: string[] = [...fatalReasons, ...gateReasons];
   for (const scene of sceneResults) {
     for (const reason of scene.reasons) reasons.push(`[${scene.name}] ${reason}`);
   }
+  if (joint) {
+    for (const scenario of joint.scenarios) {
+      for (const reason of scenario.reasons) reasons.push(`[联合 ${scenario.name}] ${reason}`);
+    }
+  }
   if (explore) {
     for (const reason of explore.reasons) reasons.push(`[探索] ${reason}`);
   }
 
   const result: RunResult = {
-    schemaVersion: 'eyeguard.p2-adapters/9',
+    schemaVersion: 'eyeguard.p2-adapters/10',
     runId,
     project: config.project,
     type: config.type,
@@ -1676,10 +1744,13 @@ export async function runProject(
     explore,
     bugHistory,
     causal,
+    joint,
     environment: {
       node: process.version,
       platform: `${process.platform}-${process.arch}`,
-      browser: browserType ? config.browser : 'none',
+      browser: jointMode
+        ? (jointUsesBrowser ? config.browser : 'none')
+        : (browserType ? config.browser : 'none'),
       viewport: [config.viewport.width, config.viewport.height],
     },
     artifacts: {
@@ -1692,6 +1763,7 @@ export async function runProject(
       riskJson: 'risk.json',
       ...(config.critic.enabled ? { criticJson: 'critic.json' } : {}),
       ...(causal ? { causalJson: 'causal.json' } : {}),
+      ...(joint ? { jointJson: 'joint.json' } : {}),
       ...(explore?.strategy ? { strategyJson: 'explore/strategy.json' } : {}),
       ...(sceneResults.some((scene) => scene.recording?.video) || explore?.recording?.video
         ? {
@@ -1758,6 +1830,17 @@ export async function runProject(
   await writeJson(path.join(runDir, 'result.json'), result);
   await writeJson(path.join(runDir, 'coverage.json'), coverage);
   await writeJson(path.join(runDir, 'risk.json'), risk);
+  if (joint) {
+    await writeJson(path.join(runDir, 'joint.json'), {
+      schema_version: 'eyeguard.joint/1',
+      run_id: runId,
+      generated_at: nowIso(),
+      scenarios: joint.scenarios,
+      variables: joint.variables,
+      extracted: joint.extracted,
+      extraction_failures: joint.extractionFailures,
+    });
+  }
   if (causal) {
     await writeJson(path.join(runDir, 'causal.json'), {
       schema_version: 'eyeguard.causal/1',

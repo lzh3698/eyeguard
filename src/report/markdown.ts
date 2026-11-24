@@ -29,7 +29,77 @@ function formatCost(value: number | undefined): string {
 }
 
 function sceneHeading(scene: SceneResult): string {
-  return `## 场景：${scene.name} — ${verdictLabel(scene.verdict)}`;
+  const joint = scene.jointScenario
+    ? `（联合 ${scene.jointScenario} / ${scene.jointChannel ?? '-'}）`
+    : '';
+  return `## 场景：${scene.name}${joint} — ${verdictLabel(scene.verdict)}`;
+}
+
+function formatJointValue(value: unknown): string {
+  try {
+    const text = typeof value === 'string' ? value : JSON.stringify(value);
+    return truncate(String(text), 160).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  } catch {
+    return truncate(String(value), 160).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  }
+}
+
+function renderJoint(result: RunResult): string {
+  const joint = result.joint;
+  if (!joint) return '';
+  const lines = [
+    '## 多适配器联合场景',
+    '',
+    `- 场景数：${joint.scenarios.length}`,
+    `- 提取变量：${joint.extracted} 个（失败 ${joint.extractionFailures}）`,
+    '',
+  ];
+  for (const scenario of joint.scenarios) {
+    lines.push(`### 联合场景：${scenario.name} — ${verdictLabel(scenario.verdict)}`);
+    lines.push('');
+    lines.push(`- 耗时：${scenario.durationMs}ms`);
+    if (scenario.error) lines.push(`- 执行错误：${scenario.error}`);
+    if (scenario.reasons.length > 0) {
+      lines.push('- 场景原因：');
+      for (const reason of scenario.reasons) lines.push(`  - ${reason}`);
+    }
+    lines.push('');
+    lines.push('| 通道 | 适配器 | 判定 | 场景 | 提取变量 |');
+    lines.push('| --- | --- | --- | --- | --- |');
+    for (const channel of scenario.channels) {
+      const extracts = channel.extracts.length === 0
+        ? '-'
+        : channel.extracts.map((extract) => (
+          extract.status === 'ok'
+            ? `${extract.name}${extract.sensitive ? '（脱敏）' : `=${formatJointValue(extract.value)}`}`
+            : `${extract.name}（失败）`
+        )).join('<br>');
+      lines.push(
+        `| ${channel.name} | ${channel.adapter.name}（${channel.type}） | ${verdictLabel(channel.verdict)} | ${channel.sceneNames.join('、')} | ${extracts} |`,
+      );
+    }
+    lines.push('');
+    const variables = Object.entries(scenario.variables);
+    if (variables.length > 0) {
+      lines.push('| 变量 | 值 |');
+      lines.push('| --- | --- |');
+      for (const [name, value] of variables) {
+        lines.push(`| ${name} | ${formatJointValue(value)} |`);
+      }
+      lines.push('');
+    }
+    if (scenario.checks.length > 0) {
+      lines.push('| ID | 类型 | 状态 | 检查项 | 详情 |');
+      lines.push('| --- | --- | --- | --- | --- |');
+      for (const check of scenario.checks) {
+        lines.push(
+          `| ${check.id} | ${check.type} | ${CHECK_STATUS_LABEL[check.status]} | ${check.description.replace(/\|/g, '\\|')} | ${(check.detail ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ')} |`,
+        );
+      }
+      lines.push('');
+    }
+  }
+  return lines.join('\n');
 }
 
 function renderChecks(scene: SceneResult): string {
@@ -909,6 +979,17 @@ export function renderMarkdown(result: RunResult): string {
       `- 跨系统因果假设：${CAUSAL_STATUS_LABEL[causal.status] ?? causal.status} / 证据 ${causal.evidence.length} 条 / 假设 ${causal.hypotheses.length} 条（有据 ${result.summary.causalSupported}，待验证 ${result.summary.causalUnverified}）/ 拒绝 ${causal.rejected.length} 条 / 接缝 ${result.summary.causalSeamTypes} 类（有据假设最高需复核）`,
     );
   }
+  if (result.joint) {
+    const joint = result.joint;
+    const channels = joint.scenarios.reduce((sum, scenario) => sum + scenario.channels.length, 0);
+    const failures = joint.scenarios.reduce(
+      (sum, scenario) => sum + scenario.checks.filter((check) => check.status === 'fail').length,
+      0,
+    );
+    lines.push(
+      `- 多适配器联合场景：${joint.scenarios.length} 个 / 通道 ${channels} 个 / 提取变量 ${joint.extracted} 个（失败 ${joint.extractionFailures}）/ 联合检查失败 ${failures} 个`,
+    );
+  }
   lines.push('');
 
   if (result.reasons.length > 0) {
@@ -923,13 +1004,19 @@ export function renderMarkdown(result: RunResult): string {
   if (exploreSection) lines.push(exploreSection);
   const causalSection = renderCausal(result);
   if (causalSection) lines.push(causalSection);
+  const jointSection = renderJoint(result);
+  if (jointSection) lines.push(jointSection);
   lines.push('## 场景详情');
   lines.push('');
-  const isVisual = result.type === 'web'
-    || result.type === 'game2d'
-    || result.type === 'game3d'
-    || result.type === 'desktop';
+  const isVisualScene = (scene: SceneResult): boolean => {
+    const type = scene.jointChannelType ?? result.type;
+    return type === 'web'
+      || type === 'game2d'
+      || type === 'game3d'
+      || type === 'desktop';
+  };
   for (const scene of result.scenes) {
+    const isVisual = isVisualScene(scene);
     lines.push(sceneHeading(scene));
     lines.push('');
     lines.push(`- 耗时：${scene.durationMs}ms`);
@@ -962,7 +1049,7 @@ export function renderMarkdown(result: RunResult): string {
       lines.push('');
     }
     if (scene.probes || scene.traversals) {
-      const sectionTitle = result.type === 'game3d'
+      const sectionTitle = (scene.jointChannelType ?? result.type) === 'game3d'
         ? (scene.traversals?.some((item) => item.dimension === '3d') ? '引擎探针与 3D 游历' : '引擎探针')
         : '引擎探针与 2D 游历';
       lines.push(`### ${sectionTitle}`);

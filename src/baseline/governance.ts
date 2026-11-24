@@ -493,12 +493,15 @@ async function auditScene(config: Config, scene: string, configured: boolean): P
 
 export async function auditBaselines(config: Config): Promise<BaselineAudit> {
   const projectDir = path.join(baselineRoot(config), config.project);
+  const jointScenes = config.joint.scenarios.flatMap((scenario) =>
+    scenario.channels.flatMap((channel) => channel.scenes));
+  const configuredScenes = [...config.scenes, ...jointScenes];
   const scenes: BaselineAuditEntry[] = [];
-  for (const scene of config.scenes) {
+  for (const scene of configuredScenes) {
     scenes.push(await auditScene(config, scene.name, true));
   }
 
-  const configured = new Set(config.scenes.map((scene) => scene.name));
+  const configured = new Set(configuredScenes.map((scene) => scene.name));
   const orphans: BaselineAuditEntry[] = [];
   if (await fileExists(projectDir)) {
     try {

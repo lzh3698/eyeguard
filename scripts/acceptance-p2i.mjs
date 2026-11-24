@@ -290,7 +290,7 @@ explorer:
 
 async function scenarioRegistry(scenePath, explorerPath) {
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', String(version.stdout).trim() === '0.20.0', String(version.stdout).trim());
+  record('CLI 版本', String(version.stdout).trim() === '0.21.0', String(version.stdout).trim());
 
   const adapters = runCli(['adapters'], 60000);
   const text = `${adapters.stdout ?? ''}\n${adapters.stderr ?? ''}`;
@@ -385,7 +385,7 @@ async function scenarioSceneRecording(configPath) {
   const { proc, runDir, result } = run;
   record('桌面场景录屏退出码', proc.status === 0, `实际 ${proc.status}`);
   record('桌面场景录屏总结论', result.verdict === 'pass', String(result.verdict));
-  record('桌面场景录屏 schema', result.schemaVersion === 'eyeguard.p2-adapters/9',
+  record('桌面场景录屏 schema', result.schemaVersion === 'eyeguard.p2-adapters/10',
     String(result.schemaVersion));
 
   const scene = result.scenes?.[0];
@@ -447,7 +447,7 @@ async function scenarioExplorerRecording(configPath) {
   const { proc, runDir, result } = run;
   record('桌面探索录屏退出码', proc.status === 1, `实际 ${proc.status}`);
   record('桌面探索录屏结论', result.verdict === 'needs_review', String(result.verdict));
-  record('桌面探索录屏 schema', result.schemaVersion === 'eyeguard.p2-adapters/9',
+  record('桌面探索录屏 schema', result.schemaVersion === 'eyeguard.p2-adapters/10',
     String(result.schemaVersion));
 
   const explore = result.explore;

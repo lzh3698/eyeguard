@@ -1,25 +1,26 @@
-import type { Config, CoverageReport, ExploreResult, SceneResult } from '../types.js';
+import type { CheckResult, Config, CoverageReport, ExploreResult, SceneResult } from '../types.js';
 
-function coveredTypes(scenes: SceneResult[]): string[] {
+function coveredTypes(scenes: SceneResult[], extraChecks: CheckResult[] = []): string[] {
   const covered = new Set<string>();
-  for (const scene of scenes) {
-    for (const check of scene.checks) {
-      if (
-        check.status === 'uncompiled'
-        || check.status === 'not_run'
-        || check.status === 'not_applicable'
-      ) {
-        continue;
-      }
-      if (check.status === 'unknown' && check.evaluated !== true) continue;
-      if (
-        check.type === 'deterministic' || check.type === 'protocol'
-        || check.type === 'metric' || check.type === 'vision'
-        || check.type === 'subjective' || check.type === 'probe'
-      ) {
-        covered.add(check.type);
-      }
+  const addCheck = (check: CheckResult): void => {
+    if (
+      check.status === 'uncompiled'
+      || check.status === 'not_run'
+      || check.status === 'not_applicable'
+    ) {
+      return;
     }
+    if (check.status === 'unknown' && check.evaluated !== true) return;
+    if (
+      check.type === 'deterministic' || check.type === 'protocol'
+      || check.type === 'metric' || check.type === 'vision'
+      || check.type === 'subjective' || check.type === 'probe'
+    ) {
+      covered.add(check.type);
+    }
+  };
+  for (const scene of scenes) {
+    for (const check of scene.checks) addCheck(check);
     if (scene.probes?.some((probe) => probe.status === 'sampled') || (scene.traversals?.length ?? 0) > 0) {
       covered.add('probe');
     }
@@ -27,6 +28,7 @@ function coveredTypes(scenes: SceneResult[]): string[] {
       covered.add('critic');
     }
   }
+  for (const check of extraChecks) addCheck(check);
   return [...covered].sort();
 }
 
@@ -34,13 +36,14 @@ export function evaluateCoverage(
   config: Config,
   scenes: SceneResult[],
   explore?: Pick<ExploreResult, 'states'>,
+  extraChecks: CheckResult[] = [],
 ): CoverageReport {
   const required = config.gate.coverage;
   const coveredScenes = scenes.map((scene) => scene.name);
   const sceneSet = new Set(coveredScenes);
   const missingScenes = required.requiredScenes.filter((name) => !sceneSet.has(name));
 
-  const coveredCheckTypes = coveredTypes(scenes);
+  const coveredCheckTypes = coveredTypes(scenes, extraChecks);
   const typeSet = new Set(coveredCheckTypes);
   const missingCheckTypes = required.requiredCheckTypes.filter((type) => !typeSet.has(type));
 

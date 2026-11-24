@@ -13,10 +13,27 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
     lines.push(
       `场景：${result.summary.sceneCount}（通过 ${result.summary.passed} / 需复核 ${result.summary.needsReview} / 阻断 ${result.summary.blocked}）`,
     );
+  } else if (result.joint) {
+    lines.push('场景：由联合通道提供');
   } else if (result.explore) {
     lines.push('场景：未配置（仅自主探索）');
   }
+  if (result.joint) {
+    const jointFailures = result.joint.scenarios.reduce(
+      (sum, scenario) => sum + scenario.checks.filter((check) => check.status === 'fail').length,
+      0,
+    );
+    lines.push(
+      `联合场景：${result.joint.scenarios.length} 个 · 通道 ${result.summary.jointChannels ?? 0} 个 · 提取变量 ${result.joint.extracted} 个（失败 ${result.joint.extractionFailures}）· 联合检查失败 ${jointFailures} 个`,
+    );
+    for (const scenario of result.joint.scenarios) {
+      lines.push(
+        `联合 ${scenario.name}：${scenario.verdict} · ${scenario.channels.map((channel) => `${channel.name}(${channel.type})=${channel.verdict}`).join(' / ')}`,
+      );
+    }
+  }
   const issueCount = result.summary.deterministicFailures
+    + (result.summary.jointFailures ?? 0)
     + result.summary.apiRequestFailures
     + result.summary.cliFailures
     + result.summary.libraryFailures
@@ -210,6 +227,9 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
   }
   for (const embedded of result.artifacts.embedded ?? []) {
     lines.push(`嵌入式产物：${path.join(runDir, embedded)}`);
+  }
+  if (result.artifacts.jointJson) {
+    lines.push(`联合场景产物：${path.join(runDir, result.artifacts.jointJson)}`);
   }
   const hasTemporal = result.scenes.some((scene) => scene.temporal);
   const recordingErrors = result.scenes.filter((scene) => scene.recording?.status === 'error').length
