@@ -1,0 +1,933 @@
+# 项目规划文档：火眼（EyeGuard）——全能验收门禁（最终完整版）
+
+> 给阅读本文件的大模型：你是本项目的实现工程师。请严格按照本文档的范围、架构、阶段和验收标准推进。本项目的核心目标是构建一个“统一门禁内核 + 多类型适配器”的全能验收系统：Web、桌面、2D 游戏、3D 游戏、后端 API、CLI 工具、算法库/SDK、嵌入式/硬件/驱动、性能敏感项目，全部走同一套三态结论、风险预算、覆盖率门禁、异常聚类、bug 单和 MCP 接口。视觉只是 UI/游戏适配器的一种证据，不是全部。不要把它做成某个 Agent 的专属插件；它必须是独立项目，同时暴露 CLI 和 MCP 接口供 Agent 调用。遇到不确定处，优先选择“先跑通最小闭环，再扩展”的方案。任何阶段都不允许用模糊的自然语言结论冒充通过，也不允许 AI 自主判断单独构成自动放行。对无法完全自动化的类型（如嵌入式硬件），必须显式标注可靠度等级和人工介入点，不允许假装全能。
+
+---
+
+## 1. 一句话定位
+
+火眼是一个独立的全能验收门禁：AI 改完代码后，它按项目类型选择适配器，自动启动或连接目标，采集该类型应有的全部证据（截图、录屏、DOM、控件树、引擎探针、接口响应、契约、日志、退出码、stdout/stderr、文件产物、性能指标、协议帧、时序、资源约束），先跑确定性断言，再用差异引擎、多视觉模型、多模态交叉做筛查，最后输出“可发布 / 需复核 / 阻断”三态结论和一份可复现的 bug 单。
+
+核心定位一句话：统一骨架负责定罪和治理，适配器负责采集证据，AI 负责像人一样探索和初筛，人类只处理审美分歧、硬件在环和例外裁决。
+
+---
+
+## 2. 背景与痛点
+
+个人开发者用 Agent 开发各种项目时，AI 写完代码后需要人工逐个验证：Web 点按钮、游戏跑图、API 调接口、CLI 试参数、库跑用例、嵌入式烧板子、性能项目压测。每类项目的验证方式不同，工具链碎片化，人工验收是最苦最累的环节。
+
+火眼的目标不是只做“视觉 QA”，而是把所有项目类型的验收统一到一套门禁：能自动跑的自动跑，能确定性断言的不交给模型，能视觉筛查的用多模型交叉，能探针查的用探针，能协议断言的用协议，能指标采集的用指标。它要替代的是“人工逐项验证 + 人工初筛”，而不是替代“人类对审美的最终裁决”和“硬件在环的物理验证”。只要项目包含审美、手感、开放 3D 语义、真实硬件、物理环境，就不可能做到零人工终审；火眼追求的是“高置信自动初筛 + 人类处理例外”，不是“零人工神话”。
+
+---
+
+## 3. 核心原则（硬性）
+
+1. 统一内核，多适配器：三态结论、风险预算、覆盖率、基线、聚类、bug 单、MCP 全类型共用；采集和断言按类型插适配器。
+2. 确定性优先定罪：能查 DOM、场景图、接口响应、契约、日志、退出码、文件产物、协议帧、时序、资源指标的，绝不交给视觉模型单独裁决。
+3. 视觉只是证据之一：视觉用于 UI/游戏适配器的概率筛查，不用于 API/CLI/库/嵌入式的核心判决。
+4. 多模型交叉：审美、布局、角色完整性、场景合理性至少两个视觉模型加规则引擎，冲突进需复核。
+5. 不确定返回 unknown：禁止编造不可见内容，禁止低置信度强行下结论。
+6. 自主发现最高只能“需复核”：AI 自主探索、混沌探索发现的异常和低分，永远不能自动“可发布”，也不能单独自动“阻断”；确定性崩溃、断言失败、探针失败、契约破坏、协议错误可直接阻断。
+7. 异常必须聚类和最小复现：随机探索和混沌探索会炸出大量异常，必须按堆栈、视觉区域、路径、请求特征、协议帧、指标特征聚类去重，并自动缩到最短复现序列。
+8. 游戏必须有引擎探针：没有探针的 3D/2D 游戏，AI 就是个瞎看的游客。探针是游戏的 DOM。
+9. 嵌入式必须有硬件在环或仿真：纯软件无法覆盖真实硬件时序和电气问题；必须显式标注 HIL/仿真/纯日志三种模式及其可靠度。
+10. 性能项目必须环境隔离：截图和录屏有开销，性能采集必须独立通道，视觉只作辅助并声明开销。
+11. 混沌有预算有开关：反常操作必须可配置、有上限、产物进需复核，不能把项目炸成噪音。
+12. 基线必须治理：基线变更要有审批策略和影响范围，不能悄悄漂移。
+13. 风险预算与熔断：定义可接受漏报率；超过预算就阻断，而不是假装通过。
+14. 覆盖率门禁：关键场景、关键操作组合、关键状态、关键接口、关键协议、关键指标没覆盖到，结论不得为可发布。
+15. 报告说人话：输出“哪里变了、什么证据、操作序列、请求序列、评分、是否阻断”，不是日志堆。
+16. 成本可控：自主探索和混沌探索有预算上限，视觉调用有缓存和抽帧策略，性能采集有采样策略。
+17. 诚实标注边界：每种适配器必须声明可靠度等级和人工介入点，不允许假装全能。
+
+---
+
+## 4. 目标用户与使用方式
+
+目标用户：不懂代码或弱代码的个人开发者，用 Agent 开发 Web、桌面、2D/3D 游戏、后端 API、CLI 工具、算法库/SDK、嵌入式/硬件/驱动、性能敏感项目。
+
+使用方式一：终端直接运行：
+
+eyeguard run my-project
+eyeguard explore my-project --budget 10m
+eyeguard explore my-project --chaos
+eyeguard report <run_id>
+eyeguard approve <run_id> <scene>
+
+使用方式二：Agent 通过 MCP 调用：
+
+- run_check(project, scene?)：跑预设场景检查，返回三态结论和短摘要；
+- run_explore(project, budget?, chaos?)：启动 AI 自主探索，可开启混沌模式，返回 bug 单摘要；
+- get_report(run_id)：拿人话摘要、证据路径、阻断原因；
+- approve_baseline(project, scene, run_id?)：人工确认新基线；
+- list_projects()：列出已配置项目；
+- list_adapters()：列出可用适配器及其可靠度等级。
+
+使用方式三：作为 Agent 插件被调用，但插件只做薄封装，不承载核心逻辑。
+
+---
+
+## 5. 范围与非目标
+
+### 5.1 一期范围（必须做）
+
+- 独立 CLI 项目；
+- YAML 配置定义项目类型、适配器、场景、动作、检查项；
+- 检查项编译器：自然语言检查项必须映射为确定性断言、视觉筛查项、协议断言、指标阈值或主观项，编译失败标红；
+- Web 适配器：Playwright 截图、控制台、网络、DOM 断言；
+- API 适配器：HTTP 请求、状态码、响应结构、契约断言、错误率、日志；
+- CLI 适配器：命令执行、退出码、stdout/stderr、文件产物、幂等性；
+- 基线存储与人工批准；
+- 像素差异 + 差异图 + 忽略区域；
+- 多视觉模型交叉投票适配器（仅 UI/游戏启用）；
+- 三态结论引擎：可发布 / 需复核 / 阻断；
+- Markdown + HTML 报告和 result.json；
+- MCP Server；
+- 风险预算与熔断配置；
+- 覆盖率门禁配置；
+- 适配器可靠度声明和人工介入点标注。
+
+### 5.2 二期范围（核心，必须做）
+
+- AI 自主 QA Agent（Explorer）：看-想-做-评闭环，VLM 决策点击与组合操作；
+- 操作序列记录与状态机探索；
+- 不变式检查器：引擎探针、DOM、接口状态、CLI 状态；
+- 帧间异常检测：检测突变、闪白、缺块、贴图变黑；
+- 审美与布局 Critic：设计规则引擎 + 多 VLM 评分；
+- 组合测试生成器：状态机 + 启发式 + VLM 提议 + 接口参数组合；
+- 混沌探索器 Chaos Explorer：变异测试、接缝探测、LLM 破坏性假设；
+- 异常聚类与最小复现器；
+- bug 单生成器：录屏 + 关键帧 + 操作序列 + 请求序列 + 协议帧 + 评分 + 堆栈；
+- 桌面适配器；
+- 游戏适配器：2D 瓦片网格探针与游历、3D 导航网格探针与游历；
+- 算法库/SDK 适配器：单元测试、属性测试、模糊测试、差分测试、基准；
+- 性能适配器：延迟分布、吞吐、内存、CPU、GC、帧率、帧时间；
+- 嵌入式适配器基础：串口/网络协议断言、日志分析、仿真器接入、HIL 接口预留；
+- 多类型覆盖率门禁和风险预算扩展；
+- 自主发现和混沌发现强制进入需复核的规则落地。
+
+### 5.3 三期范围（可做）
+
+- VLM 目标驱动的游戏游历增强；
+- 跨系统因果假设生成增强；
+- 嵌入式 HIL 完整支持：真实设备、掉电恢复、固件回滚、时序抖动；
+- 性能项目环境隔离与基线治理；
+- 基线变更影响分析和自动治理；
+- 成本统计与缓存优化；
+- 跨项目探索策略迁移；
+- 趋势报告和历史 bug 管理；
+- 多适配器联合场景：例如“API 改了 + UI 跟着变”的跨层回归；
+- 桌面链路稳定性：低内存、冷启动与连续运行下的窗口查找/控件枚举重试、助手超时恢复、可诊断日志与验收基线。
+
+### 5.4 非目标（不要做）
+
+- 不做企业级测试平台；
+- 不训练视觉模型；
+- 不承诺零人工终审；
+- 不用视觉模型单独判定审美通过；
+- 不让 AI 自主发现单独构成自动放行或单独自动阻断；
+- 不承诺“开放世界 3D 自由漫游完全可靠”；
+- 不承诺“AI 能像老 QA 一样精准想到最致命的变态操作”；
+- 不承诺“纯软件完全覆盖嵌入式电气和物理问题”；
+- 不承诺“性能采集零开销”；
+- 不把核心逻辑写死在某个 Agent 插件里；
+- 不允许“视觉模型说通过就通过”；
+- 不允许“没有 HIL 却声称嵌入式高可靠”。
+
+---
+
+## 6. 总体架构
+
+调用层：
+- CLI
+- MCP Server
+- 插件薄封装
+
+门禁内核（全类型共用）：
+- 配置加载
+- 适配器路由
+- 场景运行
+- 多源采集调度
+- 检查项编译器
+- 确定性断言引擎
+- 差异引擎
+- 视觉交叉投票引擎
+- AI 自主 QA Agent（Explorer + Critic + Composer + Chaos Explorer）
+- 不变式检查器
+- 帧间异常检测器
+- 异常聚类与最小复现
+- bug 单生成器
+- 三态结论引擎
+- 风险预算与熔断
+- 覆盖率门禁
+- 基线治理
+- 报告与存储
+
+适配器层（按类型插拔）：
+- WebAdapter
+- DesktopAdapter
+- Game2DAdapter
+- Game3DAdapter
+- ApiAdapter
+- CliAdapter
+- LibraryAdapter
+- EmbeddedAdapter
+- PerfAdapter
+- VisionAdapter（视觉证据提供者，供 UI/游戏适配器调用）
+
+底层能力：
+- 采集：Playwright、窗口截图、ffmpeg、HTTP 客户端、进程执行、串口/网络协议、性能探针、引擎探针
+- 操作：点击、输入、按键、命令执行、HTTP 请求、协议帧发送、引擎输入注入
+- 视觉提供商：多模型
+- 存储：本地文件 + SQLite
+
+关键设计：内核不感知项目类型；适配器把类型差异翻译成统一证据；三态结论由规则引擎合成，不由单一模型决定；自主探索和混沌探索产物先聚类去重再进结论；每种适配器必须声明可靠度等级和人工介入点。
+
+---
+
+## 7. 推荐技术选型
+
+- 运行时：Node.js 20+
+- 语言：TypeScript
+- Web 自动化：Playwright
+- 桌面截图：screenshot-desktop 或平台命令；录屏 ffmpeg
+- 桌面输入注入：robotjs / nut.js / 平台命令
+- HTTP/API：undici / axios + JSON Schema / OpenAPI 校验
+- CLI 执行：execa / node:child_process
+- 库测试：vitest / jest / fast-check（属性测试）
+- 图像差异：pixelmatch + sharp
+- 图像突变检测：sharp + 帧差算法
+- 配置：YAML
+- 存储：本地文件 + SQLite
+- 报告：Markdown + 静态 HTML
+- MCP：官方 MCP SDK
+- 视觉模型：至少两家支持图像输入的 API
+- GUI Agent 决策：多模态 LLM API
+- 游戏引擎探针：引擎内暴露调试 HTTP/WebSocket 接口，或页面注入脚本
+- 嵌入式协议：serialport、modbus-serial、mqtt、can 工具链；仿真器 QEMU / Renode
+- 性能采集：perf_hooks、pidusage、clinic、自定义采样器
+- CLI：commander 或 cac
+
+技术栈可替换为 Python 等价方案，但接口、数据结构、分层原则不变。
+
+---
+
+## 8. 核心模块说明（全类型共用）
+
+### 8.1 配置加载器
+
+读取 eyeguard.yaml，输出规范化配置。支持项目默认值和场景级覆盖。配置必须包含：项目类型、适配器、探索预算、风险预算、覆盖率门禁、视觉模型列表（仅视觉适配器）、基线策略、审美评分规则、游戏探针配置、混沌配置、性能采集配置、嵌入式 HIL/仿真配置。
+
+### 8.2 适配器路由器 Adapter Router
+
+根据 `type` 选择适配器，加载其能力声明：
+
+{
+  "adapter": "api",
+  "evidence_types": ["http_response", "contract", "log", "latency"],
+  "deterministic_checks": ["status_code", "schema", "contract", "error_rate", "latency_p95"],
+  "vision_used": false,
+  "reliability": "high",
+  "human_in_loop": ["安全策略", "业务语义正确性"]
+}
+
+### 8.3 场景运行器 Runner
+
+按场景执行动作。动作由适配器解释：Web 点击/输入、API 发请求、CLI 执行命令、游戏注入输入、嵌入式发协议帧、性能启动压测。统一记录动作序列和证据。
+
+### 8.4 多源采集调度器 Capture Orchestrator
+
+按适配器声明调度采集：
+
+- 视觉：截图、录屏、关键帧；
+- 结构：DOM、控件树、场景图、引擎探针；
+- 接口：请求/响应、状态码、schema、契约、错误率、延迟；
+- 进程：退出码、stdout/stderr、文件产物、副作用；
+- 协议：帧内容、时序、校验、重传；
+- 性能：延迟分布、吞吐、内存、CPU、GC、帧率、帧时间；
+- 日志：控制台、运行时、系统日志、设备日志。
+
+统一输出到 run_id/ 下，命名规范固定。
+
+### 8.5 检查项编译器 Check Compiler
+
+每条检查项必须被编译为以下之一：
+
+- deterministic：可执行断言，例如“状态码 200”“响应符合 schema”“退出码 0”“文件产物存在”“探针坐标不在墙里”“协议 CRC 正确”“延迟 P95 < 100ms”；
+- vision：只能靠图像判断的筛查项，仅 UI/游戏；
+- protocol：协议断言，例如“帧格式正确”“时序在窗口内”“重传次数为 0”；
+- metric：指标阈值，例如“错误率 < 0.1%”“内存增长 < 5%”“帧时间 P99 < 16ms”；
+- subjective：主观项，例如“界面美观”“玩法有趣”，必须显式标记，不得参与自动通过；
+- uncompiled：无法编译，标红并阻断。
+
+规则：任何场景只要存在 uncompiled 检查项，该场景结论不得为“可发布”。
+
+### 8.6 确定性断言引擎 Assertion Engine
+
+执行 deterministic 检查项。全部通过才允许进入筛查层；任一失败直接阻断，并附证据。确定性断言是最高置信来源。
+
+### 8.7 差异引擎 Diff Engine
+
+- 像素差异：pixelmatch（仅视觉）；
+- 响应差异：JSON 结构 diff、schema diff、契约 diff；
+- 产物差异：文件 hash、大小、内容 diff；
+- 日志差异：错误模式 diff；
+- 指标差异：基线对比、趋势对比；
+- 忽略规则：时间戳、随机 ID、动态字段、动画区、天空盒等；
+- 输出差异统计和差异证据路径。
+
+### 8.8 视觉交叉投票引擎 Vision Judge（仅 UI/游戏）
+
+输入：截图/差异图/关键帧 + 场景描述 + vision 检查项。
+
+流程：至少两个视觉模型 → 结构化 JSON → 校验失败重试一次 → 多模型合成：一致 fail 则 fail；一致 pass 且差异无异常则 pass；冲突或 unknown 进需复核。
+
+输出格式同前，增加 `sprite_glitch`、`tile_gap`、`scene_implausible` 等类型。
+
+防幻觉规则：只基于图像回答；不确定必须 unknown；禁止编造；低温度；多帧交叉；禁止把主观审美判为 fail。
+
+### 8.9 AI 自主 QA Agent（全类型，按适配器能力启用）
+
+#### 8.9.1 Explorer 探索器
+
+闭环：看/读当前状态 → 决定下一步动作 → 执行 → 评估结果 → 记录 → 状态机组合。
+
+- UI/游戏：看截图 + 结构树，VLM 决策点击/按键/移动；
+- API：读 OpenAPI/契约/当前响应，生成参数组合和请求序列；
+- CLI：读帮助/退出码/输出，生成参数组合和管道；
+- 库：读 API 签名/类型，生成调用组合和边界输入；
+- 嵌入式：读协议文档/当前帧，生成帧序列和时序组合；
+- 性能：读指标，决定加压/降压/切换场景。
+
+#### 8.9.2 Critic 评审器（仅 UI/游戏启用视觉评分；其他类型用规则和指标）
+
+三层：规则层（确定性）→ VLM 评分层（概率，仅 UI/游戏）→ 基线层。
+
+#### 8.9.3 Composer 组合生成器
+
+- 状态机驱动：优先未覆盖状态和未试组合；
+- 启发式：危险组合优先（快速点击、打开关闭、边界值、并发请求、参数极值、协议异常帧）；
+- VLM/LLM 提议：根据当前状态提议有意义的组合；
+- 记录组合路径，用于最小复现和覆盖率。
+
+#### 8.9.4 Chaos Explorer 混沌探索器
+
+四层：变异测试、混沌模式、接缝探测、LLM 破坏性假设。
+
+按类型变异：
+- UI/游戏：反常操作、快速切换、动画中途切场景；
+- API：异常参数、越界值、并发、重复请求、超时、断连；
+- CLI：异常参数、管道中断、信号、权限、路径边界；
+- 库：边界输入、空值、超大对象、并发调用；
+- 嵌入式：异常帧、错误 CRC、时序抖动、断连重连、掉电模拟（需 HIL/仿真）；
+- 性能：突发流量、长稳、内存压力、GC 压力。
+
+硬性规则：默认关闭、有预算上限、产物最高需复核、禁止生产环境开启、必须聚类和最小复现。
+
+#### 8.9.5 自主发现边界
+
+- 自主探索和混沌探索发现的异常最高“需复核”；
+- 确定性崩溃、断言失败、探针失败、契约破坏、协议错误、指标超阈值可直接阻断；
+- 审美评分永不参与自动放行；
+- 每条发现必须附操作/请求/命令/协议序列、证据、评分或异常类型。
+
+### 8.10 不变式检查器 Invariant Checker
+
+按类型定义“任何时候都该成立”的规则：
+
+- UI/游戏：坐标不在墙里、背包不为负、血条一致、节点可见、无横向溢出、无双重模态框、精灵不在瓦片缝、3D 不在地面以下；
+- API：响应时间上限、错误率上限、幂等性、事务一致性、无敏感信息泄露、无 5xx；
+- CLI：退出码语义、幂等性、无残留临时文件、无孤儿进程；
+- 库：无内存泄漏、无未捕获异常、线程安全、输入输出不变量；
+- 嵌入式：看门狗不触发、堆栈不溢出、协议状态机合法、资源不耗尽、时序不超窗；
+- 性能：延迟分布不退化、内存不持续增长、GC 暂停不超阈值、帧率不低于底线。
+
+不变式失败属于确定性异常，可直接阻断。
+
+### 8.11 帧间异常检测器 Temporal Anomaly Detector（仅 UI/游戏/时序类）
+
+比较相邻帧或相邻采样：突变、闪白、闪黑、缺块、贴图异常、动画跳变、时序抖动。进需复核，高置信可提示阻断候选。
+
+### 8.12 异常聚类与最小复现器 Cluster & Minimizer
+
+按类型聚类：
+- UI/游戏：堆栈、视觉区域、操作路径；
+- API：请求特征、状态码、响应模式、调用链；
+- CLI：命令特征、退出码、stderr 模式；
+- 库：堆栈、输入特征、调用序列；
+- 嵌入式：协议帧模式、时序特征、设备状态；
+- 性能：指标特征、负载模式、时间窗口。
+
+同一根因合并，自动缩到最短复现序列/请求/命令/帧序列。
+
+### 8.13 bug 单生成器 Bug Reporter
+
+每条 bug：标题、类型、严重度、最小复现步骤、证据（录屏/关键帧/请求响应/命令输出/协议帧/指标图/探针快照）、建议。
+
+### 8.14 三态结论引擎 Verdict Engine
+
+硬编码合成规则：
+
+- 阻断：任一确定性断言失败；不变式失败；崩溃/资源 404/契约破坏/协议错误/指标超硬阈值；探针失败；覆盖率门禁不满足；风险预算超限；存在 uncompiled 检查项；多模型一致 fail 且高严重度。
+- 需复核：视觉模型冲突；unknown；中低严重度视觉告警；AI 自主/混沌发现异常和低分；审美评分分歧；基线刚变更未确认；嵌入式无 HIL 且仅日志模式；性能采集未隔离。
+- 可发布：确定性断言全过；不变式全过；视觉筛查全过且多模型一致；自主/混沌无高严重度异常；覆盖率达标；风险预算内；无未编译项；适配器可靠度满足项目要求。
+
+可发布是唯一允许自动放行的状态。
+
+### 8.15 风险预算与熔断 Risk Budget
+
+配置可接受漏报率、最大告警数、探索预算、混沌预算、性能采样预算。统计：确定性失败数、视觉冲突数、unknown 数、自主发现数、混沌发现数、覆盖率、指标超阈值数。任一超预算强制阻断，输出熔断原因。
+
+### 8.16 覆盖率门禁 Coverage Gate
+
+按类型配置必须覆盖的关键场景、操作组合、状态、接口、协议、指标。未覆盖不得判可发布。覆盖率写入 result.json。
+
+### 8.17 基线治理 Baseline Governance
+
+- 首次生成候选基线，必须人工批准；
+- 变更记录审批人和影响范围；
+- 按平台/分辨率/主题/环境/负载分基线；
+- 漂移检测：连续多次接近阈值提示治理。
+
+### 8.18 报告器 Reporter
+
+- report.md：人话摘要、三态结论、阻断原因、bug 单、证据链接；
+- report.html：视觉三图对比、接口请求响应 diff、CLI 输出 diff、协议帧 diff、指标趋势图、探索状态图、混沌轨迹；
+- result.json：给 Agent 消费；
+- 控制台摘要：结论、问题数、阻断原因、报告路径。
+
+### 8.19 CLI
+
+eyeguard init
+eyeguard run <project> [--scene name]
+eyeguard explore <project> [--budget 10m] [--max-steps 200] [--chaos]
+eyeguard approve <run_id> <scene>
+eyeguard report <run_id>
+eyeguard list
+eyeguard adapters
+
+### 8.20 MCP Server
+
+工具：run_check、run_explore、get_report、approve_baseline、list_projects、list_adapters。返回短摘要 + 三态结论 + 阻断原因 + bug 单摘要 + 报告路径 + 证据路径，禁止回传巨量日志。
+
+---
+
+## 9. 适配器详解（全能审核的核心）
+
+### 9.1 WebAdapter
+
+- 适用：Web 应用、网页游戏、Electron/Tauri 渲染层。
+- 采集：截图、录屏、DOM、控制台、网络、资源、性能指标。
+- 断言：DOM 存在/可见/数量、控制台无 error、无 404、接口状态、布局规则、像素基线。
+- 探索：VLM 看截图 + DOM 决策点击/输入/滚动；状态机组合。
+- 评判：确定性断言 + 像素差异 + 多视觉模型 + Critic 布局评分。
+- 可靠度：高。
+- 人工介入：审美终审、手感、业务语义。
+
+### 9.2 DesktopAdapter
+
+- 适用：Electron/Tauri 桌面应用、原生窗口应用。
+- 采集：窗口截图、控件树（可访问性 API）、日志、进程状态。
+- 断言：控件存在/可见/启用、窗口尺寸、无崩溃、日志无 error。
+- 探索：VLM 看截图 + 控件树决策点击/输入；快捷键组合。
+- 评判：确定性 + 像素差异 + 多视觉模型 + 布局规则。
+- 可靠度：中高（跨平台差异需分基线）。
+- 人工介入：原生控件兼容性、系统集成、审美。
+
+### 9.3 Game2DAdapter
+
+- 适用：Unity 2D、Godot、Cocos、Phaser、PixiJS、LÖVE。
+- 采集：游戏画面截图/录屏、精灵节点、动画帧索引、瓦片地图、2D 物理、UI 锚点、相机边界。
+- 断言：精灵可见、动画帧正确、瓦片无空洞、碰撞体正确、UI 安全区、相机不出界、坐标不在墙里。
+- 探索：脚本路径 + 瓦片网格随机游历 + 可选 VLM 目标驱动；混沌变异。
+- 评判：探针（高）+ 多帧视觉（中高）+ VLM 场景合理性（中高）+ 规则层（高）。
+- 可靠度：高（除 Web 外最可靠）。
+- 人工介入：关卡设计乐趣、美术风格、动画手感。
+
+### 9.4 Game3DAdapter
+
+- 适用：Unity、Unreal、Godot 3D、Three.js、Babylon.js。
+- 采集：截图/录屏、场景图、骨骼/蒙皮、材质/贴图、碰撞/物理、导航网格、动画状态机、相机、LOD。
+- 断言：骨骼挂载、材质加载、碰撞体、坐标、LOD、节点可见、动画状态、相机不穿墙。
+- 探索：脚本路径 + 导航网格随机游历 + 可选 VLM 目标驱动；混沌接缝探测。
+- 评判：探针（高）+ 多帧视觉（中高）+ VLM 场景合理性（中）+ 规则层（高）。
+- 可靠度：中（有探针中高，无探针低）。
+- 人工介入：轻微穿模、姿势自然度、关卡设计、美术风格。
+
+### 9.5 ApiAdapter
+
+- 适用：REST、GraphQL、gRPC、WebSocket 后端服务。
+- 采集：请求/响应、状态码、响应头、schema、契约（OpenAPI/Proto/GraphQL Schema）、错误率、延迟分布、日志、调用链、资源指标。
+- 断言：状态码、schema 校验、契约兼容、幂等性、错误率阈值、延迟 P95/P99、无敏感信息泄露、无 5xx、事务一致性、限流正确、鉴权正确。
+- 探索：读 OpenAPI/契约生成参数组合；边界值、异常参数、并发、重复请求、超时、断连、乱序；LLM 生成破坏性假设（越权、注入、竞态）。
+- 评判：确定性断言 + 契约 diff + 指标阈值 + 日志异常聚类；视觉不用。
+- 可靠度：高。
+- 人工介入：业务语义正确性、安全策略、数据合规。
+
+### 9.6 CliAdapter
+
+- 适用：命令行工具、脚本、构建工具。
+- 采集：退出码、stdout、stderr、文件产物、副作用、执行时间、资源占用、信号处理。
+- 断言：退出码语义、输出格式、文件存在/内容/hash、幂等性、无残留临时文件、无孤儿进程、管道行为、权限错误处理、中断恢复。
+- 探索：读 help/usage 生成参数组合；边界值、缺参、错参、管道组合、信号中断、权限边界、路径边界；LLM 生成破坏性假设。
+- 评判：确定性断言 + 产物 diff + 输出 diff + 指标阈值；视觉不用。
+- 可靠度：高。
+- 人工介入：业务语义、跨平台兼容、用户体验。
+
+### 9.7 LibraryAdapter
+
+- 适用：算法库、SDK、纯函数库、框架。
+- 采集：单元测试结果、属性测试结果、模糊测试结果、差分测试结果、基准、内存/CPU、覆盖率、类型检查、lint。
+- 断言：测试全过、属性不变量、模糊无崩溃、差分一致、基准不退化、无内存泄漏、类型正确、lint 通过、API 兼容。
+- 探索：基于 API 签名生成调用组合；边界输入、空值、超大对象、并发调用、异常路径；LLM 生成属性假设和差分用例。
+- 评判：确定性测试 + 属性/模糊/差分 + 指标阈值；视觉不用。
+- 可靠度：高。
+- 人工介入：算法正确性语义、API 设计、性能取舍。
+
+### 9.8 EmbeddedAdapter
+
+- 适用：嵌入式固件、驱动、硬件接口、IoT 设备。
+- 采集：串口/网络协议帧、设备日志、内核日志、时序、资源（内存/栈/CPU/功耗）、看门狗、仿真器状态、HIL 接口。
+- 断言：协议帧格式/CRC、时序窗口、状态机合法、资源不耗尽、看门狗不触发、堆栈不溢出、掉电恢复、固件回滚、重连正确。
+- 探索：协议帧变异、异常 CRC、时序抖动、断连重连、掉电模拟（HIL/仿真）、边界电压/温度（需环境设备，标注不可自动）；LLM 生成协议破坏假设。
+- 评判：协议断言 + 时序断言 + 资源断言 + 日志聚类；视觉仅用于设备屏幕（如有）。
+- 可靠度：分三档——HIL 高、仿真中高、纯日志低。必须显式标注。
+- 人工介入：电气特性、物理环境、真实硬件长稳、安全合规。
+- 硬性要求：没有 HIL 或仿真时，结论不得为可发布；必须标注“低置信，仅日志模式”。
+
+### 9.9 PerfAdapter
+
+- 适用：性能敏感项目、游戏帧率、服务压测、渲染管线。
+- 采集：延迟分布（P50/P95/P99）、吞吐、内存、CPU、GPU、GC 暂停、帧率、帧时间、功耗、热节流、长稳趋势。
+- 断言：延迟阈值、吞吐下限、内存增长上限、GC 暂停上限、帧时间上限、无泄漏、长稳不退化、热节流不触发。
+- 探索：阶梯加压、突发流量、长稳、内存压力、GC 压力、场景切换；混沌注入。
+- 评判：指标阈值 + 趋势 diff + 基线对比；视觉仅辅助且必须声明截图开销，性能采集走独立通道。
+- 可靠度：高（环境隔离时）；中（共享环境）。
+- 人工介入：真实用户感知、业务取舍、硬件差异。
+
+### 9.10 VisionAdapter
+
+- 定位：视觉证据提供者，供 Web/Desktop/Game2D/Game3D 调用；不单独审项目。
+- 能力：截图、录屏、关键帧、差异图、多模型投票、Critic 评分。
+- 硬性：不得用于 API/CLI/Library/Embedded/Perf 的核心判决。
+
+### 9.11 适配器可靠度与人工介入声明（必须写进 README）
+
+| 适配器 | 可靠度 | 可自动放行 | 必须人工 |
+|---|---|---|---|
+| Web | 高 | 确定性全过 + 视觉一致 | 审美、业务语义 |
+| Desktop | 中高 | 确定性全过 + 视觉一致 | 原生兼容、审美 |
+| Game2D | 高 | 探针全过 + 视觉一致 | 乐趣、美术、手感 |
+| Game3D | 中（有探针）/低（无探针） | 有探针且全过 | 轻微穿模、姿势、乐趣 |
+| API | 高 | 契约/指标/日志全过 | 业务语义、安全策略 |
+| CLI | 高 | 退出码/产物/幂等全过 | 业务语义、跨平台 |
+| Library | 高 | 测试/属性/模糊/基准全过 | 算法语义、API 设计 |
+| Embedded | HIL 高/仿真中高/纯日志低 | 仅 HIL 或仿真可考虑 | 电气、物理、长稳 |
+| Perf | 高（隔离）/中（共享） | 指标全过且环境隔离 | 真实感知、业务取舍 |
+
+---
+
+## 10. 配置文件草案（多类型示例）
+
+### 10.1 Web 项目
+
+project: my-web
+type: web
+base_url: http://localhost:5173
+start_command: npm run dev
+ready_wait_ms: 5000
+adapter: web
+vision:
+  enabled: true
+  providers: [provider-a, provider-b]
+  only_on_diff: true
+gate:
+  require_all_checks_compiled: true
+  risk_budget: { max_deterministic_failures: 0, max_unknown: 0 }
+scenes:
+  - name: main-menu
+    actions: [goto: /, wait_ms: 1500, screenshot: main-menu]
+    checks:
+      - { type: deterministic, expr: "document.querySelectorAll('button').length >= 3" }
+      - { type: vision, text: "主菜单按钮完整可见，没有重叠或溢出" }
+      - { type: subjective, text: "主菜单美观" }
+
+### 10.2 API 项目
+
+project: my-api
+type: api
+adapter: api
+base_url: http://localhost:8080
+openapi: ./openapi.yaml
+start_command: npm run start
+ready_wait_ms: 3000
+vision:
+  enabled: false
+gate:
+  require_all_checks_compiled: true
+  risk_budget: { max_deterministic_failures: 0, max_unknown: 0, max_p95_latency_ms: 200 }
+invariants:
+  - "无 5xx"
+  - "错误率 < 0.1%"
+  - "响应不含敏感字段"
+scenes:
+  - name: create-user
+    actions:
+      - request: { method: POST, path: /users, body: { name: "test" } }
+    checks:
+      - { type: deterministic, expr: "status === 201" }
+      - { type: deterministic, expr: "schemaValid(response, '#/components/schemas/User')" }
+      - { type: metric, expr: "latency_p95_ms < 200" }
+      - { type: deterministic, expr: "response.body.email !== undefined" }
+
+### 10.3 CLI 项目
+
+project: my-cli
+type: cli
+adapter: cli
+vision:
+  enabled: false
+scenes:
+  - name: basic-run
+    actions:
+      - exec: "mycli build --out ./dist"
+    checks:
+      - { type: deterministic, expr: "exitCode === 0" }
+      - { type: deterministic, expr: "fileExists('./dist/index.js')" }
+      - { type: deterministic, expr: "stderr === ''" }
+  - name: idempotent-run
+    actions:
+      - exec: "mycli build --out ./dist"
+      - exec: "mycli build --out ./dist"
+    checks:
+      - { type: deterministic, expr: "exitCode === 0 && secondExitCode === 0" }
+      - { type: deterministic, expr: "fileHashUnchanged('./dist/index.js')" }
+
+### 10.4 Library 项目
+
+project: my-lib
+type: library
+adapter: library
+vision:
+  enabled: false
+scenes:
+  - name: property-tests
+    actions:
+      - run: "vitest run"
+      - run: "fast-check"
+    checks:
+      - { type: deterministic, expr: "allTestsPassed" }
+      - { type: deterministic, expr: "noUncaughtExceptions" }
+      - { type: metric, expr: "memoryGrowthMb < 5" }
+      - { type: deterministic, expr: "apiCompatibility === true" }
+
+### 10.5 Embedded 项目
+
+project: my-firmware
+type: embedded
+adapter: embedded
+mode: hil | simulation | log-only
+hil:
+  transport: serial
+  port: /dev/ttyUSB0
+  baud: 115200
+simulation:
+  engine: renode
+  script: ./sim.resc
+vision:
+  enabled: false
+gate:
+  require_hil_or_simulation: true
+scenes:
+  - name: boot-and-heartbeat
+    actions:
+      - send_frame: { type: "ping", crc: "auto" }
+      - wait_ms: 500
+    checks:
+      - { type: protocol, expr: "frame.crcValid === true" }
+      - { type: protocol, expr: "response.type === 'pong'" }
+      - { type: metric, expr: "responseLatencyMs < 50" }
+      - { type: deterministic, expr: "watchdogTriggered === false" }
+      - { type: deterministic, expr: "stackUsagePercent < 80" }
+
+### 10.6 性能项目
+
+project: my-perf
+type: perf
+adapter: perf
+vision:
+  enabled: false
+perf:
+  isolated: true
+  warmup_s: 30
+  duration_s: 300
+  load_profile: staircase
+scenes:
+  - name: steady-load
+    checks:
+      - { type: metric, expr: "latency_p95_ms < 100" }
+      - { type: metric, expr: "latency_p99_ms < 200" }
+      - { type: metric, expr: "error_rate < 0.001" }
+      - { type: metric, expr: "memory_growth_mb < 50" }
+      - { type: metric, expr: "gc_pause_p99_ms < 20" }
+
+### 10.7 游戏项目（含混沌）
+
+project: my-game
+type: game-3d
+adapter: game3d
+engine:
+  kind: threejs
+  probe_endpoint: http://localhost:5174/probe
+vision:
+  enabled: true
+  providers: [provider-a, provider-b]
+chaos:
+  enabled: false
+  budget: { max_steps: 100, max_minutes: 5 }
+  strategies: { mutation: true, chaos_mode: true, seam_probe: true, llm_hypothesis: true }
+game:
+  traversal:
+    script_paths: [{ name: main-route, waypoints: [spawn, hall, chest-room] }]
+    navmesh_random: { enabled: true, max_distance: 200 }
+    vlm_goal_driven: { enabled: false }
+  probe_checks:
+    - "scene.characters[0].bones.rightArm.visible === true"
+    - "scene.characters[0].materials.body.loaded === true"
+
+---
+
+## 11. 标准工作流
+
+1. 开发者或 Agent 改完代码；
+2. 运行 eyeguard run 或 eyeguard explore（可选 --chaos）；
+3. Adapter Router 按类型选适配器，加载能力声明和可靠度；
+4. Runner 启动/连接目标，执行场景动作；
+5. Explorer 按适配器能力自主探索（UI 看截图、API 生成请求、CLI 生成参数、库生成调用、嵌入式生成帧序列）；
+6. Chaos Explorer 按类型变异和破坏性假设（可选）；
+7. 多源采集按适配器声明调度；
+8. 检查项编译器编译所有检查项，uncompiled 直接阻断；
+9. 执行确定性断言、探针断言、协议断言、指标阈值、不变式，任一失败直接阻断；
+10. 差异引擎做像素/响应/产物/日志/指标 diff；
+11. 视觉 Judge 和 Critic 仅对 UI/游戏启用，多模型交叉；
+12. 异常聚类去重，最小复现，生成 bug 单；
+13. 三态结论引擎合成，检查风险预算、覆盖率、适配器可靠度要求；
+14. 输出报告和 result.json；
+15. Agent 读短摘要、阻断原因、bug 单摘要；
+16. 人工处理需复核、审美分歧、硬件在环、业务语义；
+17. 人工批准后更新基线。
+
+---
+
+## 12. 分阶段路线图
+
+### 阶段 P0：统一内核 + Web/API/CLI 三适配器，3~4 周
+
+目标：内核跑通，三类项目能自动断言、比基线、阻断、出报告。
+
+任务：项目初始化、配置加载、Adapter Router、检查项编译器（deterministic/protocol/metric）、WebAdapter、ApiAdapter、CliAdapter、基线、差异、三态结论最小版、报告、MCP 最小版。
+
+验收：Web 无变化不误报、改颜色报差异、控制台报错阻断；API 状态码/schema/错误率断言生效；CLI 退出码/产物/幂等断言生效；uncompiled 阻断。
+
+### 阶段 P1：视觉交叉 + 游戏/桌面适配器 + MCP 完整，3~4 周
+
+任务：多视觉提供商、vision 编译、多模型投票、DesktopAdapter、Game2DAdapter 基础、Game3DAdapter 基础、风险预算、覆盖率门禁、result.json、MCP 完整、成本统计与缓存。
+
+验收：缺肢截图多模型一致 fail 阻断；正常不瞎报；冲突进需复核；Agent 通过 MCP 拿摘要；覆盖率不足不得可发布。
+
+### 阶段 P2：AI 自主 QA + 混沌 + Library/Embedded/Perf 适配器，6~8 周
+
+任务：Explorer 全类型闭环、Composer 全类型组合、Chaos Explorer 全类型变异、不变式检查器全类型、帧间异常、Critic、异常聚类与最小复现、bug 单、LibraryAdapter（单元/属性/模糊/差分/基准）、EmbeddedAdapter（协议/日志/仿真/HIL 预留）、PerfAdapter（指标/压测/长稳）、2D 网格游历、3D 导航网格游历、自主/混沌强制需复核。
+
+验收：AI 能自主点/发请求/跑命令/生成调用/发帧；混沌能撞出至少一类接缝 bug 并最小复现；Library 属性/模糊/差分生效；Embedded 仿真模式协议和时序断言生效且标注可靠度；Perf 指标阈值和长稳趋势生效；2D/3D 游历发现卡地形/掉出地图/材质缺失；自主和混沌高严重度不自动放行。
+
+### 阶段 P3：高级能力与治理，3~4 周
+
+任务：3D VLM 目标驱动、跨系统因果假设、嵌入式 HIL 完整支持、性能环境隔离与基线治理、基线影响分析、成本优化、跨项目策略迁移、趋势报告、历史 bug、多适配器联合场景、桌面链路稳定性加固。
+
+验收：3D 导航网格辅助 VLM 游历；LLM 假设覆盖至少三类跨系统接缝；HIL 模式掉电/回滚/时序抖动生效；性能隔离基线可治理；跨层回归（API+UI）能联合检查；历史 bug 可追踪；桌面链路在低内存/连续运行下可重试恢复并给出可诊断原因。
+
+---
+
+## 13. 目录结构建议
+
+eyeguard/
+  package.json
+  tsconfig.json
+  src/
+    cli/
+    config/
+    router/
+    runner/
+    capture/
+    checks/
+    assertions/
+    diff/
+    vision/
+    explorer/
+    critic/
+    composer/
+    chaos/
+      mutation/
+      chaos-mode/
+      seam-probe/
+      llm-hypothesis/
+    invariants/
+    temporal/
+    cluster/
+    bugreport/
+    verdict/
+    risk/
+    coverage/
+    baseline/
+    report/
+    mcp/
+    storage/
+    adapters/
+      web/
+      desktop/
+      game2d/
+      game3d/
+      api/
+      cli/
+      library/
+      embedded/
+      perf/
+      vision/
+  templates/
+    eyeguard.web.yaml
+    eyeguard.api.yaml
+    eyeguard.cli.yaml
+    eyeguard.library.yaml
+    eyeguard.embedded.yaml
+    eyeguard.perf.yaml
+    eyeguard.game2d.yaml
+    eyeguard.game3d.yaml
+    checks/
+    design-rules/
+    game-probes/
+  examples/
+  tests/
+  README.md
+
+---
+
+## 14. 数据与报告结构
+
+.eyeguard/runs/<run_id>/
+  config.snapshot.yaml
+  adapter.json
+  result.json
+  report.md
+  report.html
+  coverage.json
+  risk.json
+  bugs/<bug_id>.json
+  explore/ (state-graph, action-traces, video)
+  chaos/ (mutation-traces, seam-candidates, hypotheses, video)
+  game/ (traversal-trace, probe-snapshots, minimap-coverage)
+  api/ (requests/, responses/, contract-diff/)
+  cli/ (commands/, stdout/, stderr/, artifacts/)
+  library/ (test-results/, property-results/, fuzz-results/, benchmark/)
+  embedded/ (frames/, timing/, logs/, hil/)
+  perf/ (metrics/, trends/, flamegraphs/)
+  scenes/<scene>/ (current.png, baseline.png, diff.png, vision-*.json, critic.json, verdict.json)
+
+result.json 必须包含：run_id、project、type、adapter、可靠度等级、三态结论、每场景 verdict、确定性断言结果、探针/协议/指标结果、不变式结果、差异比例、视觉结论与投票（如启用）、评分（如启用）、unknown 数、自主发现数、混沌发现数、覆盖率、bug 单、风险预算使用、阻断原因、证据路径、报告路径、成本、人工介入点。
+
+---
+
+## 15. 给实现大模型的执行提示词
+
+你是火眼项目的实现工程师。按 P0、P1、P2、P3 顺序实现，每阶段独立跑通并通过验收后再进入下一阶段。
+
+架构要求：内核不感知项目类型；所有类型差异由适配器翻译成统一证据；CLI 和 MCP 只做薄入口；禁止把核心逻辑写进 Agent 插件。
+
+核心能力要求：
+- Adapter Router 必须按类型加载适配器并输出可靠度声明；
+- Web/Desktop/Game2D/Game3D 启用视觉；API/CLI/Library/Embedded/Perf 默认不启用视觉；
+- Explorer/Composer/Chaos 必须按适配器能力工作，不能把 UI 的点击逻辑套到 API/CLI 上；
+- 确定性断言、探针、协议、指标、不变式失败可直接阻断；
+- 视觉多模型交叉，冲突进需复核；
+- 自主和混沌发现最高需复核；
+- 异常必须聚类和最小复现；
+- 风险预算、覆盖率、基线治理必须实现；
+- 嵌入式必须区分 HIL/仿真/纯日志，没有 HIL 或仿真不得可发布；
+- 性能采集必须独立通道，视觉仅辅助并声明开销；
+- 每种适配器必须在 README 中声明可靠度和人工介入点。
+
+质量要求：所有模型输出 JSON 校验；所有差异生成证据；所有报告包含证据路径；所有误报敏感项可配置忽略；每阶段输出实现了什么、如何运行、验收结果、已知限制。
+
+不要做：企业级平台、模型训练、复杂权限系统、零人工终审承诺、视觉单独决定通过、无 HIL 声称嵌入式高可靠、性能采集零开销承诺、老 QA 级变态操作精准复现承诺。
+
+---
+
+## 16. 验收标准总表
+
+- 首次使用：init → 配置 → run → approve 十分钟内跑通；
+- Web/API/CLI 三类项目 P0 即可自动断言、阻断、出报告；
+- 无变化不误报；确定性失败阻断；uncompiled 阻断；
+- 视觉缺陷多模型一致时阻断，冲突需复核；
+- 覆盖率不足不得可发布；风险预算超限熔断；
+- AI 能按类型自主探索：点按钮/发请求/跑命令/生成调用/发帧；
+- 混沌能按类型变异并撞出至少一类接缝 bug，最小复现；
+- Library 单元/属性/模糊/差分/基准生效；
+- Embedded 仿真模式协议/时序/资源断言生效，可靠度标注正确；
+- Perf 指标阈值、长稳趋势、环境隔离标注生效；
+- 2D 瓦片网格游历、3D 导航网格游历生效；
+- 自主和混沌高严重度不自动放行；
+- 异常自动聚类去重和最小复现；
+- 报告可读，证据可定位；
+- Agent 通过 MCP 拿摘要、阻断原因、bug 单；
+- 基线可追溯，漂移可提示；
+- 成本可控，探索/混沌/性能有预算；
+- 每种适配器可靠度和人工介入点在 README 中声明。
+
+---
+
+## 17. 风险与对策
+
+- 适配器差异大：统一证据模型 + 能力声明 + 可靠度分级。
+- 视觉滥用：API/CLI/库/嵌入式/性能默认禁用视觉，硬编码路由。
+- 嵌入式纯软件不可靠：强制 HIL/仿真模式，纯日志模式不得可发布。
+- 性能采集干扰：独立通道、环境隔离、声明开销、视觉辅助降级。
+- 自主探索爆炸：预算上限、状态机去重、聚类、最小复现。
+- 混沌爆炸：默认关闭、预算、需复核、禁生产。
+- 视觉幻觉：多模型交叉、unknown、结构化校验、禁止单独放行。
+- 误报多：忽略规则、阈值、基线人工批准、聚类。
+- 规格错误：编译器强制可执行，主观项隔离。
+- 范围膨胀：严格 P0→P1→P2→P3，适配器按优先级落地。
+- 过度自信：三态结论、可靠度声明、人工介入点强制暴露。
+- 成本高：缓存、抽帧、采样、预算。
+
+---
+
+## 18. 最终交付物
+
+- 可安装运行的 eyeguard CLI；
+- 统一内核：配置、路由、编译、断言、差异、结论、风险、覆盖率、基线、聚类、bug 单、MCP；
+- 适配器：Web、Desktop、Game2D、Game3D、API、CLI、Library、Embedded、Perf、Vision；
+- AI 自主 QA：Explorer、Critic、Composer、Chaos Explorer（全类型按能力）；
+- 不变式、帧间异常、异常聚类、最小复现；
+- 游戏游历：2D 瓦片网格、3D 导航网格、脚本路径、VLM 目标驱动增强；
+- 引擎探针适配：Unity、Unreal、Godot、Cocos、Three.js、Phaser、PixiJS；
+- 嵌入式：协议、时序、资源、仿真、HIL 接口；
+- 性能：指标、压测、长稳、趋势；
+- 报告模板：视觉三图、API diff、CLI diff、协议帧 diff、指标趋势；
+- 配置模板：八类项目；
+- README：十分钟上手、适配器可靠度、人工介入点、可信边界；
+- 阶段验收记录。
+
+---
+
+## 19. 可信边界声明（必须写进 README）
+
+火眼能做到：Web/API/CLI/Library 高可靠自动验收；2D 游戏高可靠游历和评判；3D 游戏有探针时有约束游历和探针级评判；嵌入式在 HIL/仿真下协议、时序、资源级验收；性能项目在环境隔离下指标级验收；AI 自主探索和混沌探索初筛；把人工从逐项验证降为例外处理。
+
+火眼不能做到：替代审美终审；保证开放 3D 语义零漏报；保证玩法手感；在规格错误时给出正确结论；保证自主探索覆盖所有路径；保证无探针 3D 游戏可靠；承诺开放世界 3D 自由漫游完全可靠；承诺像老 QA 一样精准想到最致命的变态操作；纯软件覆盖嵌入式电气和物理问题；性能采集零开销；替代业务语义和安全合规的人工裁决。
+
+适配器边界：Web/API/CLI/Library 可当门禁；2D 游戏可当门禁；3D 游戏有探针可当高置信筛查器，无探针只能冒烟；嵌入式仅 HIL/仿真可考虑放行，纯日志模式必须人工；性能项目需环境隔离才可当门禁。
+
+使用原则：可发布状态才允许自动放行；需复核必须人工看证据；阻断必须处理；主观项、自主发现、混沌发现永不自动通过；无探针游戏结论标注低置信；混沌禁止生产环境；嵌入式无 HIL/仿真不得可发布；性能未隔离不得可发布。
+
+一句话：统一骨架负责定罪和治理，适配器负责采集证据，AI 负责像人一样探索和初筛，人类负责审美终审、硬件在环和例外裁决。
