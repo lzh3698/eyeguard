@@ -459,9 +459,11 @@ function renderProbesAndTraversals(scene: SceneResult): string {
   for (const traversal of scene.traversals ?? []) {
     const is3d = traversal.dimension === '3d';
     const modeLabel = is3d
-      ? (traversal.mode === 'path'
-        ? `导航网格路径 ${escapeHtml(traversal.pathName ?? '-')}`
-        : '导航网格随机游历')
+      ? (traversal.mode === 'vlm'
+        ? 'VLM 目标驱动游历'
+        : traversal.mode === 'path'
+          ? `导航网格路径 ${escapeHtml(traversal.pathName ?? '-')}`
+          : '导航网格随机游历')
       : (traversal.mode === 'path'
         ? `脚本路径 ${escapeHtml(traversal.pathName ?? '-')}`
         : '随机游历');
@@ -472,6 +474,19 @@ function renderProbesAndTraversals(scene: SceneResult): string {
       <div><span class="label">覆盖</span><span>${formatPercent(traversal.coverage)}</span></div>
     </div>
     <p class="muted">${escapeHtml(traversal.summary)}</p>`);
+    if (traversal.vlm) {
+      const vlm = traversal.vlm;
+      const cost = vlm.costUsd === undefined ? '未计价' : `$${vlm.costUsd.toFixed(4)}`;
+      parts.push(`<p class="muted">VLM 决策：目标「${escapeHtml(vlm.goal)}」· ${escapeHtml(vlm.provider)}/${escapeHtml(vlm.model)} · ${vlm.decisions.length} 次决策 / ${vlm.calls} 次调用（失败 ${vlm.errors}）· tokens ${vlm.inputTokens}/${vlm.outputTokens} · 成本 ${escapeHtml(cost)}</p>`);
+      parts.push(`<ul class="reasons">${vlm.decisions.map((decision) => {
+        const outcome = decision.done
+          ? '结束探索'
+          : decision.ok
+            ? `目标 ${decision.target}（${(decision.route ?? []).join(' → ') || decision.target}，${decision.hops} 步）`
+            : `目标 ${decision.target ?? '-'} 失败：${decision.error ?? '未知原因'}`;
+        return `<li><span class="tag ${decision.ok ? 'ok' : 'warn'}">决策 ${decision.index}</span>${escapeHtml(outcome)} · ${escapeHtml(decision.thought)}${decision.screenshot ? ` · <a href="${escapeHtml(decision.screenshot)}">证据截图</a>` : ''}</li>`;
+      }).join('')}</ul>`);
+    }
     if (traversal.findings.length > 0) {
       parts.push(`<ul class="reasons traverse-findings">${traversal.findings.map((finding) => `<li><span class="tag ${finding.severity === 'high' ? 'fail' : 'warn'}">${finding.severity}</span>${escapeHtml(finding.kind)}：${escapeHtml(finding.description)}${finding.screenshot ? ` · <a href="${escapeHtml(finding.screenshot)}">证据截图</a>` : ''}</li>`).join('')}</ul>`);
     }
@@ -1149,6 +1164,13 @@ export function renderHtml(result: RunResult): string {
         hint: '高严重度直接阻断',
       },
     );
+  }
+  if (result.summary.traversalVlmDecisions > 0) {
+    stats.push({
+      label: 'VLM 游历决策',
+      value: `${result.summary.traversalVlmDecisions} 次 · 调用 ${result.summary.traversalVlmCalls}`,
+      hint: `${result.summary.traversalVlmErrors} 次失败${result.summary.traversalVlmCostUsd === undefined ? '' : ` · 成本 ${formatCost(result.summary.traversalVlmCostUsd)}`}`,
+    });
   }
   if (result.explore) {
     stats.push(

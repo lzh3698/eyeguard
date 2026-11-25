@@ -1,0 +1,98 @@
+# 火眼 EyeGuard 3D VLM 目标驱动游历演示
+# 1) 先启动模拟决策模型：node scripts/mock-vlm-server.mjs
+# 2) 运行：node dist/cli/index.js run game3d-vlm --config examples/game3d-site/eyeguard.vlm.yaml
+# 模型只负责选择导航节点目标；寻路、贴边检查、卡住/坠落判定仍由引擎执行。
+project: game3d-vlm
+type: game3d
+base_url: http://127.0.0.1:5206
+start_command: node server.mjs
+ready_wait_ms: 8000
+browser: msedge
+headless: true
+viewport:
+  width: 1280
+  height: 720
+
+baseline:
+  dir: .eyeguard/baselines-vlm
+  require_approval: false
+  drift_alert_runs: 3
+
+diff:
+  pixel_threshold: 0.001
+  pixelmatch_threshold: 0.1
+  ignore_regions: []
+
+capture:
+  console_errors: true
+  network_failures: true
+  ignore_network_patterns: []
+  full_page: false
+  stabilize: true
+  timeout_ms: 15000
+
+engine:
+  kind: custom
+  probe_timeout_ms: 2000
+
+game:
+  dimension: 3d
+  probe_checks:
+    - "camera.valid === true && camera.visible === true"
+    - "player.visible === true"
+  traversal:
+    step_timeout_ms: 8000
+    navmesh:
+      corridor_width: 1.6
+      arrive_radius: 0.3
+      fall_threshold: 1.5
+    script_paths:
+      - name: ring
+        nodes: [n0, n1, n2, n3, n4, n5, n0]
+    vlm:
+      enabled: true
+      goal: "探索场景中的主要区域，优先覆盖尚未访问的导航节点"
+      max_goals: 4
+      provider:
+        name: mock-vlm
+        kind: openai-compatible
+        model: mock-vlm
+        base_url: http://127.0.0.1:5207/v1
+        timeout_ms: 15000
+        max_tokens: 400
+        temperature: 0
+        pricing:
+          input_per_million: 1
+          output_per_million: 2
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+vision:
+  enabled: false
+  providers: []
+
+critic:
+  enabled: false
+
+scenes:
+  - name: vlm-explore
+    actions:
+      - goto: /
+      - wait_ms: 800
+      - traverse:
+          mode: vlm
+          steps: 30
+          screenshots: true
+      - probe: final
+      - screenshot: final
+    checks:
+      - type: deterministic
+        expr: "document.title.includes('3D')"
+        description: "3D 页面已渲染"
+      - type: deterministic
+        text: "无控制台 error"
+      - type: deterministic
+        text: "无资源 404"

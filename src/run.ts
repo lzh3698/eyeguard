@@ -1634,6 +1634,33 @@ export async function runProject(
       if (items.length === 0) return undefined;
       return items.reduce((sum, item) => sum + item.coverage, 0) / items.length;
     })(),
+    traversalVlmDecisions: sceneResults.reduce(
+      (sum, scene) => sum
+        + (scene.traversals?.reduce((count, item) => count + (item.vlm?.decisions.length ?? 0), 0) ?? 0),
+      0,
+    ),
+    traversalVlmCalls: sceneResults.reduce(
+      (sum, scene) => sum
+        + (scene.traversals?.reduce((count, item) => count + (item.vlm?.calls ?? 0), 0) ?? 0),
+      0,
+    ),
+    traversalVlmErrors: sceneResults.reduce(
+      (sum, scene) => sum
+        + (scene.traversals?.reduce((count, item) => count + (item.vlm?.errors ?? 0), 0) ?? 0),
+      0,
+    ),
+    traversalVlmCostUsd: (() => {
+      let total = 0;
+      let known = false;
+      for (const scene of sceneResults) {
+        for (const traversal of scene.traversals ?? []) {
+          if (traversal.vlm?.costUsd === undefined) continue;
+          known = true;
+          total += traversal.vlm.costUsd;
+        }
+      }
+      return known ? total : undefined;
+    })(),
     protocolChecks: sceneResults.reduce(
       (sum, scene) => sum + scene.checks.filter((check) => check.type === 'protocol').length,
       0,

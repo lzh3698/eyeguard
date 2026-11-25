@@ -876,14 +876,31 @@ function renderProbesAndTraversals(scene: SceneResult): string {
   }
   for (const traversal of scene.traversals ?? []) {
     const label = traversal.dimension === '3d'
-      ? (traversal.mode === 'path'
-        ? `3D 导航网格路径「${traversal.pathName ?? '-'}」`
-        : '3D 导航网格随机游历')
+      ? (traversal.mode === 'vlm'
+        ? '3D VLM 目标驱动游历'
+        : traversal.mode === 'path'
+          ? `3D 导航网格路径「${traversal.pathName ?? '-'}」`
+          : '3D 导航网格随机游历')
       : (traversal.mode === 'path'
         ? `脚本路径「${traversal.pathName ?? '-'}」`
         : '随机游历');
     lines.push(`- ${label}：${traversal.status === 'completed' ? '完成' : '失败'} · ${traversal.summary}`);
     if (traversal.artifact) lines.push(`  - 数据：\`${traversal.artifact}\``);
+    if (traversal.vlm) {
+      const vlm = traversal.vlm;
+      const cost = vlm.costUsd === undefined ? '未计价' : `$${vlm.costUsd.toFixed(4)}`;
+      lines.push(
+        `  - VLM 决策：目标「${vlm.goal}」· ${vlm.provider}/${vlm.model} · ${vlm.decisions.length} 次决策 / ${vlm.calls} 次调用（失败 ${vlm.errors}）· tokens ${vlm.inputTokens}/${vlm.outputTokens} · 成本 ${cost}`,
+      );
+      for (const decision of vlm.decisions) {
+        const outcome = decision.done
+          ? '结束探索'
+          : decision.ok
+            ? `目标 ${decision.target}（${decision.route?.join(' → ') ?? decision.target}，${decision.hops} 步）`
+            : `目标 ${decision.target ?? '-'} 失败：${decision.error ?? '未知原因'}`;
+        lines.push(`    - 决策 ${decision.index}：${outcome} · ${decision.thought}${decision.screenshot ? `（证据：\`${decision.screenshot}\`）` : ''}`);
+      }
+    }
     for (const finding of traversal.findings) {
       lines.push(
         `  - [${finding.severity}] ${finding.kind}：${finding.description}${finding.screenshot ? `（证据：\`${finding.screenshot}\`）` : ''}`,
@@ -964,6 +981,14 @@ export function renderMarkdown(result: RunResult): string {
     const traversalLabel = result.type === 'game3d' ? '3D 游历' : '2D 游历';
     lines.push(
       `- ${traversalLabel}：${result.summary.traversalSteps} 步 / 发现问题 ${result.summary.traversalFindings} 个${coverage === undefined ? '' : ` / 平均覆盖 ${formatPercent(coverage)}`}（高严重度直接阻断）`,
+    );
+  }
+  if (result.summary.traversalVlmDecisions > 0) {
+    const cost = result.summary.traversalVlmCostUsd === undefined
+      ? '未计价'
+      : formatCost(result.summary.traversalVlmCostUsd);
+    lines.push(
+      `- VLM 游历决策：${result.summary.traversalVlmDecisions} 次 / 模型调用 ${result.summary.traversalVlmCalls}（失败 ${result.summary.traversalVlmErrors}）· 成本 ${cost}`,
     );
   }
   lines.push(`- 待人工主观项：${result.summary.manualChecks}`);

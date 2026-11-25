@@ -41,6 +41,7 @@ export function describeAction(action: ActionConfig, dimension?: TraversalDimens
         : `采集引擎探针${action.name ? ` ${action.name}` : ''}`;
     case 'traverse':
       if (dimension === '3d') {
+        if (action.mode === 'vlm') return `3D VLM 目标驱动游历（最多 ${action.steps} 步）`;
         return action.mode === 'path'
           ? `3D 导航网格路径游历 ${action.path ?? ''}（最多 ${action.steps} 步）`
           : `3D 导航网格随机游历 ${action.steps} 步`;

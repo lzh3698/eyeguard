@@ -26,7 +26,7 @@ import {
 import type { Config, ExplorerBudgetConfig, RunResult } from '../types.js';
 import { fileExists, truncate } from '../util.js';
 
-const VERSION = '0.21.0';
+const VERSION = '0.22.0';
 
 function toolText(payload: unknown): { content: Array<{ type: 'text'; text: string }> } {
   return { content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }] };
@@ -302,6 +302,30 @@ function summarizeRun(result: RunResult, runDir: string): Record<string, unknown
         visited: traversal.visited,
         coverage: traversal.coverage,
         navmesh: traversal.navmesh ?? null,
+        vlm: traversal.vlm
+          ? {
+            goal: traversal.vlm.goal,
+            provider: traversal.vlm.provider,
+            model: traversal.vlm.model,
+            stop_reason: traversal.vlm.stopReason,
+            decisions: traversal.vlm.decisions.map((decision) => ({
+              index: decision.index,
+              thought: truncate(decision.thought, 200),
+              target: decision.target ?? null,
+              from: decision.from,
+              route: decision.route,
+              hops: decision.hops,
+              ok: decision.ok,
+              done: decision.done,
+              error: decision.error ?? null,
+              screenshot: decision.screenshot ? path.join(runDir, decision.screenshot) : null,
+            })),
+            calls: traversal.vlm.calls,
+            errors: traversal.vlm.errors,
+            tokens: traversal.vlm.inputTokens + traversal.vlm.outputTokens,
+            cost_usd: traversal.vlm.costUsd ?? null,
+          }
+          : null,
         summary: traversal.summary,
         artifact: traversal.artifact ? path.join(runDir, traversal.artifact) : null,
         findings: traversal.findings.map((finding) => ({
@@ -1159,6 +1183,20 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
                 step_timeout_ms: defaultConfig.game.traversal.stepTimeoutMs,
                 navmesh: defaultConfig.game.dimension === '3d' ? defaultConfig.game.traversal.navmesh : null,
                 script_paths: defaultConfig.game.traversal.scriptPaths.map((item) => item.name),
+                vlm: defaultConfig.game.dimension === '3d'
+                  ? {
+                    enabled: defaultConfig.game.traversal.vlm.enabled,
+                    goal: defaultConfig.game.traversal.vlm.goal,
+                    max_goals: defaultConfig.game.traversal.vlm.maxGoals,
+                    provider: defaultConfig.game.traversal.vlm.provider
+                      ? {
+                        name: defaultConfig.game.traversal.vlm.provider.name,
+                        model: defaultConfig.game.traversal.vlm.provider.model,
+                        base_url: defaultConfig.game.traversal.vlm.provider.baseUrl,
+                      }
+                      : null,
+                  }
+                  : null,
               },
             },
             temporal: {

@@ -28,7 +28,7 @@ export interface TraverseInput {
   page: Page;
   engine: EngineConfig;
   game: GameConfig;
-  mode: 'random' | 'path';
+  mode: 'random' | 'path' | 'vlm';
   steps: number;
   pathName?: string;
   screenshots: boolean;

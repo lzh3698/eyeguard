@@ -271,7 +271,7 @@ function assertNoRaw(label, text) {
 
 async function scenarioVersionAndSource() {
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', version.status === 0 && version.stdout.trim() === '0.21.0', version.stdout.trim());
+  record('CLI 版本', version.status === 0 && version.stdout.trim() === '0.22.0', version.stdout.trim());
 
   const run = await runExplore('源项目', 'p3g-source', configs.source, 'form');
   if (!run?.result) return null;

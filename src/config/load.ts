@@ -448,6 +448,9 @@ function parseGame(value: unknown, type: ProjectType): GameConfig {
   if (dimension === '2d' && traversal.navmesh !== undefined) {
     throw new ConfigError('game.traversal.navmesh 仅 3D 游戏支持');
   }
+  if (dimension === '2d' && traversal.vlm !== undefined) {
+    throw new ConfigError('game.traversal.vlm 仅 3D 游戏支持');
+  }
   const keys = isObject(traversal.keys) ? traversal.keys : {};
   const navmeshRaw = traversal.navmesh === undefined
     ? {}
@@ -468,6 +471,27 @@ function parseGame(value: unknown, type: ProjectType): GameConfig {
       'game.traversal.navmesh.arrive_radius 必须小于 corridor_width 的一半，否则偏离检测与到达判定会互相冲突',
     );
   }
+  const vlmRaw = traversal.vlm === undefined
+    ? {}
+    : asObject(traversal.vlm, 'game.traversal.vlm');
+  const vlmEnabled = vlmRaw.enabled === undefined
+    ? false
+    : asBool(vlmRaw.enabled, 'game.traversal.vlm.enabled');
+  const vlmProvider = vlmRaw.provider === undefined
+    ? undefined
+    : parseOpenAiProvider(vlmRaw.provider, 'game.traversal.vlm.provider');
+  if (vlmEnabled && !vlmProvider) {
+    throw new ConfigError('game.traversal.vlm.enabled=true 时必须配置 provider');
+  }
+  const vlm = {
+    enabled: vlmEnabled,
+    provider: vlmProvider,
+    goal: optionalString(vlmRaw.goal, 'game.traversal.vlm.goal')
+      ?? '探索场景中的主要区域，覆盖尽量多的导航节点',
+    maxGoals: vlmRaw.max_goals === undefined
+      ? 3
+      : asInt(vlmRaw.max_goals, 'game.traversal.vlm.max_goals', 1, 20),
+  };
   const pathsRaw = traversal.script_paths === undefined ? [] : traversal.script_paths;
   if (!Array.isArray(pathsRaw)) throw new ConfigError('game.traversal.script_paths 必须是数组');
   const names = new Set<string>();
@@ -534,6 +558,7 @@ function parseGame(value: unknown, type: ProjectType): GameConfig {
         : asInt(traversal.step_timeout_ms, 'game.traversal.step_timeout_ms', 100, 10000),
       navmesh,
       scriptPaths,
+      vlm,
     },
     probeChecks: checksRaw.map((item, i) => asString(item, `game.probe_checks[${i}]`)),
   };
@@ -1140,22 +1165,27 @@ function parseAction(raw: unknown, index: number): ActionConfig {
     }
     const traverse = asObject(obj.traverse, `${label}.traverse`);
     const modeRaw = optionalString(traverse.mode, `${label}.traverse.mode`);
-    if (modeRaw !== undefined && modeRaw !== 'random' && modeRaw !== 'path') {
-      throw new ConfigError(`${label}.traverse.mode 只支持 random 或 path`);
+    if (modeRaw !== undefined && modeRaw !== 'random' && modeRaw !== 'path' && modeRaw !== 'vlm') {
+      throw new ConfigError(`${label}.traverse.mode 只支持 random、path 或 vlm`);
     }
     const pathName = optionalString(traverse.path, `${label}.traverse.path`);
     const mode = modeRaw === 'path' || (modeRaw === undefined && pathName !== undefined)
       ? 'path'
-      : 'random';
+      : modeRaw === 'vlm'
+        ? 'vlm'
+        : 'random';
     if (mode === 'path' && pathName === undefined) {
       throw new ConfigError(`${label}.traverse.mode=path 时必须指定 path`);
+    }
+    if (mode === 'vlm' && pathName !== undefined) {
+      throw new ConfigError(`${label}.traverse.mode=vlm 不接受 path；目标由 game.traversal.vlm 的模型选择`);
     }
     return {
       kind: 'traverse',
       mode,
       path: pathName,
       steps: traverse.steps === undefined
-        ? (mode === 'path' ? 500 : 20)
+        ? (mode === 'path' ? 500 : mode === 'vlm' ? 40 : 20)
         : asInt(traverse.steps, `${label}.traverse.steps`, 1, 500),
       screenshots: traverse.screenshots === undefined
         ? false
@@ -1777,6 +1807,17 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
   const game = parseGame(raw.game, type);
   if (!isBrowser && game.probeChecks.length > 0) {
     throw new ConfigError('game.probe_checks 仅 web / game2d / game3d 适配器支持（当前项目不是游戏页面）');
+  }
+  const vlmTraversals = scenes.filter(
+    (scene) => scene.actions.some((action) => action.kind === 'traverse' && action.mode === 'vlm'),
+  );
+  if (vlmTraversals.length > 0) {
+    if (type !== 'game3d') {
+      throw new ConfigError('traverse.mode=vlm 仅 game3d 适配器支持');
+    }
+    if (!game.traversal.vlm.enabled) {
+      throw new ConfigError('traverse.mode=vlm 需要设置 game.traversal.vlm.enabled=true 并配置 provider');
+    }
   }
   if (type === 'perf' && !perf.allowOnProduction && !isLocalUrl(baseUrl)) {
     throw new ConfigError(

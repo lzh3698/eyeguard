@@ -228,11 +228,19 @@ export interface GameNavmeshConfig {
   fallThreshold: number;
 }
 
+export interface GameTraversalVlmConfig {
+  enabled: boolean;
+  provider?: VisionProviderConfig;
+  goal: string;
+  maxGoals: number;
+}
+
 export interface GameTraversalConfig {
   keys: { up: string; down: string; left: string; right: string };
   stepTimeoutMs: number;
   navmesh: GameNavmeshConfig;
   scriptPaths: GameScriptPath[];
+  vlm: GameTraversalVlmConfig;
 }
 
 export interface GameConfig {
@@ -333,7 +341,9 @@ export type TraversalFindingKind =
   | 'off_navmesh'
   | 'fell_out'
   | 'waypoint_blocked'
-  | 'probe_error';
+  | 'probe_error'
+  | 'vlm_error'
+  | 'goal_unreachable';
 
 export interface TraversalFinding {
   kind: TraversalFindingKind;
@@ -360,9 +370,42 @@ export interface TraversalStep {
 
 export type TraversalDimension = '2d' | '3d';
 
+export type TraversalMode = 'random' | 'path' | 'vlm';
+
+export interface TraversalVlmDecision {
+  index: number;
+  thought: string;
+  target?: string;
+  from: string;
+  route: string[] | null;
+  hops: number;
+  ok: boolean;
+  done: boolean;
+  durationMs: number;
+  attempts: number;
+  screenshot?: string;
+  error?: string;
+  usage?: VisionUsage;
+  costUsd?: number;
+}
+
+export interface TraversalVlmSummary {
+  goal: string;
+  provider: string;
+  model: string;
+  maxGoals: number;
+  stopReason: 'done' | 'max_goals' | 'step_limit' | 'error';
+  decisions: TraversalVlmDecision[];
+  calls: number;
+  errors: number;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd?: number;
+}
+
 export interface TraversalResult {
   dimension: TraversalDimension;
-  mode: 'random' | 'path';
+  mode: TraversalMode;
   pathName?: string;
   status: 'completed' | 'failed';
   steps: TraversalStep[];
@@ -373,6 +416,7 @@ export interface TraversalResult {
   summary: string;
   reason?: string;
   artifact?: string;
+  vlm?: TraversalVlmSummary;
 }
 
 export interface RiskBudgetConfig {
@@ -1054,7 +1098,7 @@ export type ActionConfig =
   | { kind: 'assert'; text: string }
   | { kind: 'frames'; count?: number; intervalMs?: number }
   | { kind: 'probe'; name?: string }
-  | { kind: 'traverse'; mode: 'random' | 'path'; steps: number; path?: string; screenshots: boolean }
+  | { kind: 'traverse'; mode: TraversalMode; steps: number; path?: string; screenshots: boolean }
   | ApiRequestAction
   | CliExecAction
   | LibraryRunAction
@@ -1607,6 +1651,10 @@ export interface RunSummary {
   traversalSteps: number;
   traversalFindings: number;
   traversalCoverage?: number;
+  traversalVlmDecisions: number;
+  traversalVlmCalls: number;
+  traversalVlmErrors: number;
+  traversalVlmCostUsd?: number;
   protocolChecks: number;
   protocolFailures: number;
   metricChecks: number;

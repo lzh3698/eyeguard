@@ -29,7 +29,7 @@ import {
 import type { ExplorerBudgetConfig, RunResult, StrategyMigration } from '../types.js';
 import { ensureDir, fileExists, readJson } from '../util.js';
 
-const VERSION = '0.21.0';
+const VERSION = '0.22.0';
 
 async function guard(action: () => Promise<void>): Promise<void> {
   try {

@@ -210,6 +210,14 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
       lines.push(`游历产物：${path.join(runDir, traversal)}`);
     }
   }
+  if (result.summary.traversalVlmDecisions > 0) {
+    const cost = result.summary.traversalVlmCostUsd === undefined
+      ? '未计价'
+      : `$${result.summary.traversalVlmCostUsd.toFixed(4)}`;
+    lines.push(
+      `VLM 游历：${result.summary.traversalVlmDecisions} 次决策 · 模型调用 ${result.summary.traversalVlmCalls}（失败 ${result.summary.traversalVlmErrors}）· 成本 ${cost}`,
+    );
+  }
   for (const probe of result.artifacts.probes ?? []) {
     lines.push(`探针产物：${path.join(runDir, probe)}`);
   }
