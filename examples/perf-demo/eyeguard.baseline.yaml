@@ -1,0 +1,46 @@
+# 性能基线治理演示：首次运行缺基线降到需复核，审批后按容差比较
+# 运行：node dist/cli/index.js run perf-demo-baseline --config examples/perf-demo/eyeguard.baseline.yaml
+# 审批：node dist/cli/index.js approve-perf <run_id> fast-load --config examples/perf-demo/eyeguard.baseline.yaml
+project: perf-demo-baseline
+type: perf
+base_url: http://127.0.0.1:5210
+start_command: node server.mjs
+ready_wait_ms: 5000
+
+perf:
+  isolated: true
+  allow_on_production: false
+  duration_ms: 1500
+  concurrency: 4
+  warmup_ms: 200
+  timeout_ms: 2000
+  method: GET
+  path: /
+  max_samples: 200
+  baseline:
+    enabled: true
+    tolerance_pct: 20
+    min_delta_ms: 10
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+
+scenes:
+  - name: fast-load
+    actions:
+      - load:
+          name: fast
+          path: /
+          duration_ms: 1500
+          concurrency: 4
+    checks:
+      - type: metric
+        expr: "errorRate === 0"
+        description: "错误率为 0"
+      - type: metric
+        expr: "p95Ms < 500"
+        description: "p95 低于 500ms"
+      - type: metric
+        expr: "success > 0 && windows.length >= 1"
+        description: "至少完成一个请求且有逐秒窗口"

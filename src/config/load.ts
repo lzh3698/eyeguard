@@ -31,6 +31,7 @@ import type {
   JointExtractConfig,
   JointScenarioConfig,
   LibraryConfig,
+  PerfBaselineConfig,
   PerfConfig,
   ProjectType,
   RecordConfig,
@@ -291,6 +292,19 @@ function parseLibrary(value: unknown): LibraryConfig {
   };
 }
 
+function parsePerfBaseline(value: unknown): PerfBaselineConfig {
+  const obj = isObject(value) ? value : {};
+  return {
+    enabled: obj.enabled === undefined ? false : asBool(obj.enabled, 'perf.baseline.enabled'),
+    tolerancePct: obj.tolerance_pct === undefined
+      ? 20
+      : asFloatRange(obj.tolerance_pct, 'perf.baseline.tolerance_pct', 0, 10000),
+    minDeltaMs: obj.min_delta_ms === undefined
+      ? 10
+      : asFloatRange(obj.min_delta_ms, 'perf.baseline.min_delta_ms', 0, 60000),
+  };
+}
+
 function parsePerf(value: unknown, required: boolean): PerfConfig {
   const obj = isObject(value) ? value : {};
   const method = (optionalString(obj.method, 'perf.method') ?? 'GET').toUpperCase();
@@ -321,6 +335,7 @@ function parsePerf(value: unknown, required: boolean): PerfConfig {
       ? 2000
       : asInt(obj.max_samples, 'perf.max_samples', 0, 20000),
     metricsPath: optionalString(obj.metrics_path, 'perf.metrics_path'),
+    baseline: parsePerfBaseline(obj.baseline),
   };
   if (required && perf.isolated && perf.allowOnProduction) {
     throw new ConfigError('perf.isolated=true 与 perf.allow_on_production=true 不应同时设置；隔离环境不应指向生产');
@@ -578,6 +593,9 @@ function parseRiskBudget(value: unknown): RiskBudgetConfig {
     maxVisualConflicts: optionalCount(obj.max_visual_conflicts, 'gate.risk_budget.max_visual_conflicts'),
     maxAutonomousHighIssues: optionalCount(obj.max_autonomous_high_issues, 'gate.risk_budget.max_autonomous_high_issues'),
     maxChaosHighIssues: optionalCount(obj.max_chaos_high_issues, 'gate.risk_budget.max_chaos_high_issues'),
+    maxCostUsd: obj.max_cost_usd === undefined
+      ? undefined
+      : asFloatRange(obj.max_cost_usd, 'gate.risk_budget.max_cost_usd', 0, 1000000),
   };
 }
 
@@ -670,6 +688,9 @@ function parseVision(value: unknown): VisionConfig {
     requireAgreement: obj.require_agreement === undefined ? true : asBool(obj.require_agreement, 'vision.require_agreement'),
     cache: {
       enabled: cache.enabled === undefined ? true : asBool(cache.enabled, 'vision.cache.enabled'),
+      maxEntries: cache.max_entries === undefined
+        ? 1000
+        : asInt(cache.max_entries, 'vision.cache.max_entries', 1, 100000),
       dir: optionalString(cache.dir, 'vision.cache.dir') ?? '.eyeguard/cache/vision',
     },
   };
@@ -2007,6 +2028,10 @@ game:
 #   metrics_path: /metrics      # 可选：压测后读取 JSON 指标端点
 #   max_samples: 2000
 #   allow_on_production: false  # 非本机 base_url 默认拒绝压测
+#   baseline:                   # 可选：性能基线治理，默认关闭
+#     enabled: false            # true 时缺基线/回退/环境不一致会降到需复核
+#     tolerance_pct: 20         # p95/p99 允许上浮百分比
+#     min_delta_ms: 10          # 允许的小幅波动（同时满足超容差才判回退）
 
 # 嵌入式适配器（type: embedded）：
 # embedded:
@@ -2030,6 +2055,7 @@ gate:
   #   max_deterministic_failures: 0
   #   max_unknown: 0
   #   max_visual_conflicts: 0
+  #   max_cost_usd: 0.5         # 模型成本上限；超过直接阻断（仅在配置了模型单价时可核对）
   coverage: {}                # required_scenes / required_check_types / required_states
 
 vision:
@@ -2038,6 +2064,7 @@ vision:
   require_agreement: true     # 多模型必须一致；失败/冲突进需复核
   cache:
     enabled: true
+    max_entries: 1000         # 缓存目录最多保留的条目数，超出按最久未修改清理
     dir: .eyeguard/cache/vision
   providers: []
   # providers:

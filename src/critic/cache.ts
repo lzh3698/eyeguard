@@ -1,7 +1,7 @@
 import path from 'node:path';
 import type { Config, CriticProviderOutput } from '../types.js';
 import { fileExists, readJson, writeJson } from '../util.js';
-import { visionCacheDir } from '../vision/cache.js';
+import { pruneVisionCache, visionCacheDir } from '../vision/cache.js';
 
 interface CriticCacheEntry {
   version: 1;
@@ -41,4 +41,5 @@ export async function writeCriticCache(
     output,
   };
   await writeJson(cachePath(config, key), entry);
+  await pruneVisionCache(config);
 }

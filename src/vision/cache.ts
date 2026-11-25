@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { readdir, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import type { Config, VisionCheckOutput, VisionProviderConfig } from '../types.js';
 import { ensureDir, fileExists, readJson, writeJson } from '../util.js';
@@ -64,4 +65,46 @@ export async function writeVisionCache(
     checks,
   };
   await writeJson(path.join(dir, `${key}.json`), entry);
+  await pruneVisionCache(config);
+}
+
+export interface CachePruneResult {
+  scanned: number;
+  removed: number;
+}
+
+export async function pruneVisionCache(config: Config): Promise<CachePruneResult> {
+  const empty = { scanned: 0, removed: 0 };
+  if (!config.vision.cache.enabled) return empty;
+  const dir = visionCacheDir(config);
+  let names: string[];
+  try {
+    names = (await readdir(dir)).filter((name) => name.endsWith('.json'));
+  } catch {
+    return empty;
+  }
+  if (names.length <= config.vision.cache.maxEntries) return { scanned: names.length, removed: 0 };
+
+  const entries = await Promise.all(names.map(async (name) => {
+    const filePath = path.join(dir, name);
+    try {
+      const info = await stat(filePath);
+      return { filePath, mtimeMs: info.mtimeMs };
+    } catch {
+      return null;
+    }
+  }));
+  const sortable = entries.filter((entry): entry is { filePath: string; mtimeMs: number } => entry !== null);
+  sortable.sort((a, b) => a.mtimeMs - b.mtimeMs);
+  const excess = names.length - config.vision.cache.maxEntries;
+  let removed = 0;
+  for (const entry of sortable.slice(0, excess)) {
+    try {
+      await unlink(entry.filePath);
+      removed += 1;
+    } catch {
+      // 缓存清理是尽力而为，失败不影响本次运行
+    }
+  }
+  return { scanned: names.length, removed };
 }

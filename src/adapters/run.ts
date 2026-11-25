@@ -27,6 +27,7 @@ import {
   hashWatchFiles,
 } from './cli.js';
 import { describeLibraryRun, executeLibraryRun } from './library.js';
+import { comparePerfBaseline, readPerfBaseline } from '../baseline/perf.js';
 import { describePerfLoad, runPerfLoad } from './perf.js';
 import {
   computeEmbeddedTiming,
@@ -812,6 +813,36 @@ export async function runAdapterScene(
     if (metricError) {
       reasons.push(`压测指标端点读取失败，性能趋势缺乏证据：${metricError}`);
       downgrade();
+    }
+    if (config.perf.baseline.enabled) {
+      for (const record of perfLoads) {
+        try {
+          const entry = await readPerfBaseline(config, scene.name, record.name);
+          const comparison = comparePerfBaseline(config, scene.name, record, entry);
+          record.baseline = comparison;
+          if (comparison.status === 'missing') {
+            reasons.push(
+              `压测「${record.name}」缺少已批准的性能基线，结论最高只能到需复核；审批命令：eyeguard approve-perf <run_id> ${scene.name} ${record.name}`,
+            );
+            downgrade();
+          } else if (comparison.status === 'environment_mismatch') {
+            reasons.push(
+              `压测「${record.name}」性能基线环境不一致（基线 perf.isolated=${comparison.baselineIsolated}，当前 ${comparison.currentIsolated}），不能直接比较`,
+            );
+            downgrade();
+          } else if (comparison.status === 'regressed') {
+            reasons.push(
+              `压测「${record.name}」性能回退：${comparison.regressions.join('；')}（容差 ${comparison.tolerancePct}%，最小增量 ${comparison.minDeltaMs}ms）`,
+            );
+            downgrade();
+          }
+        } catch (error) {
+          reasons.push(
+            `压测「${record.name}」性能基线读取失败：${(error as Error).message ?? String(error)}`,
+          );
+          downgrade();
+        }
+      }
     }
   }
   if (config.type === 'embedded') {

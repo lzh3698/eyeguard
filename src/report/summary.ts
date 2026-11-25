@@ -61,8 +61,15 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
   }
   if (result.summary.perfLoads > 0) {
     const p95 = result.summary.perfP95Ms === undefined ? '-' : `${result.summary.perfP95Ms}ms`;
+    const baselineNotes: string[] = [];
+    if (result.summary.perfBaselineMissing > 0) {
+      baselineNotes.push(`缺基线 ${result.summary.perfBaselineMissing}`);
+    }
+    if (result.summary.perfBaselineRegressions > 0) {
+      baselineNotes.push(`基线回退 ${result.summary.perfBaselineRegressions}`);
+    }
     lines.push(
-      `压测：${result.summary.perfLoads} 轮 · 失败请求 ${result.summary.perfErrors} · 最高 p95 ${p95}`,
+      `压测：${result.summary.perfLoads} 轮 · 失败请求 ${result.summary.perfErrors} · 最高 p95 ${p95}${baselineNotes.length > 0 ? ` · ${baselineNotes.join(' · ')}` : ''}`,
     );
   }
   if (result.summary.embeddedFrames > 0) {
@@ -74,6 +81,17 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
     lines.push(
       `HIL 控制：${result.summary.embeddedHilActions} 次（失败 ${result.summary.embeddedHilFailures}）`,
     );
+  }
+  if (result.cost && result.cost.totalUsd !== undefined && result.cost.totalUsd > 0) {
+    const detail = result.cost.sources
+      .filter((source) => source.costUsd !== undefined)
+      .map((source) => `${source.label} $${(source.costUsd ?? 0).toFixed(6)}`)
+      .join(' · ');
+    lines.push(
+      `成本：合计 $${result.cost.totalUsd.toFixed(6)}${detail ? `（${detail}）` : ''}${result.cost.limitUsd !== undefined ? ` · 预算 $${result.cost.limitUsd.toFixed(6)}${result.cost.exceeded ? ' 已超限' : ''}` : ''}`,
+    );
+  } else if (result.cost?.limitUsd !== undefined) {
+    lines.push(`成本：未配置模型单价，预算 $${result.cost.limitUsd.toFixed(6)} 无法核对`);
   }
   if (result.explore) {
     const statusLabel = {

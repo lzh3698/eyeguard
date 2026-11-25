@@ -176,6 +176,12 @@ export interface LibraryConfig {
   reportPath?: string;
 }
 
+export interface PerfBaselineConfig {
+  enabled: boolean;
+  tolerancePct: number;
+  minDeltaMs: number;
+}
+
 export interface PerfConfig {
   isolated: boolean;
   allowOnProduction: boolean;
@@ -188,6 +194,7 @@ export interface PerfConfig {
   headers: Record<string, string>;
   maxSamples: number;
   metricsPath?: string;
+  baseline: PerfBaselineConfig;
 }
 
 export type EmbeddedMode = 'simulation' | 'log' | 'hil';
@@ -425,6 +432,7 @@ export interface RiskBudgetConfig {
   maxVisualConflicts?: number;
   maxAutonomousHighIssues?: number;
   maxChaosHighIssues?: number;
+  maxCostUsd?: number;
 }
 
 export interface CoverageConfig {
@@ -460,6 +468,7 @@ export interface VisionProviderConfig {
 export interface VisionCacheConfig {
   enabled: boolean;
   dir: string;
+  maxEntries: number;
 }
 
 export interface VisionConfig {
@@ -1339,6 +1348,50 @@ export interface PerfWindow {
   p95Ms: number;
 }
 
+export type PerfBaselineStatus = 'matched' | 'regressed' | 'missing' | 'environment_mismatch';
+
+export interface PerfBaselineMetrics {
+  avgMs: number;
+  p95Ms: number;
+  p99Ms: number;
+  errorRate: number;
+  rps: number;
+}
+
+export interface PerfBaselineEntry {
+  schema: 'eyguard.perf-baseline/1';
+  project: string;
+  scene: string;
+  load: string;
+  approvedAt: string;
+  approvedBy: string;
+  runId: string;
+  isolated: boolean;
+  tolerancePct: number;
+  metrics: PerfBaselineMetrics;
+}
+
+export interface PerfBaselineComparison {
+  status: PerfBaselineStatus;
+  load: string;
+  tolerancePct: number;
+  minDeltaMs: number;
+  current: PerfBaselineMetrics;
+  baseline?: PerfBaselineMetrics;
+  approvedAt?: string;
+  approvedBy?: string;
+  runId?: string;
+  baselineIsolated?: boolean;
+  currentIsolated: boolean;
+  regressions: string[];
+  deltas?: {
+    p95Pct?: number;
+    p99Pct?: number;
+    errorRateDelta?: number;
+  };
+  artifact?: string;
+}
+
 export interface PerfLoadRecord {
   index: number;
   name: string;
@@ -1364,6 +1417,7 @@ export interface PerfLoadRecord {
   samples?: Array<{ status: number | null; latencyMs: number; error?: string }>;
   artifact: string;
   error?: string;
+  baseline?: PerfBaselineComparison;
 }
 
 export type EmbeddedFrameStatus = 'ok' | 'mismatch' | 'timeout' | 'error';
@@ -1526,7 +1580,27 @@ export interface RiskBudgetReport {
     visualConflicts: number;
     autonomousHighIssues: number;
     chaosHighIssues: number;
+    costUsd?: number;
   };
+}
+
+export type CostSourceKind = 'vision' | 'critic' | 'explorer' | 'chaos' | 'causal' | 'traversal_vlm';
+
+export interface RunCostSource {
+  kind: CostSourceKind;
+  label: string;
+  costUsd?: number;
+  tokens?: number;
+  calls?: number;
+  cachedCalls?: number;
+}
+
+export interface RunCostReport {
+  sources: RunCostSource[];
+  totalUsd?: number;
+  limitUsd?: number;
+  exceeded: boolean;
+  unpricedCalls: number;
 }
 
 export interface SceneResult {
@@ -1668,6 +1742,8 @@ export interface RunSummary {
   perfLoads: number;
   perfErrors: number;
   perfP95Ms?: number;
+  perfBaselineMissing: number;
+  perfBaselineRegressions: number;
   embeddedFrames: number;
   embeddedFailures: number;
   embeddedHilActions: number;
@@ -1731,6 +1807,7 @@ export interface RunResult {
   vision: VisionRunSummary;
   coverage: CoverageReport;
   risk: RiskBudgetReport;
+  cost: RunCostReport;
   explore?: ExploreResult;
   bugHistory?: BugHistorySummary;
   causal?: CausalResult;

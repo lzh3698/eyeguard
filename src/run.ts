@@ -19,6 +19,7 @@ import type {
   JointRunResult,
   ProbeCapture,
   RecordingResult,
+  RunCostReport,
   RunResult,
   SceneConfig,
   SceneResult,
@@ -1172,6 +1173,112 @@ function summarizeVision(config: Config, scenes: SceneResult[]): VisionRunSummar
   };
 }
 
+function summarizeCost(
+  config: Config,
+  scenes: SceneResult[],
+  vision: VisionRunSummary,
+  explore: ExploreResult | undefined,
+  causal: CausalResult | undefined,
+): RunCostReport {
+  const sources: RunCostReport['sources'] = [];
+  const push = (source: RunCostReport['sources'][number]): void => {
+    if ((source.calls ?? 0) === 0 && (source.tokens ?? 0) === 0 && source.costUsd === undefined) {
+      return;
+    }
+    sources.push(source);
+  };
+
+  push({
+    kind: 'vision',
+    label: '视觉交叉投票',
+    costUsd: vision.costUsd,
+    tokens: vision.inputTokens + vision.outputTokens,
+    calls: vision.providerCalls,
+    cachedCalls: vision.cachedCalls,
+  });
+
+  const criticOutputs = scenes.flatMap((scene) => scene.critic?.outputs ?? []);
+  const criticCosts = criticOutputs
+    .map((output) => output.costUsd)
+    .filter((value): value is number => typeof value === 'number');
+  push({
+    kind: 'critic',
+    label: '界面评审',
+    costUsd: criticCosts.length > 0 ? criticCosts.reduce((sum, value) => sum + value, 0) : undefined,
+    tokens: criticOutputs.reduce((sum, output) => sum + (output.usage?.totalTokens ?? 0), 0),
+    calls: criticOutputs.length,
+    cachedCalls: criticOutputs.filter((output) => output.cached).length,
+  });
+
+  if (explore) {
+    push({
+      kind: 'explorer',
+      label: '自主探索决策',
+      costUsd: explore.plannerCostUsd,
+      tokens: explore.plannerTokens,
+      calls: explore.plannerCalls,
+    });
+    if (explore.chaos) {
+      push({
+        kind: 'chaos',
+        label: '混沌探索',
+        costUsd: explore.chaos.costUsd,
+        tokens: explore.chaos.tokens,
+      });
+    }
+  }
+
+  if (causal) {
+    push({
+      kind: 'causal',
+      label: '跨系统因果假设',
+      costUsd: causal.costUsd,
+      tokens: causal.totalTokens,
+      calls: causal.calls,
+    });
+  }
+
+  const vlmSummaries = scenes.flatMap(
+    (scene) => (scene.traversals ?? []).map((traversal) => traversal.vlm).filter(
+      (vlm): vlm is NonNullable<typeof vlm> => vlm !== undefined,
+    ),
+  );
+  const traversalCosts = vlmSummaries
+    .map((vlm) => vlm.costUsd)
+    .filter((value): value is number => typeof value === 'number');
+  push({
+    kind: 'traversal_vlm',
+    label: '3D VLM 目标决策',
+    costUsd: traversalCosts.length > 0
+      ? traversalCosts.reduce((sum, value) => sum + value, 0)
+      : undefined,
+    tokens: vlmSummaries.reduce((sum, vlm) => sum + vlm.inputTokens + vlm.outputTokens, 0),
+    calls: vlmSummaries.reduce((sum, vlm) => sum + vlm.calls, 0),
+  });
+
+  const costValues = sources
+    .map((source) => source.costUsd)
+    .filter((value): value is number => value !== undefined);
+  const totalUsd = costValues.length > 0
+    ? costValues.reduce((sum, value) => sum + value, 0)
+    : undefined;
+  const limitUsd = config.gate.riskBudget.maxCostUsd;
+  const unpricedCalls = sources.reduce(
+    (sum, source) => sum
+      + (source.costUsd === undefined
+        ? Math.max(0, (source.calls ?? 0) - (source.cachedCalls ?? 0))
+        : 0),
+    0,
+  );
+  return {
+    sources,
+    ...(totalUsd !== undefined ? { totalUsd } : {}),
+    ...(limitUsd !== undefined ? { limitUsd } : {}),
+    exceeded: limitUsd !== undefined && totalUsd !== undefined && totalUsd > limitUsd,
+    unpricedCalls,
+  };
+}
+
 export async function runProject(
   config: Config,
   options: RunProjectOptions = {},
@@ -1422,7 +1529,6 @@ export async function runProject(
   const visionSummary = summarizeVision(config, sceneResults);
   const jointChecks = joint?.scenarios.flatMap((scenario) => scenario.checks) ?? [];
   const coverage = evaluateCoverage(config, sceneResults, explore, jointChecks);
-  const risk = evaluateRiskBudget(config, sceneResults, visionSummary, explore, jointChecks);
   if (explore) explore.coverage = coverage;
 
   const verdictInputs = sceneResults.map((scene) => scene.verdict);
@@ -1438,11 +1544,6 @@ export async function runProject(
     gateReasons.push(`覆盖率门禁未满足：${parts.join('；')}`);
     overallVerdict = 'blocked';
   }
-  if (!risk.passed) {
-    gateReasons.push(`风险预算熔断：${risk.reasons.join('；')}`);
-    overallVerdict = 'blocked';
-  }
-
   let bugHistory: RunResult['bugHistory'];
   if (explore) {
     try {
@@ -1500,6 +1601,20 @@ export async function runProject(
       );
       if (overallVerdict === 'pass') overallVerdict = 'needs_review';
     }
+  }
+
+  const cost = summarizeCost(config, sceneResults, visionSummary, explore, causal);
+  const risk = evaluateRiskBudget(
+    config,
+    sceneResults,
+    visionSummary,
+    explore,
+    jointChecks,
+    cost.totalUsd,
+  );
+  if (!risk.passed) {
+    gateReasons.push(`风险预算熔断：${risk.reasons.join('；')}`);
+    overallVerdict = 'blocked';
   }
 
   const summary = {
@@ -1709,6 +1824,19 @@ export async function runProject(
       if (loads.length === 0) return undefined;
       return Math.max(...loads.map((record) => record.p95Ms));
     })(),
+    perfBaselineMissing: sceneResults.reduce(
+      (sum, scene) => sum
+        + (scene.perfLoads?.filter((record) => record.baseline?.status === 'missing').length ?? 0),
+      0,
+    ),
+    perfBaselineRegressions: sceneResults.reduce(
+      (sum, scene) => sum
+        + (scene.perfLoads?.filter(
+          (record) => record.baseline?.status === 'regressed'
+            || record.baseline?.status === 'environment_mismatch',
+        ).length ?? 0),
+      0,
+    ),
     embeddedFrames: sceneResults.reduce(
       (sum, scene) => sum + (scene.embedded?.frames.length ?? 0),
       0,
@@ -1768,6 +1896,7 @@ export async function runProject(
     vision: visionSummary,
     coverage,
     risk,
+    cost,
     explore,
     bugHistory,
     causal,

@@ -2,6 +2,7 @@ import type {
   CheckStatus,
   ExplorerStepChange,
   IssueSeverity,
+  PerfBaselineComparison,
   RunResult,
   SceneResult,
   Verdict,
@@ -35,6 +36,22 @@ const VISION_CLASS: Record<VisionVerdict, string> = {
 
 function formatCost(value: number | undefined): string {
   return value === undefined ? '未配置单价' : `$${value.toFixed(6)}`;
+}
+
+function describePerfBaseline(baseline: PerfBaselineComparison): string {
+  const p95 = baseline.baseline
+    ? `p95 ${baseline.baseline.p95Ms}ms → ${baseline.current.p95Ms}ms`
+    : '';
+  if (baseline.status === 'missing') {
+    return '缺少已批准的性能基线（结论最高需复核）';
+  }
+  if (baseline.status === 'environment_mismatch') {
+    return `环境不一致（基线 perf.isolated=${baseline.baselineIsolated}，当前 ${baseline.currentIsolated}）${p95 ? ` · ${p95}` : ''}`;
+  }
+  if (baseline.status === 'regressed') {
+    return `回退：${baseline.regressions.join('；')}`;
+  }
+  return `在容差 ${baseline.tolerancePct}% 内${p95 ? `（${p95}）` : ''}`;
 }
 
 const STATUS_CLASS: Record<CheckStatus, string> = {
@@ -230,12 +247,13 @@ function renderAdapterEvidence(scene: SceneResult): string {
         <td>${load.p50Ms}ms</td>
         <td>${load.p95Ms}ms</td>
         <td>${load.p99Ms}ms</td>
+        <td>${load.baseline ? escapeHtml(describePerfBaseline(load.baseline)) : '-'}${load.baseline?.artifact ? `<div class="detail mono">${escapeHtml(load.baseline.artifact)}</div>` : ''}</td>
         <td><a href="${escapeHtml(load.artifact)}">压测 JSON</a></td>
       </tr>`).join('');
     blocks.push(`
       <h3>性能压测序列</h3>
       <table class="checks">
-        <thead><tr><th>#</th><th>名称</th><th>方法</th><th>URL</th><th>请求</th><th>失败</th><th>错误率</th><th>RPS</th><th>p50</th><th>p95</th><th>p99</th><th>数据</th></tr></thead>
+        <thead><tr><th>#</th><th>名称</th><th>方法</th><th>URL</th><th>请求</th><th>失败</th><th>错误率</th><th>RPS</th><th>p50</th><th>p95</th><th>p99</th><th>性能基线</th><th>数据</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>`);
   }
@@ -1170,6 +1188,28 @@ export function renderHtml(result: RunResult): string {
       label: 'VLM 游历决策',
       value: `${result.summary.traversalVlmDecisions} 次 · 调用 ${result.summary.traversalVlmCalls}`,
       hint: `${result.summary.traversalVlmErrors} 次失败${result.summary.traversalVlmCostUsd === undefined ? '' : ` · 成本 ${formatCost(result.summary.traversalVlmCostUsd)}`}`,
+    });
+  }
+  if (result.summary.perfBaselineMissing > 0 || result.summary.perfBaselineRegressions > 0) {
+    stats.push({
+      label: '性能基线',
+      value: `${result.summary.perfBaselineMissing} 缺 / ${result.summary.perfBaselineRegressions} 回退`,
+      hint: '需人工确认基线',
+    });
+  }
+  if (result.cost?.totalUsd !== undefined) {
+    stats.push({
+      label: '模型成本合计',
+      value: formatCost(result.cost.totalUsd),
+      hint: result.cost.limitUsd !== undefined
+        ? `预算 ${formatCost(result.cost.limitUsd)}${result.cost.exceeded ? ' · 已超限' : ''}`
+        : undefined,
+    });
+  } else if (result.cost?.limitUsd !== undefined) {
+    stats.push({
+      label: '模型成本合计',
+      value: '未配置单价',
+      hint: `预算 ${formatCost(result.cost.limitUsd)} 无法核对`,
     });
   }
   if (result.explore) {

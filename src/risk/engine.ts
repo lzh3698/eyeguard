@@ -13,6 +13,7 @@ export function evaluateRiskBudget(
   vision: VisionRunSummary,
   explore?: ExploreResult,
   extraChecks: CheckResult[] = [],
+  costUsd?: number,
 ): RiskBudgetReport {
   const limits = config.gate.riskBudget;
   const deterministicFindings = explore
@@ -43,6 +44,7 @@ export function evaluateRiskBudget(
         (finding) => finding.source === 'chaos' && finding.severity === 'high',
       ).length
       : 0,
+    ...(costUsd !== undefined ? { costUsd } : {}),
   };
 
   const reasons: string[] = [];
@@ -55,6 +57,9 @@ export function evaluateRiskBudget(
   compare('视觉冲突', usage.visualConflicts, limits.maxVisualConflicts);
   compare('自主发现高严重度异常', usage.autonomousHighIssues, limits.maxAutonomousHighIssues);
   compare('混沌发现高严重度异常', usage.chaosHighIssues, limits.maxChaosHighIssues);
+  if (limits.maxCostUsd !== undefined && costUsd !== undefined && costUsd > limits.maxCostUsd) {
+    reasons.push(`模型成本 $${costUsd.toFixed(6)} 超过风险预算 $${limits.maxCostUsd.toFixed(6)}`);
+  }
 
   return {
     passed: reasons.length === 0,

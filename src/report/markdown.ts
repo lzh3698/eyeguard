@@ -1,6 +1,7 @@
 import type {
   CheckStatus,
   ExplorerStepChange,
+  PerfBaselineComparison,
   RunResult,
   SceneResult,
   VisionVerdict,
@@ -26,6 +27,22 @@ const VISION_LABEL: Record<VisionVerdict, string> = {
 
 function formatCost(value: number | undefined): string {
   return value === undefined ? '未配置单价' : `$${value.toFixed(6)}`;
+}
+
+function describePerfBaseline(baseline: PerfBaselineComparison): string {
+  const p95 = baseline.baseline
+    ? `p95 ${baseline.baseline.p95Ms}ms → ${baseline.current.p95Ms}ms`
+    : '';
+  if (baseline.status === 'missing') {
+    return '缺少已批准的性能基线（结论最高需复核）';
+  }
+  if (baseline.status === 'environment_mismatch') {
+    return `环境不一致（基线 perf.isolated=${baseline.baselineIsolated}，当前 ${baseline.currentIsolated}）${p95 ? ` · ${p95}` : ''}`;
+  }
+  if (baseline.status === 'regressed') {
+    return `回退：${baseline.regressions.join('；')}`;
+  }
+  return `在容差 ${baseline.tolerancePct}% 内${p95 ? `（${p95}）` : ''}`;
 }
 
 function sceneHeading(scene: SceneResult): string {
@@ -281,6 +298,17 @@ function renderAdapterEvidence(scene: SceneResult): string {
     for (const load of metricErrors) {
       lines.push('');
       lines.push(`- 指标端点失败（${load.name}）：${load.metricError}`);
+    }
+    const baselineLoads = scene.perfLoads.filter((load) => load.baseline);
+    if (baselineLoads.length > 0) {
+      lines.push('');
+      lines.push('性能基线：');
+      for (const load of baselineLoads) {
+        lines.push(`- ${load.name}：${describePerfBaseline(load.baseline!)}`);
+        if (load.baseline?.artifact) {
+          lines.push(`  - 基线文件：\`${load.baseline.artifact}\``);
+        }
+      }
     }
     lines.push('');
   }
@@ -949,8 +977,15 @@ export function renderMarkdown(result: RunResult): string {
     lines.push(`- 库运行：${result.summary.libraryRuns} 次（失败 ${result.summary.libraryFailures}）`);
   }
   if (result.summary.perfLoads > 0) {
+    const baselineNotes: string[] = [];
+    if (result.summary.perfBaselineMissing > 0) {
+      baselineNotes.push(`缺基线 ${result.summary.perfBaselineMissing}`);
+    }
+    if (result.summary.perfBaselineRegressions > 0) {
+      baselineNotes.push(`基线回退 ${result.summary.perfBaselineRegressions}`);
+    }
     lines.push(
-      `- 性能压测：${result.summary.perfLoads} 轮（失败请求 ${result.summary.perfErrors}，最高 p95 ${result.summary.perfP95Ms ?? '-'}ms）`,
+      `- 性能压测：${result.summary.perfLoads} 轮（失败请求 ${result.summary.perfErrors}，最高 p95 ${result.summary.perfP95Ms ?? '-'}ms${baselineNotes.length > 0 ? `，${baselineNotes.join('，')}` : ''}）`,
     );
   }
   if (result.summary.embeddedFrames > 0) {
@@ -967,6 +1002,17 @@ export function renderMarkdown(result: RunResult): string {
   lines.push(`- 视觉检查：${result.summary.visionChecks}（通过 ${result.vision.passed} / 失败 ${result.vision.failed} / 未知 ${result.vision.unknown} / 冲突 ${result.vision.conflicts}）`);
   lines.push(`- 视觉提供方调用：${result.vision.providerCalls}（错误 ${result.vision.providerErrors} / 缓存命中 ${result.vision.cachedCalls}）`);
   lines.push(`- 视觉成本：${formatCost(result.vision.costUsd)}（tokens ${result.vision.inputTokens}/${result.vision.outputTokens}）`);
+  if (result.cost?.totalUsd !== undefined) {
+    const detail = result.cost.sources
+      .filter((source) => source.costUsd !== undefined)
+      .map((source) => `${source.label} ${formatCost(source.costUsd)}`)
+      .join(' · ');
+    lines.push(
+      `- 模型成本合计：$${result.cost.totalUsd.toFixed(6)}${detail ? `（${detail}）` : ''}${result.cost.limitUsd !== undefined ? ` · 预算 $${result.cost.limitUsd.toFixed(6)}${result.cost.exceeded ? '（已超限）' : ''}` : ''}`,
+    );
+  } else if (result.cost?.limitUsd !== undefined) {
+    lines.push(`- 模型成本合计：未配置单价，预算 $${result.cost.limitUsd.toFixed(6)} 无法核对`);
+  }
   if (result.summary.criticScenes > 0 || result.scenes.some((scene) => scene.critic?.enabled)) {
     lines.push(`- 界面评审：${result.summary.criticScenes} 个场景 / ${result.summary.criticIssues} 个问题（高 ${result.summary.criticHighIssues}）/ 评分冲突 ${result.summary.criticConflicts}（最高只进需复核）`);
   }

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { CONFIG_TEMPLATE, ConfigError, loadConfig } from '../config/load.js';
 import { runProject } from '../run.js';
 import { approveSceneBaseline } from '../baseline/approve.js';
+import { approvePerfBaseline } from '../baseline/perf.js';
 import {
   analyzeBaselineImpact,
   auditBaselines,
@@ -275,6 +276,41 @@ async function main(): Promise<void> {
         console.log(`批准时间：${approved.meta.approvedAt}`);
         console.log(`基线文件：${baselineImagePath(config, sceneName)}`);
         console.log(`最新影响：${approved.latestImpactArtifact}`);
+      });
+    });
+
+  program
+    .command('approve-perf <run_id> <scene> [load]')
+    .description('人工批准某次运行的性能压测指标作为基线（归档旧基线并记录审批）')
+    .option('-c, --config <path>', '配置文件路径', 'eyeguard.yaml')
+    .option('-f, --force', '即使场景被阻断也批准（不推荐）')
+    .action(async (
+      runId: string,
+      sceneName: string,
+      loadName: string | undefined,
+      options: { config: string; force?: boolean },
+    ) => {
+      await guard(async () => {
+        const config = await loadConfig(options.config);
+        const approved = await approvePerfBaseline({
+          config,
+          runId,
+          scene: sceneName,
+          load: loadName,
+          force: options.force,
+        });
+        console.log(`已批准性能基线：${config.project} / ${approved.scene} / ${approved.load}`);
+        console.log(`批准人：${approved.entry.approvedBy}`);
+        console.log(`批准时间：${approved.entry.approvedAt}`);
+        console.log(`隔离环境：${approved.entry.isolated ? '是' : '否'} · 容差 ${approved.entry.tolerancePct}%`);
+        console.log(
+          `指标：avg ${approved.entry.metrics.avgMs}ms · p95 ${approved.entry.metrics.p95Ms}ms · p99 ${approved.entry.metrics.p99Ms}ms · 错误率 ${(approved.entry.metrics.errorRate * 100).toFixed(2)}% · RPS ${approved.entry.metrics.rps}`,
+        );
+        console.log(`基线文件：${approved.path}`);
+        console.log(`审批记录：${approved.approvalsLog}`);
+        if (approved.archivedTo) console.log(`归档旧基线：${approved.archivedTo}`);
+        console.log('');
+        console.log('口径：新运行按容差比较 p95/p99 与错误率；回退、缺基线或环境不一致只降到需复核，不直接阻断。');
       });
     });
 
@@ -647,7 +683,7 @@ async function main(): Promise<void> {
 
   program
     .command('mcp')
-    .description('以 MCP Server（stdio）运行，供 Agent 调用 run_check/run_explore/get_report/approve_baseline/baseline_impact/list_baselines/list_projects/list_adapters/list_bug_history/list_causal_hypotheses/get_trend/get_strategy')
+    .description('以 MCP Server（stdio）运行，供 Agent 调用 run_check/run_explore/get_report/approve_baseline/approve_perf_baseline/baseline_impact/list_baselines/list_projects/list_adapters/list_bug_history/list_causal_hypotheses/get_trend/get_strategy')
     .option('-c, --config <path>', '配置文件路径', 'eyeguard.yaml')
     .action(async (options: { config: string }) => {
       await guard(async () => {

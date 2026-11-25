@@ -8,6 +8,7 @@ import { runProject } from '../run.js';
 import { parseBudgetDuration } from '../explore/budget.js';
 import { chaosSafetyError } from '../explore/safety.js';
 import { approveSceneBaseline } from '../baseline/approve.js';
+import { approvePerfBaseline } from '../baseline/perf.js';
 import { readRunResult } from '../baseline/run-store.js';
 import {
   analyzeBaselineImpact,
@@ -135,7 +136,35 @@ function summarizeRun(result: RunResult, runDir: string): Record<string, unknown
       changed_files: exec.changedFiles,
       artifact: path.join(runDir, exec.artifact),
     })),
+    perf_loads: (scene.perfLoads ?? []).map((load) => ({
+      name: load.name,
+      requests: load.total,
+      failures: load.failure,
+      error_rate: load.errorRate,
+      rps: load.rps,
+      p95_ms: load.p95Ms,
+      p99_ms: load.p99Ms,
+      artifact: path.join(runDir, load.artifact),
+      baseline: load.baseline
+        ? {
+            status: load.baseline.status,
+            tolerance_pct: load.baseline.tolerancePct,
+            min_delta_ms: load.baseline.minDeltaMs,
+            current: load.baseline.current,
+            approved: load.baseline.baseline ?? null,
+            approved_at: load.baseline.approvedAt ?? null,
+            approved_by: load.baseline.approvedBy ?? null,
+            approved_run: load.baseline.runId ?? null,
+            baseline_isolated: load.baseline.baselineIsolated ?? null,
+            current_isolated: load.baseline.currentIsolated,
+            regressions: load.baseline.regressions,
+            artifact: load.baseline.artifact ?? null,
+          }
+        : null,
+    })),
   }));
+
+  const cost = result.cost ?? { sources: [], exceeded: false, unpricedCalls: 0 };
 
   return {
     run_id: result.runId,
@@ -170,6 +199,22 @@ function summarizeRun(result: RunResult, runDir: string): Record<string, unknown
       visual_conflicts: result.summary.visualConflicts,
       unknown: result.summary.unknown,
       uncompiled: result.summary.uncompiled,
+      perf_baseline_missing: result.summary.perfBaselineMissing,
+      perf_baseline_regressions: result.summary.perfBaselineRegressions,
+    },
+    cost: {
+      total_usd: cost.totalUsd ?? null,
+      limit_usd: cost.limitUsd ?? null,
+      exceeded: cost.exceeded,
+      unpriced_calls: cost.unpricedCalls,
+      sources: cost.sources.map((source) => ({
+        kind: source.kind,
+        label: source.label,
+        cost_usd: source.costUsd ?? null,
+        tokens: source.tokens ?? null,
+        calls: source.calls ?? null,
+        cached_calls: source.cachedCalls ?? null,
+      })),
     },
     reasons: result.reasons.slice(0, 8).map((reason) => truncate(reason, 400)),
     top_issues: issues,
@@ -889,6 +934,46 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
           forced: force === true,
           impact: baselineImpactPayload(approved.impact),
           latest_impact: approved.latestImpactArtifact,
+        });
+      } catch (error) {
+        return toolError(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    'approve_perf_baseline',
+    {
+      title: '批准性能基线',
+      description: '把指定运行（默认最近一次包含该场景的运行）的性能压测指标批准为基线，写入 .eyeguard/perf-baselines，并归档旧基线与追加审批记录。被阻断的场景默认拒绝。只有 perf.baseline.enabled=true 时运行才会与基线比较。',
+      inputSchema: {
+        scene: z.string().describe('场景名'),
+        load: z.string().optional().describe('压测名称；场景只有一个压测时可省略'),
+        run_id: z.string().optional().describe('运行 ID；省略则使用最近一次包含该场景的运行'),
+        project: z.string().optional().describe('项目名或配置路径；省略则使用 MCP 启动时的配置'),
+        force: z.boolean().optional().describe('即使场景被阻断也批准（不推荐）'),
+      },
+    },
+    async ({ scene, load, run_id, project, force }) => {
+      try {
+        const config = await resolveConfig(defaultConfig, project);
+        const resolvedRunId = run_id ?? await latestRunForScene(config, scene);
+        const approved = await approvePerfBaseline({ config, runId: resolvedRunId, scene, load, force });
+        return toolText({
+          ok: true,
+          run_id: approved.entry.runId,
+          scene: approved.scene,
+          load: approved.load,
+          approved_at: approved.entry.approvedAt,
+          approved_by: approved.entry.approvedBy,
+          baseline: approved.path,
+          approvals_log: approved.approvalsLog,
+          archived_to: approved.archivedTo ?? null,
+          metrics: approved.entry.metrics,
+          isolated: approved.entry.isolated,
+          tolerance_pct: approved.entry.tolerancePct,
+          forced: force === true,
+          note: '批准后新的运行会与基线比较；超出容差只降到需复核，不直接阻断。',
         });
       } catch (error) {
         return toolError(error);

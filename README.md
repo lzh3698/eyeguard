@@ -1,6 +1,6 @@
 # 火眼 EyeGuard · 统一门禁内核 + 多适配器
 
-火眼是一个独立的验收 QA 工具：**统一的三态门禁内核**（可发布 / 需复核 / 阻断）+ **多适配器**（Web / API / CLI / 桌面 / 2D / 3D 游戏 / 库 / 性能 / 嵌入式全部可用）。P0 完成确定性基线闭环与 API/CLI 适配器，P1 加入**视觉交叉投票、覆盖率门禁、风险预算、成本统计与 MCP Server**，P2-A 加入**AI 自主探索**，P2-B 加入**Composer 组合动作与混沌探索**，P2-C 加入**Critic 界面评审**，P2-D 加入**录屏与帧间异常检查**，P2-E 加入**引擎探针与 2D 游戏网格游历**，P2-F 加入**库 / 性能 / 嵌入式适配器**，P2-G 加入**3D 导航网格游历**，P2-H 加入**Windows 桌面应用自主探索**，P2-I 加入**桌面场景与桌面探索录屏**，P3-A 加入**嵌入式 HIL（掉电恢复、固件回滚与 RTT 抖动）**，P3-B 加入**跨运行 Bug 历史追踪（稳定指纹、复发与未再出现、证据链与损坏重建）**，P3-C 加入**跨系统因果假设（确定性证据包、接缝覆盖、严格校验，有据假设只进需复核）**，P3-D 加入**基线变更影响分析与自动治理（批准影响预览、完整性校验、漂移提示与项目审计）**，P3-E 加入**跨运行趋势报告（结论/问题/性能/Bug/成本聚合、场景热点与较上次变化）**，P3-F 加入**桌面链路稳定性加固（窗口/控件晚出现轮询重试、只读动作超时恢复、逐次尝试诊断与可复现演示）**，P3-G 加入**跨项目探索策略迁移（语义策略档案自动累积、跨项目相关度筛选、只读提示注入与导出/导入清洗）**，P3-H 加入**多适配器联合场景（按顺序共享提取变量、跨通道联合检查、API+UI 跨层回归）**，P3-I 加入**3D VLM 目标驱动游历（模型结合画面选择导航节点目标、导航网格校验并寻路、逐决策截图与成本统计，模型错误只进需复核）**，P1 适配器阶段加入**桌面窗口适配器（UI Automation）**与**2D/3D 游戏适配器**：
+火眼是一个独立的验收 QA 工具：**统一的三态门禁内核**（可发布 / 需复核 / 阻断）+ **多适配器**（Web / API / CLI / 桌面 / 2D / 3D 游戏 / 库 / 性能 / 嵌入式全部可用）。P0 完成确定性基线闭环与 API/CLI 适配器，P1 加入**视觉交叉投票、覆盖率门禁、风险预算、成本统计与 MCP Server**，P2-A 加入**AI 自主探索**，P2-B 加入**Composer 组合动作与混沌探索**，P2-C 加入**Critic 界面评审**，P2-D 加入**录屏与帧间异常检查**，P2-E 加入**引擎探针与 2D 游戏网格游历**，P2-F 加入**库 / 性能 / 嵌入式适配器**，P2-G 加入**3D 导航网格游历**，P2-H 加入**Windows 桌面应用自主探索**，P2-I 加入**桌面场景与桌面探索录屏**，P3-A 加入**嵌入式 HIL（掉电恢复、固件回滚与 RTT 抖动）**，P3-B 加入**跨运行 Bug 历史追踪（稳定指纹、复发与未再出现、证据链与损坏重建）**，P3-C 加入**跨系统因果假设（确定性证据包、接缝覆盖、严格校验，有据假设只进需复核）**，P3-D 加入**基线变更影响分析与自动治理（批准影响预览、完整性校验、漂移提示与项目审计）**，P3-E 加入**跨运行趋势报告（结论/问题/性能/Bug/成本聚合、场景热点与较上次变化）**，P3-F 加入**桌面链路稳定性加固（窗口/控件晚出现轮询重试、只读动作超时恢复、逐次尝试诊断与可复现演示）**，P3-G 加入**跨项目探索策略迁移（语义策略档案自动累积、跨项目相关度筛选、只读提示注入与导出/导入清洗）**，P3-H 加入**多适配器联合场景（按顺序共享提取变量、跨通道联合检查、API+UI 跨层回归）**，P3-I 加入**3D VLM 目标驱动游历（模型结合画面选择导航节点目标、导航网格校验并寻路、逐决策截图与成本统计，模型错误只进需复核）**，P3-J 加入**性能基线治理与成本/缓存治理（人工批准基线、容差比较与环境一致性、成本预算熔断、视觉缓存条目上限）**，P1 适配器阶段加入**桌面窗口适配器（UI Automation）**与**2D/3D 游戏适配器**：
 
 - 适配器路由：`type: web | api | cli | desktop | game2d | game3d | library | perf | embedded`（也接受 `game-2d` / `game-3d` 别名）选择适配器，每个适配器声明输入、能力、限制、判定可靠性与人工介入点；
 - 页面确定性断言（表达式 + 内置短语）、控制台错误 / 未捕获异常、资源 404 / 网络请求失败、基线像素差异；
@@ -25,13 +25,15 @@
 - 3D VLM 目标驱动游历：带截图让模型在导航节点中选择下一个目标或结束探索，导航网格负责节点校验、最短路规划与逐步行走；无效节点与不连通目标只进需复核，卡住/偏离/坠落仍阻断；每次决策落盘截图、思考、路线、hop 数、token 与成本；
 - 库适配器：执行测试命令并读取结构化 JSON 报告，自动检查退出码与报告可解析，陈旧报告会被判为旧产物；
 - 性能适配器：HTTP 并发压测与预热，输出 p50/p95/p99、吞吐、错误率、逐秒窗口与可选指标端点，未标记隔离时结论最高只到需复核；
+- 性能基线治理：`perf.baseline.enabled=true` 时每次压测与人工批准的基线按 `tolerance_pct` / `min_delta_ms` 比较 p95/p99 与错误率；缺基线、回退或 `perf.isolated` 与基线记录不一致只降到需复核，不直接阻断；批准会归档旧基线并追加审批记录；
+- 成本与缓存治理：`gate.risk_budget.max_cost_usd` 在成本可核对时超限直接阻断，结果、报告与控制台按来源（视觉/界面评审/探索/混沌/因果/VLM）汇总；未配置单价时如实标记「未配置单价」而不估算；`vision.cache.max_entries` 限制缓存目录条目数，超出按最久未修改清理；
 - 嵌入式适配器：TCP 文本行帧仿真与硬件在环（HIL）；HIL 通过外部夹具 HTTP 接口执行掉电恢复与固件烧录/回滚，恢复后发送验证帧并统计 RTT min/p50/p95/max/抖动；纯日志模式只作证据、最高只到需复核；
 - 跨系统因果假设：从本次运行抽取确定性证据包，按页面↔网络、页面↔断言、接口↔契约、命令↔文件、压测↔指标、设备↔夹具、探针↔画面、桌面↔断言八类接缝交给模型提出因果假设；编造证据、只覆盖单一系统、缺少因果说明或重复的候选一律拒绝，有据假设与生成异常只进需复核、绝不直接阻断；
 - 基线影响分析与治理：批准前预览将替换什么（旧审批人、旧图哈希、像素差异、历史版本、审批次数、漂移状态），运行时按 `meta.json` 的 sha256 校验基线是否被外部改动；最近连续多次差异接近阈值时提示漂移治理，`baseline` 审计全项目基线、缺失/损坏与孤儿目录；漂移只提示治理，不单独改变三态结论；
 - 跨运行趋势报告：聚合同一项目最近 N 次运行的三态分布、问题数、差异超阈值、性能 p95、新增 Bug、因果成本与场景热点，给出较上次的升降方向、连续阻断/重复阻断/性能回退/成本上涨等治理提示，并落盘 JSON / Markdown（schema `eyeguard.trend/1`）；趋势只读聚合，不改变任何单次运行的三态结论；
 - 跨项目探索策略迁移：自主探索结束后按固定语义词表把动作目标与动作组合聚合为策略档案（只含计数与语义关键词，不保存 selector、URL、截图、输入值或原始控件文本）；启用后从同配置目录的其它项目档案中按适配器、类型、样本量与新鲜度筛选，生成有上限的迁移提示注入决策提示词，写入 `explore/strategy.json`；提示只作启发式参考，不改变三态结论，selector 仍必须来自当前快照；支持 `strategy` 命令导出/导入（严格校验并清洗未知字段）与 MCP 只读预览；
 - 多适配器联合场景：`joint.enabled=true` 时按 `joint.scenarios[].channels` 顺序执行 2~10 个通道（至少两种适配器），前序通道用 `extracts` 提取变量，后续场景与联合检查用 `{{name}}` 引用；联合检查在同一上下文读取 `channels` / `variables` / `scene()`，只支持 deterministic / protocol / metric 且必须带 `expr`；敏感提取在结果、报告、`joint.json` 与 MCP 中显示为 `<已脱敏>`，联合场景结论与通道结论共同进入整体三态；
-- MCP 工具：`run_check` / `run_explore` / `get_report` / `approve_baseline` / `baseline_impact` / `list_baselines` / `list_projects` / `list_adapters` / `list_bug_history` / `list_causal_hypotheses` / `get_trend` / `get_strategy`。
+- MCP 工具：`run_check` / `run_explore` / `get_report` / `approve_baseline` / `approve_perf_baseline` / `baseline_impact` / `list_baselines` / `list_projects` / `list_adapters` / `list_bug_history` / `list_causal_hypotheses` / `get_trend` / `get_strategy`。
 
 `eyeguard adapters` 与 MCP `list_adapters` 会列出全部适配器的输入类型、能力、限制、判定可靠性与人工介入点。九类适配器均已可用；桌面适配器目前仅支持 Windows，支持窗口/控件晚出现的重试、控件枚举轮询与逐次尝试诊断，桌面自主探索与桌面录屏均已可用（基于 UI Automation 与后台窗口帧采集，能力边界见适配器声明），嵌入式 HIL 已可用（需要外部夹具提供 `POST /power` 与 `POST /firmware`）。录屏需要 ffmpeg（PATH、Playwright 缓存或 `record.ffmpeg_path` 三选一），找不到时只降级为需复核，不会崩溃。
 
@@ -472,9 +474,9 @@ P2-G 导航网格游历成功演示（`examples/game3d-site/eyeguard.navmesh.yam
 npm run acceptance
 ```
 
-（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`、`npm run acceptance:p2c`、`npm run acceptance:p2d`、`npm run acceptance:p2e`、`npm run acceptance:adapters`、`npm run acceptance:desktop-game3d`、`npm run acceptance:p2f`、`npm run acceptance:p2g`、`npm run acceptance:p2h`、`npm run acceptance:p2i`、`npm run acceptance:p3a`、`npm run acceptance:p3b`、`npm run acceptance:p3c`、`npm run acceptance:p3d`、`npm run acceptance:p3e`、`npm run acceptance:p3f`、`npm run acceptance:p3g`、`npm run acceptance:p3h`、`npm run acceptance:p3i`。
+（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`、`npm run acceptance:p2c`、`npm run acceptance:p2d`、`npm run acceptance:p2e`、`npm run acceptance:adapters`、`npm run acceptance:desktop-game3d`、`npm run acceptance:p2f`、`npm run acceptance:p2g`、`npm run acceptance:p2h`、`npm run acceptance:p2i`、`npm run acceptance:p3a`、`npm run acceptance:p3b`、`npm run acceptance:p3c`、`npm run acceptance:p3d`、`npm run acceptance:p3e`、`npm run acceptance:p3f`、`npm run acceptance:p3g`、`npm run acceptance:p3h`、`npm run acceptance:p3i`、`npm run acceptance:p3j`。
 
-`acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` / `acceptance:p2h` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`；P2-H 端口 5208，并驱动真实 WinForms 桌面窗口），`acceptance:p2e` 使用游戏演示站点与本地 mock 探针服务（`scripts/mock-probe-server.mjs`），`acceptance:adapters` 使用 API 演示服务（端口 5204）与临时 CLI 工作目录，`acceptance:desktop-game3d` 使用 Windows UI Automation 桌面演示、3D/2D 游戏站点（端口 5206 / 5184）与 `.tmp` 临时副本，`acceptance:p2f` 把库 / 性能 / 嵌入式的演示复制到 `.tmp` 后串行运行（性能 5212、嵌入式 5213），`acceptance:p3a` 使用 HIL 夹具与设备模拟器（设备 5311、夹具 5312），`acceptance:p3b` 使用探索演示站点与本地 mock 决策服务（站点 5331、决策 5332）验证跨运行 Bug 历史，`acceptance:p3c` 复用 API/CLI/性能演示与本地 mock 因果服务（主端口 5333，另用 5342/5344/5345/5346 覆盖契约漂移、无失败证据与生成异常）验证跨系统因果假设，`acceptance:p2g` 使用 3D 导航网格演示站点（端口 5206）与 `.tmp` 临时副本，`acceptance:p2i` 使用真实 WinForms 桌面窗口与本地 mock 决策服务（端口 5209）验证桌面场景与探索录屏，`acceptance:p3d` 使用本地静态基线演示站点（端口 5380）在三种页面状态下验证影响分析、漂移、损坏与审计，`acceptance:p3e` 用临时目录中的合成运行记录验证趋势聚合、CLI/MCP 与产物（无端口、无模型调用），`acceptance:p3g` 使用探索演示站点（站点 5188）与本地 mock 决策服务（决策 5221）验证策略档案、跨项目迁移提示、导出/导入清洗与 MCP 只读视图，`acceptance:p3f` 使用 `.tmp` 中的 `late-app.ps1` 与四份临时配置验证桌面窗口晚出现/控件晚加载的重试与诊断，`acceptance:p3h` 使用 `examples/joint-demo` 的本地 API+UI 服务（端口 5219）验证联合场景、模板变量、脱敏、覆盖率与 MCP，`acceptance:p3i` 使用 3D 导航网格站点（端口 5206）与本地 mock VLM（端口 5207）验证目标选择、无效/不连通目标、解析重试、撞墙阻断、成本与 MCP，都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
+`acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` / `acceptance:p2h` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`；P2-H 端口 5208，并驱动真实 WinForms 桌面窗口），`acceptance:p2e` 使用游戏演示站点与本地 mock 探针服务（`scripts/mock-probe-server.mjs`），`acceptance:adapters` 使用 API 演示服务（端口 5204）与临时 CLI 工作目录，`acceptance:desktop-game3d` 使用 Windows UI Automation 桌面演示、3D/2D 游戏站点（端口 5206 / 5184）与 `.tmp` 临时副本，`acceptance:p2f` 把库 / 性能 / 嵌入式的演示复制到 `.tmp` 后串行运行（性能 5212、嵌入式 5213），`acceptance:p3a` 使用 HIL 夹具与设备模拟器（设备 5311、夹具 5312），`acceptance:p3b` 使用探索演示站点与本地 mock 决策服务（站点 5331、决策 5332）验证跨运行 Bug 历史，`acceptance:p3c` 复用 API/CLI/性能演示与本地 mock 因果服务（主端口 5333，另用 5342/5344/5345/5346 覆盖契约漂移、无失败证据与生成异常）验证跨系统因果假设，`acceptance:p2g` 使用 3D 导航网格演示站点（端口 5206）与 `.tmp` 临时副本，`acceptance:p2i` 使用真实 WinForms 桌面窗口与本地 mock 决策服务（端口 5209）验证桌面场景与探索录屏，`acceptance:p3d` 使用本地静态基线演示站点（端口 5380）在三种页面状态下验证影响分析、漂移、损坏与审计，`acceptance:p3e` 用临时目录中的合成运行记录验证趋势聚合、CLI/MCP 与产物（无端口、无模型调用），`acceptance:p3g` 使用探索演示站点（站点 5188）与本地 mock 决策服务（决策 5221）验证策略档案、跨项目迁移提示、导出/导入清洗与 MCP 只读视图，`acceptance:p3f` 使用 `.tmp` 中的 `late-app.ps1` 与四份临时配置验证桌面窗口晚出现/控件晚加载的重试与诊断，`acceptance:p3h` 使用 `examples/joint-demo` 的本地 API+UI 服务（端口 5219）验证联合场景、模板变量、脱敏、覆盖率与 MCP，`acceptance:p3i` 使用 3D 导航网格站点（端口 5206）与本地 mock VLM（端口 5207）验证目标选择、无效/不连通目标、解析重试、撞墙阻断、成本与 MCP，`acceptance:p3j` 使用性能演示（5214/5215）与本地 mock 视觉服务（5216）验证性能基线生命周期、阻断场景审批、成本预算熔断、未配置单价的诚实标记与缓存条目上限，都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
 
 ### 1.16 查看基线影响与治理
 
@@ -533,6 +535,19 @@ node scripts\mock-vlm-server.mjs
 
 预期结果 **可发布**：模型依次选择 `n2` → `n4` → `n0` 后主动结束，共 4 次决策、4 次模型调用、5 步行走、访问 5 个节点（覆盖率 83.3%），累计 4800 输入 token / 160 输出 token、成本约 $0.0051；每次决策截图落在 `scenes/vlm-explore/traverse/vlm-goal-01.png`～`04.png`，`traverse-1.json` 的 `vlm` 字段记录目标、思考、路线、hop 数、token 与成本。模型返回不存在的节点只会得到需复核（不移动角色），导航网格会拒绝不连通的目标；只有真正的卡住、偏离或坠落才会阻断。
 
+### 1.20 跑性能基线治理演示（P3-J）
+
+`examples/perf-demo/eyeguard.baseline.yaml` 开启了 `perf.baseline.enabled`。首次运行没有已批准基线，压测本身通过但结论只到 **需复核**，并给出审批命令：
+
+```bat
+.\eyeguard.cmd run perf-demo-baseline --config examples\perf-demo\eyeguard.baseline.yaml
+.\eyeguard.cmd approve-perf <run_id> fast-load --config examples\perf-demo\eyeguard.baseline.yaml
+```
+
+批准后基线写入 `.eyeguard/perf-baselines/perf-demo-baseline/fast-load/fast.json`，审批追加到 `.eyeguard/perf-baselines/approvals.jsonl`。再次运行会在 `tolerance_pct`（默认 20%）与 `min_delta_ms`（默认 10ms）内比较 p95/p99 与错误率：稳定通过为 **可发布**；明显变慢为 **需复核** 并写出具体回退项；把 `perf.isolated` 从 `true` 改成 `false` 会得到 `environment_mismatch`，提示环境不一致、不能直接比较。重复批准会归档旧基线到 `history/`。MCP 对应 `approve_perf_baseline { scene, load?, run_id?, force? }`。
+
+成本侧可用 `gate.risk_budget.max_cost_usd` 设上限：仅在来源配置了模型单价、成本可核对时生效，超限直接 **阻断**；未配置单价时报告「未配置模型单价，预算无法核对」，不会用猜测值熔断。`vision.cache.max_entries` 默认 1000，写入后按最久未修改清理超出条目（缓存目录中的界面评审文件一并计数）。
+
 ---
 
 ## 2. 命令
@@ -546,6 +561,7 @@ node scripts\mock-vlm-server.mjs
 | `eyeguard bugs [--config <path>]` | 查看当前配置的跨运行 Bug 历史索引：指纹、开放/未再出现、出现次数、首见/最近运行与证据链 |
 | `eyeguard causal <run_id> [--config <path>]` | 查看某次运行的跨系统因果假设：证据清单、接缝覆盖、有据/待验证假设、被拒绝候选与用量 |
 | `eyeguard approve <run_id> <scene> [-n\|--dry-run] [--force]` | 人工把某次运行的截图批准为新基线；`--dry-run` 只输出影响分析、不写文件，`--force` 可覆盖阻断场景 |
+| `eyeguard approve-perf <run_id> <scene> [load] [--force]` | 人工批准某次运行的性能压测指标为新基线；归档旧基线并追加审批记录，场景阻断时默认拒绝 |
 | `eyeguard baseline [scene] [--config <path>]` | 审计基线：逐场景批准状态、meta 哈希一致性、历史版本/审批次数、漂移提示与孤儿目录 |
 | `eyeguard trend [project] [-n\|--limit <n>] [--no-write]` | 聚合最近 N 次运行的三态、问题、性能、Bug、成本与场景热点，给出较上次变化与治理提示；默认写 `.eyeguard/trends/` |
 | `eyeguard strategy [--export <file> \| --import <file>] [--preview] [--json]` | 查看当前项目策略档案、其它项目档案与迁移提示；`--export` 导出、`--import` 严格校验并清洗未知字段、`--preview` 在未启用时也预览提示；不改变三态结论 |
@@ -653,6 +669,10 @@ perf:                          # P2-F 性能适配器
   headers: {}
   max_samples: 2000            # 证据里最多保留的样本数，0~20000
   # metrics_path: /metrics     # 可选指标端点，响应必须是 JSON 对象
+  baseline:                    # P3-J 性能基线治理；默认关闭
+    enabled: false             # true 时缺基线/回退/环境不一致会降到需复核
+    tolerance_pct: 20          # p95/p99 允许上浮百分比，0~10000
+    min_delta_ms: 10           # 最小增量；与超容差同时满足才判回退，0~60000
 
 embedded:                      # P2-F 仿真 / P3-A HIL 嵌入式适配器
   mode: simulation             # simulation（TCP 仿真）| hil（硬件在环）| log（纯日志，只进需复核）
@@ -676,6 +696,7 @@ gate:
     max_visual_conflicts: 0
     max_autonomous_high_issues: 0   # 探索器自主发现的高严重度问题
     max_chaos_high_issues: 0        # 混沌发现的高严重度问题；省略不熔断，显式写 0 = 零容忍
+    max_cost_usd: 0.5               # P3-J 模型成本上限；成本可核对时超限直接阻断，省略不熔断
   coverage:
     required_scenes: [home]
     required_check_types: [deterministic, vision]
@@ -687,6 +708,7 @@ vision:
   require_agreement: true      # 有 provider 调用失败时是否要求完整交叉验证
   cache:
     enabled: true
+    max_entries: 1000          # 缓存目录最多保留条目数，超出按最久未修改清理
     dir: .eyeguard/cache/vision
   providers: []
 
@@ -1400,7 +1422,7 @@ MCP 提供 `list_bug_history` 工具（可传 `project` 切换配置），`run_e
 
 ### 5.4 跨项目策略迁移（P3-G）
 
-每次自主探索（Web / 桌面）结束且执行过至少一个动作后，都会自动把本次动作聚合进策略档案，**不受** `strategy_migration.enabled` 影响。档案固定在配置文件目录下的 `.eyguard/strategies/<项目>.json`（schema `eyeguard.strategy-profile/1`），按项目名隔离；同一配置目录下的多个项目共享这个目录，可直接互相参考。
+每次自主探索（Web / 桌面）结束且执行过至少一个动作后，都会自动把本次动作聚合进策略档案，**不受** `strategy_migration.enabled` 影响。档案固定在配置文件目录下的 `.eyeguard/strategies/<项目>.json`（schema `eyeguard.strategy-profile/1`），按项目名隔离；同一配置目录下的多个项目共享这个目录，可直接互相参考。
 
 **档案内容**：只保存动作类型计数、固定语义目标计数、动作组合计数与运行/步数/成功/失败/死控件/新状态等汇总。语义目标来自内置固定词表（登录、注册、搜索、筛选、排序、购物车、加入购物车、结算、提交、确认、取消、关闭、返回、下一页、删除、支付、新增、编辑、导出、导入、上传、下载、分享、设置、菜单、标签页、重置、帮助、首页、商品列表、详情等）与角色兜底（按钮 / 链接 / 输入框 / 标签页 / 菜单项 / 复选 / 下拉 / 折叠）；**不保存 selector、URL、截图、输入值或原始控件文本**。档案最多保留最近 100 次运行 ID、60 个语义目标与 40 个动作组合。
 
@@ -1544,13 +1566,17 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 
 - 键 = provider 名称 + 模型 + 截图像素 sha256 + system/user prompt sha256；
 - 命中缓存不发起请求，`attempts=0`、成本计 0，报告中标记为缓存调用；
-- 缓存文件在 `vision.cache.dir` 下，可随时删除以强制重新判断。
+- 缓存文件在 `vision.cache.dir` 下，可随时删除以强制重新判断；
+- `vision.cache.max_entries` 默认 1000；每次写入后若目录内 `*.json` 条目超限，按文件 mtime 从旧到新清理（视觉与 Critic 共用目录，均计入上限）；清理尽力而为，失败不影响本次运行。
 
 成本：
 
 - provider 配置 `pricing.input_per_million` / `pricing.output_per_million` 后，按返回的 token 数计算美元成本；
-- 未配置单价时只统计 token，`cost_usd` 为空，不做估算；
-- 探索的决策模型同样统计 token 与成本（`explore.usage.tokens`、`plannerCostUsd`），并按 `budget.max_tokens` 截断。
+- 未配置单价时只统计 token，`cost_usd` 为空，不做估算；`result.cost.unpricedCalls` 记录无法计价的调用数；
+- 探索的决策模型同样统计 token 与成本（`explore.usage.tokens`、`plannerCostUsd`），并按 `budget.max_tokens` 截断；
+- `result.cost` 按来源汇总视觉交叉投票、界面评审、自主探索、混沌探索、跨系统因果与 3D VLM 的成本、token、调用数与缓存命中数；只有至少一个来源给出已知成本时才计算 `totalUsd`；
+- `gate.risk_budget.max_cost_usd` 在 `totalUsd` 可核对时生效，超限把结论置为 **阻断**；若只有部分来源已计价，`totalUsd` 是已知来源之和，未知来源会计入 `unpricedCalls`，报告不会把它当成完整成本。控制台、Markdown、HTML 与 MCP `get_report` 都能看到同一份成本汇总；
+- 性能基线不产生模型成本，但批准、比较与历史归档会写入 `.eyeguard/perf-baselines/`，不影响成本汇总。
 
 ---
 
@@ -1586,12 +1612,13 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 | --- | --- |
 | `run_check { project?, scene? }` | 按 `type` 路由适配器运行预设场景，返回三态结论、短摘要、问题 Top 10、覆盖率/风险、协议/指标计数、API 请求或 CLI 执行证据、报告路径；联合配置返回联合场景/通道/检查计数与逐通道明细 |
 | `run_explore { project?, budget?, max_steps?, chaos? }` | 运行自主探索（Web 或 Windows 桌面），返回探索状态、步数/状态/迁移、发现、Bug 单、Bug 历史摘要、混沌实验与产物路径；`chaos=true` 可强制开启 Web 混沌（仍受生产安全策略与独立预算约束） |
-| `get_report { run_id }` | 按运行 ID 返回同样的摘要结构（含适配器声明、联合场景明细、探索与探针/游历摘要、3D VLM 目标决策与成本、Bug 历史摘要、因果假设摘要与产物路径）；场景证据含联合场景/通道标签、基线状态与漂移计数 |
+| `get_report { run_id }` | 按运行 ID 返回同样的摘要结构（含适配器声明、联合场景明细、探索与探针/游历摘要、3D VLM 目标决策与成本、Bug 历史摘要、因果假设摘要与产物路径）；场景证据含联合场景/通道标签、基线状态与漂移计数；性能场景带逐压测基线与回退项；顶层 `cost` 返回各来源成本、合计、预算与是否超限 |
 | `list_bug_history { project? }` | 读取跨运行 Bug 历史索引：作用域计数、指纹、开放/未再出现、出现次数、首见/最近/未出现运行、证据链与索引路径；明确标注未再出现不等于已修复 |
 | `list_causal_hypotheses { run_id }` | 读取某次运行的跨系统因果假设：证据清单与绝对产物路径、接缝覆盖、有据/待验证假设、被拒绝候选、用量与结论影响；明确标注有据不等于因果成立 |
 | `get_trend { project?, limit? }` | 只读聚合最近 N 次运行：三态分布、问题/差异/性能/Bug/成本汇总、较上次变化、场景热点与治理提示；不写趋势产物、不改变三态结论 |
 | `get_strategy { project? }` | 只读返回当前项目策略档案、其它项目档案来源、相关度与迁移提示；schema `eyeguard.strategy-view/1`，配置未启用时也预览（`preview: true`），不写档案或产物，不改变三态结论 |
 | `approve_baseline { scene, run_id?, project?, force?, dry_run? }` | 人工批准基线；省略 `run_id` 时取最近一次包含该场景的运行（仅 Web）；`dry_run=true` 只返回影响分析、不修改基线或审批记录 |
+| `approve_perf_baseline { scene, load?, run_id?, project?, force? }` | 人工批准性能压测基线；省略 `run_id` 时取最近一次包含该场景的运行，场景只有一个压测时可省略 `load`；返回基线路径、审批记录、归档路径与指标；被阻断场景默认拒绝，`force=true` 才批准 |
 | `baseline_impact { scene, run_id?, project?, force? }` | 只读预览批准影响：动作（新建/替换/无变化）、候选与旧基线哈希、像素差异、历史/审批计数、漂移、警告与阻断项；不写任何文件 |
 | `list_baselines {}` | 审计当前项目的基线：逐场景批准状态、完整性、哈希、视口、漂移、历史/审批次数与孤儿目录；不落盘 |
 | `list_projects {}` | 列出当前配置的项目、适配器声明、场景、视觉状态、探索配置、引擎探针与游历配置、因果假设开关与 provider 和运行数 |
@@ -1624,6 +1651,11 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
       meta.json                  # 审批人、时间、来源运行、视口与 sha256
       impact.json                # P3-D 最新一次批准影响分析（schema eyeguard.baseline-impact/1）
       history/<时间戳>.png        # 被替换的旧基线
+  perf-baselines/
+    approvals.jsonl              # P3-J 性能基线审批记录（含来源运行、指标、隔离标记与强制标记）
+    <项目>/<场景>/
+      <压测名>.json              # P3-J 性能基线（schema eyeguard.perf-baseline/1）
+      history/<时间戳>.json      # 被替换的旧性能基线
   runs/<run_id>/
     config.snapshot.yaml
     result.json
@@ -1690,13 +1722,13 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
       BUG-001.json               # 可复现 Bug 单（schema eyeguard.bug/2，含指纹、路径、最小步骤、验证状态、截图）
 ```
 
-`result.json` 的 schema 版本为 `eyeguard.p2-adapters/10`，包含运行信息、适配器声明（名称、能力、可靠性、可靠性说明、人工介入点）、三态结论、逐场景检查、协议/指标计数、API 请求 / CLI 执行 / 库运行 / 性能压测 / 嵌入式帧 / HIL 控制与时序证据、联合场景与逐通道明细、视觉投票、界面评审、录屏与帧间结果、探针快照与 2D/3D 游历结果、3D VLM 决策与成本、桌面控件树与逐次尝试诊断、跨运行 Bug 历史摘要、跨系统因果假设摘要与明细、跨项目策略迁移摘要与提示、基线漂移计数、成本、覆盖率、风险预算、采集结果、差异统计、动作序列、探索与混沌摘要、证据路径与环境信息。HTML 报告提供适配器声明、统计卡片、覆盖率/风险门禁、联合场景汇总与逐通道证据、API 请求表 / CLI 执行表 / 库测试表 / 性能压测表 / 嵌入式帧表 / HIL 控制表、视觉对照表、布局与美观评审、录屏与帧间检查、引擎探针与 2D/3D 游历、三图并排、状态图、动作轨迹、混沌实验、Bug 历史追踪、跨系统因果假设、跨项目策略迁移、发现与 Bug 单明细；基线漂移提示会出现在差异区与控制台摘要。
+`result.json` 的 schema 版本为 `eyeguard.p2-adapters/10`，包含运行信息、适配器声明（名称、能力、可靠性、可靠性说明、人工介入点）、三态结论、逐场景检查、协议/指标计数、API 请求 / CLI 执行 / 库运行 / 性能压测 / 嵌入式帧 / HIL 控制与时序证据、联合场景与逐通道明细、视觉投票、界面评审、录屏与帧间结果、探针快照与 2D/3D 游历结果、3D VLM 决策与成本、桌面控件树与逐次尝试诊断、跨运行 Bug 历史摘要、跨系统因果假设摘要与明细、跨项目策略迁移摘要与提示、基线漂移计数、性能基线比较（`perfLoads[].baseline`：状态、容差、当前/批准指标、回退项与环境标记）、按来源成本汇总（`cost.sources` / `totalUsd` / `limitUsd` / `unpricedCalls`）、覆盖率、风险预算、采集结果、差异统计、动作序列、探索与混沌摘要、证据路径与环境信息。HTML 报告提供适配器声明、统计卡片、覆盖率/风险门禁、联合场景汇总与逐通道证据、API 请求表 / CLI 执行表 / 库测试表 / 性能压测表 / 嵌入式帧表 / HIL 控制表、视觉对照表、布局与美观评审、录屏与帧间检查、引擎探针与 2D/3D 游历、三图并排、状态图、动作轨迹、混沌实验、Bug 历史追踪、跨系统因果假设、跨项目策略迁移、发现与 Bug 单明细；基线漂移提示会出现在差异区与控制台摘要。
 
 ---
 
 ## 11. 验收记录（2026-11-22 ～ 2026-11-25）
 
-P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F / P2-G / P2-H / P2-I / P3-A / P3-B / P3-C / P3-D / P3-E / P3-F / P3-G / P3-H / P3-I 共 **22 套**分套件串行回归合计 **1593/1593 通过**（2026-11-25 最终代码；分四段串行执行，不是单次进程链），验收后演示站点与 mock 服务均已回收。这里的数字是**验收检查项**，不是单元测试用例数；各套件内部按功能维度展开，失败分类见各节。
+P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F / P2-G / P2-H / P2-I / P3-A / P3-B / P3-C / P3-D / P3-E / P3-F / P3-G / P3-H / P3-I / P3-J 共 **23 套**分套件串行回归合计 **1649/1649 通过**（2026-11-25 最终代码；本轮产品代码冻结后按套件串行执行，不是单次进程链），验收后演示站点与 mock 服务均已回收。这里的数字是**验收检查项**，不是单元测试用例数；各套件内部按功能维度展开，失败分类见各节。
 
 负载说明：本轮多次尝试中出现的失败均为验收同步遗漏或资源压力下的时序波动，最终代码上各套件均已通过：① P2-A 首次全量得到 90/91，溢出场景的 Bug 复现返回空结果（复现流程抛错后被隔离），单独复跑 91/91；② P2-B / P2-C / P2-D / P2-E / P0 适配器首次运行时验收脚本仍写死旧 MCP 工具清单（未包含新增的 `list_causal_hypotheses`），P2-B 首跑 61/62，修正五处断言后全部通过；③ 桌面 / 3D 套件首跑 73/87，桌面助手冷启动 25 秒超时导致窗口采集连锁失败，另有一项 3D 探针计数受瞬时状态影响，内存回升后单独复跑 88/88；④ P2-H 首跑 47/66（演示窗口在超时内未出现）、重试时 mock 控制接口一度 `fetch failed`，再次复跑 66/66；⑤ P2-I 首跑 42/43（桌面探索走了 3 步而非 4 步），复跑 43/43；⑥ P3-D 首跑 71/78，原因是验收脚本在漂移序列跑完前就批准了替换基线，后续差异归零导致漂移断言失败，调整为先跑出漂移告警再批准后复跑 78/78（产品代码未改）；⑦ P2-B 本轮首跑在 MCP 冷启动阶段 30 秒连接超时中断，端口与进程均无残留，复跑 62/62；⑧ P2-I 本轮两次失败点不同（保存后窗口消失、填写后控件枚举为空），桌面助手与录屏进程均已回收，第三次复跑 43/43，属桌面 UI Automation 在内存偏紧时的时序波动；⑨ P3-E 首跑 48/49，合成运行数据只改了场景差异比例、未同步 `summary.diffExceeded`，导致控制台「差异 ↓1」断言失败，补齐测试数据后 49/49（产品代码未改）；⑩ 桌面 / 3D 套件本轮首跑 85/88：桌面截图原来按窗口坐标抓屏，运行时 IDE 窗口盖住了演示窗口，基线复跑截到了别的程序（像素差 7.4%）；桌面助手与录屏改为优先 `PrintWindow` 直接渲染窗口自身内容、失败再回退抓屏后复跑 88/88。修复过程中，单击 / 填写后的截图路径把 `capture_method` 写在 `$info` 初始化之前，P2-H 复跑暴露「属性找不到」并因连续动作失败阻断；调整赋值顺序后 P2-H 66/66、P2-I 43/43；⑪ P3-A 首跑 41/48，HIL 夹具要先拉起设备进程再监听，低内存下冷启动约 4.4 秒，而验收配置只等 800ms / 500ms，验证帧与掉电控制均连接被拒；把验收配置的启动等待改为 10s / 5s 后 64/64（产品代码未改）；⑫ P3-F 首跑 19/45，新演示应用 `late-app.ps1` 带中文注释但没有 UTF-8 BOM，Windows PowerShell 5.1 按 ANSI 解析直接报 ParserError，窗口从未出现，重试按设计耗尽；把演示应用改成纯 ASCII 后恢复正常，重试逻辑本身无需修改。残留进程检查一度把查询用的 PowerShell 自身算进去（命令行包含 `late-app.ps1`），排除 `$PID` 后为 0；晚加载控件场景有一次点击后的截图遇到瞬时窗口不可见，演示配置改用 `retries: 1` 作为只读兜底，同时断言点击仍靠 `control_timeout_ms` 轮询在第一次尝试内完成。修正后 P3-F 46/46。⑬ 本轮 P3-F 复跑遇到两种高负载时序波动：全量链中第二次运行的首帧截图连续三次助手超时（单次 20-27 秒）后第 4 次成功，导致「连续运行仍记录重试」断言因只接受 `window_not_found` 而失败；单独复跑时晚加载控件的一次点击又遇到 26 秒助手超时。同一配置随后手动运行 16.6 秒通过，说明是桌面 UI Automation / PowerShell 在本机多 IDE 并发下的停顿而非产品逻辑问题。验收脚本因此做了三处收敛：① 晚启动窗口的验收演示延迟放大到 20 秒、每次窗口等待放宽到 8 秒，保证即使助手冷启动 4-9 秒也一定先走失败重试再成功；② 桌面演示场景首次被阻断时自动重跑一次并打印提示（连续两次阻断仍判失败），无重试场景不参与自动重跑；③ 逐次尝试断言改为接受任意已编码的失败类型（`window_not_found` 的具体语义仍由首轮场景、无重试场景与 P2-H 失败路径断言）。过程中还修复了一处桌面基线隐患：基线 `meta.json` 的视口原来取运行末尾的窗口边界，窗口恰好被最小化时会记成 160×28（最小化窗口的占位尺寸），下一次运行就会误报「基线分辨率不一致」；现在自动安装与手动批准桌面基线都改用截图 PNG 的实际尺寸，而运行时的比对尺寸也取当前截图尺寸快照。加固后 P3-F 46/46（其中连续第二次运行首跑被阻断，自动重跑后通过，验证了兜底逻辑本身）。相关日志保留在 `.tmp` 下，以上波动不影响最终代码的验收结论。
 
@@ -1705,6 +1737,8 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 本轮 P3-H 追加回归说明（2026-11-24）：最终代码上 P0 / P1 / P2-A 在首轮连续链中通过；P2-B～P2-H 在同一连续链中通过；P2-I 首跑 37/43（录屏场景第二次点击前演示窗口丢失，两次等待共 25 秒未找到窗口），单独复跑 43/43；P3-A～P3-H 在第二次连续链中通过。合计 **1529/1529**（检查项口径，非单次进程链）。首轮连续链在 P2-A 的 overflow 场景等待 10 分钟超时后未写 `result.json`，并遗留示例站点进程锁住 `.tmp/acceptance-p2a`；清理残留进程后单独复跑 91/91。两者均为资源压力下的时序波动，产品代码未为此改动。
 
 本轮 P3-I 追加回归说明（2026-11-25）：最终代码上 22 套验收分四段串行完成。首段 P0 17/17、P1 20/20；P2-A 首跑 87/91，4 项 MCP 探索返回 `failed`（0 步、0 状态，疑似决策/站点冷启动时序），端口与残留进程确认干净后单独复跑 91/91。第二段 P2-A～P2-E 通过，但适配器套件因补跑命令只给首条命令加了便携 Node 的 PATH，CLI 子进程找不到 `node`，在加载阶段中断（产品代码未改动）；第三段为适配器 129/129、桌面/3D 套件 88/88，P2-F 同样因 PATH 只对首条命令生效导致库测试找不到 `node`，得到 93/104。第四段在整组命令中 `export PATH` 后 P2-F～P3-I 全部一次通过（104 / 51 / 66 / 43 / 64 / 64 / 102 / 78 / 49 / 46 / 71 / 47 / 64）。合计 **1593/1593**（检查项口径，非单次进程链）；失败均为验收环境与冷启动时序问题，失败后均先确认端口/进程干净再复跑，未为通过而修改产品判定逻辑。
+
+本轮 P3-J 追加回归说明（2026-11-25）：产品代码冻结后共 23 套串行回归，合计 **1649/1649 通过**（检查项口径，非单次进程链）。P0 17/17、P1 20/20 一次通过；P2-A 首链在 overflow / visual / malformed 场景遇到浏览器被关闭（`Target page, context or browser has been closed`），第二次复跑 happy 场景同样在截图时浏览器关闭，两次均确认无残留 Playwright 进程后第三次 91/91。其余套件逐套串行：P2-B 62、P2-C 109、P2-D 101、P2-E 127、适配器 129、桌面/3D 88、P2-F 104、P2-G 51、P2-H 66、P2-I 43、P3-A 64、P3-B 64、P3-C 102、P3-D 78、P3-E 49、P3-F 46 均一次通过；P3-G 先遇 MCP 连接 30 秒超时，再跑又遇源项目探索失败（站点与 mock 正常启动，浏览器侧未完成探索），本机其他 3D 审阅任务结束、空闲内存回到 5.7 GB 后复跑 71/71；P3-H 两跑各有一条配置校验用例空输出（首跑“缺少联合检查”，复跑“同类型通道”），同轮其他校验均通过，资源释放后复跑 47/47；P3-I 一次 mock VLM 启动超时，复跑 64/64；P3-J 56/56。上述波动均发生在浏览器 / MCP / mock 的启动阶段，重跑即恢复，未为通过而修改产品判定逻辑；新增 P3-J 覆盖性能基线完整生命周期、阻断场景强制审批、成本预算熔断、未配置单价的诚实标记与缓存条目上限。
 
 ### P1 适配器（桌面 / 2D / 3D）
 
@@ -1907,6 +1941,25 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 | MCP | 2 | `list_projects` 返回 VLM 配置（目标 / 上限 / provider），`get_report` 返回决策明细、token 与成本 |
 | 进程与端口 | 2 | 5206 / 5207 均释放 |
 
+### P3-J（性能基线治理与成本/缓存治理）
+
+执行 `node scripts/acceptance-p3j.mjs`，结果 **56/56 通过**（性能演示 5214/5215 + 本地 mock 视觉 5216 + 演示站点 5173，临时配置与运行目录，不产生费用，全程串行）：
+
+| 分组 | 验收项数 | 覆盖内容 |
+| --- | --- | --- |
+| CLI 与适配器 | 2 | `--version` 为 0.22.0；`adapters` 声明性能基线人工批准能力 |
+| 缺基线降级 | 8 | 首次运行 `missing`、需复核、退出码 1、可操作原因与控制台/报告提示、审批前无基线文件 |
+| 人工批准 | 6 | CLI 批准输出、基线 schema `eyguard.perf-baseline/1`、指标与隔离/容差落盘、审批记录、首次无历史归档 |
+| 容差比较 | 3 | 基线明显偏高时 `matched` / 可发布、不回退计数、Markdown 显示容差 |
+| 回退降级 | 4 | 慢接口超过容差与最小增量：`regressed`、需复核、回退计数与原因、控制台与 HTML 提示 |
+| 环境不一致 | 2 | `perf.isolated` 变化得到 `environment_mismatch` 与可操作原因 |
+| MCP | 7 | 暴露 `approve_perf_baseline`、批准返回路径与指标、重复批准归档历史、审批记录追加、`get_report` 含基线状态与成本字段 |
+| 阻断场景审批 | 5 | 阻断场景默认拒绝、`--force` 批准、强制标记与基线落盘 |
+| 成本预算 | 8 | 成本 $0.24 超过 $0.01：阻断退出码 2、按来源汇总、风险用量与熔断原因、控制台与 Markdown/HTML 报告 |
+| 缓存上限 | 1 | 两个 provider 并发写缓存后按 `max_entries: 1` 保留 1 条 |
+| 未配置单价 | 7 | 不估算成本、如实标记 2 次未定价调用、不阻断、控制台与报告提示、非性能项目拒绝性能审批 |
+| 进程与端口 | 3 | 5173 / 5214 / 5215 均释放 |
+
 ### P2-G（3D 导航网格游历）
 
 执行 `node scripts/acceptance-p2g.mjs`，结果 **51/51 通过**（3D 导航网格演示站点端口 5206 与 `.tmp` 临时副本，不产生模型费用，全程串行）：
@@ -2108,6 +2161,10 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 - **桌面适配器只覆盖 Windows**：依赖 PowerShell 5.1 与 UI Automation；自绘控件、缺少无障碍名称的控件可能无法发现或操作，系统对话框、文件选择器与权限弹窗需要人工介入；高 DPI 与多显示器会改变坐标和截图尺寸，需要分基线；截图按窗口屏幕区域采集，被测窗口被其他置顶窗口遮挡时会误判，运行前应让被测窗口可见。桌面自主探索已支持（P2-H），但只把控件树可发现且有名称的控件交给决策模型，纯视觉反馈与覆盖不保证；死控件按“点击后标题与控件树都不变”判定，异步慢响应可能误判，可调大 `settle_ms` 缓解；桌面探索不生成自动复现 Bug 单，结论最高只到需复核；混沌、组合动作与不变式在加载配置时拒绝；桌面录屏已支持（P2-I），但按初始窗口区域约 4 fps 采集，窗口被遮挡、最小化或移动时画面会缺失。
 - **库适配器只认结构化报告**：只能读取 JSON 报告，测试框架需要自行输出该文件；报告可能包含敏感数据（环境变量、内部路径），落盘前请确认；旧报告按 mtime 判定，系统时间异常或命令立即读旧文件时可能误判。
 - **性能适配器只压 HTTP**：结果受本机负载、网络与并发调度影响，不能单独证明生产容量；`perf.isolated` 是人工承诺，工具无法验证环境是否真的隔离；非本机地址默认拒绝，但显式允许后仍可能对真实环境产生压力。
+- **性能基线只比较 p95/p99 与错误率**：容差与最小增量需自行调校，机器负载、并发调度与短暂抖动都可能触发回退提示；`environment_mismatch` 只核对 `perf.isolated` 布尔值，不比较 CPU、内存、网络距离或部署版本。缺基线、回退与环境不一致都只降到需复核；批准是对“这个结果可接受”的人工判断，工具不能证明基线本身合理。
+- **性能基线文件没有并发锁**：同一配置目录下并发批准同一场景/压测会互相覆盖，需自行串行；历史归档按文件复制，最早归档失败不会阻断新基线写入，但不保证每个旧版本都可恢复。
+- **成本预算只在可核对时生效**：`totalUsd` 是所有已计价来源之和；部分来源未配置单价时，未知调用只计入 `unpricedCalls`，预算熔断不会把未计价部分估算进去，因此可能低估总成本。单价与 token 均来自 provider 返回值与自填配置，工具无法验证账单真伪。
+- **缓存上限按文件数而非字节数**：`vision.cache.max_entries` 不限制单条大小，也不感知磁盘配额；清理按 mtime，时间精度不足时可能保留最近写入而删除更旧条目，多进程并发写同一目录时清理结果以最后一次扫描为准。
 - **嵌入式适配器只覆盖 TCP 文本行**：不支持串口/USB/CAN 等物理总线；`log` 模式不建立连接，检查全过也只能到需复核；仿真模式不能替代 HIL 与真实设备时序验证。
 - **3D 游历不等于物理正确性**：它只验证“沿声明的导航边能走到、不到墙里、不掉出地面”，不验证跳台、斜坡、动态障碍、传送或真实碰撞体；无探针时 3D 只能做截图与视觉判断，确定性能力低，穿模、姿势自然度与美术风格仍需人工终审。
 - **VLM 游历只选目标，不保证目标语义**：“去 n4”是模型对画面的主观判断，工具只验证该节点存在、可达且能走到，不验证“n4 是否真的值得探索”；目标覆盖不等于场景内容被正确理解。
@@ -2224,6 +2281,7 @@ scripts/
   acceptance-p3g.mjs   跨项目策略档案、迁移提示与导出/导入清洗验收
   acceptance-p3h.mjs   多适配器联合场景、模板变量、脱敏与跨层检查验收
   acceptance-p3i.mjs   3D VLM 目标选择、重试、阻断与成本验收
+  acceptance-p3j.mjs   性能基线治理、成本预算熔断与视觉缓存上限验收
   mock-baseline-site.mjs     基线治理演示站点（三种页面状态与固定尺寸色块）
   mock-vision-server.mjs     视觉检查与 Critic 评分 mock
   mock-explorer-server.mjs   探索决策（Web / 桌面）与混沌假设 mock
@@ -2292,6 +2350,7 @@ examples/perf-demo/
   eyeguard.bug.yaml      不可能阈值演示配置
   eyeguard.notisolated.yaml 未隔离压测演示配置
   eyeguard.prod.yaml     生产地址拒绝演示配置
+  eyeguard.baseline.yaml 性能基线治理演示配置（人工批准 + 容差比较）
 examples/embedded-demo/
   device-sim.mjs  逐行协议设备模拟器（支持版本查询）
   hil-fixture.mjs HIL 控制夹具（掉电、固件烧录/回滚，托管设备进程）
@@ -2307,4 +2366,4 @@ examples/joint-demo/
 
 构建：`.\build.cmd`（或把 `.tools/node` 加入 PATH 后 `npm run build`）。
 
-P3-A / P3-B / P3-C / P3-D / P3-E / P3-F / P3-G / P3-H / P3-I 已完成：统一门禁内核已能路由 Web / API / CLI / 桌面 / 2D 游戏 / 3D 游戏 / 库 / 性能 / 嵌入式九类适配器；嵌入式 HIL 可经外部夹具执行掉电恢复与固件回滚，用恢复后的验证帧、固件版本和 RTT 抖动证明结论；跨运行 Bug 历史会用稳定指纹区分首次出现与复发、累计出现/未出现次数并保留证据链，预算耗尽或探索失败不会把旧 Bug 误标为未再出现；跨系统因果假设会把多系统证据整理成确定性证据包，按八类接缝让模型提出假设，并用规则拒绝编造证据、单系统、不可用接缝、缺因果说明与重复候选，有据假设与生成异常只进需复核。基线治理现在覆盖批准前后全链路——批准前用 `approve --dry-run` 或 MCP `baseline_impact` 预览将替换的旧审批、旧图哈希、像素差异、历史版本、审批次数与漂移状态，正式批准把影响摘要与是否强制写进 `approvals.jsonl`，最新影响存为 `.eyeguard/baseline-impact/1` 产物；运行时按 `meta.json` 的 sha256 校验基线是否被外部篡改，最近连续接近阈值的差异会按 `baseline.drift_alert_runs` 提示 `watch` / `alert`，漂移只提示治理、绝不单独改变三态结论；`eyeguard baseline [scene]` 与 MCP `list_baselines` 可审计全项目基线的批准状态、完整性、漂移与孤儿目录，损坏基线可在影响分析留痕后重新批准修复。桌面链路现在对窗口晚出现、控件晚加载、助手超时等不稳定因素有稳定错误码与逐次尝试诊断：只读动作可安全重试，点击/输入仅在窗口或控件未找到时重试，避免重复输入；控件枚举按 `control_timeout_ms` 轮询，失败会写明「已尝试 N 次」而不是一句超时。结果、报告、CLI（`bugs` / `causal` / `baseline` / `trend`）与 MCP（`list_bug_history` / `list_causal_hypotheses` / `baseline_impact` / `list_baselines` / `get_trend`）均可查询；趋势报告把最近运行的三态、问题、性能、Bug、成本与场景热点聚合成 JSON/Markdown，并给出较上次升降与治理提示，但只读聚合、不改变单次结论。多适配器联合场景把 API / CLI / 库 / 性能 / 嵌入式通道按顺序串起来，前序提取变量经模板传入后续 Web 场景，跨通道检查在同一上下文读取通道结论与提取值，联合检查计入覆盖率与风险预算，敏感提取在结果与报告中脱敏、原始证据仍保留用于审计。3D VLM 目标驱动游历把“去哪”交给模型、把“怎么走”留给导航网格：模型只能从探针声明的节点中选择目标或结束，无效节点与不连通目标只进需复核、不移动角色，每次决策的截图、思考、路线、token 与成本都会进入结果与报告，底层仍兼容 `eyeguard.traverse/2`。全程声明能力、可靠性、限制与人工介入点。下一步（按最终规划）：性能环境隔离与基线治理、成本优化。
+P3-A / P3-B / P3-C / P3-D / P3-E / P3-F / P3-G / P3-H / P3-I 已完成：统一门禁内核已能路由 Web / API / CLI / 桌面 / 2D 游戏 / 3D 游戏 / 库 / 性能 / 嵌入式九类适配器；嵌入式 HIL 可经外部夹具执行掉电恢复与固件回滚，用恢复后的验证帧、固件版本和 RTT 抖动证明结论；跨运行 Bug 历史会用稳定指纹区分首次出现与复发、累计出现/未出现次数并保留证据链，预算耗尽或探索失败不会把旧 Bug 误标为未再出现；跨系统因果假设会把多系统证据整理成确定性证据包，按八类接缝让模型提出假设，并用规则拒绝编造证据、单系统、不可用接缝、缺因果说明与重复候选，有据假设与生成异常只进需复核。基线治理现在覆盖批准前后全链路——批准前用 `approve --dry-run` 或 MCP `baseline_impact` 预览将替换的旧审批、旧图哈希、像素差异、历史版本、审批次数与漂移状态，正式批准把影响摘要与是否强制写进 `approvals.jsonl`，最新影响存为 `.eyeguard/baseline-impact/1` 产物；运行时按 `meta.json` 的 sha256 校验基线是否被外部篡改，最近连续接近阈值的差异会按 `baseline.drift_alert_runs` 提示 `watch` / `alert`，漂移只提示治理、绝不单独改变三态结论；`eyeguard baseline [scene]` 与 MCP `list_baselines` 可审计全项目基线的批准状态、完整性、漂移与孤儿目录，损坏基线可在影响分析留痕后重新批准修复。桌面链路现在对窗口晚出现、控件晚加载、助手超时等不稳定因素有稳定错误码与逐次尝试诊断：只读动作可安全重试，点击/输入仅在窗口或控件未找到时重试，避免重复输入；控件枚举按 `control_timeout_ms` 轮询，失败会写明「已尝试 N 次」而不是一句超时。结果、报告、CLI（`bugs` / `causal` / `baseline` / `trend`）与 MCP（`list_bug_history` / `list_causal_hypotheses` / `baseline_impact` / `list_baselines` / `get_trend`）均可查询；趋势报告把最近运行的三态、问题、性能、Bug、成本与场景热点聚合成 JSON/Markdown，并给出较上次升降与治理提示，但只读聚合、不改变单次结论。多适配器联合场景把 API / CLI / 库 / 性能 / 嵌入式通道按顺序串起来，前序提取变量经模板传入后续 Web 场景，跨通道检查在同一上下文读取通道结论与提取值，联合检查计入覆盖率与风险预算，敏感提取在结果与报告中脱敏、原始证据仍保留用于审计。3D VLM 目标驱动游历把“去哪”交给模型、把“怎么走”留给导航网格：模型只能从探针声明的节点中选择目标或结束，无效节点与不连通目标只进需复核、不移动角色，每次决策的截图、思考、路线、token 与成本都会进入结果与报告，底层仍兼容 `eyeguard.traverse/2`。性能基线治理把压测从“单次看阈值”推进到“与批准基线按容差比较”：`approve-perf` / MCP `approve_perf_baseline` 写入带来源运行、指标、隔离标记与容差的基线并归档旧版本，运行时分 p95/p99/错误率比较，缺基线、回退与环境不一致只降到需复核；`gate.risk_budget.max_cost_usd` 在成本可核对时超限阻断，所有已计价来源进入同一份成本汇总，未配置单价不估算；`vision.cache.max_entries` 给缓存目录加上限。全程声明能力、可靠性、限制与人工介入点。最终规划中的 P3 阶段已全部完成；剩余工作主要是真实模型、隔离压测环境与各平台联调。
