@@ -57,6 +57,7 @@ import { startDesktopRecorder, type DesktopRecorder } from './record/desktop.js'
 import { sampleFrames } from './temporal/sample.js';
 import { analyzeFrames } from './temporal/detector.js';
 import { captureProbe } from './probe/capture.js';
+import { engineBridgeLabel } from './probe/engines.js';
 import { runGridTraversal } from './game/traverse.js';
 import { runNavmeshTraversal } from './game/navmesh.js';
 import { runAdapterScene } from './adapters/run.js';
@@ -281,9 +282,21 @@ async function runScene(
           name,
           source: snapshot.source,
           captured_at: snapshot.capturedAt,
+          engine: {
+            kind: snapshot.engine.kind,
+            name: snapshot.engine.name,
+            bridge_status: snapshot.engine.bridgeStatus,
+            contract: snapshot.engine.contract,
+            bridge_engine: snapshot.engine.bridgeEngine,
+            version: snapshot.engine.version,
+            warnings: snapshot.engine.warnings,
+          },
           snapshot: snapshot.data,
         });
         const keys = Object.keys(snapshot.data);
+        const bridgeSuffix = snapshot.engine.bridgeStatus === 'not_applicable'
+          ? ''
+          : `（${snapshot.engine.name} ${engineBridgeLabel(snapshot.engine.bridgeStatus)}）`;
         probes.push({
           name,
           status: 'sampled',
@@ -292,7 +305,20 @@ async function runScene(
           artifact: relativeTo(runDir, artifactAbs),
           keys,
           preview: truncate(JSON.stringify(snapshot.data), 800),
-          summary: `${snapshot.source === 'endpoint' ? 'HTTP 端点' : '页面'}探针，${keys.length} 个字段：${keys.slice(0, 8).join('、') || '无'}`,
+          summary: `${snapshot.source === 'endpoint' ? 'HTTP 端点' : '页面'}探针${bridgeSuffix}，${keys.length} 个字段：${keys.slice(0, 8).join('、') || '无'}`,
+          ...(snapshot.engine.bridgeStatus === 'not_applicable'
+            ? {}
+            : {
+              engine: {
+                kind: snapshot.engine.kind,
+                name: snapshot.engine.name,
+                bridge: snapshot.engine.bridgeStatus,
+                contract: snapshot.engine.contract,
+                bridgeEngine: snapshot.engine.bridgeEngine,
+                version: snapshot.engine.version,
+                warnings: snapshot.engine.warnings,
+              },
+            }),
         });
         actionTraces.push({
           index: index + 1,

@@ -16,6 +16,12 @@ import {
   type BaselineImpact,
 } from '../baseline/governance.js';
 import { adapterDeclaration, listAdapters } from '../adapters/registry.js';
+import {
+  ENGINE_BRIDGE_CONTRACT,
+  ENGINE_BRIDGE_MARKER,
+  getEngineAdapter,
+  listEngineAdapters,
+} from '../probe/engines.js';
 import { bugHistoryPath, readBugHistory } from '../history/bugs.js';
 import { buildTrend } from '../trend/trend.js';
 import {
@@ -1184,7 +1190,7 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
     'list_adapters',
     {
       title: '列出适配器能力与可靠性',
-      description: '列出 EyeGuard 支持的适配器：可用状态、输入类型、能力、限制、判定可靠性、可靠性说明与人工介入点。',
+      description: '列出 EyeGuard 支持的适配器：可用状态、输入类型、能力、限制、判定可靠性、可靠性说明与人工介入点；同时返回引擎探针适配包与统一桥契约。',
       inputSchema: {},
     },
     async () => {
@@ -1202,6 +1208,23 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
             reliability_notes: adapter.reliabilityNotes,
             human_in_loop: adapter.humanInLoop,
           })),
+          engines: listEngineAdapters().map((adapter) => ({
+            id: adapter.id,
+            name: adapter.name,
+            aliases: adapter.aliases,
+            dimension: adapter.dimension,
+            transports: adapter.transports,
+            summary: adapter.summary,
+            capabilities: adapter.capabilities,
+            limitations: adapter.limitations,
+            recommended_fields: adapter.recommendedFields,
+            install: adapter.install,
+            bridge_files: adapter.bridgeFiles,
+          })),
+          engine_bridge: {
+            contract: ENGINE_BRIDGE_CONTRACT,
+            marker_key: ENGINE_BRIDGE_MARKER,
+          },
         });
       } catch (error) {
         return toolError(error);
@@ -1256,6 +1279,20 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
             record_keyframes: defaultConfig.record.keyframes,
             engine: {
               kind: defaultConfig.engine.kind,
+              adapter: (() => {
+                const adapter = getEngineAdapter(defaultConfig.engine.kind);
+                if (!adapter) return null;
+                return {
+                  id: adapter.id,
+                  name: adapter.name,
+                  dimension: adapter.dimension,
+                  transports: adapter.transports,
+                  summary: adapter.summary,
+                  recommended_fields: adapter.recommendedFields,
+                  install: adapter.install,
+                  bridge_files: adapter.bridgeFiles,
+                };
+              })(),
               probe_expr: defaultConfig.engine.probeExpr ?? null,
               probe_endpoint: defaultConfig.engine.probeEndpoint ?? null,
               probe_timeout_ms: defaultConfig.engine.probeTimeoutMs,

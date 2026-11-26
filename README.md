@@ -1,6 +1,6 @@
 # 火眼 EyeGuard · 统一门禁内核 + 多适配器
 
-火眼是一个独立的验收 QA 工具：**统一的三态门禁内核**（可发布 / 需复核 / 阻断）+ **多适配器**（Web / API / CLI / 桌面 / 2D / 3D 游戏 / 库 / 性能 / 嵌入式全部可用）。P0 完成确定性基线闭环与 API/CLI 适配器，P1 加入**视觉交叉投票、覆盖率门禁、风险预算、成本统计与 MCP Server**，P2-A 加入**AI 自主探索**，P2-B 加入**Composer 组合动作与混沌探索**，P2-C 加入**Critic 界面评审**，P2-D 加入**录屏与帧间异常检查**，P2-E 加入**引擎探针与 2D 游戏网格游历**，P2-F 加入**库 / 性能 / 嵌入式适配器**，P2-G 加入**3D 导航网格游历**，P2-H 加入**Windows 桌面应用自主探索**，P2-I 加入**桌面场景与桌面探索录屏**，P3-A 加入**嵌入式 HIL（掉电恢复、固件回滚与 RTT 抖动）**，P3-B 加入**跨运行 Bug 历史追踪（稳定指纹、复发与未再出现、证据链与损坏重建）**，P3-C 加入**跨系统因果假设（确定性证据包、接缝覆盖、严格校验，有据假设只进需复核）**，P3-D 加入**基线变更影响分析与自动治理（批准影响预览、完整性校验、漂移提示与项目审计）**，P3-E 加入**跨运行趋势报告（结论/问题/性能/Bug/成本聚合、场景热点与较上次变化）**，P3-F 加入**桌面链路稳定性加固（窗口/控件晚出现轮询重试、只读动作超时恢复、逐次尝试诊断与可复现演示）**，P3-G 加入**跨项目探索策略迁移（语义策略档案自动累积、跨项目相关度筛选、只读提示注入与导出/导入清洗）**，P3-H 加入**多适配器联合场景（按顺序共享提取变量、跨通道联合检查、API+UI 跨层回归）**，P3-I 加入**3D VLM 目标驱动游历（模型结合画面选择导航节点目标、导航网格校验并寻路、逐决策截图与成本统计，模型错误只进需复核）**，P3-J 加入**性能基线治理与成本/缓存治理（人工批准基线、容差比较与环境一致性、成本预算熔断、视觉缓存条目上限）**，P1 适配器阶段加入**桌面窗口适配器（UI Automation）**与**2D/3D 游戏适配器**：
+火眼是一个独立的验收 QA 工具：**统一的三态门禁内核**（可发布 / 需复核 / 阻断）+ **多适配器**（Web / API / CLI / 桌面 / 2D / 3D 游戏 / 库 / 性能 / 嵌入式全部可用）。P0 完成确定性基线闭环与 API/CLI 适配器，P1 加入**视觉交叉投票、覆盖率门禁、风险预算、成本统计与 MCP Server**，P2-A 加入**AI 自主探索**，P2-B 加入**Composer 组合动作与混沌探索**，P2-C 加入**Critic 界面评审**，P2-D 加入**录屏与帧间异常检查**，P2-E 加入**引擎探针与 2D 游戏网格游历**，P2-F 加入**库 / 性能 / 嵌入式适配器**，P2-G 加入**3D 导航网格游历**，P2-H 加入**Windows 桌面应用自主探索**，P2-I 加入**桌面场景与桌面探索录屏**，P3-A 加入**嵌入式 HIL（掉电恢复、固件回滚与 RTT 抖动）**，P3-B 加入**跨运行 Bug 历史追踪（稳定指纹、复发与未再出现、证据链与损坏重建）**，P3-C 加入**跨系统因果假设（确定性证据包、接缝覆盖、严格校验，有据假设只进需复核）**，P3-D 加入**基线变更影响分析与自动治理（批准影响预览、完整性校验、漂移提示与项目审计）**，P3-E 加入**跨运行趋势报告（结论/问题/性能/Bug/成本聚合、场景热点与较上次变化）**，P3-F 加入**桌面链路稳定性加固（窗口/控件晚出现轮询重试、只读动作超时恢复、逐次尝试诊断与可复现演示）**，P3-G 加入**跨项目探索策略迁移（语义策略档案自动累积、跨项目相关度筛选、只读提示注入与导出/导入清洗）**，P3-H 加入**多适配器联合场景（按顺序共享提取变量、跨通道联合检查、API+UI 跨层回归）**，P3-I 加入**3D VLM 目标驱动游历（模型结合画面选择导航节点目标、导航网格校验并寻路、逐决策截图与成本统计，模型错误只进需复核）**，P3-J 加入**性能基线治理与成本/缓存治理（人工批准基线、容差比较与环境一致性、成本预算熔断、视觉缓存条目上限）**，P3-K 加入**引擎探针桥适配（Unity / Unreal / Godot / Cocos / Three.js / Phaser / PixiJS 统一桥契约、桥包与 CLI/MCP 发现）**，P1 适配器阶段加入**桌面窗口适配器（UI Automation）**与**2D/3D 游戏适配器**：
 
 - 适配器路由：`type: web | api | cli | desktop | game2d | game3d | library | perf | embedded`（也接受 `game-2d` / `game-3d` 别名）选择适配器，每个适配器声明输入、能力、限制、判定可靠性与人工介入点；
 - 页面确定性断言（表达式 + 内置短语）、控制台错误 / 未捕获异常、资源 404 / 网络请求失败、基线像素差异；
@@ -19,6 +19,7 @@
 - Critic 界面评审：设计规则查重叠/溢出/低对比度/过窄间距，两个视觉模型打布局与美观分，低分和评分冲突只进需复核；
 - 录屏与帧间检查：Web 页面与 Windows 桌面窗口的场景、探索过程都可录 WebM，自动抽关键帧；`frames` 动作连续采帧，抓闪白/闪黑、突变与纯色帧，最高只进需复核；
 - 引擎探针：页面内 `window.__EYEGUARD_PROBE__` 或 HTTP 端点按需采集游戏状态快照；`probe` 动作落盘快照，`type: probe` 检查项对快照做断言；
+- 引擎探针桥：`engine.kind` 支持 `unity` / `unreal` / `godot` / `cocos` / `three` / `phaser` / `pixi`（含 `ue5`、`unity3d`、`three.js` 等别名）与 `custom`；随仓库提供各引擎的桥包、统一契约 `eyeguard.probe-bridge/1` 与 `custom` 兜底，快照标记 `eyeguard_bridge` 缺失只提示、契约或引擎归属不一致会阻断探针动作，`eyeguard engines [kind]` 与 MCP `list_adapters` 可查看接入方式与桥文件；
 - 2D 网格游历：`traverse` 动作按随机或脚本路径驱动键盘走格子，检测卡死、走进墙里、走出地图与路径点不可达，证据截图与覆盖率自动落盘；
 - 3D 探针断言：对相机、骨骼挂载、材质加载、节点可见与动画状态做确定性校验；
 - 3D 导航网格游历：沿探针暴露的导航节点图用 WASD 逐节点行走，检测卡住、偏离网格、坠落、出界与路径节点不可达，支持随机游历与节点脚本路径，证据截图与节点覆盖率自动落盘；
@@ -238,7 +239,7 @@ ffmpeg 会自动从 PATH 或 Playwright 缓存查找；也可以设置 `record.f
 
 三种都是高严重度，结论 **阻断**（退出码 2）。改完 `goto` 后重跑对应场景即可复现。
 
-探针也支持 HTTP 端点：配置 `engine.probe_endpoint` 后改用请求采集（优先级高于页面表达式），适合非浏览器或跨进程引擎。本地演示可先启动 `node scripts\mock-probe-server.mjs`（端口 5203）再跑 `examples\game2d-site\eyeguard.endpoint.yaml`。
+探针也支持 HTTP 端点：配置 `engine.probe_endpoint` 后改用请求采集（优先级高于页面表达式），适合非浏览器或跨进程引擎。本地演示可先启动 `node scripts\mock-probe-server.mjs`（端口 5203）再跑 `examples\game2d-site\eyeguard.endpoint.yaml`。引擎专属桥包与接入方式见 1.21；快照中的 `eyeguard_bridge` 标记会进入探针产物、报告与控制台桥摘要。
 
 ### 1.10 跑 API 接口验收演示（P0 适配器）
 
@@ -474,9 +475,9 @@ P2-G 导航网格游历成功演示（`examples/game3d-site/eyeguard.navmesh.yam
 npm run acceptance
 ```
 
-（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`、`npm run acceptance:p2c`、`npm run acceptance:p2d`、`npm run acceptance:p2e`、`npm run acceptance:adapters`、`npm run acceptance:desktop-game3d`、`npm run acceptance:p2f`、`npm run acceptance:p2g`、`npm run acceptance:p2h`、`npm run acceptance:p2i`、`npm run acceptance:p3a`、`npm run acceptance:p3b`、`npm run acceptance:p3c`、`npm run acceptance:p3d`、`npm run acceptance:p3e`、`npm run acceptance:p3f`、`npm run acceptance:p3g`、`npm run acceptance:p3h`、`npm run acceptance:p3i`、`npm run acceptance:p3j`。
+（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`、`npm run acceptance:p2c`、`npm run acceptance:p2d`、`npm run acceptance:p2e`、`npm run acceptance:adapters`、`npm run acceptance:desktop-game3d`、`npm run acceptance:p2f`、`npm run acceptance:p2g`、`npm run acceptance:p2h`、`npm run acceptance:p2i`、`npm run acceptance:p3a`、`npm run acceptance:p3b`、`npm run acceptance:p3c`、`npm run acceptance:p3d`、`npm run acceptance:p3e`、`npm run acceptance:p3f`、`npm run acceptance:p3g`、`npm run acceptance:p3h`、`npm run acceptance:p3i`、`npm run acceptance:p3j`、`npm run acceptance:p3k`。
 
-`acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` / `acceptance:p2h` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`；P2-H 端口 5208，并驱动真实 WinForms 桌面窗口），`acceptance:p2e` 使用游戏演示站点与本地 mock 探针服务（`scripts/mock-probe-server.mjs`），`acceptance:adapters` 使用 API 演示服务（端口 5204）与临时 CLI 工作目录，`acceptance:desktop-game3d` 使用 Windows UI Automation 桌面演示、3D/2D 游戏站点（端口 5206 / 5184）与 `.tmp` 临时副本，`acceptance:p2f` 把库 / 性能 / 嵌入式的演示复制到 `.tmp` 后串行运行（性能 5212、嵌入式 5213），`acceptance:p3a` 使用 HIL 夹具与设备模拟器（设备 5311、夹具 5312），`acceptance:p3b` 使用探索演示站点与本地 mock 决策服务（站点 5331、决策 5332）验证跨运行 Bug 历史，`acceptance:p3c` 复用 API/CLI/性能演示与本地 mock 因果服务（主端口 5333，另用 5342/5344/5345/5346 覆盖契约漂移、无失败证据与生成异常）验证跨系统因果假设，`acceptance:p2g` 使用 3D 导航网格演示站点（端口 5206）与 `.tmp` 临时副本，`acceptance:p2i` 使用真实 WinForms 桌面窗口与本地 mock 决策服务（端口 5209）验证桌面场景与探索录屏，`acceptance:p3d` 使用本地静态基线演示站点（端口 5380）在三种页面状态下验证影响分析、漂移、损坏与审计，`acceptance:p3e` 用临时目录中的合成运行记录验证趋势聚合、CLI/MCP 与产物（无端口、无模型调用），`acceptance:p3g` 使用探索演示站点（站点 5188）与本地 mock 决策服务（决策 5221）验证策略档案、跨项目迁移提示、导出/导入清洗与 MCP 只读视图，`acceptance:p3f` 使用 `.tmp` 中的 `late-app.ps1` 与四份临时配置验证桌面窗口晚出现/控件晚加载的重试与诊断，`acceptance:p3h` 使用 `examples/joint-demo` 的本地 API+UI 服务（端口 5219）验证联合场景、模板变量、脱敏、覆盖率与 MCP，`acceptance:p3i` 使用 3D 导航网格站点（端口 5206）与本地 mock VLM（端口 5207）验证目标选择、无效/不连通目标、解析重试、撞墙阻断、成本与 MCP，`acceptance:p3j` 使用性能演示（5214/5215）与本地 mock 视觉服务（5216）验证性能基线生命周期、阻断场景审批、成本预算熔断、未配置单价的诚实标记与缓存条目上限，都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
+`acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` / `acceptance:p2h` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`；P2-H 端口 5208，并驱动真实 WinForms 桌面窗口），`acceptance:p2e` 使用游戏演示站点与本地 mock 探针服务（`scripts/mock-probe-server.mjs`），`acceptance:adapters` 使用 API 演示服务（端口 5204）与临时 CLI 工作目录，`acceptance:desktop-game3d` 使用 Windows UI Automation 桌面演示、3D/2D 游戏站点（端口 5206 / 5184）与 `.tmp` 临时副本，`acceptance:p2f` 把库 / 性能 / 嵌入式的演示复制到 `.tmp` 后串行运行（性能 5212、嵌入式 5213），`acceptance:p3a` 使用 HIL 夹具与设备模拟器（设备 5311、夹具 5312），`acceptance:p3b` 使用探索演示站点与本地 mock 决策服务（站点 5331、决策 5332）验证跨运行 Bug 历史，`acceptance:p3c` 复用 API/CLI/性能演示与本地 mock 因果服务（主端口 5333，另用 5342/5344/5345/5346 覆盖契约漂移、无失败证据与生成异常）验证跨系统因果假设，`acceptance:p2g` 使用 3D 导航网格演示站点（端口 5206）与 `.tmp` 临时副本，`acceptance:p2i` 使用真实 WinForms 桌面窗口与本地 mock 决策服务（端口 5209）验证桌面场景与探索录屏，`acceptance:p3d` 使用本地静态基线演示站点（端口 5380）在三种页面状态下验证影响分析、漂移、损坏与审计，`acceptance:p3e` 用临时目录中的合成运行记录验证趋势聚合、CLI/MCP 与产物（无端口、无模型调用），`acceptance:p3g` 使用探索演示站点（站点 5188）与本地 mock 决策服务（决策 5221）验证策略档案、跨项目迁移提示、导出/导入清洗与 MCP 只读视图，`acceptance:p3f` 使用 `.tmp` 中的 `late-app.ps1` 与四份临时配置验证桌面窗口晚出现/控件晚加载的重试与诊断，`acceptance:p3h` 使用 `examples/joint-demo` 的本地 API+UI 服务（端口 5219）验证联合场景、模板变量、脱敏、覆盖率与 MCP，`acceptance:p3i` 使用 3D 导航网格站点（端口 5206）与本地 mock VLM（端口 5207）验证目标选择、无效/不连通目标、解析重试、撞墙阻断、成本与 MCP，`acceptance:p3j` 使用性能演示（5214/5215）与本地 mock 视觉服务（5216）验证性能基线生命周期、阻断场景审批、成本预算熔断、未配置单价的诚实标记与缓存条目上限，`acceptance:p3k` 使用本地 mock 引擎服务（5217）验证 7 种引擎桥包、HTTP 端点、Three.js 浏览器页面探针、标记策略与 CLI/MCP，都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
 
 ### 1.16 查看基线影响与治理
 
@@ -548,6 +549,42 @@ node scripts\mock-vlm-server.mjs
 
 成本侧可用 `gate.risk_budget.max_cost_usd` 设上限：仅在来源配置了模型单价、成本可核对时生效，超限直接 **阻断**；未配置单价时报告「未配置模型单价，预算无法核对」，不会用猜测值熔断。`vision.cache.max_entries` 默认 1000，写入后按最久未修改清理超出条目（缓存目录中的界面评审文件一并计数）。
 
+### 1.21 查看与接入引擎探针桥（P3-K）
+
+`eyeguard engines` 列出 7 种引擎适配包与统一桥契约（另含 `custom` 兜底），`eyeguard engines <kind>` 查看单个引擎的传输方式、能力、限制、接入步骤、配置示例与桥文件；`eyeguard adapters` 也会附带同一份引擎清单：
+
+```bat
+.\eyeguard.cmd engines
+.\eyeguard.cmd engines ue5
+.\eyeguard.cmd engines three.js
+```
+
+桥包位于 `bridges/`：
+
+| 引擎 | 桥文件 | 传输 | 接入要点 |
+| --- | --- | --- | --- |
+| Unity | `bridges/unity/EyeGuardProbe.cs` + `.jslib` | 页面 / HTTP 端点 | 在场景对象挂 C# 组件；WebGL 把快照推给 `window.__EYEGUARD_PROBE__`，原生构建监听 `GET /probe` |
+| Unreal | `bridges/unreal/EyeGuardProbeComponent.*` + `Build.cs` | 仅 HTTP 端点 | 启用 HTTPServer，挂载组件；`engine.kind: unreal` 必须配置 `probe_endpoint` |
+| Godot | `bridges/godot/eyeguard_probe.gd` | 页面 / HTTP 端点 | 注册 Autoload；Web 用 JavaScriptBridge 写页面探针，原生用 TCPServer 提供 `/probe` |
+| Cocos Creator | `bridges/cocos/eyeguard-probe.js` | 页面 | 初始化后传入 scene / player / tiles 并 `install()` |
+| Three.js | `bridges/three/eyeguard-probe.js` | 页面 | `createThreeProbe({ scene, camera, renderer, player, navmesh })` 后 `install()` |
+| Phaser | `bridges/phaser/eyeguard-probe.js` | 页面 | 传入 game / scene / player / tilemap，自动转换 2D 瓦片与行列 |
+| PixiJS | `bridges/pixi/eyeguard-probe.js` | 页面 | 传入 app / player / tiles，tiles 由项目提供 |
+
+所有桥快照都带：
+
+```json
+{
+  "eyeguard_bridge": {
+    "contract": "eyeguard.probe-bridge/1",
+    "engine": "three",
+    "version": "1.0.0"
+  }
+}
+```
+
+运行时会校验标记：缺失只给出桥提示、不改变三态结论；契约版本不受支持或 `engine` 与 `engine.kind` 不一致会让探针动作失败并阻断场景。桥包只统一标记与基础字段，业务字段和断言仍由 `game.probe_checks` 负责。完整契约见 `bridges/contract/eyeguard-probe.contract.json`，接入说明见各引擎目录的 README；验收用 `npm run acceptance:p3k`（HTTP mock 端口 5217，不依赖真实引擎）。
+
 ---
 
 ## 2. 命令
@@ -557,6 +594,7 @@ node scripts\mock-vlm-server.mjs
 | `eyeguard init [--dir <dir>] [--force]` | 生成 `eyeguard.yaml` 与 `.eyeguard/` 目录 |
 | `eyeguard run <project> [--config <path>] [--scene <name>]` | 跑预设场景、出三态结论与报告（按 `type` 路由到 web / api / cli / desktop / game2d / game3d / library / perf / embedded 适配器）；联合配置下按 `joint.scenarios` 顺序执行，`--scene` 过滤联合场景名 |
 | `eyeguard adapters` | 列出全部适配器的能力、限制、判定可靠性、人工介入点与可用状态 |
+| `eyeguard engines [kind]` | 列出 Unity / Unreal / Godot / Cocos / Three.js / Phaser / PixiJS 引擎探针包、`custom` 兜底与桥契约；指定引擎或别名（如 `ue5`、`three.js`）查看接入步骤、配置示例与桥文件 |
 | `eyeguard explore <project> [--budget 10m] [--max-steps 20] [--max-tokens 200000] [--chaos]` | AI 自主探索 Web 页面或 Windows 桌面应用；Web 可选 Composer / 混沌探索，输出状态图、Bug 单与报告 |
 | `eyeguard bugs [--config <path>]` | 查看当前配置的跨运行 Bug 历史索引：指纹、开放/未再出现、出现次数、首见/最近运行与证据链 |
 | `eyeguard causal <run_id> [--config <path>]` | 查看某次运行的跨系统因果假设：证据清单、接缝覆盖、有据/待验证假设、被拒绝候选与用量 |
@@ -615,10 +653,10 @@ temporal:                      # P2-D frames 动作默认值
   interval_ms: 250             # 50~5000ms
   change_threshold: 0.45       # 0.01~1；相邻帧变化像素占比超过此值记为突变
 
-engine:                        # P2-E 引擎探针；游戏必须有探针，普通 Web 页面可不配
-  kind: custom
+engine:                        # P2-E 引擎探针；P3-K 提供引擎桥包（游戏必须有探针，普通 Web 页面可不配）
+  kind: custom                 # unity/unreal/godot/cocos/three/phaser/pixi/custom；可用 eyeguard engines 查看
   probe_expr: "window.__EYEGUARD_PROBE__"   # 页面内取快照（对象或返回对象的函数）
-  # probe_endpoint: http://127.0.0.1:5203/probe  # 原生引擎 HTTP 探针；配置后端点优先
+  # probe_endpoint: http://127.0.0.1:5203/probe  # 原生引擎 HTTP 探针；配置后端点优先；unreal 必须配置
   probe_timeout_ms: 2000       # 100~30000ms
 
 game:                          # P2-E / P2-G 引擎探针与游历
@@ -1696,7 +1734,7 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
       record-meta.json           # P2-I 桌面录屏帧数、窗口尺寸与截断信息
       temporal.json              # P2-D 帧间采样、异常与阈值
       probes/
-        <name>.json              # P2-E 探针快照（schema eyeguard.probe/1）
+        <name>.json              # P2-E 探针快照（schema eyeguard.probe/1；P3-K engine 字段含桥状态、契约与提示）
       traverse-1.json            # P2-E / P2-G / P3-I 第 1 次游历摘要（schema eyeguard.traverse/2；3D 含 navmesh 节点与边，VLM 含决策、token 与成本）
       traverse/
         evidence-01-stuck.png    # 2D / 3D 高严重度发现或 3D 逐步游历的截图
@@ -1722,13 +1760,13 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
       BUG-001.json               # 可复现 Bug 单（schema eyeguard.bug/2，含指纹、路径、最小步骤、验证状态、截图）
 ```
 
-`result.json` 的 schema 版本为 `eyeguard.p2-adapters/10`，包含运行信息、适配器声明（名称、能力、可靠性、可靠性说明、人工介入点）、三态结论、逐场景检查、协议/指标计数、API 请求 / CLI 执行 / 库运行 / 性能压测 / 嵌入式帧 / HIL 控制与时序证据、联合场景与逐通道明细、视觉投票、界面评审、录屏与帧间结果、探针快照与 2D/3D 游历结果、3D VLM 决策与成本、桌面控件树与逐次尝试诊断、跨运行 Bug 历史摘要、跨系统因果假设摘要与明细、跨项目策略迁移摘要与提示、基线漂移计数、性能基线比较（`perfLoads[].baseline`：状态、容差、当前/批准指标、回退项与环境标记）、按来源成本汇总（`cost.sources` / `totalUsd` / `limitUsd` / `unpricedCalls`）、覆盖率、风险预算、采集结果、差异统计、动作序列、探索与混沌摘要、证据路径与环境信息。HTML 报告提供适配器声明、统计卡片、覆盖率/风险门禁、联合场景汇总与逐通道证据、API 请求表 / CLI 执行表 / 库测试表 / 性能压测表 / 嵌入式帧表 / HIL 控制表、视觉对照表、布局与美观评审、录屏与帧间检查、引擎探针与 2D/3D 游历、三图并排、状态图、动作轨迹、混沌实验、Bug 历史追踪、跨系统因果假设、跨项目策略迁移、发现与 Bug 单明细；基线漂移提示会出现在差异区与控制台摘要。
+`result.json` 的 schema 版本为 `eyeguard.p2-adapters/10`，包含运行信息、适配器声明（名称、能力、可靠性、可靠性说明、人工介入点）、三态结论、逐场景检查、协议/指标计数、API 请求 / CLI 执行 / 库运行 / 性能压测 / 嵌入式帧 / HIL 控制与时序证据、联合场景与逐通道明细、视觉投票、界面评审、录屏与帧间结果、探针快照与 2D/3D 游历结果（探针带 `engine` 桥状态）、3D VLM 决策与成本、桌面控件树与逐次尝试诊断、跨运行 Bug 历史摘要、跨系统因果假设摘要与明细、跨项目策略迁移摘要与提示、基线漂移计数、性能基线比较（`perfLoads[].baseline`：状态、容差、当前/批准指标、回退项与环境标记）、按来源成本汇总（`cost.sources` / `totalUsd` / `limitUsd` / `unpricedCalls`）、覆盖率、风险预算、采集结果、差异统计、动作序列、探索与混沌摘要、证据路径与环境信息。HTML 报告提供适配器声明、统计卡片、覆盖率/风险门禁、联合场景汇总与逐通道证据、API 请求表 / CLI 执行表 / 库测试表 / 性能压测表 / 嵌入式帧表 / HIL 控制表、视觉对照表、布局与美观评审、录屏与帧间检查、引擎探针与 2D/3D 游历、三图并排、状态图、动作轨迹、混沌实验、Bug 历史追踪、跨系统因果假设、跨项目策略迁移、发现与 Bug 单明细；基线漂移提示会出现在差异区与控制台摘要。
 
 ---
 
-## 11. 验收记录（2026-11-22 ～ 2026-11-25）
+## 11. 验收记录（2026-11-22 ～ 2026-11-26）
 
-P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F / P2-G / P2-H / P2-I / P3-A / P3-B / P3-C / P3-D / P3-E / P3-F / P3-G / P3-H / P3-I / P3-J 共 **23 套**分套件串行回归合计 **1649/1649 通过**（2026-11-25 最终代码；本轮产品代码冻结后按套件串行执行，不是单次进程链），验收后演示站点与 mock 服务均已回收。这里的数字是**验收检查项**，不是单元测试用例数；各套件内部按功能维度展开，失败分类见各节。
+P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F / P2-G / P2-H / P2-I / P3-A / P3-B / P3-C / P3-D / P3-E / P3-F / P3-G / P3-H / P3-I / P3-J / P3-K 共 **24 套**分套件串行回归合计 **1708/1708 通过**（2026-11-26 最终代码；产品代码冻结后按套件串行执行，含失败后的单套复跑，不是单次进程链），验收后演示站点与 mock 服务均已回收。这里的数字是**验收检查项**，不是单元测试用例数；各套件内部按功能维度展开，失败分类见各节。
 
 负载说明：本轮多次尝试中出现的失败均为验收同步遗漏或资源压力下的时序波动，最终代码上各套件均已通过：① P2-A 首次全量得到 90/91，溢出场景的 Bug 复现返回空结果（复现流程抛错后被隔离），单独复跑 91/91；② P2-B / P2-C / P2-D / P2-E / P0 适配器首次运行时验收脚本仍写死旧 MCP 工具清单（未包含新增的 `list_causal_hypotheses`），P2-B 首跑 61/62，修正五处断言后全部通过；③ 桌面 / 3D 套件首跑 73/87，桌面助手冷启动 25 秒超时导致窗口采集连锁失败，另有一项 3D 探针计数受瞬时状态影响，内存回升后单独复跑 88/88；④ P2-H 首跑 47/66（演示窗口在超时内未出现）、重试时 mock 控制接口一度 `fetch failed`，再次复跑 66/66；⑤ P2-I 首跑 42/43（桌面探索走了 3 步而非 4 步），复跑 43/43；⑥ P3-D 首跑 71/78，原因是验收脚本在漂移序列跑完前就批准了替换基线，后续差异归零导致漂移断言失败，调整为先跑出漂移告警再批准后复跑 78/78（产品代码未改）；⑦ P2-B 本轮首跑在 MCP 冷启动阶段 30 秒连接超时中断，端口与进程均无残留，复跑 62/62；⑧ P2-I 本轮两次失败点不同（保存后窗口消失、填写后控件枚举为空），桌面助手与录屏进程均已回收，第三次复跑 43/43，属桌面 UI Automation 在内存偏紧时的时序波动；⑨ P3-E 首跑 48/49，合成运行数据只改了场景差异比例、未同步 `summary.diffExceeded`，导致控制台「差异 ↓1」断言失败，补齐测试数据后 49/49（产品代码未改）；⑩ 桌面 / 3D 套件本轮首跑 85/88：桌面截图原来按窗口坐标抓屏，运行时 IDE 窗口盖住了演示窗口，基线复跑截到了别的程序（像素差 7.4%）；桌面助手与录屏改为优先 `PrintWindow` 直接渲染窗口自身内容、失败再回退抓屏后复跑 88/88。修复过程中，单击 / 填写后的截图路径把 `capture_method` 写在 `$info` 初始化之前，P2-H 复跑暴露「属性找不到」并因连续动作失败阻断；调整赋值顺序后 P2-H 66/66、P2-I 43/43；⑪ P3-A 首跑 41/48，HIL 夹具要先拉起设备进程再监听，低内存下冷启动约 4.4 秒，而验收配置只等 800ms / 500ms，验证帧与掉电控制均连接被拒；把验收配置的启动等待改为 10s / 5s 后 64/64（产品代码未改）；⑫ P3-F 首跑 19/45，新演示应用 `late-app.ps1` 带中文注释但没有 UTF-8 BOM，Windows PowerShell 5.1 按 ANSI 解析直接报 ParserError，窗口从未出现，重试按设计耗尽；把演示应用改成纯 ASCII 后恢复正常，重试逻辑本身无需修改。残留进程检查一度把查询用的 PowerShell 自身算进去（命令行包含 `late-app.ps1`），排除 `$PID` 后为 0；晚加载控件场景有一次点击后的截图遇到瞬时窗口不可见，演示配置改用 `retries: 1` 作为只读兜底，同时断言点击仍靠 `control_timeout_ms` 轮询在第一次尝试内完成。修正后 P3-F 46/46。⑬ 本轮 P3-F 复跑遇到两种高负载时序波动：全量链中第二次运行的首帧截图连续三次助手超时（单次 20-27 秒）后第 4 次成功，导致「连续运行仍记录重试」断言因只接受 `window_not_found` 而失败；单独复跑时晚加载控件的一次点击又遇到 26 秒助手超时。同一配置随后手动运行 16.6 秒通过，说明是桌面 UI Automation / PowerShell 在本机多 IDE 并发下的停顿而非产品逻辑问题。验收脚本因此做了三处收敛：① 晚启动窗口的验收演示延迟放大到 20 秒、每次窗口等待放宽到 8 秒，保证即使助手冷启动 4-9 秒也一定先走失败重试再成功；② 桌面演示场景首次被阻断时自动重跑一次并打印提示（连续两次阻断仍判失败），无重试场景不参与自动重跑；③ 逐次尝试断言改为接受任意已编码的失败类型（`window_not_found` 的具体语义仍由首轮场景、无重试场景与 P2-H 失败路径断言）。过程中还修复了一处桌面基线隐患：基线 `meta.json` 的视口原来取运行末尾的窗口边界，窗口恰好被最小化时会记成 160×28（最小化窗口的占位尺寸），下一次运行就会误报「基线分辨率不一致」；现在自动安装与手动批准桌面基线都改用截图 PNG 的实际尺寸，而运行时的比对尺寸也取当前截图尺寸快照。加固后 P3-F 46/46（其中连续第二次运行首跑被阻断，自动重跑后通过，验证了兜底逻辑本身）。相关日志保留在 `.tmp` 下，以上波动不影响最终代码的验收结论。
 
@@ -1739,6 +1777,8 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 本轮 P3-I 追加回归说明（2026-11-25）：最终代码上 22 套验收分四段串行完成。首段 P0 17/17、P1 20/20；P2-A 首跑 87/91，4 项 MCP 探索返回 `failed`（0 步、0 状态，疑似决策/站点冷启动时序），端口与残留进程确认干净后单独复跑 91/91。第二段 P2-A～P2-E 通过，但适配器套件因补跑命令只给首条命令加了便携 Node 的 PATH，CLI 子进程找不到 `node`，在加载阶段中断（产品代码未改动）；第三段为适配器 129/129、桌面/3D 套件 88/88，P2-F 同样因 PATH 只对首条命令生效导致库测试找不到 `node`，得到 93/104。第四段在整组命令中 `export PATH` 后 P2-F～P3-I 全部一次通过（104 / 51 / 66 / 43 / 64 / 64 / 102 / 78 / 49 / 46 / 71 / 47 / 64）。合计 **1593/1593**（检查项口径，非单次进程链）；失败均为验收环境与冷启动时序问题，失败后均先确认端口/进程干净再复跑，未为通过而修改产品判定逻辑。
 
 本轮 P3-J 追加回归说明（2026-11-25）：产品代码冻结后共 23 套串行回归，合计 **1649/1649 通过**（检查项口径，非单次进程链）。P0 17/17、P1 20/20 一次通过；P2-A 首链在 overflow / visual / malformed 场景遇到浏览器被关闭（`Target page, context or browser has been closed`），第二次复跑 happy 场景同样在截图时浏览器关闭，两次均确认无残留 Playwright 进程后第三次 91/91。其余套件逐套串行：P2-B 62、P2-C 109、P2-D 101、P2-E 127、适配器 129、桌面/3D 88、P2-F 104、P2-G 51、P2-H 66、P2-I 43、P3-A 64、P3-B 64、P3-C 102、P3-D 78、P3-E 49、P3-F 46 均一次通过；P3-G 先遇 MCP 连接 30 秒超时，再跑又遇源项目探索失败（站点与 mock 正常启动，浏览器侧未完成探索），本机其他 3D 审阅任务结束、空闲内存回到 5.7 GB 后复跑 71/71；P3-H 两跑各有一条配置校验用例空输出（首跑“缺少联合检查”，复跑“同类型通道”），同轮其他校验均通过，资源释放后复跑 47/47；P3-I 一次 mock VLM 启动超时，复跑 64/64；P3-J 56/56。上述波动均发生在浏览器 / MCP / mock 的启动阶段，重跑即恢复，未为通过而修改产品判定逻辑；新增 P3-J 覆盖性能基线完整生命周期、阻断场景强制审批、成本预算熔断、未配置单价的诚实标记与缓存条目上限。
+
+本轮 P3-K 追加回归说明（2026-11-26）：最终代码上 24 套分套件串行回归，合计 **1708/1708 通过**（检查项口径，跨多段进程链与失败后的单套复跑，不是单次进程链）。P0 17/17、P1 20/20、P2-A 91/91、P2-B 62/62、P2-C 109/109、P2-D 101/101、桌面/3D 88/88、P2-F 104/104、P2-G 51/51、P2-H 66/66、P2-I 43/43、P3-A 64/64、P3-B 64/64、P3-C 102/102、P3-D 78/78、P3-E 49/49、P3-F 46/46、P3-G 71/71、P3-H 47/47、P3-I 64/64、P3-K 59/59 一次通过。P2-E 首跑 119/127：MCP 场景的 2D 演示站点已打印监听，但 `ready_wait_ms` 内 HTTP 就绪探测超时，场景被阻断；端口与进程随后均无残留，单独复跑 127/127。适配器套件首跑 123/129：validation 场景两条断言在 1 秒 VM 执行限制内超时，复跑 129/129。P3-J 首跑 55/56，视觉缓存上限检查暴露真实并发竞态：两个视觉提供方并发写入后各自按同一份旧文件列表执行 prune，可能把刚写入的缓存条目全部删除；把 prune 串行化后复跑 56/56。前两处波动未修改产品判定逻辑；新增 P3-K 覆盖 7 种引擎桥包、契约与别名、页面/端点通路、标记缺失与不匹配策略、CLI/MCP 发现以及 Three.js 浏览器页面采集。
 
 ### P1 适配器（桌面 / 2D / 3D）
 
@@ -1960,6 +2000,22 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 | 未配置单价 | 7 | 不估算成本、如实标记 2 次未定价调用、不阻断、控制台与报告提示、非性能项目拒绝性能审批 |
 | 进程与端口 | 3 | 5173 / 5214 / 5215 均释放 |
 
+### P3-K（引擎探针桥适配）
+
+执行 `node scripts/acceptance-p3k.mjs`，结果 **59/59 通过**（本地 mock 引擎服务 5217 + Three.js 浏览器页面，临时配置与运行目录，不依赖真实引擎、不产生费用，全程串行）：
+
+| 分组 | 验收项数 | 覆盖内容 |
+| --- | --- | --- |
+| CLI | 6 | `--version` 为 0.22.0；`engines` 总览 7 引擎 + `custom` 与契约；`engines ue5` 端点专属说明；`engines three.js` 别名为页面桥；未知引擎退出码 2；`adapters` 附带引擎清单 |
+| 配置校验 | 3 | 未知 `engine.kind` 拒绝并列出支持项；Unreal 缺 `probe_endpoint` 拒绝；非 http(s) 端点拒绝，均退出码 2 |
+| 桥契约与注册表 | 10 | 契约 schema / 契约版本 / 标记键；7 引擎注册表与常见别名；契约声明与注册表维度/传输一致；19 个桥文件齐全；代码桥内嵌契约与标记；7 份 fixture 通过桥校验；缺失标记只告警；契约或引擎不一致报错；`custom` 不做桥校验 |
+| JS 桥运行时 | 7 | Three 场景图网格/骨骼/材质/分辨率且不重复计数；Three 缺玩家不伪造可见性；Phaser Tilemap 转瓦片与行列；Phaser 直接瓦片补维度、缺场景不伪造 active；Pixi stage/玩家/tiles；Cocos 2D Y 轴行列与缺玩家；`install()` / `uninstall()` 页面探针 |
+| Three 浏览器 | 3 | 页面表达式采集 `source=page`、桥已验证、渲染网格与导航节点断言；产物含玩家/导航网格；控制台桥摘要 1/1 |
+| 7 引擎端点与报告 | 22 | Unity / Unreal / Godot / Cocos / Three.js / Phaser / PixiJS 用别名配置 HTTP 端点，全部退出码 0、可发布、`source=endpoint`、桥已验证且归一为规范 id；逐引擎产物桥状态与玩家可见；控制台桥摘要；Markdown/HTML 桥标注与快照链接 |
+| 标记策略 | 4 | 缺失标记仍可发布并提示；不一致标记阻断退出码 2、动作失败且报告写明 engine 归属冲突 |
+| MCP | 3 | 工具清单仍为 13 个；`list_adapters` 返回 8 个引擎项与契约/标记键；`list_projects` 把 `three.js` 归一为 `three` 并给出默认页面表达式与桥文件 |
+| 进程与端口 | 1 | 5217 释放 |
+
 ### P2-G（3D 导航网格游历）
 
 执行 `node scripts/acceptance-p2g.mjs`，结果 **51/51 通过**（3D 导航网格演示站点端口 5206 与 `.tmp` 临时副本，不产生模型费用，全程串行）：
@@ -2158,6 +2214,13 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 - **探针快照是离散采样**：两次采样之间的瞬时异常（一帧穿墙、短暂出界或坠落）不会记录，需要缩小轮询间隔或在游戏内埋点。
 - **探针检查在 `node:vm` 里对快照求值**：只能访问快照对象本身，1 秒超时；不能调用页面函数或读取引擎内部状态。
 - **HTTP 探针端点不做鉴权**：默认按受信任的本机端点处理，不要把未鉴权的内网端点暴露到公网。
+- **原生引擎桥是接入模板，不是已编译产物**：Unity / Unreal / Godot 的桥代码需要分别放进对应引擎工程编译，Cocos 桥是页面脚本需加入 Creator 工程；本仓库的验收只校验文本契约、fixture 与 HTTP/页面通路，不代表任何真实工程已经集成。
+- **桥包通道与 CLI 端点不同层**：随仓库的桥包中，Unreal 只提供 HTTP 端点，Cocos 只提供页面注入，Unity / Godot 两者都有；CLI 的 `engine.probe_endpoint` 只校验 URL 与 Unreal 必填，任何页面型快照都可由自建代理暴露为 HTTP JSON（P3-K 用统一端点夹具走通 7 种 kind），但这不代表仓库提供了该引擎的原生端点。原生 HTTP 服务与 JSON 序列化需自行实现，端点无鉴权、无 TLS，只适合本机或受信网络。
+- **桥标记是兼容性护栏，不是真实性证明**：缺失标记只提示而不改变结论，契约版本或引擎类型不匹配才阻断；但任何服务都能伪造带正确标记的快照，仍需信任被测游戏本身。
+- **浏览器桥依赖页面对象**：Three / Phaser / Pixi 桥在页面上下文读取 `scene` / `app` / `player` 等注入对象；严格 CSP、iframe 隔离、跨域画布或压缩混淆导致对象不可见时会采集失败，应改用 `engine.kind: custom` 的 HTTP 端点或自定义桥。
+- **桥只统一标记与基础字段**：`eyeguard_bridge`、引擎/契约校验只证明快照来源，其余字段按各引擎桥的映射输出；未提供的字段会以默认值或缺失出现，FPS 与帧数也需游戏自行提供。
+- **WebGL / Canvas 采样是离散快照**：桥不拦截渲染循环，瞬时碰撞、单帧穿模与快速动画可能落在两次采样之间，需要缩小轮询间隔或在游戏内埋点。
+- **桥契约需与桥代码同步升级**：修改字段语义或标记时应同时升级 `eyeguard.probe-bridge/1` 契约与各语言桥，并重新跑 P3-K；旧桥仍可读取，但不保证新增字段。
 - **桌面适配器只覆盖 Windows**：依赖 PowerShell 5.1 与 UI Automation；自绘控件、缺少无障碍名称的控件可能无法发现或操作，系统对话框、文件选择器与权限弹窗需要人工介入；高 DPI 与多显示器会改变坐标和截图尺寸，需要分基线；截图按窗口屏幕区域采集，被测窗口被其他置顶窗口遮挡时会误判，运行前应让被测窗口可见。桌面自主探索已支持（P2-H），但只把控件树可发现且有名称的控件交给决策模型，纯视觉反馈与覆盖不保证；死控件按“点击后标题与控件树都不变”判定，异步慢响应可能误判，可调大 `settle_ms` 缓解；桌面探索不生成自动复现 Bug 单，结论最高只到需复核；混沌、组合动作与不变式在加载配置时拒绝；桌面录屏已支持（P2-I），但按初始窗口区域约 4 fps 采集，窗口被遮挡、最小化或移动时画面会缺失。
 - **库适配器只认结构化报告**：只能读取 JSON 报告，测试框架需要自行输出该文件；报告可能包含敏感数据（环境变量、内部路径），落盘前请确认；旧报告按 mtime 判定，系统时间异常或命令立即读旧文件时可能误判。
 - **性能适配器只压 HTTP**：结果受本机负载、网络与并发调度影响，不能单独证明生产容量；`perf.isolated` 是人工承诺，工具无法验证环境是否真的隔离；非本机地址默认拒绝，但显式允许后仍可能对真实环境产生压力。
@@ -2213,6 +2276,10 @@ P2-G 能做到：把 3D 游历从“只能看截图”推进到“沿导航节�
 
 P3-I 能做到：让模型结合当前画面与导航状态选择“下一个目标节点或结束”，目标必须存在于探针声明的导航网格并与之连通，路线与按键仍由引擎规划执行；每次决策保存截图、思考、目标、路线、hop 数、尝试次数、token 与成本，结束原因明确区分 `done` / `max_goals` / `step_limit` / `error`；无效节点、JSON 解析失败、模型 HTTP 错误与不连通目标只把结论压到需复核且不移动角色，真正的卡住、偏离、坠落与出界仍按确定性发现阻断；结果、Markdown/HTML、控制台与 MCP 都能看到同一份决策与成本，产物仍兼容 `eyeguard.traverse/2`。
 
+P3-K 能做到：为 Unity / Unreal / Godot / Cocos / Three.js / Phaser / PixiJS 提供统一的桥契约与接入包，规范 `unity3d` / `ue5` / `godot4` / `cocos-creator` / `three.js` / `phaser3` / `pixi.js` 等别名并校验契约版本与引擎标记；Three.js、Phaser、PixiJS 与 Cocos 的浏览器桥可直接采集场景图、网格/瓦片、玩家、相机、材质、骨骼与基础渲染信息，Unity / Godot 支持页面或 HTTP 端点，Unreal 仅支持 HTTP 端点；当标记缺失时保留原结论并提示，当契约版本或引擎类型不匹配时阻断并在产物与报告中写明归属冲突；CLI `engines`、结果、Markdown/HTML 控制台摘要与 MCP 都暴露同一套桥状态。
+
+当前不能做到：替代人工审美终审；在规格写错时给出正确结论；保证截图在任意动态页面上零误报；保证 API 断言覆盖业务语义；保证 CLI/库测试不受本地化、环境污染或测试本身质量影响；保证自主探索或混沌策略覆盖所有分支；保证所有 Bug 都能在动态环境中重放；保证 LLM 假设一定命中真实缺陷；保证 Critic 的规则层覆盖 Canvas、背景图或 iframe 内容；保证帧间检测捕获极短（小于采样间隔）的闪烁或局部小面积动画；保证桌面录屏覆盖被遮挡、最小化或移出屏幕的窗口；保证探针契约与真实游戏状态完全一致；保证原生引擎桥在真实工程中开箱即用或已被对应引擎编译；保证带标记的快照不可伪造；保证浏览器桥在严格 CSP、iframe、跨域或混淆对象下仍能采集；保证桥能捕获所有帧间瞬时状态；保证随机或脚本游历穷尽所有地图分支；保证 3D 导航节点图与真实碰撞体完全一致；保证 VLM 对目标节点的语义判断总是正确、保证单帧截图能代表完整场景状态；保证桌面控件在任意无障碍实现下都可发现、可操作；保证桌面探索覆盖所有窗口与对话框、保证纯视觉问题可自动判定；保证 3D 探针字段与引擎内部真实状态完全一致；保证压测结果代表生产容量；保证仿真设备与真实硬件时序一致；保证 Bug 指纹在描述文案变化后仍命中同一问题；保证「未再出现」等于已修复；保证跨机器或并发运行的 Bug 索引一致；保证因果假设正确或完整、保证接缝覆盖等于因果关系成立、保证模型能发现所有跨系统缺陷；保证趋势阈值（连续阻断、问题增加、性能回退 20%、成本上涨 50%）适配所有项目；保证趋势推断能区分代码回退与环境波动；保证模型对“美观”的判断与你的品牌标准一致。
+
 P2-E 能做到：确定性回归高置信、控制台/网络/资源错误可阻断、基线差异可追踪、视觉缺陷可交叉验证、模型冲突不冒充通过、覆盖率与风险预算可硬约束、MCP 可被 Agent 直接调用、AI 可自主走通未知路径并给出状态图与可复现 Bug 单、组合动作与混沌策略能在预算内暴露重复提交/状态竞争、Critic 能用规则层抓可量化的布局问题并用多模型评分暴露低分与分歧、录屏与连续采帧能抓住稳定截图看不到的瞬时闪白/突变、引擎探针能对游戏内部状态做确定性断言、2D 网格游历能发现卡死/穿墙/出界并给出证据与覆盖率，且这些主观信号永远不会单独阻断发布。
 
 P2-F 能做到：把同一套三态门禁扩展到代码库测试、HTTP 性能与嵌入式协议——库适配器执行测试命令并读取 JSON 报告，退出码非 0、报告缺失/非法或陈旧自动判失败；性能适配器给出 p50/p95/p99、吞吐、错误率、逐秒窗口与可选指标端点，未隔离时强制最高只到需复核；嵌入式适配器逐帧校验 JSON/文本/RTT 时限并自动落盘请求响应证据，纯日志模式只作证据。三种适配器的动作、自动检查、证据与报告章节均已打通，且不支持的能力在配置加载阶段明确拒绝。
@@ -2222,8 +2289,6 @@ P3-B 能做到：把自主探索发现的 Bug 用稳定指纹跨运行归类，�
 P3-C 能做到：把一次运行里分散在页面、网络、接口、断言、命令、文件、压测、设备、夹具、探针与桌面控件中的证据，整理成带稳定编号与产物路径的确定性证据包，按八类跨系统接缝让模型提出「A 系统导致 B 系统」的假设；编造证据、只覆盖单一系统、使用不可用接缝、缺少因果说明与重复的候选会被确定性规则拒绝并留痕，有据假设与生成异常只把「可发布」压到「需复核」、绝不直接阻断；结果、Markdown/HTML 报告、控制台、CLI `causal` 与 MCP `list_causal_hypotheses` 都能看到同一份证据、接缝、假设与拒绝清单，数据落在 `causal.json`（schema `eyeguard.causal/1`）。
 
 P3-E 能做到：把同一项目最近的运行记录聚合成一份可读趋势——三态分布、连续阻断、问题总数、差异超阈值、性能 p95、新增 Bug、因果成本与场景热点，按最近两次运行给出升降方向，并提示连续阻断、重复阻断、问题/差异增加、性能回退、成本上涨、新 Bug 与基线漂移；CLI `trend` 落盘 JSON/Markdown（schema `eyeguard.trend/1`），MCP `get_trend` 只读返回同口径数据，明确不改变任何单次运行的三态结论。
-
-当前不能做到：替代人工审美终审；在规格写错时给出正确结论；保证截图在任意动态页面上零误报；保证 API 断言覆盖业务语义；保证 CLI/库测试不受本地化、环境污染或测试本身质量影响；保证自主探索或混沌策略覆盖所有分支；保证所有 Bug 都能在动态环境中重放；保证 LLM 假设一定命中真实缺陷；保证 Critic 的规则层覆盖 Canvas、背景图或 iframe 内容；保证帧间检测捕获极短（小于采样间隔）的闪烁或局部小面积动画；保证桌面录屏覆盖被遮挡、最小化或移出屏幕的窗口；保证探针契约与真实游戏状态完全一致；保证随机或脚本游历穷尽所有地图分支；保证 3D 导航节点图与真实碰撞体完全一致；保证 VLM 对目标节点的语义判断总是正确、保证单帧截图能代表完整场景状态；保证桌面控件在任意无障碍实现下都可发现、可操作；保证桌面探索覆盖所有窗口与对话框、保证纯视觉问题可自动判定；保证 3D 探针字段与引擎内部真实状态完全一致；保证压测结果代表生产容量；保证仿真设备与真实硬件时序一致；保证 Bug 指纹在描述文案变化后仍命中同一问题；保证「未再出现」等于已修复；保证跨机器或并发运行的 Bug 索引一致；保证因果假设正确或完整、保证接缝覆盖等于因果关系成立、保证模型能发现所有跨系统缺陷；保证趋势阈值（连续阻断、问题增加、性能回退 20%、成本上涨 50%）适配所有项目；保证趋势推断能区分代码回退与环境波动；保证模型对“美观”的判断与你的品牌标准一致。
 
 使用原则：**「可发布」才允许自动放行；「需复核」必须人工看证据；「阻断」必须先修复。**
 
@@ -2247,7 +2312,7 @@ src/
   critic/         界面评审：设计规则、评分 prompt、JSON 校验、缓存、双模型合成
   record/         ffmpeg 探测、录屏保存、关键帧抽取
   temporal/       连续采帧与帧间异常检测
-  probe/          引擎探针采集与快照断言
+  probe/          引擎探针采集、快照断言与引擎桥注册表（7 引擎 + custom、别名与契约检查）
   game/           2D 网格 / 3D 导航网格游历：寻路、移动、发现与证据
   explore/        自主探索与混沌：Web / 桌面快照、决策、动作、状态图、不变式、安全、重放与 Bug 单
   history/        跨运行 Bug 历史：稳定指纹、开放/未再出现、证据链与损坏重建
@@ -2282,12 +2347,19 @@ scripts/
   acceptance-p3h.mjs   多适配器联合场景、模板变量、脱敏与跨层检查验收
   acceptance-p3i.mjs   3D VLM 目标选择、重试、阻断与成本验收
   acceptance-p3j.mjs   性能基线治理、成本预算熔断与视觉缓存上限验收
+  acceptance-p3k.mjs   七引擎探针桥、配置校验、端点/页面通路与标记策略验收
   mock-baseline-site.mjs     基线治理演示站点（三种页面状态与固定尺寸色块）
   mock-vision-server.mjs     视觉检查与 Critic 评分 mock
   mock-explorer-server.mjs   探索决策（Web / 桌面）与混沌假设 mock
   mock-probe-server.mjs      引擎 HTTP 探针 mock
   mock-causal-server.mjs     跨系统因果假设 mock（cli / api / perf / invalid / error 等模式）
   mock-vlm-server.mjs        3D VLM 目标选择 mock（success / invalid / unreachable / wall / done / malformed / retry-pass / error 等模式）
+  mock-engine-server.mjs     引擎桥演示服务：7 引擎 fixture、缺失/不匹配/坏契约变体与 Three 页面
+bridges/
+  contract/                  桥契约 eyeguard.probe-contract/1、标记定义与 7 份引擎 fixture
+  three/ phaser/ pixi/       浏览器侧 ESM 探针桥（可直接注入页面）
+  unity/ unreal/ godot/      原生接入包模板（需复制到对应引擎工程编译）
+  cocos/                     Cocos Creator 页面脚本接入包（加入工程后调用 install）
 examples/api-demo/
   server.mjs      API 演示服务（商品、下单、删除、校验与 bug 注入）
   eyeguard.yaml   API 正常演示配置
@@ -2366,4 +2438,4 @@ examples/joint-demo/
 
 构建：`.\build.cmd`（或把 `.tools/node` 加入 PATH 后 `npm run build`）。
 
-P3-A / P3-B / P3-C / P3-D / P3-E / P3-F / P3-G / P3-H / P3-I 已完成：统一门禁内核已能路由 Web / API / CLI / 桌面 / 2D 游戏 / 3D 游戏 / 库 / 性能 / 嵌入式九类适配器；嵌入式 HIL 可经外部夹具执行掉电恢复与固件回滚，用恢复后的验证帧、固件版本和 RTT 抖动证明结论；跨运行 Bug 历史会用稳定指纹区分首次出现与复发、累计出现/未出现次数并保留证据链，预算耗尽或探索失败不会把旧 Bug 误标为未再出现；跨系统因果假设会把多系统证据整理成确定性证据包，按八类接缝让模型提出假设，并用规则拒绝编造证据、单系统、不可用接缝、缺因果说明与重复候选，有据假设与生成异常只进需复核。基线治理现在覆盖批准前后全链路——批准前用 `approve --dry-run` 或 MCP `baseline_impact` 预览将替换的旧审批、旧图哈希、像素差异、历史版本、审批次数与漂移状态，正式批准把影响摘要与是否强制写进 `approvals.jsonl`，最新影响存为 `.eyeguard/baseline-impact/1` 产物；运行时按 `meta.json` 的 sha256 校验基线是否被外部篡改，最近连续接近阈值的差异会按 `baseline.drift_alert_runs` 提示 `watch` / `alert`，漂移只提示治理、绝不单独改变三态结论；`eyeguard baseline [scene]` 与 MCP `list_baselines` 可审计全项目基线的批准状态、完整性、漂移与孤儿目录，损坏基线可在影响分析留痕后重新批准修复。桌面链路现在对窗口晚出现、控件晚加载、助手超时等不稳定因素有稳定错误码与逐次尝试诊断：只读动作可安全重试，点击/输入仅在窗口或控件未找到时重试，避免重复输入；控件枚举按 `control_timeout_ms` 轮询，失败会写明「已尝试 N 次」而不是一句超时。结果、报告、CLI（`bugs` / `causal` / `baseline` / `trend`）与 MCP（`list_bug_history` / `list_causal_hypotheses` / `baseline_impact` / `list_baselines` / `get_trend`）均可查询；趋势报告把最近运行的三态、问题、性能、Bug、成本与场景热点聚合成 JSON/Markdown，并给出较上次升降与治理提示，但只读聚合、不改变单次结论。多适配器联合场景把 API / CLI / 库 / 性能 / 嵌入式通道按顺序串起来，前序提取变量经模板传入后续 Web 场景，跨通道检查在同一上下文读取通道结论与提取值，联合检查计入覆盖率与风险预算，敏感提取在结果与报告中脱敏、原始证据仍保留用于审计。3D VLM 目标驱动游历把“去哪”交给模型、把“怎么走”留给导航网格：模型只能从探针声明的节点中选择目标或结束，无效节点与不连通目标只进需复核、不移动角色，每次决策的截图、思考、路线、token 与成本都会进入结果与报告，底层仍兼容 `eyeguard.traverse/2`。性能基线治理把压测从“单次看阈值”推进到“与批准基线按容差比较”：`approve-perf` / MCP `approve_perf_baseline` 写入带来源运行、指标、隔离标记与容差的基线并归档旧版本，运行时分 p95/p99/错误率比较，缺基线、回退与环境不一致只降到需复核；`gate.risk_budget.max_cost_usd` 在成本可核对时超限阻断，所有已计价来源进入同一份成本汇总，未配置单价不估算；`vision.cache.max_entries` 给缓存目录加上限。全程声明能力、可靠性、限制与人工介入点。最终规划中的 P3 阶段已全部完成；剩余工作主要是真实模型、隔离压测环境与各平台联调。
+P3-A ～ P3-K 已完成：统一门禁内核已能路由 Web / API / CLI / 桌面 / 2D 游戏 / 3D 游戏 / 库 / 性能 / 嵌入式九类适配器；嵌入式 HIL 可经外部夹具执行掉电恢复与固件回滚，用恢复后的验证帧、固件版本和 RTT 抖动证明结论；跨运行 Bug 历史会用稳定指纹区分首次出现与复发、累计出现/未出现次数并保留证据链，预算耗尽或探索失败不会把旧 Bug 误标为未再出现；跨系统因果假设会把多系统证据整理成确定性证据包，按八类接缝让模型提出假设，并用规则拒绝编造证据、单系统、不可用接缝、缺因果说明与重复候选，有据假设与生成异常只进需复核。基线治理现在覆盖批准前后全链路——批准前用 `approve --dry-run` 或 MCP `baseline_impact` 预览将替换的旧审批、旧图哈希、像素差异、历史版本、审批次数与漂移状态，正式批准把影响摘要与是否强制写进 `approvals.jsonl`，最新影响存为 `.eyeguard/baseline-impact/1` 产物；运行时按 `meta.json` 的 sha256 校验基线是否被外部篡改，最近连续接近阈值的差异会按 `baseline.drift_alert_runs` 提示 `watch` / `alert`，漂移只提示治理、绝不单独改变三态结论；`eyeguard baseline [scene]` 与 MCP `list_baselines` 可审计全项目基线的批准状态、完整性、漂移与孤儿目录，损坏基线可在影响分析留痕后重新批准修复。桌面链路现在对窗口晚出现、控件晚加载、助手超时等不稳定因素有稳定错误码与逐次尝试诊断：只读动作可安全重试，点击/输入仅在窗口或控件未找到时重试，避免重复输入；控件枚举按 `control_timeout_ms` 轮询，失败会写明「已尝试 N 次」而不是一句超时。结果、报告、CLI（`bugs` / `causal` / `baseline` / `trend`）与 MCP（`list_bug_history` / `list_causal_hypotheses` / `baseline_impact` / `list_baselines` / `get_trend`）均可查询；趋势报告把最近运行的三态、问题、性能、Bug、成本与场景热点聚合成 JSON/Markdown，并给出较上次升降与治理提示，但只读聚合、不改变单次结论。多适配器联合场景把 API / CLI / 库 / 性能 / 嵌入式通道按顺序串起来，前序提取变量经模板传入后续 Web 场景，跨通道检查在同一上下文读取通道结论与提取值，联合检查计入覆盖率与风险预算，敏感提取在结果与报告中脱敏、原始证据仍保留用于审计。3D VLM 目标驱动游历把“去哪”交给模型、把“怎么走”留给导航网格：模型只能从探针声明的节点中选择目标或结束，无效节点与不连通目标只进需复核、不移动角色，每次决策的截图、思考、路线、token 与成本都会进入结果与报告，底层仍兼容 `eyeguard.traverse/2`。性能基线治理把压测从“单次看阈值”推进到“与批准基线按容差比较”：`approve-perf` / MCP `approve_perf_baseline` 写入带来源运行、指标、隔离标记与容差的基线并归档旧版本，运行时分 p95/p99/错误率比较，缺基线、回退与环境不一致只降到需复核；`gate.risk_budget.max_cost_usd` 在成本可核对时超限阻断，所有已计价来源进入同一份成本汇总，未配置单价不估算；`vision.cache.max_entries` 给缓存目录加上限。全程声明能力、可靠性、限制与人工介入点。P3-K 引擎探针桥把探针接入统一成一份可验证的契约：Three.js / Phaser / PixiJS / Cocos 提供浏览器桥，Unity / Godot 支持页面或 HTTP 端点，Unreal 仅支持端点；`engines` 命令与 MCP 能列出各引擎的传输方式、推荐字段与限制，运行时会校验标记、契约版本与引擎类型，缺失标记只提示而契约或引擎不匹配会阻断，桥状态同时进入产物、控制台与 Markdown/HTML 报告。最终规划中的 P3 阶段与 P3-K 引擎桥交付已完成；剩余工作主要是真实模型与真实引擎工程联调、隔离压测环境、API/CLI/协议帧级差异报告、长时浸泡（soak）编排以及外部真实环境验证。

@@ -214,6 +214,16 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
     lines.push(
       `引擎探针：${result.summary.probeChecks} 个检查（失败 ${result.summary.probeFailures}）· ${result.summary.probeScenes} 个场景采样成功`,
     );
+    const engineProbes = result.scenes
+      .flatMap((scene) => scene.probes ?? [])
+      .filter((probe) => probe.status === 'sampled' && probe.engine);
+    if (engineProbes.length > 0) {
+      const verified = engineProbes.filter((probe) => probe.engine?.bridge === 'verified').length;
+      const warningCount = engineProbes.reduce((sum, probe) => sum + (probe.engine?.warnings.length ?? 0), 0);
+      lines.push(
+        `引擎探针桥：${verified}/${engineProbes.length} 已验证${warningCount > 0 ? ` · 桥提示 ${warningCount} 条` : ''}`,
+      );
+    }
   }
   if (result.scenes.some((scene) => scene.traversals)) {
     const coverage = result.summary.traversalCoverage;

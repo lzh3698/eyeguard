@@ -114,13 +114,14 @@ const ADAPTERS: AdapterDescriptor[] = [
     capabilities: [
       '页面动作与截图基线，同 Web 适配器',
       '引擎探针（页面表达式或 HTTP 端点）与 probe_checks',
+      'Phaser / PixiJS / Cocos 页面桥包，Unity / Godot 双通道桥',
       '2D 瓦片网格随机游历与脚本路径游历',
       '帧间异常检测、录屏、混沌探索、视觉投票',
     ],
     limitations: [
       '依赖项目暴露探针契约（无探针时 2D 断言退化为页面 DOM）',
       '仅支持网格角色移动，连续物理与平台跳跃无法稳定游历',
-      '探针字段语义需要人工确认',
+      '探针字段语义需要人工确认，桥包只保证统一标记与基础字段',
     ],
     reliability: 'high',
     reliabilityNotes: [
@@ -176,6 +177,7 @@ const ADAPTERS: AdapterDescriptor[] = [
     capabilities: [
       '页面动作、截图基线、录屏与帧间异常检测',
       '引擎探针（页面表达式或 HTTP 端点）与 probe_checks',
+      'Three.js 页面桥与 Unity / Godot / Unreal 原生桥包',
       '骨骼挂载、材质加载、节点可见、相机与动画状态断言',
       '3D 导航网格随机游历与节点脚本路径（WASD 移动，检测卡住/偏离网格/坠落/出界）',
       '多模型视觉投票与界面评审',
@@ -183,6 +185,7 @@ const ADAPTERS: AdapterDescriptor[] = [
     limitations: [
       '导航网格游历依赖探针暴露 navmesh.nodes/edges 与 player.x/y/z，节点图语义需人工确认',
       '无探针时只能做视觉判断，确定性断言能力低',
+      '引擎桥包只提供统一标记与基础字段，骨骼/材质/导航细节可能需要项目扩展',
       '穿模、姿势自然度等细微问题仍需人工复核',
     ],
     reliability: 'medium',

@@ -8,6 +8,7 @@ import type {
 } from '../types.js';
 import { formatPercent, truncate, verdictLabel } from '../util.js';
 import { SEAM_LABELS, systemLabel } from '../causal/evidence.js';
+import { engineBridgeLabel } from '../probe/engines.js';
 
 const CHECK_STATUS_LABEL: Record<CheckStatus, string> = {
   pass: '通过',
@@ -896,8 +897,14 @@ function renderProbesAndTraversals(scene: SceneResult): string {
   const lines: string[] = [];
   for (const probe of scene.probes ?? []) {
     if (probe.status === 'sampled') {
-      lines.push(`- 探针 \`${probe.name}\`：${probe.summary}${probe.artifact ? ` · 数据：\`${probe.artifact}\`` : ''}`);
+      const bridge = probe.engine
+        ? ` · 桥：${probe.engine.name} ${engineBridgeLabel(probe.engine.bridge)}`
+        : '';
+      lines.push(`- 探针 \`${probe.name}\`：${probe.summary}${bridge}${probe.artifact ? ` · 数据：\`${probe.artifact}\`` : ''}`);
       if (probe.preview) lines.push(`  - 预览：\`${truncate(probe.preview, 300)}\``);
+      for (const warning of probe.engine?.warnings ?? []) {
+        lines.push(`  - 桥提示：${warning}`);
+      }
     } else {
       lines.push(`- 探针 \`${probe.name}\` 失败：${probe.error ?? '未知原因'}`);
     }

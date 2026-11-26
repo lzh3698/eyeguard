@@ -11,7 +11,7 @@
     "build": "tsc -p tsconfig.json",
     "dev": "tsx src/cli/index.ts",
     "start": "node dist/cli/index.js",
-    "acceptance": "node scripts/acceptance-p0.mjs && node scripts/acceptance-p1.mjs && node scripts/acceptance-p2a.mjs && node scripts/acceptance-p2b.mjs && node scripts/acceptance-p2c.mjs && node scripts/acceptance-p2d.mjs && node scripts/acceptance-p2e.mjs && node scripts/acceptance-adapters.mjs && node scripts/acceptance-desktop-game3d.mjs && node scripts/acceptance-p2f.mjs && node scripts/acceptance-p2g.mjs && node scripts/acceptance-p2h.mjs && node scripts/acceptance-p2i.mjs && node scripts/acceptance-p3a.mjs && node scripts/acceptance-p3b.mjs && node scripts/acceptance-p3c.mjs && node scripts/acceptance-p3d.mjs && node scripts/acceptance-p3e.mjs && node scripts/acceptance-p3f.mjs && node scripts/acceptance-p3g.mjs && node scripts/acceptance-p3h.mjs && node scripts/acceptance-p3i.mjs && node scripts/acceptance-p3j.mjs",
+    "acceptance": "node scripts/acceptance-p0.mjs && node scripts/acceptance-p1.mjs && node scripts/acceptance-p2a.mjs && node scripts/acceptance-p2b.mjs && node scripts/acceptance-p2c.mjs && node scripts/acceptance-p2d.mjs && node scripts/acceptance-p2e.mjs && node scripts/acceptance-adapters.mjs && node scripts/acceptance-desktop-game3d.mjs && node scripts/acceptance-p2f.mjs && node scripts/acceptance-p2g.mjs && node scripts/acceptance-p2h.mjs && node scripts/acceptance-p2i.mjs && node scripts/acceptance-p3a.mjs && node scripts/acceptance-p3b.mjs && node scripts/acceptance-p3c.mjs && node scripts/acceptance-p3d.mjs && node scripts/acceptance-p3e.mjs && node scripts/acceptance-p3f.mjs && node scripts/acceptance-p3g.mjs && node scripts/acceptance-p3h.mjs && node scripts/acceptance-p3i.mjs && node scripts/acceptance-p3j.mjs && node scripts/acceptance-p3k.mjs",
     "acceptance:p0": "node scripts/acceptance-p0.mjs",
     "acceptance:p1": "node scripts/acceptance-p1.mjs",
     "acceptance:p2a": "node scripts/acceptance-p2a.mjs",
@@ -34,7 +34,8 @@
     "acceptance:p3g": "node scripts/acceptance-p3g.mjs",
     "acceptance:p3h": "node scripts/acceptance-p3h.mjs",
     "acceptance:p3i": "node scripts/acceptance-p3i.mjs",
-    "acceptance:p3j": "node scripts/acceptance-p3j.mjs"
+    "acceptance:p3j": "node scripts/acceptance-p3j.mjs",
+    "acceptance:p3k": "node scripts/acceptance-p3k.mjs"
   },
   "engines": {
     "node": ">=20"

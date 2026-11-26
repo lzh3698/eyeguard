@@ -1,0 +1,11 @@
+{
+  "eyeguard_bridge": {
+    "contract": "eyeguard.probe-bridge/1",
+    "engine": "unity",
+    "version": "1.0.0"
+  },
+  "scene": { "name": "unity-fixture", "dimension": "3d" },
+  "player": { "x": 0, "y": 0, "z": 0, "visible": true, "animation": "idle" },
+  "camera": { "x": 0, "y": 2.4, "z": 7.2, "fov": 60, "near": 0.3, "far": 1000, "valid": true, "visible": true },
+  "render": { "frames": 120, "fps": 60, "width": 1280, "height": 720 }
+}

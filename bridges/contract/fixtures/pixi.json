@@ -1,0 +1,12 @@
+{
+  "eyeguard_bridge": {
+    "contract": "eyeguard.probe-bridge/1",
+    "engine": "pixi",
+    "version": "1.0.0"
+  },
+  "scene": { "name": "pixi-fixture", "dimension": "2d", "active": true },
+  "player": { "x": 30, "y": 30, "col": 0, "row": 0, "visible": true },
+  "tiles": { "cols": 3, "rows": 2, "walkable": [[true, true, true], [true, false, true]] },
+  "camera": { "x": 0, "y": 0, "zoom": 1, "visible": true },
+  "render": { "frames": 60, "fps": 60, "width": 1280, "height": 720, "stageChildren": 2 }
+}

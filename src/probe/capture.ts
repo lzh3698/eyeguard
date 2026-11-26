@@ -1,10 +1,30 @@
 import type { Page } from 'playwright';
 import type { EngineConfig, ProbeSource } from '../types.js';
+import {
+  inspectEngineSnapshot,
+  type EngineSnapshotInspection,
+} from './engines.js';
 
 export interface ProbeSnapshot {
   source: ProbeSource;
   capturedAt: string;
   data: Record<string, unknown>;
+  engine: EngineSnapshotInspection;
+}
+
+function finalize(
+  source: ProbeSource,
+  data: Record<string, unknown>,
+  engine: EngineConfig,
+): ProbeSnapshot {
+  const inspection = inspectEngineSnapshot(engine.kind, data);
+  if (inspection.error) throw new Error(inspection.error);
+  return {
+    source,
+    capturedAt: new Date().toISOString(),
+    data,
+    engine: inspection,
+  };
 }
 
 function assertObject(value: unknown): Record<string, unknown> {
@@ -74,11 +94,11 @@ async function evaluatePageProbe(
 export async function captureProbe(page: Page, engine: EngineConfig): Promise<ProbeSnapshot> {
   if (engine.probeEndpoint) {
     const data = await fetchEndpoint(engine.probeEndpoint, engine.probeTimeoutMs);
-    return { source: 'endpoint', capturedAt: new Date().toISOString(), data };
+    return finalize('endpoint', data, engine);
   }
   if (!engine.probeExpr) {
     throw new Error('未配置引擎探针：请在 eyeguard.yaml 的 engine 中设置 probe_expr 或 probe_endpoint');
   }
   const data = await evaluatePageProbe(page, engine.probeExpr, engine.probeTimeoutMs);
-  return { source: 'page', capturedAt: new Date().toISOString(), data };
+  return finalize('page', data, engine);
 }

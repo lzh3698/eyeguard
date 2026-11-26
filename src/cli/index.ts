@@ -14,6 +14,12 @@ import {
 import { baselineImagePath } from '../baseline/store.js';
 import { renderConsoleSummary } from '../report/summary.js';
 import { renderAdapterTable } from '../adapters/registry.js';
+import {
+  ENGINE_BRIDGE_CONTRACT,
+  getEngineAdapter,
+  listEngineAdapters,
+  supportedEngineKinds,
+} from '../probe/engines.js';
 import { bugHistoryPath, readBugHistory } from '../history/bugs.js';
 import { parseBudgetDuration } from '../explore/budget.js';
 import { chaosSafetyError } from '../explore/safety.js';
@@ -126,6 +132,69 @@ function printStrategyMigration(migration: StrategyMigration, preview: boolean):
     console.log('迁移警告：');
     for (const warning of migration.warnings) console.log(`- ${warning}`);
   }
+}
+
+function renderEngineList(): string {
+  const lines: string[] = [];
+  lines.push(`引擎探针适配（${listEngineAdapters().length} 个，桥契约 ${ENGINE_BRIDGE_CONTRACT}）：`);
+  lines.push('');
+  for (const adapter of listEngineAdapters()) {
+    const transports = adapter.transports
+      .map((transport) => (transport === 'page' ? '页面' : 'HTTP 端点'))
+      .join('+');
+    lines.push(`● ${adapter.id} · ${adapter.name} · ${adapter.dimension} · ${transports}`);
+    lines.push(`  ${adapter.summary}`);
+    lines.push(`  桥文件：${adapter.bridgeFiles.map((file) => file.path).join('、')}`);
+  }
+  lines.push('');
+  lines.push('查看接入方式与配置：eyeguard engines <kind>');
+  return lines.join('\n');
+}
+
+function renderEngineDetail(kind: string): string {
+  const adapter = getEngineAdapter(kind);
+  if (!adapter) {
+    throw new Error(
+      `不支持的引擎：${kind}。可用：${supportedEngineKinds().join(' / ')}（也接受常见别名）`,
+    );
+  }
+  const lines: string[] = [];
+  lines.push(`引擎探针适配：${adapter.name}（${adapter.id}）`);
+  lines.push(`别名：${adapter.aliases.join('、')}`);
+  lines.push(`维度：${adapter.dimension}`);
+  lines.push(`传输：${adapter.transports.map((transport) => (transport === 'page' ? '页面表达式' : 'HTTP 端点')).join(' / ')}`);
+  lines.push(`摘要：${adapter.summary}`);
+  lines.push('');
+  lines.push('能力：');
+  for (const item of adapter.capabilities) lines.push(`- ${item}`);
+  lines.push('限制：');
+  for (const item of adapter.limitations) lines.push(`- ${item}`);
+  lines.push('');
+  lines.push(`接入：${adapter.install}`);
+  lines.push(`推荐字段：${adapter.recommendedFields.join('、')}`);
+  lines.push('');
+  lines.push('配置示例：');
+  lines.push(`engine:
+  kind: ${adapter.id}`);
+  if (adapter.id === 'unreal') {
+    lines.push('  probe_endpoint: http://127.0.0.1:5203/probe');
+  } else if (adapter.transports.includes('endpoint')) {
+    lines.push('  probe_expr: "window.__EYEGUARD_PROBE__"');
+    lines.push('  # 原生构建或跨进程引擎改用：');
+    lines.push('  # probe_endpoint: http://127.0.0.1:5203/probe');
+  } else {
+    lines.push('  probe_expr: "window.__EYEGUARD_PROBE__"');
+  }
+  lines.push('  probe_timeout_ms: 2000');
+  lines.push('');
+  lines.push('桥文件：');
+  for (const file of adapter.bridgeFiles) {
+    lines.push(`- ${file.path}（${file.role}）`);
+  }
+  lines.push('');
+  lines.push(`桥标记：eyeguard_bridge = { contract: "${ENGINE_BRIDGE_CONTRACT}", engine: "${adapter.id}", version: "1.0.0" }`);
+  lines.push('口径：缺少桥标记只提示；桥契约或 engine 归属不一致会阻断探针动作。');
+  return lines.join('\n');
 }
 
 async function main(): Promise<void> {
@@ -444,11 +513,21 @@ async function main(): Promise<void> {
     });
 
   program
+    .command('engines [kind]')
+    .description('列出 Unity / Unreal / Godot / Cocos / Three.js / Phaser / PixiJS 引擎探针适配包与桥契约')
+    .action(async (kind: string | undefined) => {
+      await guard(async () => {
+        console.log(kind ? renderEngineDetail(kind) : renderEngineList());
+      });
+    });
+
+  program
     .command('adapters')
     .description('列出适配器能力、限制、判定可靠性与人工介入点')
     .action(async () => {
       await guard(async () => {
         console.log(renderAdapterTable());
+        console.log(renderEngineList());
       });
     });
 

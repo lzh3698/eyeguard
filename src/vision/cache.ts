@@ -73,7 +73,16 @@ export interface CachePruneResult {
   removed: number;
 }
 
-export async function pruneVisionCache(config: Config): Promise<CachePruneResult> {
+let pruneQueue: Promise<unknown> = Promise.resolve();
+
+export function pruneVisionCache(config: Config): Promise<CachePruneResult> {
+  // 并发写入后的清理必须串行，否则两次 prune 可能各自基于旧列表把条目删空。
+  const run = pruneQueue.then(() => pruneVisionCacheNow(config), () => pruneVisionCacheNow(config));
+  pruneQueue = run.catch(() => undefined);
+  return run;
+}
+
+async function pruneVisionCacheNow(config: Config): Promise<CachePruneResult> {
   const empty = { scanned: 0, removed: 0 };
   if (!config.vision.cache.enabled) return empty;
   const dir = visionCacheDir(config);

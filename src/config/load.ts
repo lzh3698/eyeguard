@@ -45,6 +45,7 @@ import type {
   VisionProviderPricing,
 } from '../types.js';
 import { isLocalUrl } from '../explore/safety.js';
+import { normalizeEngineKind, supportedEngineKinds } from '../probe/engines.js';
 
 export class ConfigError extends Error {
   constructor(message: string) {
@@ -228,6 +229,13 @@ function parseTemporal(value: unknown): TemporalConfig {
 
 function parseEngine(value: unknown): EngineConfig {
   const obj = isObject(value) ? value : {};
+  const rawKind = optionalString(obj.kind, 'engine.kind') ?? 'custom';
+  const normalizedKind = normalizeEngineKind(rawKind);
+  if (!normalizedKind) {
+    throw new ConfigError(
+      `engine.kind 不支持：${rawKind}（支持 ${supportedEngineKinds().join(' / ')} 及其常见别名）`,
+    );
+  }
   const probeEndpoint = optionalString(obj.probe_endpoint, 'engine.probe_endpoint');
   if (probeEndpoint) {
     try {
@@ -237,10 +245,13 @@ function parseEngine(value: unknown): EngineConfig {
       throw new ConfigError('engine.probe_endpoint 必须是合法的 http(s) URL');
     }
   }
+  if (normalizedKind === 'unreal' && !probeEndpoint) {
+    throw new ConfigError('engine.kind=unreal 需要配置 engine.probe_endpoint（Unreal 探针只提供 HTTP 端点）');
+  }
   const probeExpr = optionalString(obj.probe_expr, 'engine.probe_expr');
   const hasBlock = isObject(value);
   return {
-    kind: optionalString(obj.kind, 'engine.kind') ?? 'custom',
+    kind: normalizedKind,
     probeEndpoint,
     probeExpr: probeEndpoint
       ? probeExpr
@@ -1979,9 +1990,9 @@ temporal:
   change_threshold: 0.45      # 相邻帧变化像素占比超过此值记为突变
 
 engine:                       # 引擎探针：游戏必须有探针，Web 页面可不配
-  kind: custom
+  kind: custom                # unity/unreal/godot/cocos/three/phaser/pixi/custom；可用 eyeguard engines 查看桥包
   # probe_expr: "window.__EYEGUARD_PROBE__"        # 页面内取快照（对象或返回对象的函数）
-  # probe_endpoint: http://127.0.0.1:5203/probe    # 原生引擎 HTTP 探针（二选一，端点优先）
+  # probe_endpoint: http://127.0.0.1:5203/probe    # 原生引擎 HTTP 探针（二选一，端点优先；unreal 仅支持端点）
   probe_timeout_ms: 2000
 
 game:

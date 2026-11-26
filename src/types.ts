@@ -329,6 +329,16 @@ export interface DesktopConfig {
 
 export type ProbeSource = 'page' | 'endpoint';
 
+export interface ProbeEngineInfo {
+  kind: string;
+  name: string;
+  bridge: 'verified' | 'absent' | 'invalid' | 'not_applicable';
+  contract?: string;
+  bridgeEngine?: string;
+  version?: string;
+  warnings: string[];
+}
+
 export interface ProbeCapture {
   name: string;
   status: 'sampled' | 'error';
@@ -339,6 +349,7 @@ export interface ProbeCapture {
   preview?: string;
   error?: string;
   summary: string;
+  engine?: ProbeEngineInfo;
 }
 
 export type TraversalFindingKind =

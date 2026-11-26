@@ -11,6 +11,7 @@ import type {
 import path from 'node:path';
 import { escapeHtml, formatPercent, truncate, verdictLabel } from '../util.js';
 import { SEAM_LABELS, systemLabel } from '../causal/evidence.js';
+import { engineBridgeLabel } from '../probe/engines.js';
 
 const STATUS_LABEL: Record<CheckStatus, string> = {
   pass: '通过',
@@ -470,8 +471,9 @@ function renderProbesAndTraversals(scene: SceneResult): string {
   if (probes.length > 0) {
     parts.push(`<div class="facts">${probes.map((probe) => `
       <div><span class="label">探针 ${escapeHtml(probe.name)}</span><span>${probe.status === 'sampled'
-        ? `${escapeHtml(probe.summary)}${probe.artifact ? ` · <a href="${escapeHtml(probe.artifact)}">snapshot.json</a>` : ''}`
-        : `失败：${escapeHtml(probe.error ?? '未知原因')}`}</span></div>`).join('')}
+        ? `${escapeHtml(probe.summary)}${probe.engine ? ` · 桥：${escapeHtml(probe.engine.name)} ${escapeHtml(engineBridgeLabel(probe.engine.bridge))}` : ''}${probe.artifact ? ` · <a href="${escapeHtml(probe.artifact)}">snapshot.json</a>` : ''}`
+        : `失败：${escapeHtml(probe.error ?? '未知原因')}`}</span></div>${(probe.engine?.warnings ?? []).map((warning) => `
+      <div><span class="label">桥提示</span><span>${escapeHtml(warning)}</span></div>`).join('')}`).join('')}
     </div>`);
   }
   for (const traversal of scene.traversals ?? []) {
