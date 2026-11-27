@@ -3,6 +3,7 @@ import { copyFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type {
   ActionTrace,
+  AdapterDiffReport,
   BaselineInfo,
   CaptureResult,
   CausalResult,
@@ -35,6 +36,7 @@ import { compileScene } from './checks/compiler.js';
 import { executeCheck } from './assertions/deterministic.js';
 import { attachCapture } from './capture/session.js';
 import { compareImages, ImageSizeMismatchError } from './diff/compare.js';
+import { buildAdapterDiffReport, serializeAdapterDiffReport } from './diff/adapter.js';
 import {
   baselineImagePath,
   installBaseline,
@@ -1906,6 +1908,20 @@ export async function runProject(
     for (const reason of explore.reasons) reasons.push(`[探索] ${reason}`);
   }
 
+  let adapterDiff: AdapterDiffReport | undefined;
+  try {
+    adapterDiff = await buildAdapterDiffReport(config, {
+      runId,
+      project: config.project,
+      type: config.type,
+      createdAt,
+      scenes: sceneResults,
+    }, runDir);
+  } catch {
+    console.warn('[适配器差异] 报告生成失败；本次运行结论不变。');
+    adapterDiff = undefined;
+  }
+
   const result: RunResult = {
     schemaVersion: 'eyeguard.p2-adapters/10',
     runId,
@@ -1926,6 +1942,7 @@ export async function runProject(
     explore,
     bugHistory,
     causal,
+    adapterDiff,
     joint,
     environment: {
       node: process.version,
@@ -1945,6 +1962,7 @@ export async function runProject(
       riskJson: 'risk.json',
       ...(config.critic.enabled ? { criticJson: 'critic.json' } : {}),
       ...(causal ? { causalJson: 'causal.json' } : {}),
+      ...(adapterDiff ? { adapterDiffJson: 'adapter-diffs.json' } : {}),
       ...(joint ? { jointJson: 'joint.json' } : {}),
       ...(explore?.strategy ? { strategyJson: 'explore/strategy.json' } : {}),
       ...(sceneResults.some((scene) => scene.recording?.video) || explore?.recording?.video
@@ -2009,6 +2027,9 @@ export async function runProject(
     },
   };
 
+  if (adapterDiff) {
+    await writeJson(path.join(runDir, 'adapter-diffs.json'), serializeAdapterDiffReport(adapterDiff));
+  }
   await writeJson(path.join(runDir, 'result.json'), result);
   await writeJson(path.join(runDir, 'coverage.json'), coverage);
   await writeJson(path.join(runDir, 'risk.json'), risk);

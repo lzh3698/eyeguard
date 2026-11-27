@@ -264,6 +264,16 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
   for (const embedded of result.artifacts.embedded ?? []) {
     lines.push(`嵌入式产物：${path.join(runDir, embedded)}`);
   }
+  if (result.adapterDiff) {
+    const diff = result.adapterDiff;
+    lines.push(
+      `适配器差异：${diff.summary.total} 项 · 有变化 ${diff.summary.changed} · 新增 ${diff.summary.added} · 移除 ${diff.summary.removed} · 无参考 ${diff.summary.noReference} · 读取失败 ${diff.summary.errors} · 不改判`,
+    );
+    lines.push(`适配器差异参考：${diff.reference.runId ?? '无'}`);
+    if (result.artifacts.adapterDiffJson) {
+      lines.push(`适配器差异产物：${path.join(runDir, result.artifacts.adapterDiffJson)}`);
+    }
+  }
   if (result.artifacts.jointJson) {
     lines.push(`联合场景产物：${path.join(runDir, result.artifacts.jointJson)}`);
   }

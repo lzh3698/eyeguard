@@ -13,6 +13,7 @@ import {
 } from '../baseline/governance.js';
 import { baselineImagePath } from '../baseline/store.js';
 import { renderConsoleSummary } from '../report/summary.js';
+import { adapterDiffKindLabel, adapterDiffStatusLabel } from '../diff/adapter.js';
 import { renderAdapterTable } from '../adapters/registry.js';
 import {
   ENGINE_BRIDGE_CONTRACT,
@@ -33,7 +34,7 @@ import {
   readStrategyProfile,
   strategyProfilePath,
 } from '../strategy/strategy.js';
-import type { ExplorerBudgetConfig, RunResult, StrategyMigration } from '../types.js';
+import type { AdapterDiffReport, ExplorerBudgetConfig, RunResult, StrategyMigration } from '../types.js';
 import { ensureDir, fileExists, readJson } from '../util.js';
 
 const VERSION = '0.22.0';
@@ -134,6 +135,22 @@ function printStrategyMigration(migration: StrategyMigration, preview: boolean):
   }
 }
 
+function printAdapterDiff(report: AdapterDiffReport, runDir: string): void {
+  console.log(`适配器差异：${report.summary.total} 项 · 相同 ${report.summary.same} · 有变化 ${report.summary.changed} · 新增 ${report.summary.added} · 移除 ${report.summary.removed} · 无参考 ${report.summary.noReference} · 读取失败 ${report.summary.errors}`);
+  console.log(`参考运行：${report.reference.runId ?? '无'}`);
+  console.log('结论影响：无；差异报告只用于人工复核，不改变三态门禁。');
+  for (const item of report.items.slice(0, 100)) {
+    console.log(`- [${adapterDiffKindLabel(item.kind)}] ${item.scene} / ${item.name}：${adapterDiffStatusLabel(item.status)}（${item.changes.length} 处${item.truncated ? '，已截断' : ''}）`);
+    for (const change of item.changes.slice(0, 12)) {
+      console.log(`  · ${change.kind} ${change.path}：${change.before ?? '-'} → ${change.after ?? '-'}`);
+    }
+    if (item.changes.length > 12) console.log(`  · … 其余 ${item.changes.length - 12} 处见 JSON`);
+    if (item.error) console.log(`  · 读取失败：${item.error}`);
+  }
+  if (report.items.length > 100) console.log(`- … 其余 ${report.items.length - 100} 项见 JSON`);
+  console.log(`数据：${path.join(runDir, 'adapter-diffs.json')}`);
+}
+
 function renderEngineList(): string {
   const lines: string[] = [];
   lines.push(`引擎探针适配（${listEngineAdapters().length} 个，桥契约 ${ENGINE_BRIDGE_CONTRACT}）：`);
@@ -228,6 +245,7 @@ async function main(): Promise<void> {
         console.log('3. 首次运行后人工确认截图，再执行：eyeguard approve <run_id> <scene>');
         console.log('4. 自主探索：配置 explorer.enabled=true 与 provider 后执行 eyeguard explore <project>');
         console.log('5. 查看报告：eyeguard report <run_id>');
+        console.log('6. 查看 API/CLI/协议帧差异：eyeguard diff <run_id>');
       });
     });
 
@@ -443,6 +461,23 @@ async function main(): Promise<void> {
         const runDir = path.resolve(config.configDir, '.eyeguard', 'runs', runId);
         const result = await readRunResult(runDir);
         console.log(renderConsoleSummary(result, runDir));
+      });
+    });
+
+  program
+    .command('diff <run_id>')
+    .description('查看某次运行的 API 响应、CLI 输出与协议帧跨运行差异')
+    .option('-c, --config <path>', '配置文件路径', 'eyeguard.yaml')
+    .action(async (runId: string, options: { config: string }) => {
+      await guard(async () => {
+        const config = await loadConfig(options.config);
+        const runDir = path.resolve(config.configDir, '.eyeguard', 'runs', runId);
+        const result = await readRunResult(runDir);
+        if (!result.adapterDiff) {
+          console.log('该运行没有 API、CLI 或协议帧差异报告。');
+          return;
+        }
+        printAdapterDiff(result.adapterDiff, runDir);
       });
     });
 

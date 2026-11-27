@@ -57,8 +57,10 @@ const ADAPTERS: AdapterDescriptor[] = [
       'protocol/deterministic/metric 表达式断言（状态码、响应结构、请求序列）',
       '响应体 JSON 结构校验、请求延迟与 p95 指标',
       '每次请求的状态码、耗时与响应体证据文件',
+      '跨运行比较状态码、content-type、响应 JSON/文本与请求错误（不改判）',
     ],
     limitations: [
+      '跨运行差异只对上一次同项目、同类型运行提供信息，不是批准基线',
       '不覆盖页面渲染与交互',
       '鉴权、限流、幂等与业务语义只能按声明断言验证',
       '写操作会真实改变目标环境数据',
@@ -87,8 +89,10 @@ const ADAPTERS: AdapterDescriptor[] = [
       'fileExists/fileText/fileHash 文件产物检查',
       'watch_files 文件变化追踪，支持幂等性断言',
       '每次执行的输出与文件变化证据文件',
+      '跨运行比较命令、退出码、信号、stdout/stderr 与变更文件集合（不改判）',
     ],
     limitations: [
+      '跨运行差异不比较耗时，且只对上一次同项目、同类型运行生效',
       '不覆盖图形界面与交互',
       'stdout/stderr 文本断言对格式与本地化敏感',
       '只监听声明路径，未声明的副作用无法发现',
@@ -239,8 +243,10 @@ const ADAPTERS: AdapterDescriptor[] = [
       '逐帧协议断言、HIL 控制断言与 RTT min/p50/p95/max/抖动统计',
       '设备日志采集（embedded.logs）与 logText 断言',
       '每帧请求响应、每次 HIL 操作与场景级证据文件',
+      '跨运行比较发送帧、响应帧、期望与执行错误（不改判）',
     ],
     limitations: [
+      '跨运行差异不比较 RTT，且只对上一次同项目、同类型运行生效',
       '当前只支持 TCP 文本行协议，不支持串口/USB/CAN 等物理总线直连',
       'HIL 需要外部夹具提供 /power 与 /firmware HTTP 接口；无夹具时只能用仿真或纯日志',
       'embedded.mode=log 不建立连接，结论最高只能到需复核',

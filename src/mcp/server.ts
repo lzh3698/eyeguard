@@ -552,12 +552,47 @@ function summarizeRun(result: RunResult, runDir: string): Record<string, unknown
           verdict_impact: result.causal.verdictImpact,
         }
       : null,
+    adapter_diff: result.adapterDiff
+      ? {
+          schema: result.adapterDiff.schema,
+          reference: {
+            status: result.adapterDiff.reference.status,
+            run_id: result.adapterDiff.reference.runId ?? null,
+            created_at: result.adapterDiff.reference.createdAt ?? null,
+          },
+          verdict_impact: result.adapterDiff.verdictImpact,
+          truncated: result.adapterDiff.items.length > 100,
+          summary: {
+            total: result.adapterDiff.summary.total,
+            same: result.adapterDiff.summary.same,
+            changed: result.adapterDiff.summary.changed,
+            added: result.adapterDiff.summary.added,
+            removed: result.adapterDiff.summary.removed,
+            no_reference: result.adapterDiff.summary.noReference,
+            errors: result.adapterDiff.summary.errors,
+            by_kind: result.adapterDiff.summary.byKind,
+          },
+          items: result.adapterDiff.items.slice(0, 100).map((item) => ({
+            kind: item.kind,
+            scene: item.scene,
+            name: item.name,
+            status: item.status,
+            changes: item.changes.slice(0, 20),
+            truncated: item.truncated || item.changes.length > 20,
+            error: item.error ?? null,
+            after_artifact: item.afterArtifact ?? null,
+          })),
+        }
+      : null,
     artifacts: {
       report_html: path.join(runDir, 'report.html'),
       report_md: path.join(runDir, 'report.md'),
       result_json: path.join(runDir, 'result.json'),
       ...(result.artifacts.causalJson
         ? { causal_json: path.join(runDir, result.artifacts.causalJson) }
+        : {}),
+      ...(result.artifacts.adapterDiffJson
+        ? { adapter_diff_json: path.join(runDir, result.artifacts.adapterDiffJson) }
         : {}),
       ...(result.artifacts.criticJson
         ? { critic_json: path.join(runDir, 'critic.json') }

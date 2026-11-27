@@ -1,4 +1,5 @@
 import type {
+  AdapterDiffReport,
   CheckStatus,
   ExplorerStepChange,
   PerfBaselineComparison,
@@ -9,6 +10,7 @@ import type {
 import { formatPercent, truncate, verdictLabel } from '../util.js';
 import { SEAM_LABELS, systemLabel } from '../causal/evidence.js';
 import { engineBridgeLabel } from '../probe/engines.js';
+import { adapterDiffKindLabel, adapterDiffStatusLabel } from '../diff/adapter.js';
 
 const CHECK_STATUS_LABEL: Record<CheckStatus, string> = {
   pass: '通过',
@@ -952,6 +954,48 @@ const RELIABILITY_LABEL: Record<string, string> = {
   low: '低',
 };
 
+function renderAdapterDiffs(result: RunResult): string {
+  const report: AdapterDiffReport | undefined = result.adapterDiff;
+  if (!report) return '';
+  const lines: string[] = [
+    '## 适配器差异（对比上次运行）',
+    '',
+    `- 参考运行：${report.reference.runId ?? '无（首次运行或没有同项目同类型记录）'}`,
+    `- 汇总：${report.summary.total} 项 · 相同 ${report.summary.same} · 有变化 ${report.summary.changed} · 新增 ${report.summary.added} · 移除 ${report.summary.removed} · 无参考 ${report.summary.noReference} · 读取失败 ${report.summary.errors}`,
+    '- 结论影响：无；差异报告只用于人工复核，不改变三态门禁。',
+    `- 数据：\`${result.artifacts.adapterDiffJson ?? 'adapter-diffs.json'}\``,
+    '',
+  ];
+  if (report.items.length === 0) {
+    lines.push('（没有可比较的 API、CLI 或协议帧证据）', '');
+    return lines.join('\n');
+  }
+  lines.push('| 类型 | 场景 | 名称 | 状态 | 变化数 | 当前证据 |');
+  lines.push('| --- | --- | --- | --- | --- | --- |');
+  for (const item of report.items.slice(0, 100)) {
+    lines.push(
+      `| ${adapterDiffKindLabel(item.kind)} | ${markdownCell(item.scene)} | ${markdownCell(item.name)} | ${adapterDiffStatusLabel(item.status)} | ${item.changes.length}${item.truncated ? '（已截断）' : ''} | ${item.afterArtifact ? `\`${markdownCell(item.afterArtifact)}\`` : '-'} |`,
+    );
+  }
+  if (report.items.length > 100) lines.push(`| ... | 其余 ${report.items.length - 100} 项见 JSON | | | | |`);
+  lines.push('');
+  const changeLabel = { added: '新增', removed: '移除', changed: '修改' } as const;
+  for (const item of report.items.filter((entry) => entry.status === 'changed' || entry.status === 'error').slice(0, 30)) {
+    lines.push(`### ${adapterDiffKindLabel(item.kind)} / ${item.scene} / ${item.name}`);
+    lines.push('');
+    if (item.error) lines.push(`- 读取失败：${markdownCell(item.error)}`);
+    for (const change of item.changes.slice(0, 20)) {
+      const before = change.before === undefined ? '-' : markdownCell(change.before);
+      const after = change.after === undefined ? '-' : markdownCell(change.after);
+      lines.push(`- ${changeLabel[change.kind]} \`${markdownCell(change.path)}\`：${before} → ${after}`);
+    }
+    if (item.changes.length > 20) lines.push(`- … 其余 ${item.changes.length - 20} 处变化见 JSON`);
+    if (item.truncated) lines.push('- 差异内容超过展示上限，已在 JSON 中标记 truncated。');
+    lines.push('');
+  }
+  return lines.join('\n');
+}
+
 export function renderMarkdown(result: RunResult): string {
   const lines: string[] = [];
   lines.push(`# 火眼验收报告：${result.project}`);
@@ -1000,6 +1044,9 @@ export function renderMarkdown(result: RunResult): string {
   }
   if (result.summary.embeddedHilActions > 0) {
     lines.push(`- HIL 控制：${result.summary.embeddedHilActions} 次（失败 ${result.summary.embeddedHilFailures}）`);
+  }
+  if (result.adapterDiff) {
+    lines.push(`- 适配器差异：${result.adapterDiff.summary.total} 项（有变化 ${result.adapterDiff.summary.changed} / 新增 ${result.adapterDiff.summary.added} / 移除 ${result.adapterDiff.summary.removed} / 无参考 ${result.adapterDiff.summary.noReference}）`);
   }
   lines.push(`- 控制台错误：${result.summary.consoleErrors}`);
   lines.push(`- 网络失败：${result.summary.networkFailures}`);
@@ -1082,6 +1129,8 @@ export function renderMarkdown(result: RunResult): string {
   if (exploreSection) lines.push(exploreSection);
   const causalSection = renderCausal(result);
   if (causalSection) lines.push(causalSection);
+  const adapterDiffSection = renderAdapterDiffs(result);
+  if (adapterDiffSection) lines.push(adapterDiffSection);
   const jointSection = renderJoint(result);
   if (jointSection) lines.push(jointSection);
   lines.push('## 场景详情');

@@ -1488,6 +1488,60 @@ export interface EmbeddedResult {
   artifact: string;
 }
 
+export type AdapterDiffKind = 'api' | 'cli' | 'embedded';
+export type AdapterDiffStatus = 'same' | 'changed' | 'added' | 'removed' | 'no_reference' | 'error';
+
+export interface AdapterDiffChange {
+  path: string;
+  kind: 'added' | 'removed' | 'changed';
+  before?: string;
+  after?: string;
+}
+
+export interface AdapterDiffItem {
+  kind: AdapterDiffKind;
+  key: string;
+  scene: string;
+  name: string;
+  status: AdapterDiffStatus;
+  beforeHash?: string;
+  afterHash?: string;
+  beforeArtifact?: string;
+  afterArtifact?: string;
+  changes: AdapterDiffChange[];
+  truncated: boolean;
+  error?: string;
+}
+
+export interface AdapterDiffSummary {
+  total: number;
+  same: number;
+  changed: number;
+  added: number;
+  removed: number;
+  noReference: number;
+  errors: number;
+  byKind: Record<AdapterDiffKind, { total: number; changed: number }>;
+}
+
+export interface AdapterDiffReference {
+  status: 'previous_run' | 'none';
+  runId?: string;
+  createdAt?: string;
+}
+
+export interface AdapterDiffReport {
+  schema: 'eyeguard.adapter-diff/1';
+  runId: string;
+  project: string;
+  type: ProjectType;
+  generatedAt: string;
+  reference: AdapterDiffReference;
+  verdictImpact: 'none';
+  summary: AdapterDiffSummary;
+  items: AdapterDiffItem[];
+}
+
 export interface VisionIssue {
   type: string;
   severity: IssueSeverity;
@@ -1784,6 +1838,7 @@ export interface RunArtifacts {
   riskJson: string;
   jointJson?: string;
   causalJson?: string;
+  adapterDiffJson?: string;
   strategyJson?: string;
   exploreDir?: string;
   stateGraphJson?: string;
@@ -1822,6 +1877,7 @@ export interface RunResult {
   explore?: ExploreResult;
   bugHistory?: BugHistorySummary;
   causal?: CausalResult;
+  adapterDiff?: AdapterDiffReport;
   joint?: JointRunResult;
   environment: RunEnvironment;
   artifacts: RunArtifacts;

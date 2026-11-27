@@ -12,6 +12,7 @@ import path from 'node:path';
 import { escapeHtml, formatPercent, truncate, verdictLabel } from '../util.js';
 import { SEAM_LABELS, systemLabel } from '../causal/evidence.js';
 import { engineBridgeLabel } from '../probe/engines.js';
+import { adapterDiffKindLabel, adapterDiffStatusLabel } from '../diff/adapter.js';
 
 const STATUS_LABEL: Record<CheckStatus, string> = {
   pass: '通过',
@@ -1026,6 +1027,45 @@ function renderScene(scene: SceneResult, isVisual: boolean, projectType: string)
   </article>`;
 }
 
+function renderAdapterDiffSection(result: RunResult): string {
+  const report = result.adapterDiff;
+  if (!report) return '';
+  const rows = report.items.slice(0, 100).map((item) => `
+    <tr>
+      <td>${escapeHtml(adapterDiffKindLabel(item.kind))}</td>
+      <td>${escapeHtml(item.scene)}</td>
+      <td>${escapeHtml(item.name)}</td>
+      <td><span class="chip ${item.status === 'same' ? 'ok' : item.status === 'error' ? 'bad' : 'warn'}">${escapeHtml(adapterDiffStatusLabel(item.status))}</span></td>
+      <td class="mono">${item.changes.length}${item.truncated ? '（截断）' : ''}</td>
+      <td>${item.afterArtifact ? `<a href="${escapeHtml(item.afterArtifact)}">${escapeHtml(item.afterArtifact)}</a>` : '-'}</td>
+    </tr>`).join('');
+  const details = report.items
+    .filter((item) => item.status === 'changed' || item.status === 'error')
+    .slice(0, 30)
+    .map((item) => {
+      const changes = item.changes.slice(0, 20).map((change) => {
+        const label = { added: '新增', removed: '移除', changed: '修改' }[change.kind];
+        return `<li><code>${escapeHtml(change.path)}</code> ${label}：${escapeHtml(change.before ?? '-')} → ${escapeHtml(change.after ?? '-')}</li>`;
+      }).join('');
+      return `<details><summary>${escapeHtml(adapterDiffKindLabel(item.kind))} / ${escapeHtml(item.scene)} / ${escapeHtml(item.name)}</summary>${item.error ? `<p>${escapeHtml(item.error)}</p>` : ''}<ul>${changes}</ul>${item.changes.length > 20 ? `<p class="muted">其余 ${item.changes.length - 20} 处变化见 JSON。</p>` : ''}${item.truncated ? '<p class="muted">差异内容超过展示上限，已在 JSON 中标记 truncated。</p>' : ''}</details>`;
+    }).join('');
+  return `
+  <section class="explore">
+    <header class="explore-head"><div><h2>适配器差异 <span class="chip note">对比上次运行</span></h2><p class="muted">参考运行：${escapeHtml(report.reference.runId ?? '无')} · 只报告，不改变三态结论</p></div></header>
+    <div class="explore-facts">
+      <div><span class="label">总计</span><span>${report.summary.total} 项</span></div>
+      <div><span class="label">变化</span><span>相同 ${report.summary.same} · 有变化 ${report.summary.changed} · 新增 ${report.summary.added} · 移除 ${report.summary.removed}</span></div>
+      <div><span class="label">边界</span><span>无参考 ${report.summary.noReference} · 读取失败 ${report.summary.errors}</span></div>
+      <div><span class="label">产物</span><span><code>${escapeHtml(result.artifacts.adapterDiffJson ?? 'adapter-diffs.json')}</code></span></div>
+    </div>
+    <table class="checks">
+      <thead><tr><th>类型</th><th>场景</th><th>名称</th><th>状态</th><th>变化数</th><th>当前证据</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="6" class="muted">没有可比较的证据。</td></tr>'}</tbody>
+    </table>
+    ${details}
+  </section>`;
+}
+
 function renderJointSection(result: RunResult): string {
   const joint = result.joint;
   if (!joint) return '';
@@ -1197,6 +1237,13 @@ export function renderHtml(result: RunResult): string {
       label: '性能基线',
       value: `${result.summary.perfBaselineMissing} 缺 / ${result.summary.perfBaselineRegressions} 回退`,
       hint: '需人工确认基线',
+    });
+  }
+  if (result.adapterDiff) {
+    stats.push({
+      label: '适配器差异',
+      value: `${result.adapterDiff.summary.changed} 变 / ${result.adapterDiff.summary.added} 增 / ${result.adapterDiff.summary.removed} 减`,
+      hint: `无参考 ${result.adapterDiff.summary.noReference} · 不改判`,
     });
   }
   if (result.cost?.totalUsd !== undefined) {
@@ -1452,6 +1499,7 @@ footer p{margin:6px 0}
   ${reasons}
   ${renderExplore(result)}
   ${renderCausal(result)}
+  ${renderAdapterDiffSection(result)}
   ${renderJointSection(result)}
   ${sceneHtml}
 </main>
