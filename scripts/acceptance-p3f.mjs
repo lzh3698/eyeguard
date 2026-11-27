@@ -219,8 +219,8 @@ async function prepare() {
 
 async function scenarioDeclarations() {
   const version = runCli(['--version'], 30000);
-  record('CLI 版本为 0.22.0', version.status === 0
-    && String(version.stdout).trim() === '0.22.0', String(version.stdout).trim());
+  record('CLI 版本为 0.23.0', version.status === 0
+    && String(version.stdout).trim() === '0.23.0', String(version.stdout).trim());
 
   const adapters = runCli(['adapters'], 60000);
   const text = `${adapters.stdout ?? ''}\n${adapters.stderr ?? ''}`;

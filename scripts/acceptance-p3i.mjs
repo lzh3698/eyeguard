@@ -694,7 +694,7 @@ async function main() {
 
   try {
     const version = runCli(['--version'], 30000);
-    record('CLI 版本', String(version.stdout).trim() === '0.22.0', String(version.stdout).trim());
+    record('CLI 版本', String(version.stdout).trim() === '0.23.0', String(version.stdout).trim());
 
     const success = await scenarioSuccess();
     await scenarioInvalid();

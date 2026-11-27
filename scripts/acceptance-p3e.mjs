@@ -222,7 +222,7 @@ async function callJson(client, name, args = {}) {
 
 async function scenarioCli() {
   const version = runCli(['--version']);
-  record('CLI 版本为 0.22.0', version.status === 0 && String(version.stdout).trim() === '0.22.0',
+  record('CLI 版本为 0.23.0', version.status === 0 && String(version.stdout).trim() === '0.23.0',
     tail(version.stdout + version.stderr, 200));
 
   const help = runCli(['trend', '--help']);

@@ -26,6 +26,15 @@ import { parseBudgetDuration } from '../explore/budget.js';
 import { chaosSafetyError } from '../explore/safety.js';
 import { buildTrend, renderTrendConsole, saveTrendReport } from '../trend/trend.js';
 import {
+  loadSoakReport,
+  parseSoakDuration,
+  parseSoakInterval,
+  parseSoakRunCount,
+  runSoak,
+  soakExitCode,
+} from '../soak/run.js';
+import { renderSoakConsole } from '../soak/report.js';
+import {
   exportStrategyProfile,
   importStrategyProfile,
   loadStrategyProfiles,
@@ -37,7 +46,7 @@ import {
 import type { AdapterDiffReport, ExplorerBudgetConfig, RunResult, StrategyMigration } from '../types.js';
 import { ensureDir, fileExists, readJson } from '../util.js';
 
-const VERSION = '0.22.0';
+const VERSION = '0.23.0';
 
 async function guard(action: () => Promise<void>): Promise<void> {
   try {
@@ -246,6 +255,7 @@ async function main(): Promise<void> {
         console.log('4. 自主探索：配置 explorer.enabled=true 与 provider 后执行 eyeguard explore <project>');
         console.log('5. 查看报告：eyeguard report <run_id>');
         console.log('6. 查看 API/CLI/协议帧差异：eyeguard diff <run_id>');
+        console.log('7. 长时浸泡：eyeguard soak <project> --config <配置文件> --runs 10 --interval 5s');
       });
     });
 
@@ -326,6 +336,57 @@ async function main(): Promise<void> {
         });
         console.log(renderConsoleSummary(result, runDir));
         process.exitCode = result.verdict === 'pass' ? 0 : result.verdict === 'needs_review' ? 1 : 2;
+      });
+    });
+
+  program
+    .command('soak <project>')
+    .description('按轮数或时长重复运行，记录长稳趋势、逐轮证据与聚合报告')
+    .option('-c, --config <path>', '配置文件路径', 'eyeguard.yaml')
+    .option('--runs <n>', '最大运行轮数（1～100000）')
+    .option('--duration <duration>', '时间上限，如 30s、10m、2h、250ms（1ms～30 天）')
+    .option('--interval <duration>', '轮间间隔，如 0、5s、1m（0～24 小时）')
+    .option('--stop-on <verdict>', '首次需复核或阻断时提前停止：needs_review | block')
+    .option('-s, --scene <name>', '只浸泡指定场景（联合配置下为联合场景名）')
+    .action(async (project: string, options: {
+      config: string;
+      runs?: string;
+      duration?: string;
+      interval?: string;
+      stopOn?: string;
+      scene?: string;
+    }) => {
+      await guard(async () => {
+        const config = await loadConfig(options.config);
+        if (project !== config.project) {
+          throw new Error(`配置中的 project 是「${config.project}」，与命令参数「${project}」不一致`);
+        }
+        if (options.stopOn !== undefined && options.stopOn !== 'needs_review' && options.stopOn !== 'block') {
+          throw new Error('--stop-on 只支持 needs_review 或 block');
+        }
+        const controller = new AbortController();
+        const onSignal = (): void => {
+          console.log('收到停止信号：完成当前轮后停止，并保留已有证据。');
+          controller.abort();
+        };
+        process.once('SIGINT', onSignal);
+        process.once('SIGTERM', onSignal);
+        try {
+          const report = await runSoak(config, {
+            maxRuns: options.runs === undefined ? undefined : parseSoakRunCount(options.runs),
+            durationMs: options.duration === undefined ? undefined : parseSoakDuration(options.duration),
+            intervalMs: options.interval === undefined ? 0 : parseSoakInterval(options.interval),
+            stopOnVerdict: options.stopOn as 'needs_review' | 'block' | undefined,
+            scene: options.scene,
+            signal: controller.signal,
+            onProgress: (message) => console.log(`· ${message}`),
+          });
+          console.log(renderSoakConsole(report));
+          process.exitCode = soakExitCode(report);
+        } finally {
+          process.removeListener('SIGINT', onSignal);
+          process.removeListener('SIGTERM', onSignal);
+        }
       });
     });
 
@@ -478,6 +539,18 @@ async function main(): Promise<void> {
           return;
         }
         printAdapterDiff(result.adapterDiff, runDir);
+      });
+    });
+
+  program
+    .command('soak-report <soak_id>')
+    .description('查看指定长时浸泡报告的摘要与产物路径')
+    .option('-c, --config <path>', '配置文件路径', 'eyeguard.yaml')
+    .action(async (soakId: string, options: { config: string }) => {
+      await guard(async () => {
+        const config = await loadConfig(options.config);
+        const report = await loadSoakReport(config.configDir, soakId);
+        console.log(renderSoakConsole(report));
       });
     });
 

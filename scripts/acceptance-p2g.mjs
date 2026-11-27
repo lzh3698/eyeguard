@@ -591,7 +591,7 @@ async function main() {
     throw new Error(`端口 ${sitePort} 已被占用；请先停止 3D 演示服务再跑验收`);
   }
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', String(version.stdout).trim() === '0.22.0', String(version.stdout).trim());
+  record('CLI 版本', String(version.stdout).trim() === '0.23.0', String(version.stdout).trim());
 
   const successRun = await scenarioSuccess();
   await scenarioBugs();
