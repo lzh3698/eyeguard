@@ -9,13 +9,34 @@ export interface ChatMessage {
 export interface RawChatResult {
   content: string;
   usage?: VisionUsage;
+  requestAttempts?: number;
 }
 
 export class ChatError extends Error {
-  constructor(message: string) {
+  readonly status?: number;
+  readonly retryAfterMs?: number;
+  readonly requestAttempts?: number;
+
+  constructor(message: string, options: { status?: number; retryAfterMs?: number; requestAttempts?: number } = {}) {
     super(message);
     this.name = 'ChatError';
+    this.status = options.status;
+    this.retryAfterMs = options.retryAfterMs;
+    this.requestAttempts = options.requestAttempts;
   }
+}
+
+function retryAfterMs(value: string | null): number | undefined {
+  if (!value) return undefined;
+  const seconds = Number(value.trim());
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.min(15_000, Math.round(seconds * 1000));
+  const at = Date.parse(value);
+  if (!Number.isFinite(at)) return undefined;
+  return Math.min(15_000, Math.max(0, at - Date.now()));
+}
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function endpointFor(provider: VisionProviderConfig): string {
@@ -85,39 +106,60 @@ export async function requestChat(
     headers.authorization = `Bearer ${key}`;
   }
 
-  let response: Response;
-  try {
-    response = await fetch(endpointFor(provider), {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        model: provider.model,
-        messages,
-        temperature: provider.temperature,
-        max_tokens: provider.maxTokens,
-      }),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-  } catch (error) {
-    const message = (error as Error).name === 'TimeoutError'
-      ? `请求超时（${timeoutMs}ms）`
-      : `请求失败：${truncate((error as Error).message, 300)}`;
-    throw new ChatError(message);
+  const maxAttempts = 3;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    let response: Response;
+    try {
+      response = await fetch(endpointFor(provider), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model: provider.model,
+          messages,
+          temperature: provider.temperature,
+          max_tokens: provider.maxTokens,
+        }),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (error) {
+      const message = (error as Error).name === 'TimeoutError'
+        ? `请求超时（${timeoutMs}ms）`
+        : `请求失败：${truncate((error as Error).message, 300)}`;
+      throw new ChatError(message, { requestAttempts: attempt });
+    }
+
+    if (!response.ok) {
+      const body = await response.text().catch(() => '');
+      const retryAfter = response.status === 429 ? retryAfterMs(response.headers.get('retry-after')) : undefined;
+      if (response.status === 429 && attempt < maxAttempts) {
+        await wait(retryAfter ?? Math.min(1000 * 2 ** (attempt - 1), 5000));
+        continue;
+      }
+      throw new ChatError(`HTTP ${response.status}：${truncate(body, 300)}`, {
+        status: response.status,
+        retryAfterMs: retryAfter,
+        requestAttempts: attempt,
+      });
+    }
+
+    let payload: unknown;
+    try {
+      payload = await response.json();
+    } catch {
+      throw new ChatError('响应不是合法 JSON', { requestAttempts: attempt });
+    }
+    const usage = parseUsage((payload as Record<string, unknown>)?.usage);
+    try {
+      return { content: extractContent(payload), usage, requestAttempts: attempt };
+    } catch (error) {
+      if (error instanceof ChatError) {
+        throw new ChatError(error.message, { requestAttempts: attempt });
+      }
+      throw error;
+    }
   }
 
-  if (!response.ok) {
-    const body = await response.text().catch(() => '');
-    throw new ChatError(`HTTP ${response.status}：${truncate(body, 300)}`);
-  }
-
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    throw new ChatError('响应不是合法 JSON');
-  }
-  const usage = parseUsage((payload as Record<string, unknown>)?.usage);
-  return { content: extractContent(payload), usage };
+  throw new ChatError('请求未执行', { requestAttempts: maxAttempts });
 }
 
 export function costOfProvider(

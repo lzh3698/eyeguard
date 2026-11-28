@@ -6,11 +6,13 @@ const state = {
   b: 'pass',
   requests: { a: 0, b: 0 },
   retried: { a: false, b: false },
+  rateLimited: { a: false, b: false },
 };
 
 function resetCounters() {
   state.requests = { a: 0, b: 0 };
   state.retried = { a: false, b: false };
+  state.rateLimited = { a: false, b: false };
 }
 
 function checkIdsFrom(body) {
@@ -210,6 +212,18 @@ const server = http.createServer((req, res) => {
         res.writeHead(500, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ error: { message: 'mock upstream failure' } }));
         return;
+      }
+      if (mode === 'rate-limit-pass') {
+        if (!state.rateLimited[channel]) {
+          state.rateLimited[channel] = true;
+          res.writeHead(429, {
+            'content-type': 'application/json',
+            'retry-after': '1',
+          });
+          res.end(JSON.stringify({ error: { message: 'mock rate limit' } }));
+          return;
+        }
+        mode = 'pass';
       }
       if (mode === 'retry-pass') {
         if (!state.retried[channel]) {

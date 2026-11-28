@@ -5,7 +5,7 @@ import type {
 } from '../types.js';
 import { buildRetryPrompt } from './prompt.js';
 import { parseVisionResponse, VisionParseError } from './schema.js';
-import { costOfProvider, requestChat, type ChatMessage } from './chat.js';
+import { ChatError, costOfProvider, requestChat, type ChatMessage } from './chat.js';
 import { truncate } from '../util.js';
 
 export interface CallProviderInput {
@@ -31,18 +31,20 @@ export async function callVisionProvider(input: CallProviderInput): Promise<Visi
   ];
 
   let attempts = 0;
+  let requestAttempts = 0;
   let lastError = '';
   while (attempts < 2) {
     attempts += 1;
     try {
       const raw = await requestChat(provider, messages, provider.timeoutMs);
+      requestAttempts += raw.requestAttempts ?? 1;
       const checks: VisionCheckOutput[] = parseVisionResponse(raw.content, input.expectedIds);
       return {
         provider: provider.name,
         model: provider.model,
         status: 'ok',
         cached: false,
-        attempts,
+        attempts: requestAttempts,
         durationMs: Date.now() - started,
         usage: raw.usage,
         costUsd: costOfProvider(provider, raw.usage),
@@ -50,6 +52,9 @@ export async function callVisionProvider(input: CallProviderInput): Promise<Visi
       };
     } catch (error) {
       lastError = truncate((error as Error).message, 500);
+      if (error instanceof ChatError) {
+        requestAttempts += error.requestAttempts ?? 0;
+      }
       if (error instanceof VisionParseError && attempts === 1) {
         messages.push({ role: 'assistant', content: truncate((error as VisionParseError).message, 100) });
         messages.push({ role: 'user', content: buildRetryPrompt(lastError) });
@@ -65,7 +70,7 @@ export async function callVisionProvider(input: CallProviderInput): Promise<Visi
     status: 'error',
     error: lastError,
     cached: false,
-    attempts,
+    attempts: requestAttempts,
     durationMs: Date.now() - started,
   };
 }

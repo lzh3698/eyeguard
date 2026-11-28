@@ -385,6 +385,21 @@ async function main() {
       `attempts=${retryOutput?.attempts}, mockRequestsA=${retryStats.requests.a}`,
     );
 
+    await control('rate-limit-pass', 'rate-limit-pass');
+    const rateRun = await runScene('rate-limit', { project: 'acceptance-p1', cache: false });
+    const rateStats = await mockStats();
+    const rateOutputs = rateRun.result.scenes[0].vision?.outputs ?? [];
+    record(
+      'HTTP 429 遵守 Retry-After 并退避重试',
+      rateRun.output.status === 0
+        && rateOutputs.length === 2
+        && rateOutputs.every((output) => output.attempts === 2)
+        && rateStats.requests.a === 2
+        && rateStats.requests.b === 2
+        && rateOutputs.every((output) => output.durationMs >= 900),
+      `attempts=${rateOutputs.map((output) => output.attempts).join('/')}, mockRequests=${rateStats.requests.a}/${rateStats.requests.b}, durations=${rateOutputs.map((output) => output.durationMs).join('/')}ms`,
+    );
+
     await control('pass', 'fail');
     const riskRun = await runScene('risk', {
       project: 'acceptance-p1',
