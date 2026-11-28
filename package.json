@@ -38,7 +38,8 @@
     "acceptance:p3k": "node scripts/acceptance-p3k.mjs",
     "acceptance:p3l": "node scripts/acceptance-p3l.mjs",
     "acceptance:p3m": "node scripts/acceptance-p3m.mjs",
-    "acceptance:godot-real": "node scripts/acceptance-godot-real.mjs"
+    "acceptance:godot-real": "node scripts/acceptance-godot-real.mjs",
+    "acceptance:isolated-wsl": "node scripts/acceptance-isolated-wsl.mjs"
   },
   "engines": {
     "node": ">=20"
