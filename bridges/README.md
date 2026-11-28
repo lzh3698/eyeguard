@@ -39,4 +39,4 @@
 
 ## 验证边界
 
-仓库验收会用 Node 直接调用四个浏览器桥的工厂函数（Three.js / Phaser / PixiJS / Cocos）并校验快照结构，再用统一端点夹具走通 7 种 `engine.kind` 的 CLI 运行路径。Unity C#、Unreal C++ 与 Godot GDScript 需要各自引擎编译器，默认 CI 只做契约与关键实现静态校验；Godot 另提供 `npm run acceptance:godot-real`，使用官方 Godot 4.7.2 与导出模板对 `examples/godot-real` 做真实 Windows/Web 构建、原生端点与页面探针联调，缺少真实引擎或模板时直接失败。其他引擎仍需接入方在自己的引擎版本上编译联调。
+仓库验收会用 Node 直接调用四个浏览器桥的工厂函数（Three.js / Phaser / PixiJS / Cocos）并校验快照结构，再用统一端点夹具走通 7 种 `engine.kind` 的 CLI 运行路径。真实工程专项独立于 mock 主链：`npm run acceptance:godot-real` 使用官方 Godot 4.7.2 与导出模板完成 Windows/Web 构建及探针联调；`npm run acceptance:cocos-real` 使用官方 Creator 3.8.8 完成 Web Release、真实资源包与页面探针门禁；`npm run acceptance:unity-real` 使用官方 Unity 2022.3.62f3c1 完成原生、WebGL、编辑器 C# 条件编译，玩家构建遇无有效许可证时明确阻塞；`npm run acceptance:unreal-real` 只接受官方 UE 5.6 与 UnrealBuildTool，本机缺失时明确阻塞。任何 mock、fixture、源码文本匹配或 C# 条件编译都不冒充真实引擎玩家运行通过。

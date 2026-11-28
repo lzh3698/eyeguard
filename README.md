@@ -476,9 +476,21 @@ P2-G 导航网格游历成功演示（`examples/game3d-site/eyeguard.navmesh.yam
 npm run acceptance
 ```
 
-（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`、`npm run acceptance:p2c`、`npm run acceptance:p2d`、`npm run acceptance:p2e`、`npm run acceptance:adapters`、`npm run acceptance:desktop-game3d`、`npm run acceptance:p2f`、`npm run acceptance:p2g`、`npm run acceptance:p2h`、`npm run acceptance:p2i`、`npm run acceptance:p3a`、`npm run acceptance:p3b`、`npm run acceptance:p3c`、`npm run acceptance:p3d`、`npm run acceptance:p3e`、`npm run acceptance:p3f`、`npm run acceptance:p3g`、`npm run acceptance:p3h`、`npm run acceptance:p3i`、`npm run acceptance:p3j`、`npm run acceptance:p3k`、`npm run acceptance:p3l`。
+（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`、`npm run acceptance:p2c`、`npm run acceptance:p2d`、`npm run acceptance:p2e`、`npm run acceptance:adapters`、`npm run acceptance:desktop-game3d`、`npm run acceptance:p2f`、`npm run acceptance:p2g`、`npm run acceptance:p2h`、`npm run acceptance:p2i`、`npm run acceptance:p3a`、`npm run acceptance:p3b`、`npm run acceptance:p3c`、`npm run acceptance:p3d`、`npm run acceptance:p3e`、`npm run acceptance:p3f`、`npm run acceptance:p3g`、`npm run acceptance:p3h`、`npm run acceptance:p3i`、`npm run acceptance:p3j`、`npm run acceptance:p3k`、`npm run acceptance:p3l`、`npm run acceptance:p3m`。
 
 `acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` / `acceptance:p2h` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`；P2-H 端口 5208，并驱动真实 WinForms 桌面窗口），`acceptance:p2e` 使用游戏演示站点与本地 mock 探针服务（`scripts/mock-probe-server.mjs`），`acceptance:adapters` 使用 API 演示服务（端口 5204）与临时 CLI 工作目录，`acceptance:desktop-game3d` 使用 Windows UI Automation 桌面演示、3D/2D 游戏站点（端口 5206 / 5184）与 `.tmp` 临时副本，`acceptance:p2f` 把库 / 性能 / 嵌入式的演示复制到 `.tmp` 后串行运行（性能 5212、嵌入式 5213），`acceptance:p3a` 使用 HIL 夹具与设备模拟器（设备 5311、夹具 5312），`acceptance:p3b` 使用探索演示站点与本地 mock 决策服务（站点 5331、决策 5332）验证跨运行 Bug 历史，`acceptance:p3c` 复用 API/CLI/性能演示与本地 mock 因果服务（主端口 5333，另用 5342/5344/5345/5346 覆盖契约漂移、无失败证据与生成异常）验证跨系统因果假设，`acceptance:p2g` 使用 3D 导航网格演示站点（端口 5206）与 `.tmp` 临时副本，`acceptance:p2i` 使用真实 WinForms 桌面窗口与本地 mock 决策服务（端口 5209）验证桌面场景与探索录屏，`acceptance:p3d` 使用本地静态基线演示站点（端口 5380）在三种页面状态下验证影响分析、漂移、损坏与审计，`acceptance:p3e` 用临时目录中的合成运行记录验证趋势聚合、CLI/MCP 与产物（无端口、无模型调用），`acceptance:p3g` 使用探索演示站点（站点 5188）与本地 mock 决策服务（决策 5221）验证策略档案、跨项目迁移提示、导出/导入清洗与 MCP 只读视图，`acceptance:p3f` 使用 `.tmp` 中的 `late-app.ps1` 与四份临时配置验证桌面窗口晚出现/控件晚加载的重试与诊断，`acceptance:p3h` 使用 `examples/joint-demo` 的本地 API+UI 服务（端口 5219）验证联合场景、模板变量、脱敏、覆盖率与 MCP，`acceptance:p3i` 使用 3D 导航网格站点（端口 5206）与本地 mock VLM（端口 5207）验证目标选择、无效/不连通目标、解析重试、撞墙阻断、成本与 MCP，`acceptance:p3j` 使用性能演示（5214/5215）与本地 mock 视觉服务（5216）验证性能基线生命周期、阻断场景审批、成本预算熔断、未配置单价的诚实标记与缓存条目上限，`acceptance:p3k` 使用本地 mock 引擎服务（5217）验证 7 种引擎桥包、HTTP 端点、Three.js 浏览器页面探针、标记策略与 CLI/MCP，`acceptance:p3l` 使用本地 HTTP 5231 与 TCP 5232 夹具验证 API/CLI/协议帧跨运行差异、脱敏、截断、证据路径与结构、损坏历史、全部移除与门禁隔离，都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
+
+真实外部专项与上面的 mock 主链分开执行，结果不混算：
+
+| 专项 | 命令 | 2026-11-28 本机结果 | 边界 |
+| --- | --- | --- | --- |
+| 免费视觉模型 | `npm run acceptance:free-vision-real` | 5/5 用例、19/19 断言通过；GLM-4.6V 仍 429，改用 `glm-4.1v-thinking-flash` 与 `nvidia/nemotron-3.5-super-vl:free` | 官方清单没有 `GLM-4.3`，未伪造调用；API Key 仅从环境读取 |
+| Godot | `npm run acceptance:godot-real` | 6/6 用例、60/60 断言通过；官方 4.7.2 原生与 Web Release、真实探针和浏览器门禁通过 | 原生端点无截图，按需复核；Web 截图门禁为 pass |
+| Cocos | `npm run acceptance:cocos-real` | 3/3 用例、58/58 断言通过；官方 Creator 3.8.8 Release、真实场景资源和浏览器门禁通过 | 官方构建退出码为 36；只认可 Web 平台 |
+| Unity | `npm run acceptance:unity-real` | 4/5 用例、32/32 断言通过；官方原生/WebGL/编辑器 C# 编译通过 | 无有效许可证，真实玩家构建与探针运行标为 `blocked_license`，不算通过 |
+| Unreal | `npm run acceptance:unreal-real` | 工程结构检查通过；官方 UE 5.6 工程与 BuildCookRun 入口已就绪 | 无 Epic Launcher、官方引擎、UnrealBuildTool 或授权缓存，标为 `blocked_missing_official_engine` |
+| 串口 / CAN / HIL | `npm run acceptance:hardware-real` | 设备枚举完成；仅有逻辑 COM1，无真实 USB 串口、CAN、调试探针或 HIL 台架 | 长稳未运行，标为 `blocked_missing_real_hardware`；mock/fixture/仿真器不计入真实硬件验证 |
+| WSL2 隔离压测 | `npm run acceptance:isolated-wsl` | 6 个不重复用例、73 条断言通过 | 只在隔离 WSL 中执行，不代表未隔离宿主环境 |
 
 ### 1.16 查看基线影响与治理
 
@@ -584,7 +596,7 @@ node scripts\mock-vlm-server.mjs
 }
 ```
 
-运行时会校验标记：缺失只给出桥提示、不改变三态结论；契约版本不受支持或 `engine` 与 `engine.kind` 不一致会让探针动作失败并阻断场景。桥包只统一标记与基础字段，业务字段和断言仍由 `game.probe_checks` 负责。完整契约见 `bridges/contract/eyeguard-probe.contract.json`，接入说明见各引擎目录的 README；契约验收用 `npm run acceptance:p3k`（HTTP mock 端口 5217，不依赖真实引擎）。Godot 真实工程验收用 `npm run acceptance:godot-real`，要求官方 Godot 4.7.2、同版本导出模板与真实浏览器，不使用 mock；详见 `bridges/godot/README.md`。
+运行时会校验标记：缺失只给出桥提示、不改变三态结论；契约版本不受支持或 `engine` 与 `engine.kind` 不一致会让探针动作失败并阻断场景。桥包只统一标记与基础字段，业务字段和断言仍由 `game.probe_checks` 负责。完整契约见 `bridges/contract/eyeguard-probe.contract.json`，接入说明见各引擎目录的 README；契约验收用 `npm run acceptance:p3k`（HTTP mock 端口 5217，不依赖真实引擎）。真实工程专项：Godot 用 `npm run acceptance:godot-real`（官方 4.7.2 与同版导出模板），Cocos 用 `npm run acceptance:cocos-real`（官方 Creator 3.8.8），Unity 用 `npm run acceptance:unity-real`（官方 2022.3.62f3c1），Unreal 用 `npm run acceptance:unreal-real`（UE 5.6）。Godot/Cocos 已完成真实浏览器探针与截图门禁；Unity 当前只完成官方 C# 条件编译，玩家构建受许可证阻塞；Unreal 当前只完成工程与官方构建入口，真实编译受官方引擎缺失阻塞，详见 1.15 的外部专项表。
 
 ### 1.22 查看跨运行适配器差异（P3-L）
 
@@ -1825,11 +1837,13 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 
 ---
 
-## 11. 验收记录（2026-11-22 ～ 2026-11-27）
+## 11. 验收记录（2026-11-22 ～ 2026-11-28）
 
 P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F / P2-G / P2-H / P2-I / P3-A / P3-B / P3-C / P3-D / P3-E / P3-F / P3-G / P3-H / P3-I / P3-J / P3-K / P3-L / P3-M 已于 2026-11-27 在最终代码上以 **26 套串行回归合计 1779/1779 通过**，其中 P3-M 专项 **25/25**。这里的数字是**验收检查项**，不是单元测试用例数；各套件内部按功能维度展开，失败分类见各节。
 
-2026-11-28 外部实证修复后的最终单链回归：在便携 Node 24.22.3 下执行 `PATH="$PWD/.tools/node:$PATH" npm run acceptance`，26 套验收严格串行、退出码 0，合计 **1781/1781 个验收检查项通过、0 个 FAIL**。该数字是检查/断言口径，不是 1781 个不重复用例；主链中 P3-L、P3-M 明确输出各 47、25 个不重复用例，Godot 与 WSL 专项另计各 6 个不重复用例及 60、73 条断言，均未混入本总数。本次主链仍使用套件内 mock/fixture，不代表物理硬件或全部真实引擎已通过。
+2026-11-28 外部实证修复后的最终单链回归：在便携 Node 24.22.3 下执行 `PATH="$PWD/.tools/node:$PATH" npm run acceptance`，26 套验收严格串行、退出码 0，合计 **1781/1781 个验收检查项通过、0 个 FAIL**。该数字是检查/断言口径，不是 1781 个不重复用例；主链中 P3-L、P3-M 明确输出各 47、25 个不重复用例，Godot 与 WSL 专项另计各 6 个不重复用例及 60、73 条断言，均未混入本总数。完整日志保存在 `.tmp/acceptance-final-20261128.log`。本次主链仍使用套件内 mock/fixture，不代表物理硬件或全部真实引擎已通过。
+
+2026-11-28 真实外部专项结果：免费视觉 5/5 用例、19/19 断言（GLM-4.6V 复测仍 429，已切换两路官方免费视觉模型）；Godot 6/6、60/60；Cocos 3/3、58/58，均完成真实引擎编译与浏览器/端点探针联调。Unity 4/5、32/32 完成官方 C# 原生、WebGL 与编辑器构建脚本编译，真实玩家构建被无有效许可证阻塞；Unreal 工程结构和插件检查通过，但本机无官方引擎/UnrealBuildTool/授权缓存，真实编译阻塞；硬件盘点仅见逻辑 COM1，真实串口/CAN/调试目标/HIL 台架均缺失，长稳未运行。对应证据分别位于 `.tmp/free-vision-real-acceptance-Y1urZl/`、`.tmp/godot-real-acceptance-q1W9bD/`、`.tmp/cocos-real-acceptance-MOwZOc/`、`.tmp/unity-real-acceptance-9fMaXp/`、`.tmp/unreal-real-acceptance-WetWcq/`、`.tmp/hardware-real-acceptance-GACNDT/`，各目录含 `verification.json`。这些结果不能合并宣称为“所有外部环境已通过”。
 
 本轮 P3-M 最终回归分两段串行完成：首段 P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F / P2-G / P2-H / P2-I 共 13 套 **1008/1008**；查看进度时首链被中断，确认 5212 等验收端口无监听、无本项目验收进程残留后，从 P3-A 续跑至 P3-M 共 13 套 **771/771**。P3-M 在续跑链中已通过，为保留独立日志又单套复跑一次 **25/25**，未改产品代码。最终 26 套有效结果 **1779/1779 通过、0 个 FAIL**。两段完整日志分别保存在 `.tmp/acceptance-p3m-final.log`、`.tmp/acceptance-p3m-rest.log`。
 
@@ -2286,8 +2300,8 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 
 | 外部项 | 结果 | 实测证据与边界 |
 | --- | --- | --- |
-| GLM 免费档真实 API | 部分通过 | `glm-4.5-flash` 裸 API 与项目 `requestChat` 均返回预期文本；项目 causal 在 `max_tokens: 4096` 下完成 1 次调用、0 错误、3 条有据假设。`glm-4.1v-thinking-flash` 正确识别真实 PNG，并在项目视觉检查中返回 `status=ok`。`glm-4.6v-flash` 多次及一小时后的复测均为 HTTP 429 / code 1305，因此双模型项目视觉只有 1 个可用模型，诚实记为 `unknown / 需复核`，没有算通过。 |
-| 真实引擎工程编译联调 | 部分通过（Godot 4.7.2 已闭环） | 使用官方便携 stable `4.7.2.stable.official.ed1daf0bf` 与同版本导出模板，对仓库真实工程 `examples/godot-real` 完成导入、GDScript 编译、Windows Release 与 Web Release 导出。Windows 可执行文件 109,162,288 字节，SHA-256 `17f2a64feaedb1d89166d6b7f97826e23319b25f2f6e30b7378ef14710b5e840`；原生 OpenGL 进程由 EyeGuard 启动，HTTP 探针 `source=endpoint`、桥 `verified`、2D 玩家/障碍格检查通过，因原生 `game2d` 无浏览器截图而诚实保持 `needs_review`。Web 产物含 39,514,754 字节 WASM；页面探针 `source=page`、桥 `verified`，960×640 真实 Canvas 截图零差异，完整门禁 `pass`。专项实测 **6/6 个不重复用例、60/60 条断言通过**；证据：`.tmp/godot-real-acceptance-JPEPhr/verification.json`。Unity / Unreal / Cocos 尚未做真实工程编译，不计入通过。 |
+| GLM 免费档真实 API | 部分通过 | `glm-4.6v-flash` 在一小时后的最终复测仍为 HTTP 429 / code 1305；当前官方列表没有 `GLM-4.3`，未发起伪造调用。已改用并实测两路免费视觉模型：`glm-4.1v-thinking-flash` 与 `nvidia/nemotron-3.5-super-vl:free`，双 provider 在 EyeGuard 完整视觉门禁中一致通过，专项 **5/5 个不重复用例、19/19 条断言通过**。API Key 只从环境读取，未输出、写入或提交。 |
+| 真实引擎工程编译联调 | 部分通过（Godot 4.7.2 与 Cocos Creator 3.8.8 已闭环） | Godot 官方 4.7.2 完成真实 Windows/Web 导出、原生端点与页面探针联调，专项 **6/6、60/60**；Cocos Creator 3.8.8 完成真实 Web Release 编译、真实资源包与页面探针/截图门禁，专项 **3/3、58/58**。Unity 官方 2022.3.62f3c1 的原生、WebGL、编辑器 C# 条件编译已通过（**4/5、32/32**），但无有效许可证，玩家构建与探针运行阻塞。Unreal 已建立 UE 5.6 工程/插件与官方 BuildCookRun 入口，但本机无官方引擎、UnrealBuildTool 或授权缓存，真实编译阻塞。 |
 | 隔离环境性能压测 | 通过（WSL2 真实隔离） | 使用独立一次性 WSL2 发行版、官方 Alpine 3.24.4 minirootfs（SHA-256 `cdaa38cb8de3537967ee5b6c9b6cd00cc962da2b018e6eea48696bb274923012`）与官方 Node 24.22.3 musl（SHA-256 `601b3e1930a593f3d44af2d0dca978dad4bd8b4594c4f8268b67a33553b04c30`），内核为 `5.10.16.3-microsoft-standard-WSL2`，项目从客体 ext4 的 `/opt/eyeguard` 执行，未从 Windows 挂载盘运行。客体内安装 7 个生产依赖后执行真实 EyeGuard CLI soak：**425/425 轮 pass**，0 需复核、0 阻断、0 异常、0 问题、0 结论切换；单轮平均 1157.2ms、p95 1225ms、最大 1765ms，编排 RSS 113.1～134.6MB、首末增长 0.4MB。专项实测 **6/6 个不重复用例、73/73 条断言通过**；证据：`.tmp/isolated-wsl-acceptance-g1oZD6/verification.json`。本机 inbox WSL 仍暴露宿主盘符挂载点，但被测代码与证据均位于 ext4；该结果证明本次 VM 内运行边界，不等于生产容量认证。 |
 | 真实目标小时级长时浸泡 | 通过，内存抖动已降低 | 目标为 EyeGuard 自身真实 `dist/cli/index.js` 的 `--version` 与 `--help`，非 mock。`durationMs=3600004`，574/574 轮 pass，0 需复核、0 阻断、0 执行异常、0 问题、0 结论切换；单轮平均 1250.6ms、p95 1348ms、最大 2170ms。原编排 RSS 从 108.6MB 增至 232.2MB；定位为历史运行全量扫描与分配压力后，120 轮强制 GC 对比的结束 RSS 从 117.7MB 降至 97.0MB、heapTotal 从 74.3MB 降至 50.3MB，heapUsed 仅从 38.9MB 变为 40.8MB，未发现持续存活堆增长。小时报告：`.tmp/.eyeguard/soak/soak-eyeguard-cli-soak-real-20261128-081120-2579/soak.json`；对比：`.tmp/soak-memory-before.json`、`.tmp/soak-memory-after.json`。这不等于无限时长无泄漏证明。 |
 | 串口 / CAN / HIL 硬件长稳 | 阻塞 | 仅发现逻辑串口 `COM1`（`ACPI\PNP0501\0`，状态 OK），没有所连真实设备、协议、波特率、帧格式或授权测试流程；精确枚举无 CAN / Kvaser / PEAK / Vector / USBCAN / HIL 设备。项目 `embedded.transport` 当前只支持 TCP，真实硬件需经网关提供 TCP 行协议，HIL 还需 `POST /power` 与 `POST /firmware`。未向 COM1 发送字节，未用设备模拟器冒充硬件通过。 |
@@ -2332,7 +2346,7 @@ GLM 输出预算需按模型调整：`glm-4.5-flash` 的推理会消耗输出 to
 - **探针快照是离散采样**：两次采样之间的瞬时异常（一帧穿墙、短暂出界或坠落）不会记录，需要缩小轮询间隔或在游戏内埋点。
 - **探针检查在 `node:vm` 里对快照求值**：只能访问快照对象本身，1 秒超时；不能调用页面函数或读取引擎内部状态。
 - **HTTP 探针端点不做鉴权**：默认按受信任的本机端点处理，不要把未鉴权的内网端点暴露到公网。
-- **原生引擎桥的编译实证分引擎记录**：Godot 4.7.2 已通过 `examples/godot-real` 的真实 Windows/Web 导出、原生端点与页面探针联调；Unity C#、Unreal C++ 与 Cocos Creator 工程仍需要接入方在对应引擎中编译，当前桥包与 mock 通路不代表这些引擎已经完成真实工程集成。
+- **原生引擎桥的编译实证分引擎记录**：Godot 4.7.2 已通过 `examples/godot-real` 的真实 Windows/Web 导出、原生端点与页面探针联调；Cocos Creator 3.8.8 已通过 `examples/cocos-real` 的真实 Web Release、资源包与页面探针门禁。Unity 官方原生/WebGL/编辑器 C# 条件编译已通过，但玩家构建受许可证阻塞；Unreal 工程与官方构建入口已建立，但真实编译受官方引擎缺失阻塞。C# 编译、工程结构检查与 mock 通路均不等于对应玩家运行通过。
 - **桥包通道与 CLI 端点不同层**：随仓库的桥包中，Unreal 只提供 HTTP 端点，Cocos 只提供页面注入，Unity / Godot 两者都有；CLI 的 `engine.probe_endpoint` 只校验 URL 与 Unreal 必填，任何页面型快照都可由自建代理暴露为 HTTP JSON（P3-K 用统一端点夹具走通 7 种 kind），但这不代表仓库提供了该引擎的原生端点。原生 HTTP 服务与 JSON 序列化需自行实现，端点无鉴权、无 TLS，只适合本机或受信网络。
 - **桥标记是兼容性护栏，不是真实性证明**：缺失标记只提示而不改变结论，契约版本或引擎类型不匹配才阻断；但任何服务都能伪造带正确标记的快照，仍需信任被测游戏本身。
 - **浏览器桥依赖页面对象**：Three / Phaser / Pixi 桥在页面上下文读取 `scene` / `app` / `player` 等注入对象；严格 CSP、iframe 隔离、跨域画布或压缩混淆导致对象不可见时会采集失败，应改用 `engine.kind: custom` 的 HTTP 端点或自定义桥。
@@ -2473,6 +2487,13 @@ scripts/
   acceptance-p3k.mjs   七引擎探针桥、配置校验、端点/页面通路与标记策略验收
   acceptance-p3l.mjs   API/CLI/协议帧跨运行差异、脱敏、截断、证据与门禁隔离验收
   acceptance-p3m.mjs   长时浸泡编排、生命周期、停止/中断、汇总、报告路径与进程回收验收
+  acceptance-free-vision-real.mjs  免费视觉模型实时清单、429 复测与双 provider 门禁
+  acceptance-godot-real.mjs       官方 Godot 真实工程导出与探针联调
+  acceptance-cocos-real.mjs       官方 Cocos Creator 真实 Release 编译与浏览器门禁
+  acceptance-unity-real.mjs       官方 Unity C# 条件编译、玩家构建尝试与许可证边界
+  acceptance-unreal-real.mjs      官方 UE 5.6 工程、BuildCookRun 与引擎缺失边界
+  acceptance-hardware-real.mjs    真实串口 / CAN / 调试探针 / HIL 设备盘点
+  acceptance-isolated-wsl.mjs     一次性 WSL2 隔离环境真实 soak
   mock-baseline-site.mjs     基线治理演示站点（三种页面状态与固定尺寸色块）
   mock-vision-server.mjs     视觉检查与 Critic 评分 mock
   mock-explorer-server.mjs   探索决策（Web / 桌面）与混沌假设 mock
@@ -2556,6 +2577,15 @@ examples/embedded-demo/
   eyeguard.bug.yaml      帧超时演示配置
   eyeguard.log.yaml      纯日志证据演示配置
   eyeguard.hil.yaml      HIL 掉电 / 回滚与 RTT 抖动演示配置
+examples/godot-real/
+  project.godot   官方 Godot 4.7.2 真实工程、Autoload 桥与 Windows/Web 导出预设
+examples/cocos-real/
+  project.json    官方 Cocos Creator 3.8.8 真实 3D 工程与 EyeGuard Web 插件
+examples/unity-real/
+  ProjectSettings/ProjectVersion.txt  官方 Unity 2022.3.62f3c1 工程
+  Assets/                        原生 / WebGL 探针与编辑器构建脚本
+examples/unreal-real/
+  EyeGuardUnrealReal.uproject      UE 5.6 真实工程与 EyeGuardProbe 插件（需官方引擎编译）
 examples/joint-demo/
   server.mjs      API 创建商品 + Web 商品详情页的本地联合演示服务（端口 5219）
   eyeguard.yaml   API→Web 与 API→CLI 两个联合场景的完整配置
@@ -2563,4 +2593,4 @@ examples/joint-demo/
 
 构建：`.\build.cmd`（或把 `.tools/node` 加入 PATH 后 `npm run build`）。
 
-P3-A ～ P3-M 已完成：统一门禁内核已能路由 Web / API / CLI / 桌面 / 2D 游戏 / 3D 游戏 / 库 / 性能 / 嵌入式九类适配器；嵌入式 HIL 可经外部夹具执行掉电恢复与固件回滚，用恢复后的验证帧、固件版本和 RTT 抖动证明结论；跨运行 Bug 历史会用稳定指纹区分首次出现与复发、累计出现/未出现次数并保留证据链，预算耗尽或探索失败不会把旧 Bug 误标为未再出现；跨系统因果假设会把多系统证据整理成确定性证据包，按八类接缝让模型提出假设，并用规则拒绝编造证据、单系统、不可用接缝、缺因果说明与重复候选，有据假设与生成异常只进需复核。基线治理现在覆盖批准前后全链路——批准前用 `approve --dry-run` 或 MCP `baseline_impact` 预览将替换的旧审批、旧图哈希、像素差异、历史版本、审批次数与漂移状态，正式批准把影响摘要与是否强制写进 `approvals.jsonl`，最新影响存为 `.eyeguard/baseline-impact/1` 产物；运行时按 `meta.json` 的 sha256 校验基线是否被外部篡改，最近连续接近阈值的差异会按 `baseline.drift_alert_runs` 提示 `watch` / `alert`，漂移只提示治理、绝不单独改变三态结论；`eyeguard baseline [scene]` 与 MCP `list_baselines` 可审计全项目基线的批准状态、完整性、漂移与孤儿目录，损坏基线可在影响分析留痕后重新批准修复。桌面链路现在对窗口晚出现、控件晚加载、助手超时等不稳定因素有稳定错误码与逐次尝试诊断：只读动作可安全重试，点击/输入仅在窗口或控件未找到时重试，避免重复输入；控件枚举按 `control_timeout_ms` 轮询，失败会写明「已尝试 N 次」而不是一句超时。结果、报告、CLI（`bugs` / `causal` / `baseline` / `trend`）与 MCP（`list_bug_history` / `list_causal_hypotheses` / `baseline_impact` / `list_baselines` / `get_trend`）均可查询；趋势报告把最近运行的三态、问题、性能、Bug、成本与场景热点聚合成 JSON/Markdown，并给出较上次升降与治理提示，但只读聚合、不改变单次结论。多适配器联合场景把 API / CLI / 库 / 性能 / 嵌入式通道按顺序串起来，前序提取变量经模板传入后续 Web 场景，跨通道检查在同一上下文读取通道结论与提取值，联合检查计入覆盖率与风险预算，敏感提取在结果与报告中脱敏、原始证据仍保留用于审计。3D VLM 目标驱动游历把“去哪”交给模型、把“怎么走”留给导航网格：模型只能从探针声明的节点中选择目标或结束，无效节点与不连通目标只进需复核、不移动角色，每次决策的截图、思考、路线、token 与成本都会进入结果与报告，底层仍兼容 `eyeguard.traverse/2`。性能基线治理把压测从“单次看阈值”推进到“与批准基线按容差比较”：`approve-perf` / MCP `approve_perf_baseline` 写入带来源运行、指标、隔离标记与容差的基线并归档旧版本，运行时分 p95/p99/错误率比较，缺基线、回退与环境不一致只降到需复核；`gate.risk_budget.max_cost_usd` 在成本可核对时超限阻断，所有已计价来源进入同一份成本汇总，未配置单价不估算；`vision.cache.max_entries` 给缓存目录加上限。全程声明能力、可靠性、限制与人工介入点。P3-K 引擎探针桥把探针接入统一成一份可验证的契约：Three.js / Phaser / PixiJS / Cocos 提供浏览器桥，Unity / Godot 支持页面或 HTTP 端点，Unreal 仅支持端点；`engines` 命令与 MCP 能列出各引擎的传输方式、推荐字段与限制，运行时会校验标记、契约版本与引擎类型，缺失标记只提示而契约或引擎不匹配会阻断，桥状态同时进入产物、控制台与 Markdown/HTML 报告。P3-L 跨运行差异报告现把 API 响应、CLI 执行与协议帧按同项目、同类型的上一次有效运行进行比较，以相同、变化、新增、移除、无参考与证据错误呈现；它不把上次运行当作批准基线，也不改变三态结论。最终规划中的 P0～P3-M 阶段已交付；剩余工作主要是真实模型 API Key 与真实引擎工程联调、隔离压测环境、真实目标上的长时浸泡执行，以及串口/CAN/HIL 等外部真实环境长稳验证。
+P3-A ～ P3-M 已完成：统一门禁内核已能路由 Web / API / CLI / 桌面 / 2D 游戏 / 3D 游戏 / 库 / 性能 / 嵌入式九类适配器；嵌入式 HIL 可经外部夹具执行掉电恢复与固件回滚，用恢复后的验证帧、固件版本和 RTT 抖动证明结论；跨运行 Bug 历史会用稳定指纹区分首次出现与复发、累计出现/未出现次数并保留证据链，预算耗尽或探索失败不会把旧 Bug 误标为未再出现；跨系统因果假设会把多系统证据整理成确定性证据包，按八类接缝让模型提出假设，并用规则拒绝编造证据、单系统、不可用接缝、缺因果说明与重复候选，有据假设与生成异常只进需复核。基线治理现在覆盖批准前后全链路——批准前用 `approve --dry-run` 或 MCP `baseline_impact` 预览将替换的旧审批、旧图哈希、像素差异、历史版本、审批次数与漂移状态，正式批准把影响摘要与是否强制写进 `approvals.jsonl`，最新影响存为 `.eyeguard/baseline-impact/1` 产物；运行时按 `meta.json` 的 sha256 校验基线是否被外部篡改，最近连续接近阈值的差异会按 `baseline.drift_alert_runs` 提示 `watch` / `alert`，漂移只提示治理、绝不单独改变三态结论；`eyeguard baseline [scene]` 与 MCP `list_baselines` 可审计全项目基线的批准状态、完整性、漂移与孤儿目录，损坏基线可在影响分析留痕后重新批准修复。桌面链路现在对窗口晚出现、控件晚加载、助手超时等不稳定因素有稳定错误码与逐次尝试诊断：只读动作可安全重试，点击/输入仅在窗口或控件未找到时重试，避免重复输入；控件枚举按 `control_timeout_ms` 轮询，失败会写明「已尝试 N 次」而不是一句超时。结果、报告、CLI（`bugs` / `causal` / `baseline` / `trend`）与 MCP（`list_bug_history` / `list_causal_hypotheses` / `baseline_impact` / `list_baselines` / `get_trend`）均可查询；趋势报告把最近运行的三态、问题、性能、Bug、成本与场景热点聚合成 JSON/Markdown，并给出较上次升降与治理提示，但只读聚合、不改变单次结论。多适配器联合场景把 API / CLI / 库 / 性能 / 嵌入式通道按顺序串起来，前序提取变量经模板传入后续 Web 场景，跨通道检查在同一上下文读取通道结论与提取值，联合检查计入覆盖率与风险预算，敏感提取在结果与报告中脱敏、原始证据仍保留用于审计。3D VLM 目标驱动游历把“去哪”交给模型、把“怎么走”留给导航网格：模型只能从探针声明的节点中选择目标或结束，无效节点与不连通目标只进需复核、不移动角色，每次决策的截图、思考、路线、token 与成本都会进入结果与报告，底层仍兼容 `eyeguard.traverse/2`。性能基线治理把压测从“单次看阈值”推进到“与批准基线按容差比较”：`approve-perf` / MCP `approve_perf_baseline` 写入带来源运行、指标、隔离标记与容差的基线并归档旧版本，运行时分 p95/p99/错误率比较，缺基线、回退与环境不一致只降到需复核；`gate.risk_budget.max_cost_usd` 在成本可核对时超限阻断，所有已计价来源进入同一份成本汇总，未配置单价不估算；`vision.cache.max_entries` 给缓存目录加上限。全程声明能力、可靠性、限制与人工介入点。P3-K 引擎探针桥把探针接入统一成一份可验证的契约：Three.js / Phaser / PixiJS / Cocos 提供浏览器桥，Unity / Godot 支持页面或 HTTP 端点，Unreal 仅支持端点；`engines` 命令与 MCP 能列出各引擎的传输方式、推荐字段与限制，运行时会校验标记、契约版本与引擎类型，缺失标记只提示而契约或引擎不匹配会阻断，桥状态同时进入产物、控制台与 Markdown/HTML 报告。P3-L 跨运行差异报告现把 API 响应、CLI 执行与协议帧按同项目、同类型的上一次有效运行进行比较，以相同、变化、新增、移除、无参考与证据错误呈现；它不把上次运行当作批准基线，也不改变三态结论。最终规划中的 P0～P3-M 阶段已交付；本机可完成的真实免费视觉、Godot、Cocos 与 WSL2 隔离压测已验证。剩余外部阻塞是 Unity 有效许可证、Unreal 官方引擎与授权缓存、真实串口/CAN/调试目标/HIL 台架及其安全长稳流程；这些条件未满足前，不能把 C# 编译、工程文本检查、mock 或 fixture 宣称为对应真实环境通过。
