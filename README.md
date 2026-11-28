@@ -584,7 +584,7 @@ node scripts\mock-vlm-server.mjs
 }
 ```
 
-运行时会校验标记：缺失只给出桥提示、不改变三态结论；契约版本不受支持或 `engine` 与 `engine.kind` 不一致会让探针动作失败并阻断场景。桥包只统一标记与基础字段，业务字段和断言仍由 `game.probe_checks` 负责。完整契约见 `bridges/contract/eyeguard-probe.contract.json`，接入说明见各引擎目录的 README；验收用 `npm run acceptance:p3k`（HTTP mock 端口 5217，不依赖真实引擎）。
+运行时会校验标记：缺失只给出桥提示、不改变三态结论；契约版本不受支持或 `engine` 与 `engine.kind` 不一致会让探针动作失败并阻断场景。桥包只统一标记与基础字段，业务字段和断言仍由 `game.probe_checks` 负责。完整契约见 `bridges/contract/eyeguard-probe.contract.json`，接入说明见各引擎目录的 README；契约验收用 `npm run acceptance:p3k`（HTTP mock 端口 5217，不依赖真实引擎）。Godot 真实工程验收用 `npm run acceptance:godot-real`，要求官方 Godot 4.7.2、同版本导出模板与真实浏览器，不使用 mock；详见 `bridges/godot/README.md`。
 
 ### 1.22 查看跨运行适配器差异（P3-L）
 
@@ -2279,14 +2279,14 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 
 ### 外部实证记录（2026-11-28）
 
-本轮只补充外部实证，未改产品代码、未调整三态判定逻辑。五类外部项按串行闭环执行；缺少真实条件时明确记为阻塞，mock、fixture、仿真器与“已配置隔离”声明均不计为真实通过。智谱 Key 只从 `ZHIPU_API_KEY` 读取，未输出、未写入配置或报告、未提交；全程未使用 `glm-4.7` 系列。
+本轮补充外部实证与可复现验收，未调整三态判定逻辑。五类外部项按串行闭环执行；缺少真实条件时明确记为阻塞，mock、fixture、仿真器与“已配置隔离”声明均不计为真实通过。智谱 Key 只从 `ZHIPU_API_KEY` 读取，未输出、未写入配置或报告、未提交；全程未使用 `glm-4.7` 系列。
 
 | 外部项 | 结果 | 实测证据与边界 |
 | --- | --- | --- |
 | GLM 免费档真实 API | 部分通过 | `glm-4.5-flash` 裸 API 与项目 `requestChat` 均返回预期文本；项目 causal 在 `max_tokens: 4096` 下完成 1 次调用、0 错误、3 条有据假设。`glm-4.1v-thinking-flash` 正确识别真实 PNG，并在项目视觉检查中返回 `status=ok`。`glm-4.6v-flash` 多次及一小时后的复测均为 HTTP 429 / code 1305，因此双模型项目视觉只有 1 个可用模型，诚实记为 `unknown / 需复核`，没有算通过。 |
-| 真实引擎工程编译联调 | 阻塞 | 本机无 Unity / Unreal / Godot / Cocos 命令、常见安装目录或精确匹配的卸载注册项；当前仓库及 `F:\李子涵文件` 未发现 `ProjectVersion.txt`、`*.uproject`、`project.godot`、`*.ccreature`。Visual Studio 2022 不能代替真实引擎工程，桥包与 mock 探针不算真实编译通过。 |
+| 真实引擎工程编译联调 | 部分通过（Godot 4.7.2 已闭环） | 使用官方便携 stable `4.7.2.stable.official.ed1daf0bf` 与同版本导出模板，对仓库真实工程 `examples/godot-real` 完成导入、GDScript 编译、Windows Release 与 Web Release 导出。Windows 可执行文件 109,162,288 字节，SHA-256 `17f2a64feaedb1d89166d6b7f97826e23319b25f2f6e30b7378ef14710b5e840`；原生 OpenGL 进程由 EyeGuard 启动，HTTP 探针 `source=endpoint`、桥 `verified`、2D 玩家/障碍格检查通过，因原生 `game2d` 无浏览器截图而诚实保持 `needs_review`。Web 产物含 39,514,754 字节 WASM；页面探针 `source=page`、桥 `verified`，960×640 真实 Canvas 截图零差异，完整门禁 `pass`。专项实测 **6/6 个不重复用例、60/60 条断言通过**；证据：`.tmp/godot-real-acceptance-JPEPhr/verification.json`。Unity / Unreal / Cocos 尚未做真实工程编译，不计入通过。 |
 | 隔离环境性能压测 | 阻塞 | 无 docker / podman / nerdctl / containerd 命令、Docker 安装或服务；唯一 WSL 发行版 `Ubuntu-Dev` 注册的根盘目录不存在，无法启动；Windows Sandbox、VMware、VirtualBox、QEMU 均未发现。`HypervisorPresent=True` 只说明支持虚拟化，不能证明隔离，未把普通进程或 demo 压测写成生产容量。 |
-| 真实目标小时级长时浸泡 | 通过，保留内存风险 | 目标为 EyeGuard 自身真实 `dist/cli/index.js` 的 `--version` 与 `--help`，非 mock。`durationMs=3600004`，574/574 轮 pass，0 需复核、0 阻断、0 执行异常、0 问题、0 结论切换；单轮平均 1250.6ms、p95 1348ms、最大 2170ms。编排 RSS 从 108.6MB 增至 232.2MB（+123.6MB），后段约 230MB 趋稳；该指标不含子进程，也不能据此排除长时内存增长，需更长时间或 heap profile 复核。报告：`.tmp/.eyeguard/soak/soak-eyeguard-cli-soak-real-20261128-081120-2579/soak.json`。 |
+| 真实目标小时级长时浸泡 | 通过，内存抖动已降低 | 目标为 EyeGuard 自身真实 `dist/cli/index.js` 的 `--version` 与 `--help`，非 mock。`durationMs=3600004`，574/574 轮 pass，0 需复核、0 阻断、0 执行异常、0 问题、0 结论切换；单轮平均 1250.6ms、p95 1348ms、最大 2170ms。原编排 RSS 从 108.6MB 增至 232.2MB；定位为历史运行全量扫描与分配压力后，120 轮强制 GC 对比的结束 RSS 从 117.7MB 降至 97.0MB、heapTotal 从 74.3MB 降至 50.3MB，heapUsed 仅从 38.9MB 变为 40.8MB，未发现持续存活堆增长。小时报告：`.tmp/.eyeguard/soak/soak-eyeguard-cli-soak-real-20261128-081120-2579/soak.json`；对比：`.tmp/soak-memory-before.json`、`.tmp/soak-memory-after.json`。这不等于无限时长无泄漏证明。 |
 | 串口 / CAN / HIL 硬件长稳 | 阻塞 | 仅发现逻辑串口 `COM1`（`ACPI\PNP0501\0`，状态 OK），没有所连真实设备、协议、波特率、帧格式或授权测试流程；精确枚举无 CAN / Kvaser / PEAK / Vector / USBCAN / HIL 设备。项目 `embedded.transport` 当前只支持 TCP，真实硬件需经网关提供 TCP 行协议，HIL 还需 `POST /power` 与 `POST /firmware`。未向 COM1 发送字节，未用设备模拟器冒充硬件通过。 |
 
 GLM 输出预算需按模型调整：`glm-4.5-flash` 的推理会消耗输出 token，简单文本的 32 token 首次请求返回空内容，causal 的 1200 token 首次请求在推理阶段耗尽且无法解析 JSON；提高到 512 / 4096 后才完成。该现象不代表 HTTP 失败，但配置过低时不能得到可用结论。外部证据保存在本地忽略目录 `.tmp`，用于本次复核，不随仓库分发。
@@ -2327,7 +2327,7 @@ GLM 输出预算需按模型调整：`glm-4.5-flash` 的推理会消耗输出 to
 - **探针快照是离散采样**：两次采样之间的瞬时异常（一帧穿墙、短暂出界或坠落）不会记录，需要缩小轮询间隔或在游戏内埋点。
 - **探针检查在 `node:vm` 里对快照求值**：只能访问快照对象本身，1 秒超时；不能调用页面函数或读取引擎内部状态。
 - **HTTP 探针端点不做鉴权**：默认按受信任的本机端点处理，不要把未鉴权的内网端点暴露到公网。
-- **原生引擎桥是接入模板，不是已编译产物**：Unity / Unreal / Godot 的桥代码需要分别放进对应引擎工程编译，Cocos 桥是页面脚本需加入 Creator 工程；本仓库的验收只校验文本契约、fixture 与 HTTP/页面通路，不代表任何真实工程已经集成。
+- **原生引擎桥的编译实证分引擎记录**：Godot 4.7.2 已通过 `examples/godot-real` 的真实 Windows/Web 导出、原生端点与页面探针联调；Unity C#、Unreal C++ 与 Cocos Creator 工程仍需要接入方在对应引擎中编译，当前桥包与 mock 通路不代表这些引擎已经完成真实工程集成。
 - **桥包通道与 CLI 端点不同层**：随仓库的桥包中，Unreal 只提供 HTTP 端点，Cocos 只提供页面注入，Unity / Godot 两者都有；CLI 的 `engine.probe_endpoint` 只校验 URL 与 Unreal 必填，任何页面型快照都可由自建代理暴露为 HTTP JSON（P3-K 用统一端点夹具走通 7 种 kind），但这不代表仓库提供了该引擎的原生端点。原生 HTTP 服务与 JSON 序列化需自行实现，端点无鉴权、无 TLS，只适合本机或受信网络。
 - **桥标记是兼容性护栏，不是真实性证明**：缺失标记只提示而不改变结论，契约版本或引擎类型不匹配才阻断；但任何服务都能伪造带正确标记的快照，仍需信任被测游戏本身。
 - **浏览器桥依赖页面对象**：Three / Phaser / Pixi 桥在页面上下文读取 `scene` / `app` / `player` 等注入对象；严格 CSP、iframe 隔离、跨域画布或压缩混淆导致对象不可见时会采集失败，应改用 `engine.kind: custom` 的 HTTP 端点或自定义桥。
