@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { access, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, readdir, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
@@ -566,6 +566,28 @@ async function directCase(name, options = {}) {
 }
 
 async function scenarioDirectContracts() {
+  await withCheck('规范运行目录按创建时间选择同秒最新历史', async () => {
+    const { report } = await directCase('canonical-same-second', {
+      previousCreatedAt: '2026-01-01T00:00:00.100Z',
+      prepare: async ({ previousDir, currentDir, configDir }) => {
+        const runs = path.join(configDir, '.eyeguard', 'runs');
+        await rename(previousDir, path.join(runs, 'p3l-direct-20260101-000000-ffff'));
+        await rename(currentDir, path.join(runs, 'p3l-direct-20260102-000000-0000'));
+        const newerDir = path.join(runs, 'p3l-direct-20260101-000000-aaaa');
+        await mkdir(newerDir, { recursive: true });
+        await writeFile(path.join(newerDir, 'result.json'), JSON.stringify({
+          runId: 'canonical-newer',
+          project: 'p3l-direct',
+          type: 'api',
+          createdAt: '2026-01-01T00:00:00.900Z',
+          scenes: [],
+        }), 'utf8');
+      },
+    });
+    assert.equal(report.reference.runId, 'canonical-newer');
+    return report.reference.runId;
+  });
+
   await withCheck('稳定哈希忽略对象键序与耗时', async () => {
     const beforeScene = directScene({
       requests: [{ name: 'same', artifact: 'requests/same.json' }],

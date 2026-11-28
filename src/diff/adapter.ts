@@ -12,7 +12,7 @@ import type {
   EmbeddedFrameRecord,
   RunResult,
 } from '../types.js';
-import { fileExists, nowIso, readJson } from '../util.js';
+import { fileExists, nowIso, readJson, safeSegment } from '../util.js';
 
 const MAX_JSON_CHANGES = 200;
 const MAX_JSON_DEPTH = 12;
@@ -803,9 +803,8 @@ async function findPreviousRun(
   const runsDir = path.resolve(config.configDir, '.eyeguard', 'runs');
   if (!(await fileExists(runsDir))) return undefined;
   const entries = await readdir(runsDir, { withFileTypes: true });
-  const candidates: Array<{ result: RunResult; runDir: string }> = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
+  const directories = entries.filter((entry) => entry.isDirectory());
+  const loadCandidate = async (entry: (typeof directories)[number]): Promise<{ result: RunResult; runDir: string } | undefined> => {
     try {
       const runDir = path.join(runsDir, entry.name);
       const result = await readJson<RunResult>(path.join(runDir, 'result.json'));
@@ -817,16 +816,49 @@ async function findPreviousRun(
         || typeof result.createdAt !== 'string'
         || !Number.isFinite(Date.parse(result.createdAt))
         || !isSceneList(result.scenes)
-      ) continue;
-      if (result.runId === current.runId || result.project !== current.project || result.type !== current.type) continue;
-      if (result.createdAt > current.createdAt) continue;
-      candidates.push({ result, runDir });
+      ) return undefined;
+      if (result.runId === current.runId || result.project !== current.project || result.type !== current.type) return undefined;
+      if (result.createdAt > current.createdAt) return undefined;
+      return { result, runDir };
     } catch {
-      continue;
+      return undefined;
+    }
+  };
+
+  if (directories.every((entry) => /^.+-\d{8}-\d{6}-[0-9a-f]{4}$/.test(entry.name))) {
+    const prefix = `${safeSegment(current.project)}-`;
+    const ordered = directories
+      .filter((entry) => entry.name.startsWith(prefix))
+      .sort((a, b) => b.name.localeCompare(a.name));
+    for (let index = 0; index < ordered.length; index += 1) {
+      const entry = ordered[index]!;
+      const candidate = await loadCandidate(entry);
+      if (!candidate) continue;
+      const stamp = entry.name.slice(prefix.length, prefix.length + 15);
+      let latest = candidate;
+      for (let next = index + 1; next < ordered.length; next += 1) {
+        const otherEntry = ordered[next]!;
+        if (otherEntry.name.slice(prefix.length, prefix.length + 15) !== stamp) break;
+        const other = await loadCandidate(otherEntry);
+        if (other && (other.result.createdAt > latest.result.createdAt
+          || (other.result.createdAt === latest.result.createdAt && other.result.runId > latest.result.runId))) {
+          latest = other;
+        }
+      }
+      return latest;
+    }
+    return undefined;
+  }
+
+  let latest: { result: RunResult; runDir: string } | undefined;
+  for (const entry of directories) {
+    const candidate = await loadCandidate(entry);
+    if (candidate && (!latest || candidate.result.createdAt > latest.result.createdAt
+      || (candidate.result.createdAt === latest.result.createdAt && candidate.result.runId > latest.result.runId))) {
+      latest = candidate;
     }
   }
-  candidates.sort((a, b) => b.result.createdAt.localeCompare(a.result.createdAt) || b.result.runId.localeCompare(a.result.runId));
-  return candidates[0];
+  return latest;
 }
 
 function itemHash(item: EvidenceItem): string | undefined {
