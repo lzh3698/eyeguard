@@ -2277,6 +2277,22 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 
 ---
 
+### 外部实证记录（2026-11-28）
+
+本轮只补充外部实证，未改产品代码、未调整三态判定逻辑。五类外部项按串行闭环执行；缺少真实条件时明确记为阻塞，mock、fixture、仿真器与“已配置隔离”声明均不计为真实通过。智谱 Key 只从 `ZHIPU_API_KEY` 读取，未输出、未写入配置或报告、未提交；全程未使用 `glm-4.7` 系列。
+
+| 外部项 | 结果 | 实测证据与边界 |
+| --- | --- | --- |
+| GLM 免费档真实 API | 部分通过 | `glm-4.5-flash` 裸 API 与项目 `requestChat` 均返回预期文本；项目 causal 在 `max_tokens: 4096` 下完成 1 次调用、0 错误、3 条有据假设。`glm-4.1v-thinking-flash` 正确识别真实 PNG，并在项目视觉检查中返回 `status=ok`。`glm-4.6v-flash` 多次及一小时后的复测均为 HTTP 429 / code 1305，因此双模型项目视觉只有 1 个可用模型，诚实记为 `unknown / 需复核`，没有算通过。 |
+| 真实引擎工程编译联调 | 阻塞 | 本机无 Unity / Unreal / Godot / Cocos 命令、常见安装目录或精确匹配的卸载注册项；当前仓库及 `F:\李子涵文件` 未发现 `ProjectVersion.txt`、`*.uproject`、`project.godot`、`*.ccreature`。Visual Studio 2022 不能代替真实引擎工程，桥包与 mock 探针不算真实编译通过。 |
+| 隔离环境性能压测 | 阻塞 | 无 docker / podman / nerdctl / containerd 命令、Docker 安装或服务；唯一 WSL 发行版 `Ubuntu-Dev` 注册的根盘目录不存在，无法启动；Windows Sandbox、VMware、VirtualBox、QEMU 均未发现。`HypervisorPresent=True` 只说明支持虚拟化，不能证明隔离，未把普通进程或 demo 压测写成生产容量。 |
+| 真实目标小时级长时浸泡 | 通过，保留内存风险 | 目标为 EyeGuard 自身真实 `dist/cli/index.js` 的 `--version` 与 `--help`，非 mock。`durationMs=3600004`，574/574 轮 pass，0 需复核、0 阻断、0 执行异常、0 问题、0 结论切换；单轮平均 1250.6ms、p95 1348ms、最大 2170ms。编排 RSS 从 108.6MB 增至 232.2MB（+123.6MB），后段约 230MB 趋稳；该指标不含子进程，也不能据此排除长时内存增长，需更长时间或 heap profile 复核。报告：`.tmp/.eyeguard/soak/soak-eyeguard-cli-soak-real-20261128-081120-2579/soak.json`。 |
+| 串口 / CAN / HIL 硬件长稳 | 阻塞 | 仅发现逻辑串口 `COM1`（`ACPI\PNP0501\0`，状态 OK），没有所连真实设备、协议、波特率、帧格式或授权测试流程；精确枚举无 CAN / Kvaser / PEAK / Vector / USBCAN / HIL 设备。项目 `embedded.transport` 当前只支持 TCP，真实硬件需经网关提供 TCP 行协议，HIL 还需 `POST /power` 与 `POST /firmware`。未向 COM1 发送字节，未用设备模拟器冒充硬件通过。 |
+
+GLM 输出预算需按模型调整：`glm-4.5-flash` 的推理会消耗输出 token，简单文本的 32 token 首次请求返回空内容，causal 的 1200 token 首次请求在推理阶段耗尽且无法解析 JSON；提高到 512 / 4096 后才完成。该现象不代表 HTTP 失败，但配置过低时不能得到可用结论。外部证据保存在本地忽略目录 `.tmp`，用于本次复核，不随仓库分发。
+
+---
+
 ## 12. 已知限制（统一门禁）
 
 - **适配器覆盖是分阶段的**：九类适配器均已可用，高级能力仍分阶段：桌面探索、桌面录屏与嵌入式 HIL 已支持；HIL 需要外部控制夹具（真实串口/CAN 直连仍未内置），`eyeguard adapters` 会明确标注当前边界，未实现的能力不会静默通过。
