@@ -1,0 +1,22 @@
+{
+  "ver": "4.0.24",
+  "importer": "javascript",
+  "imported": true,
+  "uuid": "431e3767-551b-4af8-92e5-da092589c113",
+  "files": [
+    ".js"
+  ],
+  "subMetas": {},
+  "userData": {
+    "isPlugin": true,
+    "loadInWeb": true,
+    "loadInEditor": false,
+    "loadInNative": true,
+    "loadInMiniGame": false,
+    "simulateGlobals": [],
+    "loadPluginInEditor": false,
+    "loadPluginInWeb": true,
+    "loadPluginInMiniGame": true,
+    "loadPluginInNative": true
+  }
+}

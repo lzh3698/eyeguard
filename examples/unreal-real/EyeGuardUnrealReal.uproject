@@ -1,0 +1,27 @@
+{
+  "FileVersion": 3,
+  "EngineAssociation": "5.6",
+  "Category": "Verification",
+  "Description": "EyeGuard Unreal Engine real-project acceptance target",
+  "Modules": [
+    {
+      "Name": "EyeGuardUnrealReal",
+      "Type": "Runtime",
+      "LoadingPhase": "Default"
+    }
+  ],
+  "Plugins": [
+    {
+      "Name": "HTTP",
+      "Enabled": true
+    },
+    {
+      "Name": "HTTPServer",
+      "Enabled": true
+    },
+    {
+      "Name": "EyeGuardProbe",
+      "Enabled": true
+    }
+  ]
+}
