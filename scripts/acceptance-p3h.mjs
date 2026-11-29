@@ -283,7 +283,7 @@ function countOf(text, token) {
 
 async function scenarioVersionAndMainRun() {
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', version.status === 0 && version.stdout.trim() === '0.23.0',
+  record('CLI 版本', version.status === 0 && version.stdout.trim() === '0.24.0',
     version.stdout.trim());
 
   const run = await runJoint('联合主运行');

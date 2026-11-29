@@ -210,12 +210,14 @@ const ADAPTERS: AdapterDescriptor[] = [
     capabilities: [
       'library_run 动作（命令覆盖、cwd、环境变量、超时）',
       'library.test_command / library.report_path 默认契约',
+      '安全容器通过 EYEGUARD_LIBRARY_REPORT_PATH 写入独立 /output，源码目录保持只读',
       'deterministic/protocol/metric 表达式断言（report / runs / get()）',
       '退出码非 0 与报告缺失/非法 JSON 自动判失败',
       '每次运行的 stdout/stderr 与完整报告证据文件',
     ],
     limitations: [
       '只能读取 JSON 报告，未提供结构化报告的测试框架需要自行适配',
+      '安全容器下测试命令必须使用 EYEGUARD_LIBRARY_REPORT_PATH，不能直接写 /workspace',
       '测试是否覆盖属性/模糊/差分语义取决于库自身的测试套件',
       '环境相关失败（网络、时钟、随机种子）需人工判断',
     ],

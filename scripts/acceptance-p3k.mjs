@@ -757,7 +757,7 @@ async function scenarioMcp() {
     ]);
     const tools = await client.listTools();
     const names = tools.tools.map((tool) => tool.name).sort();
-    record('MCP 工具清单未扩张', names.join(',') === 'approve_baseline,approve_perf_baseline,baseline_impact,get_report,get_strategy,get_trend,list_adapters,list_baselines,list_bug_history,list_causal_hypotheses,list_projects,run_check,run_explore',
+    record('MCP 工具清单包含安全审查', names.join(',') === 'approve_baseline,approve_perf_baseline,baseline_impact,get_report,get_strategy,get_trend,list_adapters,list_baselines,list_bug_history,list_causal_hypotheses,list_projects,run_check,run_explore,run_security_review',
       names.join(','));
 
     const adaptersResponse = await client.callTool({ name: 'list_adapters', arguments: {} });

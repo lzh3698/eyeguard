@@ -664,7 +664,7 @@ async function main() {
   const guardConfig = await writeConfig('causal-invalid.yaml', guardedYaml());
 
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', String(version.stdout).trim() === '0.23.0', String(version.stdout).trim());
+  record('CLI 版本', String(version.stdout).trim() === '0.24.0', String(version.stdout).trim());
 
   for (const port of [mockPort, apiDriftPort, apiUnverifiedPort, apiNoBadPort, perfPort]) {
     if (await isPortOpen(port)) {

@@ -767,7 +767,7 @@ async function scenarioMcp() {
     ]);
     const tools = await client.listTools();
     const names = tools.tools.map((tool) => tool.name).sort();
-    record('MCP 工具清单', names.join(',') === 'approve_baseline,approve_perf_baseline,baseline_impact,get_report,get_strategy,get_trend,list_adapters,list_baselines,list_bug_history,list_causal_hypotheses,list_projects,run_check,run_explore',
+    record('MCP 工具清单', names.join(',') === 'approve_baseline,approve_perf_baseline,baseline_impact,get_report,get_strategy,get_trend,list_adapters,list_baselines,list_bug_history,list_causal_hypotheses,list_projects,run_check,run_explore,run_security_review',
       names.join(','));
 
     const response = await client.callTool(
@@ -854,7 +854,7 @@ async function main() {
     }
   }
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', String(version.stdout).trim() === '0.23.0', String(version.stdout).trim());
+  record('CLI 版本', String(version.stdout).trim() === '0.24.0', String(version.stdout).trim());
   await startProbeMock();
 
   try {

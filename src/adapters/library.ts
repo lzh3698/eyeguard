@@ -1,10 +1,14 @@
-import { readFile, stat } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { lstat, readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import type { LibraryRunAction, LibraryRunRecord } from '../types.js';
 import { collectOutputStream, killProcessTree } from './cli.js';
-import { ensureDir, nowIso, relativeTo, safeSegment, truncate, writeJson } from '../util.js';
+import { ensureDir, nowIso, relativeTo, resolveProjectPath, safeSegment, toPosix, truncate, writeJson } from '../util.js';
 import type { Config } from '../types.js';
+
+import { redactObject, redactText } from '../security/redact.js';
+import { buildSandboxInvocation, prepareSandboxOutputDir, stopSandbox, type SandboxInvocation } from '../security/sandbox.js';
 
 const MAX_OUTPUT_BYTES = 256 * 1024;
 const PREVIEW_CHARS = 600;
@@ -20,12 +24,31 @@ export function describeLibraryRun(action: LibraryRunAction): string {
   return `library_run ${action.command ?? '（默认测试命令）'}`;
 }
 
-async function readReport(
+export function resolveSandboxLibraryReport(
+  cwd: string,
+  configuredReportPath: string,
+): { relativePath: string; containerPath: string } {
+  const relativePath = path.relative(path.resolve(cwd), path.resolve(configuredReportPath));
+  if (!relativePath || relativePath === '..' || relativePath.startsWith(`..${path.sep}`) || path.isAbsolute(relativePath)) {
+    throw new Error('安全沙箱的 library.report_path 必须位于 cwd 内');
+  }
+  return { relativePath, containerPath: `/output/${toPosix(relativePath)}` };
+}
+
+export async function readLibraryReport(
   reportPath: string,
   startedAt: number,
+  outputRoot?: string,
 ): Promise<{ report?: unknown; reportError?: string }> {
   try {
-    const info = await stat(reportPath);
+    if (outputRoot) {
+      const [resolvedRoot, resolvedReport] = await Promise.all([realpath(outputRoot), realpath(reportPath)]);
+      const relativeReport = path.relative(resolvedRoot, resolvedReport);
+      if (!relativeReport || relativeReport === '..' || relativeReport.startsWith(`..${path.sep}`) || path.isAbsolute(relativeReport)) {
+        return { reportError: '报告路径解析后越出沙箱输出目录' };
+      }
+    }
+    const info = outputRoot ? await lstat(reportPath) : await stat(reportPath);
     if (!info.isFile()) return { reportError: `报告路径不是文件：${reportPath}` };
     if (info.mtimeMs + 1000 < startedAt) {
       return { reportError: `报告文件早于本次运行，可能是旧产物：${reportPath}` };
@@ -56,10 +79,24 @@ export async function executeLibraryRun(
     throw new Error('library_run 缺少 command，且 library.test_command 未配置');
   }
   const name = safeSegment(action.name ?? `library-${options.index}`);
-  const cwd = path.resolve(config.configDir, action.cwd ?? config.library.cwd ?? '.');
+  const cwd = await resolveProjectPath(config.configDir, action.cwd ?? config.library.cwd ?? '.', 'library_run 工作目录');
   const timeoutMs = action.timeoutMs ?? config.library.timeoutMs;
   const reportInput = action.reportPath ?? config.library.reportPath;
-  const reportPath = reportInput ? path.resolve(cwd, reportInput) : undefined;
+  const configuredReportPath = reportInput ? path.resolve(cwd, reportInput) : undefined;
+  const useSandboxOutput = config.security.enabled
+    && config.security.sandbox.mode !== 'host'
+    && configuredReportPath !== undefined;
+  const outputDir = useSandboxOutput
+    ? path.join(options.sceneDir, 'library-output', `${String(options.index).padStart(2, '0')}-${name}`)
+    : undefined;
+  let reportPath = configuredReportPath;
+  let containerReportPath: string | undefined;
+  if (useSandboxOutput && configuredReportPath && outputDir) {
+    const { relativePath, containerPath } = resolveSandboxLibraryReport(cwd, configuredReportPath);
+    containerReportPath = containerPath;
+    reportPath = path.join(outputDir, relativePath);
+    await prepareSandboxOutputDir(outputDir);
+  }
   const artifactAbs = path.join(
     options.sceneDir,
     'library',
@@ -69,12 +106,39 @@ export async function executeLibraryRun(
   const capturedAt = nowIso();
   const started = Date.now();
 
-  const child = spawn(command, {
-    cwd,
-    env: { ...process.env, ...config.library.env },
-    shell: true,
-    windowsHide: true,
-  });
+  const env = Object.fromEntries(Object.entries({
+    ...(config.security.enabled ? {} : process.env),
+    ...config.library.env,
+    ...(containerReportPath ? { EYEGUARD_LIBRARY_REPORT_PATH: containerReportPath } : {}),
+  }).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+  let sandbox: SandboxInvocation | undefined;
+  try {
+    sandbox = config.security.enabled
+      ? buildSandboxInvocation(config, command, {
+        cwd,
+        env,
+        ...(outputDir ? { outputDir } : {}),
+        containerName: `eyeguard-library-${randomBytes(6).toString('hex')}`,
+      })
+      : undefined;
+  } catch (error) {
+    throw new Error(`库测试安全执行初始化失败：${redactText((error as Error).message)}`);
+  }
+  const child = sandbox
+    ? spawn(sandbox.command, sandbox.args, {
+      cwd: sandbox.cwd,
+      env: sandbox.env,
+      shell: sandbox.shell,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    : spawn(command, {
+      cwd,
+      env,
+      shell: true,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
 
   let stdout = '';
   let stderr = '';
@@ -100,6 +164,7 @@ export async function executeLibraryRun(
     child.once('close', (code, signal) => resolve({ code, signal }));
   });
   clearTimeout(timer);
+  if (sandbox) await stopSandbox(sandbox);
 
   let error: string | undefined;
   if (timedOut) error = `库测试命令超时（${timeoutMs}ms），已终止`;
@@ -108,13 +173,13 @@ export async function executeLibraryRun(
   let report: unknown;
   let reportError: string | undefined;
   if (reportPath) {
-    const parsed = await readReport(reportPath, started);
+    const parsed = await readLibraryReport(reportPath, started, outputDir);
     report = parsed.report;
     reportError = parsed.reportError;
   }
 
   const durationMs = Date.now() - started;
-  await writeJson(artifactAbs, {
+  await writeJson(artifactAbs, redactObject({
     schema_version: 'eyeguard.library-run/1',
     scene: options.sceneName,
     index: options.index,
@@ -135,24 +200,24 @@ export async function executeLibraryRun(
     stderr_truncated: stderrTruncated,
     error: error ?? null,
     captured_at: capturedAt,
-  });
+  }));
 
   return {
     record: {
       index: options.index,
       name,
-      command,
-      cwd,
+      command: redactText(command),
+      cwd: redactText(cwd),
       exitCode: closed.code,
       durationMs,
-      stdoutPreview: truncate(stdout, PREVIEW_CHARS),
-      stderrPreview: truncate(stderr, PREVIEW_CHARS),
+      stdoutPreview: redactText(truncate(stdout, PREVIEW_CHARS)),
+      stderrPreview: redactText(truncate(stderr, PREVIEW_CHARS)),
       stdoutTruncated,
       stderrTruncated,
-      ...(report !== undefined ? { report } : {}),
-      ...(reportError ? { reportError } : {}),
+      ...(report !== undefined ? { report: redactObject(report) as unknown } : {}),
+      ...(reportError ? { reportError: redactText(reportError) } : {}),
       artifact: relativeTo(options.runDir, artifactAbs),
-      ...(error ? { error } : {}),
+      ...(error ? { error: redactText(error) } : {}),
     },
     stdout,
     stderr,

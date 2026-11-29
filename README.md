@@ -33,9 +33,10 @@
 - 基线影响分析与治理：批准前预览将替换什么（旧审批人、旧图哈希、像素差异、历史版本、审批次数、漂移状态），运行时按 `meta.json` 的 sha256 校验基线是否被外部改动；最近连续多次差异接近阈值时提示漂移治理，`baseline` 审计全项目基线、缺失/损坏与孤儿目录；漂移只提示治理，不单独改变三态结论；
 - 跨运行趋势报告：聚合同一项目最近 N 次运行的三态分布、问题数、差异超阈值、性能 p95、新增 Bug、因果成本与场景热点，给出较上次的升降方向、连续阻断/重复阻断/性能回退/成本上涨等治理提示，并落盘 JSON / Markdown（schema `eyeguard.trend/1`）；趋势只读聚合，不改变任何单次运行的三态结论；
 - 跨项目探索策略迁移：自主探索结束后按固定语义词表把动作目标与动作组合聚合为策略档案（只含计数与语义关键词，不保存 selector、URL、截图、输入值或原始控件文本）；启用后从同配置目录的其它项目档案中按适配器、类型、样本量与新鲜度筛选，生成有上限的迁移提示注入决策提示词，写入 `explore/strategy.json`；提示只作启发式参考，不改变三态结论，selector 仍必须来自当前快照；支持 `strategy` 命令导出/导入（严格校验并清洗未知字段）与 MCP 只读预览；
-- 跨运行适配器差异：API 响应、CLI 执行与 TCP 协议帧按「场景 + 动作名 + 出现序号」对比上一次同项目、同类型运行，输出 `adapter-diffs.json`（schema `eyeguard.adapter-diff/1`）与 Markdown/HTML/控制台/CLI/MCP 摘要；JSON 递归比较、文本按行比较，敏感字段与令牌脱敏，差异有数量/深度/节点上限；只作人工复核信息，不建立基线、不改变三态结论；
+- 跨运行适配器差异：API 响应、CLI 执行与 TCP 协议帧按「场景 + 动作名 + 出现序号」对比上一次同项目、同类型运行，输出 `adapter-diffs.json`（schema `eyeguard.adapter-diff/1`）与 Markdown/HTML/控制台/CLI/MCP 摘要；JSON 递归比较、文本按行比较，敏感字段与令牌脱敏，已脱敏敏感值通过 SHA-256 变更指纹保留变化检测且不保存原值，差异有数量/深度/节点上限；只作人工复核信息，不建立基线、不改变三态结论；
 - 多适配器联合场景：`joint.enabled=true` 时按 `joint.scenarios[].channels` 顺序执行 2~10 个通道（至少两种适配器），前序通道用 `extracts` 提取变量，后续场景与联合检查用 `{{name}}` 引用；联合检查在同一上下文读取 `channels` / `variables` / `scene()`，只支持 deterministic / protocol / metric 且必须带 `expr`；敏感提取在结果、报告、`joint.json` 与 MCP 中显示为 `<已脱敏>`，联合场景结论与通道结论共同进入整体三态；
-- MCP 工具：`run_check` / `run_explore` / `get_report` / `approve_baseline` / `approve_perf_baseline` / `baseline_impact` / `list_baselines` / `list_projects` / `list_adapters` / `list_bug_history` / `list_causal_hypotheses` / `get_trend` / `get_strategy`。
+- 项目安全审查：显式启用后执行密钥/SAST/依赖/SBOM/许可证/容器/IaC 检查，并可在授权边界内运行有限 DAST 与有界模糊测试；支持失败闭合门禁、例外治理、SARIF/JSON/SBOM 产物、安全容器与证据脱敏，扫描通过不代表没有漏洞；
+- MCP 工具：`run_check` / `run_explore` / `run_security_review` / `get_report` / `approve_baseline` / `approve_perf_baseline` / `baseline_impact` / `list_baselines` / `list_projects` / `list_adapters` / `list_bug_history` / `list_causal_hypotheses` / `get_trend` / `get_strategy`。
 
 `eyeguard adapters` 与 MCP `list_adapters` 会列出全部适配器的输入类型、能力、限制、判定可靠性与人工介入点。九类适配器均已可用；桌面适配器目前仅支持 Windows，支持窗口/控件晚出现的重试、控件枚举轮询与逐次尝试诊断，桌面自主探索与桌面录屏均已可用（基于 UI Automation 与后台窗口帧采集，能力边界见适配器声明），嵌入式 HIL 已可用（需要外部夹具提供 `POST /power` 与 `POST /firmware`）。录屏需要 ffmpeg（PATH、Playwright 缓存或 `record.ffmpeg_path` 三选一），找不到时只降级为需复核，不会崩溃。
 
@@ -414,7 +415,7 @@ P2-G 导航网格游历成功演示（`examples/game3d-site/eyeguard.navmesh.yam
 
 三个演示都是自包含的本地项目，不需要外部服务。
 
-**库适配器**（`examples/library-demo`）：`test-runner.mjs` 运行单元、属性、模糊与差分测试并写出 `reports/library-report.json`：
+**库适配器**（`examples/library-demo`）：`test-runner.mjs`运行单元、属性、模糊与差分测试并写出 `reports/library-report.json`；启用安全沙箱时改写 `EYEGUARD_LIBRARY_REPORT_PATH` 指向的 `/output/...`，不会修改只读源码目录：
 
 ```bat
 .\eyeguard.cmd run library-demo --config examples\library-demo\eyeguard.yaml
@@ -476,18 +477,18 @@ P2-G 导航网格游历成功演示（`examples/game3d-site/eyeguard.navmesh.yam
 npm run acceptance
 ```
 
-（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`、`npm run acceptance:p2c`、`npm run acceptance:p2d`、`npm run acceptance:p2e`、`npm run acceptance:adapters`、`npm run acceptance:desktop-game3d`、`npm run acceptance:p2f`、`npm run acceptance:p2g`、`npm run acceptance:p2h`、`npm run acceptance:p2i`、`npm run acceptance:p3a`、`npm run acceptance:p3b`、`npm run acceptance:p3c`、`npm run acceptance:p3d`、`npm run acceptance:p3e`、`npm run acceptance:p3f`、`npm run acceptance:p3g`、`npm run acceptance:p3h`、`npm run acceptance:p3i`、`npm run acceptance:p3j`、`npm run acceptance:p3k`、`npm run acceptance:p3l`、`npm run acceptance:p3m`。
+（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`、`npm run acceptance:p2c`、`npm run acceptance:p2d`、`npm run acceptance:p2e`、`npm run acceptance:adapters`、`npm run acceptance:desktop-game3d`、`npm run acceptance:p2f`、`npm run acceptance:p2g`、`npm run acceptance:p2h`、`npm run acceptance:p2i`、`npm run acceptance:p3a`、`npm run acceptance:p3b`、`npm run acceptance:p3c`、`npm run acceptance:p3d`、`npm run acceptance:p3e`、`npm run acceptance:p3f`、`npm run acceptance:p3g`、`npm run acceptance:p3h`、`npm run acceptance:p3i`、`npm run acceptance:p3j`、`npm run acceptance:p3k`、`npm run acceptance:p3l`、`npm run acceptance:p3m`、`npm run acceptance:security`。
 
-`acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` / `acceptance:p2h` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`；P2-H 端口 5208，并驱动真实 WinForms 桌面窗口），`acceptance:p2e` 使用游戏演示站点与本地 mock 探针服务（`scripts/mock-probe-server.mjs`），`acceptance:adapters` 使用 API 演示服务（端口 5204）与临时 CLI 工作目录，`acceptance:desktop-game3d` 使用 Windows UI Automation 桌面演示、3D/2D 游戏站点（端口 5206 / 5184）与 `.tmp` 临时副本，`acceptance:p2f` 把库 / 性能 / 嵌入式的演示复制到 `.tmp` 后串行运行（性能 5212、嵌入式 5213），`acceptance:p3a` 使用 HIL 夹具与设备模拟器（设备 5311、夹具 5312），`acceptance:p3b` 使用探索演示站点与本地 mock 决策服务（站点 5331、决策 5332）验证跨运行 Bug 历史，`acceptance:p3c` 复用 API/CLI/性能演示与本地 mock 因果服务（主端口 5333，另用 5342/5344/5345/5346 覆盖契约漂移、无失败证据与生成异常）验证跨系统因果假设，`acceptance:p2g` 使用 3D 导航网格演示站点（端口 5206）与 `.tmp` 临时副本，`acceptance:p2i` 使用真实 WinForms 桌面窗口与本地 mock 决策服务（端口 5209）验证桌面场景与探索录屏，`acceptance:p3d` 使用本地静态基线演示站点（端口 5380）在三种页面状态下验证影响分析、漂移、损坏与审计，`acceptance:p3e` 用临时目录中的合成运行记录验证趋势聚合、CLI/MCP 与产物（无端口、无模型调用），`acceptance:p3g` 使用探索演示站点（站点 5188）与本地 mock 决策服务（决策 5221）验证策略档案、跨项目迁移提示、导出/导入清洗与 MCP 只读视图，`acceptance:p3f` 使用 `.tmp` 中的 `late-app.ps1` 与四份临时配置验证桌面窗口晚出现/控件晚加载的重试与诊断，`acceptance:p3h` 使用 `examples/joint-demo` 的本地 API+UI 服务（端口 5219）验证联合场景、模板变量、脱敏、覆盖率与 MCP，`acceptance:p3i` 使用 3D 导航网格站点（端口 5206）与本地 mock VLM（端口 5207）验证目标选择、无效/不连通目标、解析重试、撞墙阻断、成本与 MCP，`acceptance:p3j` 使用性能演示（5214/5215）与本地 mock 视觉服务（5216）验证性能基线生命周期、阻断场景审批、成本预算熔断、未配置单价的诚实标记与缓存条目上限，`acceptance:p3k` 使用本地 mock 引擎服务（5217）验证 7 种引擎桥包、HTTP 端点、Three.js 浏览器页面探针、标记策略与 CLI/MCP，`acceptance:p3l` 使用本地 HTTP 5231 与 TCP 5232 夹具验证 API/CLI/协议帧跨运行差异、脱敏、截断、证据路径与结构、损坏历史、全部移除与门禁隔离，都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
+`acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` / `acceptance:p2h` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`；P2-H 端口 5208，并驱动真实 WinForms 桌面窗口），`acceptance:p2e` 使用游戏演示站点与本地 mock 探针服务（`scripts/mock-probe-server.mjs`），`acceptance:adapters` 使用 API 演示服务（端口 5204）与临时 CLI 工作目录，`acceptance:desktop-game3d` 使用 Windows UI Automation 桌面演示、3D/2D 游戏站点（端口 5206 / 5184）与 `.tmp` 临时副本，`acceptance:p2f` 把库 / 性能 / 嵌入式的演示复制到 `.tmp` 后串行运行（性能 5212、嵌入式 5213），`acceptance:p3a` 使用 HIL 夹具与设备模拟器（设备 5311、夹具 5312），`acceptance:p3b` 使用探索演示站点与本地 mock 决策服务（站点 5331、决策 5332）验证跨运行 Bug 历史，`acceptance:p3c` 复用 API/CLI/性能演示与本地 mock 因果服务（主端口 5333，另用 5342/5344/5345/5346 覆盖契约漂移、无失败证据与生成异常）验证跨系统因果假设，`acceptance:p2g` 使用 3D 导航网格演示站点（端口 5206）与 `.tmp` 临时副本，`acceptance:p2i` 使用真实 WinForms 桌面窗口与本地 mock 决策服务（端口 5209）验证桌面场景与探索录屏，`acceptance:p3d` 使用本地静态基线演示站点（端口 5380）在三种页面状态下验证影响分析、漂移、损坏与审计，`acceptance:p3e` 用临时目录中的合成运行记录验证趋势聚合、CLI/MCP 与产物（无端口、无模型调用），`acceptance:p3g` 使用探索演示站点（站点 5188）与本地 mock 决策服务（决策 5221）验证策略档案、跨项目迁移提示、导出/导入清洗与 MCP 只读视图，`acceptance:p3f` 使用 `.tmp` 中的 `late-app.ps1` 与四份临时配置验证桌面窗口晚出现/控件晚加载的重试与诊断，`acceptance:p3h` 使用 `examples/joint-demo` 的本地 API+UI 服务（端口 5219）验证联合场景、模板变量、脱敏、覆盖率与 MCP，`acceptance:p3i` 使用 3D 导航网格站点（端口 5206）与本地 mock VLM（端口 5207）验证目标选择、无效/不连通目标、解析重试、撞墙阻断、成本与 MCP，`acceptance:p3j` 使用性能演示（5214/5215）与本地 mock 视觉服务（5216）验证性能基线生命周期、阻断场景审批、成本预算熔断、未配置单价的诚实标记与缓存条目上限，`acceptance:p3k` 使用本地 mock 引擎服务（5217）验证 7 种引擎桥包、HTTP 端点、Three.js 浏览器页面探针、标记策略与 CLI/MCP，`acceptance:p3l` 使用本地 HTTP 5231 与 TCP 5232 夹具验证 API/CLI/协议帧跨运行差异、脱敏、截断、证据路径与结构、损坏历史、全部移除与门禁隔离，`acceptance:security` 使用临时目录中的 clean/vulnerable 夹具与本地 HTTP 服务验证安全扫描、授权边界、动态正反例、脱敏指纹、失败闭合和门禁，都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
 
 真实外部专项与上面的 mock 主链分开执行，结果不混算：
 
-| 专项 | 命令 | 2026-11-28 本机结果 | 边界 |
+| 专项 | 命令 | 本机结果 | 边界 |
 | --- | --- | --- | --- |
 | 免费视觉模型 | `npm run acceptance:free-vision-real` | 5/5 用例、19/19 断言通过；GLM-4.6V 仍 429，改用 `glm-4.1v-thinking-flash` 与 `nvidia/nemotron-3.5-super-vl:free` | 官方清单没有 `GLM-4.3`，未伪造调用；API Key 仅从环境读取 |
 | Godot | `npm run acceptance:godot-real` | 6/6 用例、60/60 断言通过；官方 4.7.2 原生与 Web Release、真实探针和浏览器门禁通过 | 原生端点无截图，按需复核；Web 截图门禁为 pass |
 | Cocos | `npm run acceptance:cocos-real` | 3/3 用例、58/58 断言通过；官方 Creator 3.8.8 Release、真实场景资源和浏览器门禁通过 | 官方构建退出码为 36；只认可 Web 平台 |
-| Unity | `npm run acceptance:unity-real` | 4/5 用例、32/32 断言通过；官方原生/WebGL/编辑器 C# 编译通过 | 无有效许可证，真实玩家构建与探针运行标为 `blocked_license`，不算通过 |
+| Unity | `npm run acceptance:unity-real` | 8/8 不重复用例、99/99 断言通过；官方 Unity 2022.3.62f3c1 Windows/WebGL Release、真实玩家探针与浏览器门禁通过 | 原生端点无截图，结论为 `needs_review`；WebGL 截图门禁为 `pass` |
 | Unreal | `npm run acceptance:unreal-real` | 工程结构检查通过；官方 UE 5.6 工程与 BuildCookRun 入口已就绪 | 无 Epic Launcher、官方引擎、UnrealBuildTool 或授权缓存，标为 `blocked_missing_official_engine` |
 | 串口 / CAN / HIL | `npm run acceptance:hardware-real` | 设备枚举完成；仅有逻辑 COM1，无真实 USB 串口、CAN、调试探针或 HIL 台架 | 长稳未运行，标为 `blocked_missing_real_hardware`；mock/fixture/仿真器不计入真实硬件验证 |
 | WSL2 隔离压测 | `npm run acceptance:isolated-wsl` | 6 个不重复用例、73 条断言通过 | 只在隔离 WSL 中执行，不代表未隔离宿主环境 |
@@ -531,7 +532,7 @@ npm run acceptance
 
 预期结果 **可发布**：2 个联合场景、4 个通道、4 个场景、5 个提取变量、6 条联合检查；联合检查同时包含 deterministic / protocol / metric，`gate.coverage.required_check_types: [metric]` 由联合检查满足。产物包括 `joint.json`（schema `eyeguard.joint/1`）、`result.json` 中场景的 `jointScenario` / `jointChannel` 标签，以及 Markdown/HTML 报告的联合汇总、逐通道证据区与场景归属标签。`--scene api-ui-create` 只跑一个联合场景。
 
-演示 API 响应包含演示用 secret；配置把 `body.secret` 标记为 `sensitive`，结果、报告、`joint.json` 与 MCP 会脱敏，但原始请求证据 `scenes/<scene>/requests/*.json` 仍保留原始响应体用于审计。真实项目不要把生产密钥放进会被证据落盘的响应里；如需长期保存运行目录，应另行限制访问权限。
+演示 API 响应包含演示用 secret；配置把 `body.secret` 标记为 `sensitive`，结果、报告、`joint.json` 与 MCP 会脱敏。API 请求/响应证据也会清洗敏感键与常见令牌，并用响应体哈希和敏感字段变更指纹保留跨运行变化检测，不保存秘密原值。真实项目仍不要把生产密钥放进响应；截图、控制台日志和网络日志无法通用脱敏，长期运行目录应限制访问权限。
 
 ### 1.19 跑 3D VLM 目标驱动游历演示（P3-I）
 
@@ -610,7 +611,7 @@ node scripts\mock-vlm-server.mjs
 
 报告写入该次运行的 `adapter-diffs.json`，schema 为 `eyeguard.adapter-diff/1`；`result.json`、Markdown、HTML、控制台摘要和 MCP `get_report` 同时提供摘要。`diff` 命令支持 API / CLI / Embedded 三类适配器的差异详情与证据路径。API 比较状态码、内容类型、响应体与错误，JSON 按路径递归比较、文本按行比较；CLI 比较命令、退出码/信号、变更文件集合、stdout、stderr 与错误；协议帧比较发送帧、响应帧、期望、状态与错误。耗时与 RTT 不参与比较。
 
-差异只用于人工复核：参考对象是上一次同项目、同类型运行，**不是批准基线**，没有批准/回退命令，也不改变 `可发布 / 需复核 / 阻断`。报告会脱敏 authorization、cookie、token、password、secret、api-key、access-key、private-key、session 等字段与 Bearer/Basic、JWT、命令参数、JSON 键值、跨行/多元素敏感数组及转义键名；证据原文件仍可能包含原始响应，应按运行目录中的敏感证据管理。为控制体积，JSON 最多 200 处变化、深度 12、5000 节点，文本最多 500 行与 200 处变化，报告最多 100 项、30 项详情、每项 20 处变化（CLI 每项 12 处），单值预览 320 字符；超过上限会标记截断。验收用 `npm run acceptance:p3l`（本地 HTTP 5231、TCP 5232 端口，不依赖外部服务或硬件）。
+差异只用于人工复核：参考对象是上一次同项目、同类型运行，**不是批准基线**，没有批准/回退命令，也不改变 `可发布 / 需复核 / 阻断`。报告会脱敏 authorization、cookie、token、password、secret、api-key、access-key、private-key、session 等字段与 Bearer/Basic、JWT、命令参数、JSON 键值、跨行/多元素敏感数组及转义键名；当前 API 与 CLI 证据落盘前也会脱敏。API 证据保存 `body_hash` 与 `redacted_hashes`，两轮都有对应哈希时，即使占位符相同也能报告敏感字段变化；旧证据缺少这些字段时不会仅因升级产生误报，但无法恢复旧秘密值的变化检测。截图、控制台日志、网络日志及旧证据仍可能含敏感内容，应按敏感运行目录管理。为控制体积，JSON 最多 200 处变化、深度 12、5000 节点，文本最多 500 行与 200 处变化，报告最多 100 项、30 项详情、每项 20 处变化（CLI 每项 12 处），单值预览 320 字符；超过上限会标记截断。验收用 `npm run acceptance:p3l`（本地 HTTP 5231、TCP 5232 端口，不依赖外部服务或硬件）。
 
 ### 1.23 长时浸泡与趋势汇总（P3-M）
 
@@ -644,6 +645,7 @@ rem 回读某次浸泡摘要
 | --- | --- |
 | `eyeguard init [--dir <dir>] [--force]` | 生成 `eyeguard.yaml` 与 `.eyeguard/` 目录 |
 | `eyeguard run <project> [--config <path>] [--scene <name>]` | 跑预设场景、出三态结论与报告（按 `type` 路由到 web / api / cli / desktop / game2d / game3d / library / perf / embedded 适配器）；联合配置下按 `joint.scenarios` 顺序执行，`--scene` 过滤联合场景名 |
+| `eyeguard security <project> [--config <path>] [--target <url>]` | 独立运行已启用的安全审查，输出发现、门禁影响与 JSON/SARIF/SBOM 路径；动态目标仍受授权、主机、同源、预算和限速约束 |
 | `eyeguard adapters` | 列出全部适配器的能力、限制、判定可靠性、人工介入点与可用状态 |
 | `eyeguard engines [kind]` | 列出 Unity / Unreal / Godot / Cocos / Three.js / Phaser / PixiJS 引擎探针包、`custom` 兜底与桥契约；指定引擎或别名（如 `ue5`、`three.js`）查看接入步骤、配置示例与桥文件 |
 | `eyeguard explore <project> [--budget 10m] [--max-steps 20] [--max-tokens 200000] [--chaos]` | AI 自主探索 Web 页面或 Windows 桌面应用；Web 可选 Composer / 混沌探索，输出状态图、Bug 单与报告 |
@@ -744,7 +746,7 @@ game:                          # P2-E / P2-G 引擎探针与游历
 
 library:                       # P2-F 库适配器
   test_command: npm test       # library_run 未写 command 时的默认命令
-  report_path: reports/report.json   # 结构化 JSON 报告；相对路径按 cwd 解析
+  report_path: reports/report.json   # 结构化 JSON 报告；相对路径按 cwd 解析；安全容器下必须写 $EYEGUARD_LIBRARY_REPORT_PATH
   cwd: .                       # 省略 = 配置文件所在目录
   env: {}
   timeout_ms: 120000           # 100~600000ms
@@ -891,7 +893,7 @@ joint:                         # P3-H 多适配器联合场景；默认关闭
               expr: body.id
             - name: apiSecret
               expr: body.secret
-              sensitive: true   # 结果/报告/joint.json/MCP 脱敏；原始证据文件保留
+              sensitive: true   # 结果/报告/joint.json/MCP 脱敏；API/CLI 证据按通用规则脱敏
         - name: ui
           type: web
           scenes:
@@ -1089,7 +1091,7 @@ scenes:
         description: HIL 控制与 RTT 抖动可统计
 ```
 
-库检查上下文：`exitCode`、`stdout`、`stderr`、`durationMs`、`report`、`reportError`、`runs`、`lastRun`、`run(name)`、`get()`。每次 `library_run` 自动追加两项检查：退出码为 0、报告可解析；报告缺失、非法 JSON 或早于本次运行（旧产物）都会失败。报告文件上限 8MB，stdout/stderr 会截断后入证据。
+库检查上下文：`exitCode`、`stdout`、`stderr`、`durationMs`、`report`、`reportError`、`runs`、`lastRun`、`run(name)`、`get()`。每次 `library_run` 自动追加两项检查：退出码为 0、报告可解析；报告缺失、非法 JSON 或早于本次运行（旧产物）都会失败。报告文件上限 8MB，stdout/stderr 会截断后入证据。安全容器下 `library.report_path` 必须位于 `cwd` 内，宿主把它映射到独立输出目录，并注入容器路径 `EYEGUARD_LIBRARY_REPORT_PATH=/output/<相对路径>`；测试命令必须使用该环境变量写报告，`/workspace` 保持只读。宿主读取报告时会拒绝解析后越出输出目录的路径。
 
 性能检查上下文：`total`、`success`、`failure`、`errorRate`、`rps`、`p50Ms`、`p95Ms`、`p99Ms`、`minMs`、`maxMs`、`windows`、`metrics`、`metricError`、`loads`、`lastLoad`、`load(name)`、`windowFailureTotal()`、`get()`。每轮 `load` 自动追加“至少有一个成功请求”；`windows` 为逐秒窗口（count/failures/rps/p95Ms），`metrics` 来自 `metrics_path`（JSON 对象）。未设置 `perf.isolated: true` 时结论最高只能到需复核；非本机 `base_url` 默认在加载配置时拒绝。
 
@@ -1596,8 +1598,8 @@ API 提取上下文还提供 `requests`、`lastRequest`、`request(name)` 与 `b
 **敏感值脱敏范围**：
 
 - 只有显式标记 `sensitive: true` 的提取变量会被替换为 `<已脱敏>`；同一联合运行内跨场景共享敏感值清单，场景结果、联合结果、`result.json`、`joint.json`、Markdown/HTML 报告、控制台与 MCP 返回都会清洗。
-- **原始证据文件不会脱敏**：`scenes/<scene>/requests/*.json` 等请求/执行证据保留原始响应体，供审计与复现使用；截图、控制台日志和网络日志也无法做通用脱敏。
-- 因此不要把生产密钥写进会被证据落盘的响应；运行目录应按敏感数据管理，必要时限制访问或缩短保留周期。
+- **结构化证据按通用规则脱敏**：当前 API 请求/响应与 CLI 执行证据会清洗敏感键、常见令牌和敏感文本，不把生产秘密作为原始值落盘；API 另存响应体与敏感字段的 SHA-256 变更指纹。截图、控制台日志和网络日志无法做通用脱敏，仍可能含敏感内容。
+- 脱敏不是百分之百识别保证；不要把生产密钥写进会被证据落盘的响应或输出，运行目录应按敏感数据管理，必要时限制访问或缩短保留周期。
 
 **明确边界**：
 
@@ -1616,7 +1618,7 @@ API 提取上下文还提供 `requests`、`lastRequest`、`request(name)` 与 `b
 - 没有批准、锁定或回退差异的机制；上一次运行只是信息参考，不代表它是可接受基线。需要审批语义时应使用 Web 视觉基线或性能基线治理。
 - API 比较响应状态码、内容类型、响应体与请求错误，不把请求超时/执行耗时当作响应内容变化；CLI 忽略耗时但保留命令、退出码、信号、变更文件、stdout、stderr 与错误；Embedded 忽略 RTT，但比较发送帧、响应帧、期望、状态与错误。
 - 稳定 JSON 哈希忽略对象键顺序；文本按行 LCS 比较，可能因单行内容很长而截断，报告会给出 `truncated` 标记，不能据此宣称逐字节等价。
-- 展示层会脱敏常见敏感字段与令牌，敏感父键下的数组/对象子值也会继承脱敏；文本覆盖 Bearer/Basic、JWT、`--token abc`、JSON/键值形式、跨行/多元素敏感数组与转义键名，读取错误只返回固定分类而不回显解析器中的原始片段。但原始请求、执行与帧证据不自动清洗，不要把生产密钥写入会被落盘的响应或输出，并按敏感运行目录管理访问权限。
+- 展示层会脱敏常见敏感字段与令牌，敏感父键下的数组/对象子值也会继承脱敏；文本覆盖 Bearer/Basic、JWT、`--token abc`、JSON/键值形式、跨行/多元素敏感数组与转义键名，读取错误只返回固定分类而不回显解析器中的原始片段。当前 API/CLI 证据在写入前也按通用规则清洗；API 的 `body_hash` / `redacted_hashes` 只保存 SHA-256，不保存秘密原值，且仅在两轮都有对应哈希时用于判断变化。截图、控制台/网络日志、旧版证据和规则未覆盖的编码仍可能敏感，不要把生产密钥写入会落盘的响应或输出，并按敏感运行目录管理访问权限。
 - 证据会校验对应适配器的最小结构契约；错形 JSON 对象不会被归一化成空值后误判 `same`，而是标为读取失败。当前运行没有任何 API/CLI/协议帧证据时，只要存在有效上一次运行，仍会生成上一轮证据的 `removed` 项。
 - 报告生成失败不会篡改当前运行的三态结论，`result.json` 也不会写入伪造的 diff；控制台会给出「报告生成失败；本次运行结论不变」提示。此时应查看本次运行目录与 CLI/MCP 返回，修复历史证据后重新运行。
 
@@ -1718,6 +1720,7 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 | --- | --- |
 | `run_check { project?, scene? }` | 按 `type` 路由适配器运行预设场景，返回三态结论、短摘要、问题 Top 10、覆盖率/风险、协议/指标计数、API 请求或 CLI 执行证据、报告路径；联合配置返回联合场景/通道/检查计数与逐通道明细 |
 | `run_explore { project?, budget?, max_steps?, chaos? }` | 运行自主探索（Web 或 Windows 桌面），返回探索状态、步数/状态/迁移、发现、Bug 单、Bug 历史摘要、混沌实验与产物路径；`chaos=true` 可强制开启 Web 混沌（仍受生产安全策略与独立预算约束） |
+| `run_security_review { project?, target? }` | 独立执行已启用的安全扫描与有授权 DAST，返回扫描状态、门禁影响、发现、能力边界及 JSON/SARIF/SBOM 绝对路径；扫描通过不保证没有漏洞 |
 | `get_report { run_id }` | 按运行 ID 返回同样的摘要结构（含适配器声明、联合场景明细、探索与探针/游历摘要、3D VLM 目标决策与成本、Bug 历史摘要、因果假设摘要、跨运行适配器差异与产物路径）；场景证据含联合场景/通道标签、基线状态与漂移计数；性能场景带逐压测基线与回退项；顶层 `cost` 返回各来源成本、合计、预算与是否超限；`adapter_diff` 使用 snake_case，无报告时为 `null` |
 | `list_bug_history { project? }` | 读取跨运行 Bug 历史索引：作用域计数、指纹、开放/未再出现、出现次数、首见/最近/未出现运行、证据链与索引路径；明确标注未再出现不等于已修复 |
 | `list_causal_hypotheses { run_id }` | 读取某次运行的跨系统因果假设：证据清单与绝对产物路径、接缝覆盖、有据/待验证假设、被拒绝候选、用量与结论影响；明确标注有据不等于因果成立 |
@@ -1775,6 +1778,9 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
     report.html
     causal.json                  # P3-C 跨系统因果假设（schema eyeguard.causal/1）
     adapter-diffs.json           # P3-L 上次运行的 API/CLI/协议帧差异（schema eyeguard.adapter-diff/1）
+    security.json                # 项目安全审查结果（启用时）
+    security.sarif               # 标准 SARIF 2.1.0 安全发现（启用时）
+    sbom.json                    # CycloneDX 1.5 SBOM（可用时）
     joint.json                   # P3-H 多适配器联合场景（schema eyeguard.joint/1，含逐通道提取与脱敏变量）
     logs/start-command.log
     critic.json                  # P2-C 整次运行的界面评审汇总
@@ -1784,11 +1790,13 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
       diff.png                   # 有基线时
       baseline-impact.json       # P3-D 批准前影响分析（schema eyeguard.baseline-impact/1）
       requests/
-        01-<name>.json           # API 请求与响应证据（schema eyeguard.request/1，不含请求头）
+        01-<name>.json           # API 请求与脱敏响应证据（schema eyeguard.request/1，不含请求头，含变更哈希）
       execs/
-        01-<name>.json           # CLI 执行证据（schema eyeguard.exec/1，仅记录环境变量键名）
+        01-<name>.json           # 脱敏 CLI 执行证据（schema eyeguard.exec/1，仅记录环境变量键名）
       library/
         01-<name>.json           # P2-F 库运行证据（schema eyeguard.library-run/1，含完整 JSON 报告）
+      library-output/
+        01-<name>/...            # 安全容器库测试报告；通过 /output 写入，源码 /workspace 只读
       perf/
         01-<name>.json           # P2-F 压测证据（schema eyeguard.perf-load/1，含分位数、窗口与截断样本）
       embedded/
@@ -1837,13 +1845,109 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 
 ---
 
-## 11. 验收记录（2026-11-22 ～ 2026-11-28）
+## 11. 项目安全审查
+
+安全审查默认关闭，必须在项目配置中显式设置 `security.enabled: true`。它可以独立运行，也会在 `run` / `explore` 场景结束后执行，并把安全门禁合并到最终三态结论。
+
+```bat
+.\eyeguard.cmd security <project> --config eyeguard.yaml
+.\eyeguard.cmd security <project> --config eyeguard.yaml --target http://127.0.0.1:8080
+npm run acceptance:security
+```
+
+最小静态审查配置：
+
+```yaml
+security:
+  enabled: true
+  mode: enforce
+  fail_closed: true
+  block_severities: [critical, high]
+  review_severities: [medium]
+  required_scanners: [secrets, sast, dependencies, sbom, licenses]
+  redact_evidence: true
+  exceptions_path: .eyeguard/security-exceptions.json
+  sandbox:
+    mode: docker
+    image: node:24-alpine
+    allow_host_execution: false
+    network: none
+```
+
+| 扫描器 | 已实现能力 | 边界 |
+| --- | --- | --- |
+| `secrets` | 私钥、访问令牌、模型服务商令牌、数据库连接串密码、敏感赋值 | 模式匹配，不保证识别所有编码、拆分或动态生成的秘密 |
+| `sast` | 动态执行、命令/SQL 拼接、危险 HTML、反序列化、TLS/debug/CORS/MD5 等基线 | 不是完整数据流分析或污点跟踪 |
+| `dependencies` | 多生态依赖清单与内置已知漏洞基线 | 基线不是实时完整漏洞库；完整审计应接 OSV/Trivy 等外部来源 |
+| `sbom` | CycloneDX 1.5、purl、生态/来源/直依赖属性与许可证 | npm 有直接依赖但缺锁文件时失败闭合，不生成虚假完整清单 |
+| `licenses` | allowed / denied / review / unknown 策略 | 未知许可证是否阻断由 `fail_on_unknown` 明确控制 |
+| `container` | privileged、root、latest、管道 shell、过宽权限等 | 只检查可读取的 Dockerfile/Containerfile |
+| `iac` | 公网入口、public ACL、关闭加密、host network、高权限 capability、CI 过宽权限 | 只覆盖已实现的 Terraform/CI 规则 |
+| `external` | SARIF、Semgrep、Trivy、OSV、Gitleaks、text 报告解析 | 需要 Docker/Podman 运行外部扫描器；本机当前未做真实容器联调 |
+| `dast` | 安全头、CORS、Cookie、TRACE、匿名受保护路径、双身份 IDOR、SQL/XSS/命令/路径 canary、SSRF 回调、上传 | 有授权边界的有限测试，不是完整渗透测试 |
+| `fuzz` | 有界请求预算、超时、限速、500 与堆栈泄露检测 | 只覆盖配置的 seed 与 canary，不保证发现业务逻辑漏洞 |
+
+动态测试必须同时满足：http/https、URL 无内嵌账号密码、`authorization.enabled: true`、填写 `reference`、主机在 `allowed_hosts` 中；非本机地址还要 `allow_production: true`。请求受全局数量、速率、超时、同源、拒绝重定向和 128 KiB 响应上限约束。DAST 客户端仍运行在宿主 Node 进程中，不是容器 worker；容器沙箱用于启动命令和外部扫描器，不能把 DAST 客户端描述成容器内执行。
+
+安全容器只读挂载 `/workspace`。库报告必须由测试命令写入 `EYEGUARD_LIBRARY_REPORT_PATH`（`/output/...`），宿主输出目录与场景证据分开；外部扫描器的 `/output` 也与宿主证据文件分开，避免容器产物覆盖证据。POSIX 下输出目录允许非 root 容器用户创建子目录，但报告读取会拒绝越界路径。安全沙箱使用 `network: none` 启动 HTTP 服务时会明确失败，必须显式配置 `network: bridge` 后重试，不再静默放宽网络策略。上述是参数与路径契约，本机仍因 Docker/Podman 不可用而未完成真实容器联调。
+
+```yaml
+security:
+  authorization:
+    enabled: true
+    reference: "变更单号或测试授权编号" # 不要填密钥
+    allowed_hosts: [127.0.0.1]
+    allow_production: false
+    max_requests: 200
+    rate_per_second: 5
+  dast:
+    enabled: true
+    active: false
+    protected_paths: []
+    identities: []
+    objects: []
+    fuzz:
+      enabled: false
+      method: POST
+      path: /
+      max_requests: 40
+```
+
+`active` canary、模糊测试和上传测试只应在明确授权且可恢复的测试环境开启。SSRF 结果只表示回调探针已发送，必须人工核对目标服务日志；上传测试只使用无害 canary，不等于完整恶意文件检测。
+
+发现使用不含行号的稳定指纹。例外文件格式如下，必须包含审批人、理由和过期时间；过期例外自动忽略，critical 发现还需 `allow_critical: true`：
+
+```json
+{
+  "exceptions": [
+    {
+      "fingerprint": "security-finding-fingerprint",
+      "reason": "已确认测试环境误报",
+      "approvedBy": "审批人",
+      "expiresAt": "2099-01-01T00:00:00.000Z",
+      "allowCritical": false
+    }
+  ]
+}
+```
+
+`audit` 模式下阻断级发现至少进入需复核；`enforce` 模式下阻断级发现直接阻断，`fail_closed: true` 时扫描器错误或必需扫描缺失也阻断。`fixed` 发现不参与开放阻断。证据在结果与报告中脱敏；`redact_evidence: false` 当前也不会恢复原始秘密。API 响应证据另存响应体 SHA-256 与被脱敏字段 SHA-256 变更指纹，用于跨运行检测秘密值变化，不保存秘密原值；旧证据没有对应哈希时不会仅因字段新增产生差异。安全产物为 `security.json`、标准 SARIF 2.1.0 `security.sarif` 与可用的 `sbom.json`。
+
+**能力声明：扫描通过不代表项目没有漏洞，也不能保证发现未知漏洞。** SAST、有限 DAST、内置依赖基线和规则式容器/IaC 检查不能替代人工渗透测试、完整供应链审计和业务逻辑审查。
+
+专项验收 `scripts/acceptance-security.mjs` 当前结果 **57/57 个不重复用例、244 条断言通过**，覆盖配置拒绝、指纹/例外/门禁、脱敏与敏感值变更指纹、沙箱参数、库报告 `/output` 边界、clean/vulnerable 夹具、失败闭合、六种外部报告、动态正反例、CLI/MCP 与三类报告，并覆盖项目路径与符号链接边界、镜像参数注入、外部扫描器退出码/CVSS、npm 锁完整性、命令 canary 误报、表达式 VM 逃逸、启动日志跨片脱敏与 Markdown 转义。`.github/workflows/security.yml` 在 GitHub Actions 串行执行构建与专项验收。`examples/security-demo/vulnerable` 是故意含假漏洞的夹具，不要把它当生产代码，也不要直接扫描整个仓库后把夹具发现误报成产品漏洞。
+
+## 12. 验收记录（2026-11-22 ～ 2026-11-29）
 
 P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F / P2-G / P2-H / P2-I / P3-A / P3-B / P3-C / P3-D / P3-E / P3-F / P3-G / P3-H / P3-I / P3-J / P3-K / P3-L / P3-M 已于 2026-11-27 在最终代码上以 **26 套串行回归合计 1779/1779 通过**，其中 P3-M 专项 **25/25**。这里的数字是**验收检查项**，不是单元测试用例数；各套件内部按功能维度展开，失败分类见各节。
 
 2026-11-28 外部实证修复后的最终单链回归：在便携 Node 24.22.3 下执行 `PATH="$PWD/.tools/node:$PATH" npm run acceptance`，26 套验收严格串行、退出码 0，合计 **1781/1781 个验收检查项通过、0 个 FAIL**。该数字是检查/断言口径，不是 1781 个不重复用例；主链中 P3-L、P3-M 明确输出各 47、25 个不重复用例，Godot 与 WSL 专项另计各 6 个不重复用例及 60、73 条断言，均未混入本总数。完整日志保存在 `.tmp/acceptance-final-20261128.log`。本次主链仍使用套件内 mock/fixture，不代表物理硬件或全部真实引擎已通过。
 
+2026-11-29 安全加固后的最终单链回归：在便携 Node 24.22.3 下执行 `PATH="$PWD/.tools/node:$PATH" npm run acceptance`，27 套验收严格串行、退出码 0，合计 **1839/1839 个验收检查项通过、0 个 FAIL**。其中安全专项为 **57 个不重复用例、244 条断言**，P3-L 为 **48 个不重复用例、48 项完整检查**；1839 是主链检查项口径，不与专项内部断言数重复相加。本轮将 `TEMP`/`TMP` 指向仓库 F 盘 `.tmp/acceptance-temp`，避免验收临时文件占用 C 盘；完整日志保存在 `.tmp/acceptance-final-run.log`。主链仍使用 mock/fixture，不代表真实容器、物理硬件或全部真实引擎已通过。
+
 2026-11-28 真实外部专项结果：免费视觉 5/5 用例、19/19 断言（GLM-4.6V 复测仍 429，已切换两路官方免费视觉模型）；Godot 6/6、60/60；Cocos 3/3、58/58，均完成真实引擎编译与浏览器/端点探针联调。Unity 4/5、32/32 完成官方 C# 原生、WebGL 与编辑器构建脚本编译，真实玩家构建被无有效许可证阻塞；Unreal 工程结构和插件检查通过，但本机无官方引擎/UnrealBuildTool/授权缓存，真实编译阻塞；硬件盘点仅见逻辑 COM1，真实串口/CAN/调试目标/HIL 台架均缺失，长稳未运行。对应证据分别位于 `.tmp/free-vision-real-acceptance-Y1urZl/`、`.tmp/godot-real-acceptance-q1W9bD/`、`.tmp/cocos-real-acceptance-MOwZOc/`、`.tmp/unity-real-acceptance-9fMaXp/`、`.tmp/unreal-real-acceptance-WetWcq/`、`.tmp/hardware-real-acceptance-GACNDT/`，各目录含 `verification.json`。这些结果不能合并宣称为“所有外部环境已通过”。
+
+2026-11-29 Unity 真实外部专项：官方 2022.3.62f3c1 编辑器完成 Windows 与 WebGL Release 构建；Windows 玩家包含 31,200,080 bytes 的 `UnityPlayer.dll`，原生 5203 端点返回真实场景快照且桥为 `verified`；WebGL 生成 9,486,407 bytes 的 `web.wasm`，页面探针桥为 `verified`，960×640 截图包含 227 种颜色、与自动批准基线零差异、门禁为 `pass`。专项结果为 **8/8 个不重复用例、99/99 条断言通过**；原生端点因不截图仍为 `needs_review`，WebGL 为 `pass`。证据位于 `.tmp/unity-real-acceptance-qCKYTe/verification.json`，同目录保留官方构建日志、原生玩家日志、探针快照、截图与 EyeGuard 报告。
 
 本轮 P3-M 最终回归分两段串行完成：首段 P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F / P2-G / P2-H / P2-I 共 13 套 **1008/1008**；查看进度时首链被中断，确认 5212 等验收端口无监听、无本项目验收进程残留后，从 P3-A 续跑至 P3-M 共 13 套 **771/771**。P3-M 在续跑链中已通过，为保留独立日志又单套复跑一次 **25/25**，未改产品代码。最终 26 套有效结果 **1779/1779 通过、0 个 FAIL**。两段完整日志分别保存在 `.tmp/acceptance-p3m-final.log`、`.tmp/acceptance-p3m-rest.log`。
 
@@ -1865,7 +1969,7 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| 适配器声明 | CLI 版本 0.23.0、九类适配器全部可用、无计划中条目、可靠性等级 |
+| 适配器声明 | CLI 版本 0.24.0、九类适配器全部可用、无计划中条目、可靠性等级 |
 | 演示配置加载 | 随仓库交付的桌面、3D、2D 与 3D 导航网格配置均可加载，`game-3d` 别名可用 |
 | 配置校验 | 桌面 target/goto/base_url/探针越界、3D 维度与脚本路径字段、适配器不匹配等 11 项（9 拒绝 + 2 接受，其中桌面 `record.video` 已放行） |
 | 桌面通过 | 控件树、按名 fill/click、日志断言、截图基线自动批准、二次运行像素差异在 0.5% 阈值内 |
@@ -1883,7 +1987,7 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| 适配器声明 | CLI 版本 0.23.0、`adapters` 输出九类全部可用、可靠性等级、人工介入点 |
+| 适配器声明 | CLI 版本 0.24.0、`adapters` 输出九类全部可用、可靠性等级、人工介入点 |
 | API 通过 | 4 场景 8 请求、协议/指标/确定性检查、请求证据落盘且不含请求头、Markdown/HTML/控制台摘要、基线不适用 |
 | API 故障 | `bug=error` 与 `bug=shape` 双场景阻断、协议/确定性失败计数、问题计数不重复 |
 | API 人工项 | `subjective` 单列为人工、不改变可发布结论 |
@@ -1904,7 +2008,7 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| 适配器声明 | CLI 版本 0.23.0、九类全部可用、无计划中条目、库/性能/嵌入式能力与可靠性声明 |
+| 适配器声明 | CLI 版本 0.24.0、九类全部可用、无计划中条目、库/性能/嵌入式能力与可靠性声明 |
 | 演示配置 | 三组随仓库交付的通过、故障、未隔离、日志配置均可加载 |
 | 配置与安全拒绝 | 隔离与生产冲突、log 模式帧动作、HIL 缺控制接口 / 仿真模式声明 HIL / 非 HTTP 控制地址 / 仿真模式 HIL 动作、生产地址压测前置拒绝（退出码 2，无网络流量） |
 | 库通过 | 退出码/报告自动检查、JSON 报告结构、证据落盘、Markdown/HTML/控制台 |
@@ -1924,7 +2028,7 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| CLI 与声明 | `--version` 输出 0.23.0、`adapters` 声明 hil_power/hil_firmware、外部夹具要求、控制失败阻断，不再出现“P3 提供” |
+| CLI 与声明 | `--version` 输出 0.24.0、`adapters` 声明 hil_power/hil_firmware、外部夹具要求、控制失败阻断，不再出现“P3 提供” |
 | 配置校验 | HIL 缺 `control_url`、仿真模式声明 `embedded.hil`、非 HTTP 控制地址、仿真模式使用 HIL 动作、合法 HIL 配置可加载 |
 | HIL 通过 | 退出码 0 / 可发布、schema `eyeguard.p2-adapters/10`、4 帧全过（含 300ms 慢帧）、掉电 200/回滚 200、验证帧确认 1.0.0→0.9.0、`hil.reliability=high` |
 | 时序统计 | RTT 计数 4、min≤p50≤p95≤max、p95≥250ms、抖动=max-min 且≥200ms，自动检查与显式检查一致 |
@@ -1940,7 +2044,7 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| CLI 与 schema | `--version` 输出 0.23.0、`result.json` 为 `eyeguard.p2-adapters/10`、Bug 单为 `eyeguard.bug/2`、历史索引为 `eyeguard.bug-history/1` |
+| CLI 与 schema | `--version` 输出 0.24.0、`result.json` 为 `eyeguard.p2-adapters/10`、Bug 单为 `eyeguard.bug/2`、历史索引为 `eyeguard.bug-history/1` |
 | 首次发现 | 退出码 1 / 需复核、Bug 指纹 16 位十六进制、`historyStatus=new`、历史文件建立、追踪 1 / 开放 1 / 新增 1、证据链指向 Bug 单 |
 | 复发 | 二次运行指纹稳定、`historyStatus=recurring`、`occurrences=2`、首见运行保持、历史 examples 累加为 2、报告标注复发 |
 | 未再出现 | 探索正常完成且无 Bug 时条目转 `not_seen`、`missedRuns=1`、摘要/报告/控制台列出未再出现，并明确“不等同于已修复” |
@@ -1990,7 +2094,7 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 
 | 分组 | 验收项数 | 覆盖内容 |
 | --- | --- | --- |
-| CLI 版本与帮助 | 2 | `--version` 为 0.23.0；`trend --help` 暴露 `--limit` 与 `--no-write` |
+| CLI 版本与帮助 | 2 | `--version` 为 0.24.0；`trend --help` 暴露 `--limit` 与 `--no-write` |
 | 控制台与只读 | 5 | 窗口/结论分布/问题与新增 Bug/成本与 p95 汇总、较上次升降方向、提示分级、场景热点、「--no-write 不落盘」 |
 | 落盘与产物 | 3 | 默认写出 JSON/Markdown、产物路径回显、文件存在 |
 | JSON 产物 | 17 | schema `eyeguard.trend/1`、窗口/扫描数/时间范围、三态与问题/Bug/漂移/成本/p95 汇总、最近运行点、序列顺序与问题数、三组 deltas（阻断/复核/问题、性能/成本）、恢复与重复阻断提示、热点排序与三场景数据、口径说明、产物路径回写 |
@@ -2004,7 +2108,7 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 
 | 分组 | 验收项数 | 覆盖内容 |
 | --- | --- | --- |
-| CLI 与声明 | 5 | `--version` 为 0.23.0；`adapters` 声明窗口/控件轮询重试、助手超时恢复、`desktop.retries / control_timeout_ms` 与「点击/输入超时后不自动重试」的安全边界；两份稳定性演示配置可加载 |
+| CLI 与声明 | 5 | `--version` 为 0.24.0；`adapters` 声明窗口/控件轮询重试、助手超时恢复、`desktop.retries / control_timeout_ms` 与「点击/输入超时后不自动重试」的安全边界；两份稳定性演示配置可加载 |
 | 配置校验 | 4 | `retries` 上界 3 / 负值、`retry_backoff_ms` 上界 5000、`control_timeout_ms` 下界 200 均被拒绝并给出范围 |
 | 晚启动窗口 | 15 | 退出码 0 / 可发布、schema `eyeguard.p2-adapters/10`、场景与两项检查通过、4 个动作全成功；首次尝试失败（正常为 `window_not_found`，机器高负载下也可能是助手超时）后重试成功、逐次尝试进入结果；`desktop-initial-attempts.json` schema `eyeguard.desktop-attempts/1` 且首败后成功；最终截图单次成功也留痕；`desktop.json` 升级为 `eyeguard.desktop/2` 并含聚合 `attempts`；Markdown/HTML 显示重试原因；助手脚本包含控件轮询与错误码；截图与日志证据 |
 | 连续第二次运行 | 5 | 独立配置再次冷启动仍可发布，重试诊断保留、动作全成功（验证连续运行无状态泄漏） |
@@ -2018,7 +2122,7 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 
 | 分组 | 验收项数 | 覆盖内容 |
 | --- | --- | --- |
-| 版本与源项目档案 | 21 | `--version` 为 0.23.0；源项目用表单流程走完 8 个动作，探索默认不迁移但自动写入档案（1 次运行 / 8 步 / 9 个状态）；填写动作与「输入框」角色兜底、6 个语义点击目标（含「加入购物车」「提交」）、`click>click` 等动作组合；档案与 `explore/strategy.json` 均不含输入值、selector、URL、原始控件文本；报告出现「跨项目策略迁移」并标注未启用；直接调用档案聚合验证 `role=tab` 不误判为链接、`textarea` 归入输入框 |
+| 版本与源项目档案 | 21 | `--version` 为 0.24.0；源项目用表单流程走完 8 个动作，探索默认不迁移但自动写入档案（1 次运行 / 8 步 / 9 个状态）；填写动作与「输入框」角色兜底、6 个语义点击目标（含「加入购物车」「提交」）、`click>click` 等动作组合；档案与 `explore/strategy.json` 均不含输入值、selector、URL、原始控件文本；报告出现「跨项目策略迁移」并标注未启用；直接调用档案聚合验证 `role=tab` 不误判为链接、`textarea` 归入输入框 |
 | 导出与导入清洗 | 10 | `--export` 输出 schema 与 8 步档案；篡改副本加入原始 selector/URL/输入值、非法目标键、非法序列、恶意说明与重复目标后，`--import` 成功但重算语义标签、丢弃 `click:scripts` 与 `../../etc/passwd`、保留合法 `fill>click`、固定三条说明；落盘文件不含任何原始标记 |
 | 目标迁移与决策注入 | 15 | 目标项目启用迁移后选择两个来源（相关度 0.97/0.98、同适配器），生成 6 条成功经验 + 1 条表单组合 + 1 条点击组合共 8 条提示；`summary.strategySources=2` / `strategyHints=8`；mock 决策请求实际收到 8 条提示，含「商品列表」「填写 → 点击」「点击 → 点击」且无原始值；`explore/strategy.json` schema `eyeguard.strategy-migration/1`、`verdict_impact=none` 与隐私说明；Markdown / HTML 报告含来源表、提示表与隐私/口径说明 |
 | CLI 预览 | 5 | `--preview --json` 在未运行过的项目上返回 schema `eyeguard.strategy-cli/1`、`max_sources=1` / `max_hints=3` 截断、不落盘；`--export` 与 `--import` 同时使用被拒绝 |
@@ -2033,7 +2137,7 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 
 | 分组 | 验收项数 | 覆盖内容 |
 | --- | --- | --- |
-| 版本与主运行 | 4 | `--version` 为 0.23.0、主运行退出码 0、schema `eyeguard.p2-adapters/10`、结论可发布 |
+| 版本与主运行 | 4 | `--version` 为 0.24.0、主运行退出码 0、schema `eyeguard.p2-adapters/10`、结论可发布 |
 | 联合计数与标签 | 5 | 2 个联合场景 / 4 个通道 / 4 个场景、全部通过、5 个提取变量且 0 失败、6 条联合检查 0 失败、场景保留 `jointScenario` / `jointChannel` / `jointChannelType` 标签 |
 | 模板、提取与脱敏 | 3 | `{{productId}}` 实际替换为 `/product/jp-1`、提取变量可被联合检查读取、敏感变量 `apiSecret` 输出 `<已脱敏>` 且 `valueLength=16` |
 | 覆盖率与产物 | 5 | 联合检查满足 `required_check_types: [metric]`、`joint.json` 登记并落盘、schema `eyeguard.joint/1`、`result.json` 与 `joint.json` 均不含敏感原值、干净场景基线未被误判 |
@@ -2050,7 +2154,7 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 
 | 分组 | 验收项数 | 覆盖内容 |
 | --- | --- | --- |
-| 成功场景与产物 | 23 | `--version` 为 0.23.0；退出码 0 / 可发布 / schema / 适配器；游历完成且无发现、5 步 / 5 节点 / 覆盖率 83.3%；决策序列 `n2→n4→n0→结束`、4 次调用 / 0 错误 / 4800+160 token / 成本 0.00512；摘要计数、动作描述、控制台摘要、产物登记与结构（`vlm` 字段、决策）、决策截图与结束截图、Markdown/HTML 章节、末态探针 |
+| 成功场景与产物 | 23 | `--version` 为 0.24.0；退出码 0 / 可发布 / schema / 适配器；游历完成且无发现、5 步 / 5 节点 / 覆盖率 83.3%；决策序列 `n2→n4→n0→结束`、4 次调用 / 0 错误 / 4800+160 token / 成本 0.00512；摘要计数、动作描述、控制台摘要、产物登记与结构（`vlm` 字段、决策）、决策截图与结束截图、Markdown/HTML 章节、末态探针 |
 | 无效目标 | 7 | 模型返回不存在的 `n99`：解析重试 2 次后判 `vlm_error`（medium / 需复核）、角色未移动、失败决策记录 token 与成本 |
 | 模型错误 | 6 | HTTP 500 不重试、`vlm_error`（medium / 需复核）、用量为空、退出码 1 |
 | 解析重试 | 6 | 首次返回非法 JSON、纠正后成功选择 `n2`；2 次调用、token 与成本累加、结束原因为 `max_goals` |
@@ -2066,7 +2170,7 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 
 | 分组 | 验收项数 | 覆盖内容 |
 | --- | --- | --- |
-| CLI 与适配器 | 2 | `--version` 为 0.23.0；`adapters` 声明性能基线人工批准能力 |
+| CLI 与适配器 | 2 | `--version` 为 0.24.0；`adapters` 声明性能基线人工批准能力 |
 | 缺基线降级 | 8 | 首次运行 `missing`、需复核、退出码 1、可操作原因与控制台/报告提示、审批前无基线文件 |
 | 人工批准 | 6 | CLI 批准输出、基线 schema `eyguard.perf-baseline/1`、指标与隔离/容差落盘、审批记录、首次无历史归档 |
 | 容差比较 | 3 | 基线明显偏高时 `matched` / 可发布、不回退计数、Markdown 显示容差 |
@@ -2085,7 +2189,7 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 
 | 分组 | 验收项数 | 覆盖内容 |
 | --- | --- | --- |
-| CLI | 6 | `--version` 为 0.23.0；`engines` 总览 7 引擎 + `custom` 与契约；`engines ue5` 端点专属说明；`engines three.js` 别名为页面桥；未知引擎退出码 2；`adapters` 附带引擎清单 |
+| CLI | 6 | `--version` 为 0.24.0；`engines` 总览 7 引擎 + `custom` 与契约；`engines ue5` 端点专属说明；`engines three.js` 别名为页面桥；未知引擎退出码 2；`adapters` 附带引擎清单 |
 | 配置校验 | 3 | 未知 `engine.kind` 拒绝并列出支持项；Unreal 缺 `probe_endpoint` 拒绝；非 http(s) 端点拒绝，均退出码 2 |
 | 桥契约与注册表 | 10 | 契约 schema / 契约版本 / 标记键；7 引擎注册表与常见别名；契约声明与注册表维度/传输一致；19 个桥文件齐全；代码桥内嵌契约与标记；7 份 fixture 通过桥校验；缺失标记只告警；契约或引擎不一致报错；`custom` 不做桥校验 |
 | JS 桥运行时 | 7 | Three 场景图网格/骨骼/材质/分辨率且不重复计数；Three 缺玩家不伪造可见性；Phaser Tilemap 转瓦片与行列；Phaser 直接瓦片补维度、缺场景不伪造 active；Pixi stage/玩家/tiles；Cocos 2D Y 轴行列与缺玩家；`install()` / `uninstall()` 页面探针 |
@@ -2097,20 +2201,20 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 
 ### P3-L（API / CLI / 协议帧跨运行差异）
 
-执行 `node scripts/acceptance-p3l.mjs`，结果 **46/46 通过**（本地 HTTP 5231 + TCP 5232 夹具，临时配置与运行目录，不依赖外部服务或硬件、不产生费用，全程串行）。这里的数字是 **46 个不重复验收用例 / 46 项完整检查**，不是单元测试用例数：
+执行 `node scripts/acceptance-p3l.mjs`，结果 **48/48 通过**（本地 HTTP 5231 + TCP 5232 夹具，临时配置与运行目录，不依赖外部服务或硬件、不产生费用，全程串行）。这里的数字是 **48 个不重复验收用例 / 48 项完整检查**，不是单元测试用例数：
 
 | 分组 | 验收项数 | 覆盖内容 |
 | --- | --- | --- |
-| CLI 与适配器声明 | 3 | 版本保持 0.23.0；`init` 下一步指引包含 `diff`；三类适配器声明上次运行参考、忽略耗时/RTT、非基线与不改判边界 |
+| CLI 与适配器声明 | 3 | 版本保持 0.24.0；`init` 下一步指引包含 `diff`；三类适配器声明上次运行参考、忽略耗时/RTT、非基线与不改判边界 |
 | API 两轮差异 | 8 | 两轮运行产物齐备且门禁一致；首次 6 项无参考；二次 `same=1/changed=4/added=1/removed=1`；JSON 嵌套/新增/数组、文本行、状态码/错误差异；标量与嵌套令牌脱敏；专用 JSON 契约 |
 | 报告与 diff CLI | 4 | Markdown/HTML 差异章节；控制台总数、读取失败、产物路径与不改判；`diff` 显示参考运行和逐项变化；首次运行明确无参考 |
 | CLI 两轮差异 | 6 | 两轮产物齐备且门禁一致；首次 7 项无参考；二次 `same=2/changed=4/added=1/removed=1`；stdout/stderr、退出码、信号、变更文件集合；相同命令不误报 |
 | 协议帧两轮差异 | 6 | 两轮产物齐备且门禁一致；首次 3 项无参考；二次 `same=1/changed=1/added=1/removed=1`；发送帧、响应帧、期望逐项比较；逐帧证据路径可追溯 |
-| 直接差异契约 | 16 | 稳定哈希忽略对象键顺序、嵌套 CRLF 与耗时/RTT、文件集合顺序；JSON 200 处/深度/文本 600 行截断；API body 类型变化与长值预览指纹/320 上限；损坏历史跳过、路径越界与证据读取失败不伪造通过；项目/类型隔离；标签与 snake_case 序列化；敏感父键下的数组/对象叶子、命令参数、JSON 文本、跨行/多元素 tokens、转义键、YAML 块标量/注释/缩进列表、括号键、动态敏感路径与 JWT 脱敏；Bearer 跨行脱敏保持行号；裸敏感词不跨行误脱敏；YAML 多行脱敏保持后续行号；错形证据、缺 body 与解析错误不伪造相同；Embedded `response:null` 与 `error:null`/缺省契约；符号链接越界拒绝；畸形场景历史回退；本轮零证据报告上一轮全部移除 |
+| 直接差异契约 | 18 | 稳定哈希忽略对象键顺序、嵌套 CRLF 与耗时/RTT、文件集合顺序；旧 API 证据缺少变更指纹不产生升级误报；JSON 200 处/深度/文本 600 行截断；API body 类型变化与长值预览指纹/320 上限；损坏历史跳过、路径越界与证据读取失败不伪造通过；项目/类型隔离；标签与 snake_case 序列化；敏感父键下的数组/对象叶子、命令参数、JSON 文本、跨行/多元素 tokens、转义键、YAML 块标量/注释/缩进列表、括号键、动态敏感路径与 JWT 脱敏；Bearer 跨行脱敏保持行号；裸敏感词不跨行误脱敏；YAML 多行脱敏保持后续行号；错形证据、缺 body 与解析错误不伪造相同；Embedded `response:null` 与 `error:null`/缺省契约；符号链接越界拒绝；畸形场景历史回退；本轮零证据报告上一轮全部移除 |
 | MCP | 2 | 工具清单不扩张；`get_report.adapter_diff` 参考运行、汇总、最多 20 处变化与产物路径一致 |
 | 进程与端口 | 1 | 5231/5232 释放 |
 
-修正记录：首轮 8/16 是验收脚本误把 `init --help` 当下一步指引、并把文件名当项目参数；第二轮 27/35 暴露并修复了测试期望中的并集总数/差异路径问题、标量 `access_token` 展示泄漏与 MCP reference/summary 仍为 camelCase 的真实缺陷；第三轮 35/35。独立只读审查又发现敏感父键下的叶子值、JWT/命令参数/解析错误泄漏、符号链接越界、错形证据误判相同、畸形历史场景与全部移除漏报；修复并新增 5 个边界用例后首轮 34/40（Embedded `error: null` 契约与一处测试夹具遗漏），修正后 40/40；构建通过后纳入 2026-11-27 的 25 套单进程串行全量回归，合计 **1748/1748** 通过。第二轮独立复核又发现跨行/多元素 `tokens` 与转义键文本泄漏、Embedded `response:null` 契约、缺 `body` 证据与 CRLF/-0 误报及 MCP 截断标记问题；修复后首轮 40/41（完整文本尚未接入赋值脱敏），修正后 **41/41**。第三轮修复 YAML 块标量与 JS 括号键脱敏、Bearer 跨行换行折叠、Embedded 空错误归一和 JSON 嵌套 CRLF 误报，并修正连续删除/新增文本块的配对行号。最终复核又修复带注释/缩进列表的 YAML 与 JSON 字符串内嵌赋值泄漏、动态敏感键路径、API `null→""` 空变化、长值预览截断无指纹/标记及裸敏感词跨行误脱敏；P3-L 专项 **46/46**。最终代码重新执行 25 套单进程串行全量回归，日志复算 **1754/1754 通过**、0 个 `FAIL`。
+修正记录：首轮 8/16 是验收脚本误把 `init --help` 当下一步指引、并把文件名当项目参数；第二轮 27/35 暴露并修复了测试期望中的并集总数/差异路径问题、标量 `access_token` 展示泄漏与 MCP reference/summary 仍为 camelCase 的真实缺陷；第三轮 35/35。独立只读审查又发现敏感父键下的叶子值、JWT/命令参数/解析错误泄漏、符号链接越界、错形证据误判相同、畸形历史场景与全部移除漏报；修复并新增 5 个边界用例后首轮 34/40（Embedded `error: null` 契约与一处测试夹具遗漏），修正后 40/40；构建通过后纳入 2026-11-27 的 25 套单进程串行全量回归，合计 **1748/1748** 通过。第二轮独立复核又发现跨行/多元素 `tokens` 与转义键文本泄漏、Embedded `response:null` 契约、缺 `body` 证据与 CRLF/-0 误报及 MCP 截断标记问题；修复后首轮 40/41（完整文本尚未接入赋值脱敏），修正后 **41/41**。第三轮修复 YAML 块标量与 JS 括号键脱敏、Bearer 跨行换行折叠、Embedded 空错误归一和 JSON 嵌套 CRLF 误报，并修正连续删除/新增文本块的配对行号。最终复核又修复带注释/缩进列表的 YAML 与 JSON 字符串内嵌赋值泄漏、动态敏感键路径、API `null→""` 空变化、长值预览截断无指纹/标记及裸敏感词跨行误脱敏；P3-L 专项 **46/46**。最终代码重新执行 25 套单进程串行全量回归，日志复算 **1754/1754 通过**、0 个 `FAIL`。2026-11-29 新增旧 API 证据升级兼容用例并修复表达式上下文回归后，P3-L 最终 **48/48**，并纳入 27 套单链串行回归。
 
 ### P3-M（长时浸泡编排与汇总）
 
@@ -2118,7 +2222,7 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 
 | 分组 | 验收项数 | 覆盖内容 |
 | --- | --- | --- |
-| CLI 与参数 | 4 | 版本 0.23.0 与 `soak` / `soak-report` 命令面；时长/间隔/轮数解析边界；缺少上限拒绝；非法参数拒绝 |
+| CLI 与参数 | 4 | 版本 0.24.0 与 `soak` / `soak-report` 命令面；时长/间隔/轮数解析边界；缺少上限拒绝；非法参数拒绝 |
 | 多轮核心契约 | 4 | 稳定服务三轮完成；逐轮运行目录、三态、证据路径与原始门禁隔离；耗时/RSS/p95/趋势/成本汇总；与单轮跨运行差异链一致 |
 | 基线隔离 | 1 | 原配置 `require_approval:false` 时仍只生成候选，不写批准基线或审批日志 |
 | 报告与停止 | 7 | JSON/Markdown/HTML/控制台摘要一致；`soak-report` 回读；场景筛选；结论切换与恢复；`stop-on block`；时长到点停止；慢轮耗尽预算时明确提前停止且不伪装按时完成 |
@@ -2135,7 +2239,7 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| CLI 与结果 | `--version` 输出 0.23.0、`result.json` schema 为 `eyeguard.p2-adapters/10`、适配器 game3d/game3d |
+| CLI 与结果 | `--version` 输出 0.24.0、`result.json` schema 为 `eyeguard.p2-adapters/10`、适配器 game3d/game3d |
 | 随机游历 | 8 步、6 个节点/7 条边、访问 5 个节点、覆盖率 83.3%、步进轨迹与节点对 |
 | 脚本路径 | `ring` 6 步走通、覆盖率 100%、无发现 |
 | 摘要与动作 | 14 步 / 0 发现 / 覆盖率 91.7%、动作为「3D 导航网格随机游历」、控制台与 Markdown/HTML 标注 3D |
@@ -2154,7 +2258,7 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| CLI 与声明 | `--version` 输出 0.23.0、`explore` 帮助说明 Web 或桌面、桌面混沌只适用于 Web、`adapters` 声明桌面自主探索能力与限制、演示配置可加载 |
+| CLI 与声明 | `--version` 输出 0.24.0、`explore` 帮助说明 Web 或桌面、桌面混沌只适用于 Web、`adapters` 声明桌面自主探索能力与限制、演示配置可加载 |
 | 动作映射与控件快照 | `Enter` / `Ctrl+S` / `Shift+Tab` 转 SendKeys、`Alt+F4` 与组合键被拒绝；控件过滤只保留可用、在屏、可交互且有名称的元素并去重；状态指纹稳定且随控件变化 |
 | 配置校验 | 桌面 `chaos`、`allow_combinations`、非法 `strategy`、`invariant_checks`、游戏适配器启用探索共 5 项拒绝，CLI `--chaos` 被拒绝 |
 | 正常探索 | 退出码 1 / 需复核、适配器 desktop、4 步、3 状态 / 2 条迁移、`dead_control` + `visual_issue`、2 个自主发现 / 0 个确定性发现、0 个 Bug 单、4 次决策调用、状态图/轨迹/发现产物 schema 与 `adapter: desktop`、6 张逐步前后截图、helper 脚本、`saved` 日志与三种报告标注 |
@@ -2169,7 +2273,7 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 
 | 分组 | 验收项数 | 覆盖内容 |
 | --- | --- | --- |
-| CLI 与声明 | 5 | `--version` 输出 0.23.0、`adapters` 声明桌面场景/探索录屏能力与 ffmpeg 合成路径、声明约 4 fps 与遮挡/最小化限制、两份录屏配置可加载 |
+| CLI 与声明 | 5 | `--version` 输出 0.24.0、`adapters` 声明桌面场景/探索录屏能力与 ffmpeg 合成路径、声明约 4 fps 与遮挡/最小化限制、两份录屏配置可加载 |
 | 桌面场景录屏 | 15 | 退出码 0 / 可发布、schema `eyeguard.p2-adapters/10`、`recorded` 且无警告、WebM 魔数/体积/可解码、3 张 JPEG 关键帧、原始帧与信号文件清理、`record-meta.json` 帧数与窗口尺寸、报告视频/关键帧路径、摘要计数 |
 | ffmpeg 缺失 | 5 | 退出码 1 / 需复核、`recording.status=error` 且原因指向 `record.ffmpeg_path`、场景确定性检查仍执行并通过、不产生视频 |
 | 桌面探索录屏 | 15 | 退出码 1 / 需复核、探索 4 步且 `recorded` 无警告、不登记录屏降级原因、`explore/recording/video.webm` 路径、WebM 可解码、3 张关键帧、原始帧清理、报告与摘要计数（场景录屏 0、关键帧 3） |
@@ -2181,7 +2285,7 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 
 | 分组 | 覆盖内容 |
 | --- | --- |
-| CLI 版本 | `--version` 输出 0.23.0 |
+| CLI 版本 | `--version` 输出 0.24.0 |
 | 随机游历通过 | 30 步游历、3 个探针检查、快照与游历产物落盘、覆盖率、控制台/Markdown/HTML |
 | 脚本路径 | 9 步走完 4 个路径点、访问 10 格、覆盖率 10/22 |
 | 过程截图 | 6 张逐步截图 |
@@ -2312,7 +2416,7 @@ GLM 输出预算需按模型调整：`glm-4.5-flash` 的推理会消耗输出 to
 
 ---
 
-## 12. 已知限制（统一门禁）
+## 13. 已知限制（统一门禁）
 
 - **适配器覆盖是分阶段的**：九类适配器均已可用，高级能力仍分阶段：桌面探索、桌面录屏与嵌入式 HIL 已支持；HIL 需要外部控制夹具（真实串口/CAN 直连仍未内置），`eyeguard adapters` 会明确标注当前边界，未实现的能力不会静默通过。
 - **API 适配器只验证协议契约**：状态码、响应头、JSON 结构、请求序列与延迟不等于业务语义正确；鉴权失败是环境问题还是缺陷、写操作能否触碰真实数据、延迟阈值定多少，都需要人工判断。
@@ -2354,7 +2458,7 @@ GLM 输出预算需按模型调整：`glm-4.5-flash` 的推理会消耗输出 to
 - **WebGL / Canvas 采样是离散快照**：桥不拦截渲染循环，瞬时碰撞、单帧穿模与快速动画可能落在两次采样之间，需要缩小轮询间隔或在游戏内埋点。
 - **桥契约需与桥代码同步升级**：修改字段语义或标记时应同时升级 `eyeguard.probe-bridge/1` 契约与各语言桥，并重新跑 P3-K；旧桥仍可读取，但不保证新增字段。
 - **桌面适配器只覆盖 Windows**：依赖 PowerShell 5.1 与 UI Automation；自绘控件、缺少无障碍名称的控件可能无法发现或操作，系统对话框、文件选择器与权限弹窗需要人工介入；高 DPI 与多显示器会改变坐标和截图尺寸，需要分基线；截图按窗口屏幕区域采集，被测窗口被其他置顶窗口遮挡时会误判，运行前应让被测窗口可见。桌面自主探索已支持（P2-H），但只把控件树可发现且有名称的控件交给决策模型，纯视觉反馈与覆盖不保证；死控件按“点击后标题与控件树都不变”判定，异步慢响应可能误判，可调大 `settle_ms` 缓解；桌面探索不生成自动复现 Bug 单，结论最高只到需复核；混沌、组合动作与不变式在加载配置时拒绝；桌面录屏已支持（P2-I），但按初始窗口区域约 4 fps 采集，窗口被遮挡、最小化或移动时画面会缺失。
-- **库适配器只认结构化报告**：只能读取 JSON 报告，测试框架需要自行输出该文件；报告可能包含敏感数据（环境变量、内部路径），落盘前请确认；旧报告按 mtime 判定，系统时间异常或命令立即读旧文件时可能误判。
+- **库适配器只认结构化报告**：只能读取 JSON 报告，测试框架需要自行输出该文件；报告可能包含敏感数据（环境变量、内部路径），落盘前请确认；旧报告按 mtime 判定，系统时间异常或命令立即读旧文件时可能误判。安全容器下源码 `/workspace` 只读，命令必须把报告写入 `EYEGUARD_LIBRARY_REPORT_PATH`，不能沿用宿主路径直接写报告。
 - **性能适配器只压 HTTP**：结果受本机负载、网络与并发调度影响，不能单独证明生产容量；`perf.isolated` 是人工承诺，工具无法验证环境是否真的隔离；非本机地址默认拒绝，但显式允许后仍可能对真实环境产生压力。
 - **性能基线只比较 p95/p99 与错误率**：容差与最小增量需自行调校，机器负载、并发调度与短暂抖动都可能触发回退提示；`environment_mismatch` 只核对 `perf.isolated` 布尔值，不比较 CPU、内存、网络距离或部署版本。缺基线、回退与环境不一致都只降到需复核；批准是对“这个结果可接受”的人工判断，工具不能证明基线本身合理。
 - **性能基线文件没有并发锁**：同一配置目录下并发批准同一场景/压测会互相覆盖，需自行串行；历史归档按文件复制，最早归档失败不会阻断新基线写入，但不保证每个旧版本都可恢复。
@@ -2394,7 +2498,7 @@ GLM 输出预算需按模型调整：`glm-4.5-flash` 的推理会消耗输出 to
 
 ---
 
-## 13. 可信边界
+## 14. 可信边界
 
 P0 适配器能做到：用同一套三态门禁处理 Web 页面、HTTP 接口与 CLI 命令；每个适配器明确声明能力、限制、判定可靠性与人工介入点；API 请求序列、状态码、响应结构、延迟与 CLI 退出码、文件哈希变更、幂等性可做确定性断言并阻断发布；请求/执行证据可追溯且默认不落敏感头与环境变量值。
 
@@ -2430,7 +2534,7 @@ P3-E 能做到：把同一项目最近的运行记录聚合成一份可读趋势
 
 ---
 
-## 14. 开发
+## 15. 开发
 
 ```
 src/
@@ -2441,6 +2545,7 @@ src/
   assertions/     确定性断言执行
   capture/        控制台、页面异常、网络采集
   runner/         场景动作、启动命令与回收
+  security/       安全模型、门禁、沙箱授权、脱敏、静态/供应链/动态扫描、SARIF/SBOM
   diff/           pixelmatch、忽略区域与 P3-L API/CLI/协议帧跨运行差异
   baseline/       基线存储、批准、影响分析、完整性校验、漂移提示、项目审计、历史与审批日志
   trend/          跨运行趋势：窗口筛选、汇总编排、升降对比、场景热点、治理提示与报告
@@ -2487,6 +2592,7 @@ scripts/
   acceptance-p3k.mjs   七引擎探针桥、配置校验、端点/页面通路与标记策略验收
   acceptance-p3l.mjs   API/CLI/协议帧跨运行差异、脱敏、截断、证据与门禁隔离验收
   acceptance-p3m.mjs   长时浸泡编排、生命周期、停止/中断、汇总、报告路径与进程回收验收
+  acceptance-security.mjs  安全配置、模型、沙箱、静态/供应链/动态、CLI/MCP 与报告专项验收
   acceptance-free-vision-real.mjs  免费视觉模型实时清单、429 复测与双 provider 门禁
   acceptance-godot-real.mjs       官方 Godot 真实工程导出与探针联调
   acceptance-cocos-real.mjs       官方 Cocos Creator 真实 Release 编译与浏览器门禁
@@ -2516,6 +2622,9 @@ examples/cli-demo/
   eyeguard.yaml          CLI 正常演示配置
   eyeguard.bug.yaml      假成功（打印成功但不落盘）演示配置
   eyeguard.review.yaml   人工主观项演示配置
+examples/security-demo/
+  clean/                 安全静态审查通过夹具
+  vulnerable/            故意含假秘密、SAST、依赖、许可证、容器与 IaC 问题的阻断夹具
 examples/demo-site/
   server.mjs      静态服务
   critic.html     Critic 规则问题演示页
@@ -2593,4 +2702,4 @@ examples/joint-demo/
 
 构建：`.\build.cmd`（或把 `.tools/node` 加入 PATH 后 `npm run build`）。
 
-P3-A ～ P3-M 已完成：统一门禁内核已能路由 Web / API / CLI / 桌面 / 2D 游戏 / 3D 游戏 / 库 / 性能 / 嵌入式九类适配器；嵌入式 HIL 可经外部夹具执行掉电恢复与固件回滚，用恢复后的验证帧、固件版本和 RTT 抖动证明结论；跨运行 Bug 历史会用稳定指纹区分首次出现与复发、累计出现/未出现次数并保留证据链，预算耗尽或探索失败不会把旧 Bug 误标为未再出现；跨系统因果假设会把多系统证据整理成确定性证据包，按八类接缝让模型提出假设，并用规则拒绝编造证据、单系统、不可用接缝、缺因果说明与重复候选，有据假设与生成异常只进需复核。基线治理现在覆盖批准前后全链路——批准前用 `approve --dry-run` 或 MCP `baseline_impact` 预览将替换的旧审批、旧图哈希、像素差异、历史版本、审批次数与漂移状态，正式批准把影响摘要与是否强制写进 `approvals.jsonl`，最新影响存为 `.eyeguard/baseline-impact/1` 产物；运行时按 `meta.json` 的 sha256 校验基线是否被外部篡改，最近连续接近阈值的差异会按 `baseline.drift_alert_runs` 提示 `watch` / `alert`，漂移只提示治理、绝不单独改变三态结论；`eyeguard baseline [scene]` 与 MCP `list_baselines` 可审计全项目基线的批准状态、完整性、漂移与孤儿目录，损坏基线可在影响分析留痕后重新批准修复。桌面链路现在对窗口晚出现、控件晚加载、助手超时等不稳定因素有稳定错误码与逐次尝试诊断：只读动作可安全重试，点击/输入仅在窗口或控件未找到时重试，避免重复输入；控件枚举按 `control_timeout_ms` 轮询，失败会写明「已尝试 N 次」而不是一句超时。结果、报告、CLI（`bugs` / `causal` / `baseline` / `trend`）与 MCP（`list_bug_history` / `list_causal_hypotheses` / `baseline_impact` / `list_baselines` / `get_trend`）均可查询；趋势报告把最近运行的三态、问题、性能、Bug、成本与场景热点聚合成 JSON/Markdown，并给出较上次升降与治理提示，但只读聚合、不改变单次结论。多适配器联合场景把 API / CLI / 库 / 性能 / 嵌入式通道按顺序串起来，前序提取变量经模板传入后续 Web 场景，跨通道检查在同一上下文读取通道结论与提取值，联合检查计入覆盖率与风险预算，敏感提取在结果与报告中脱敏、原始证据仍保留用于审计。3D VLM 目标驱动游历把“去哪”交给模型、把“怎么走”留给导航网格：模型只能从探针声明的节点中选择目标或结束，无效节点与不连通目标只进需复核、不移动角色，每次决策的截图、思考、路线、token 与成本都会进入结果与报告，底层仍兼容 `eyeguard.traverse/2`。性能基线治理把压测从“单次看阈值”推进到“与批准基线按容差比较”：`approve-perf` / MCP `approve_perf_baseline` 写入带来源运行、指标、隔离标记与容差的基线并归档旧版本，运行时分 p95/p99/错误率比较，缺基线、回退与环境不一致只降到需复核；`gate.risk_budget.max_cost_usd` 在成本可核对时超限阻断，所有已计价来源进入同一份成本汇总，未配置单价不估算；`vision.cache.max_entries` 给缓存目录加上限。全程声明能力、可靠性、限制与人工介入点。P3-K 引擎探针桥把探针接入统一成一份可验证的契约：Three.js / Phaser / PixiJS / Cocos 提供浏览器桥，Unity / Godot 支持页面或 HTTP 端点，Unreal 仅支持端点；`engines` 命令与 MCP 能列出各引擎的传输方式、推荐字段与限制，运行时会校验标记、契约版本与引擎类型，缺失标记只提示而契约或引擎不匹配会阻断，桥状态同时进入产物、控制台与 Markdown/HTML 报告。P3-L 跨运行差异报告现把 API 响应、CLI 执行与协议帧按同项目、同类型的上一次有效运行进行比较，以相同、变化、新增、移除、无参考与证据错误呈现；它不把上次运行当作批准基线，也不改变三态结论。最终规划中的 P0～P3-M 阶段已交付；本机可完成的真实免费视觉、Godot、Cocos 与 WSL2 隔离压测已验证。剩余外部阻塞是 Unity 有效许可证、Unreal 官方引擎与授权缓存、真实串口/CAN/调试目标/HIL 台架及其安全长稳流程；这些条件未满足前，不能把 C# 编译、工程文本检查、mock 或 fixture 宣称为对应真实环境通过。
+P3-A ～ P3-M 已完成：统一门禁内核已能路由 Web / API / CLI / 桌面 / 2D 游戏 / 3D 游戏 / 库 / 性能 / 嵌入式九类适配器；嵌入式 HIL 可经外部夹具执行掉电恢复与固件回滚，用恢复后的验证帧、固件版本和 RTT 抖动证明结论；跨运行 Bug 历史会用稳定指纹区分首次出现与复发、累计出现/未出现次数并保留证据链，预算耗尽或探索失败不会把旧 Bug 误标为未再出现；跨系统因果假设会把多系统证据整理成确定性证据包，按八类接缝让模型提出假设，并用规则拒绝编造证据、单系统、不可用接缝、缺因果说明与重复候选，有据假设与生成异常只进需复核。基线治理现在覆盖批准前后全链路——批准前用 `approve --dry-run` 或 MCP `baseline_impact` 预览将替换的旧审批、旧图哈希、像素差异、历史版本、审批次数与漂移状态，正式批准把影响摘要与是否强制写进 `approvals.jsonl`，最新影响存为 `.eyeguard/baseline-impact/1` 产物；运行时按 `meta.json` 的 sha256 校验基线是否被外部篡改，最近连续接近阈值的差异会按 `baseline.drift_alert_runs` 提示 `watch` / `alert`，漂移只提示治理、绝不单独改变三态结论；`eyeguard baseline [scene]` 与 MCP `list_baselines` 可审计全项目基线的批准状态、完整性、漂移与孤儿目录，损坏基线可在影响分析留痕后重新批准修复。桌面链路现在对窗口晚出现、控件晚加载、助手超时等不稳定因素有稳定错误码与逐次尝试诊断：只读动作可安全重试，点击/输入仅在窗口或控件未找到时重试，避免重复输入；控件枚举按 `control_timeout_ms` 轮询，失败会写明「已尝试 N 次」而不是一句超时。结果、报告、CLI（`bugs` / `causal` / `baseline` / `trend`）与 MCP（`list_bug_history` / `list_causal_hypotheses` / `baseline_impact` / `list_baselines` / `get_trend`）均可查询；趋势报告把最近运行的三态、问题、性能、Bug、成本与场景热点聚合成 JSON/Markdown，并给出较上次升降与治理提示，但只读聚合、不改变单次结论。多适配器联合场景把 API / CLI / 库 / 性能 / 嵌入式通道按顺序串起来，前序提取变量经模板传入后续 Web 场景，跨通道检查在同一上下文读取通道结论与提取值，联合检查计入覆盖率与风险预算，敏感提取在结果与报告中脱敏，API/CLI 结构化证据按通用规则清洗并保存变更指纹。3D VLM 目标驱动游历把“去哪”交给模型、把“怎么走”留给导航网格：模型只能从探针声明的节点中选择目标或结束，无效节点与不连通目标只进需复核、不移动角色，每次决策的截图、思考、路线、token 与成本都会进入结果与报告，底层仍兼容 `eyeguard.traverse/2`。性能基线治理把压测从“单次看阈值”推进到“与批准基线按容差比较”：`approve-perf` / MCP `approve_perf_baseline` 写入带来源运行、指标、隔离标记与容差的基线并归档旧版本，运行时分 p95/p99/错误率比较，缺基线、回退与环境不一致只降到需复核；`gate.risk_budget.max_cost_usd` 在成本可核对时超限阻断，所有已计价来源进入同一份成本汇总，未配置单价不估算；`vision.cache.max_entries` 给缓存目录加上限。全程声明能力、可靠性、限制与人工介入点。P3-K 引擎探针桥把探针接入统一成一份可验证的契约：Three.js / Phaser / PixiJS / Cocos 提供浏览器桥，Unity / Godot 支持页面或 HTTP 端点，Unreal 仅支持端点；`engines` 命令与 MCP 能列出各引擎的传输方式、推荐字段与限制，运行时会校验标记、契约版本与引擎类型，缺失标记只提示而契约或引擎不匹配会阻断，桥状态同时进入产物、控制台与 Markdown/HTML 报告。P3-L 跨运行差异报告现把 API 响应、CLI 执行与协议帧按同项目、同类型的上一次有效运行进行比较，以相同、变化、新增、移除、无参考与证据错误呈现；它不把上次运行当作批准基线，也不改变三态结论。最终规划中的 P0～P3-M 与项目安全审查阶段已交付；本机可完成的真实免费视觉、Godot、Cocos、Unity 与 WSL2 隔离压测已验证。剩余外部阻塞是 Unreal 官方引擎与授权缓存、真实串口/CAN/调试目标/HIL 台架及其安全长稳流程，以及本机 Docker/Podman 不可用导致的真实安全容器与外部扫描器联调；这些条件未满足前，不能把 C# 编译、工程文本检查、mock、fixture 或参数契约宣称为对应真实环境通过。

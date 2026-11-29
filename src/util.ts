@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 export async function fileExists(filePath: string): Promise<boolean> {
@@ -39,6 +39,38 @@ export function safeSegment(value: string): string {
   return cleaned.length > 0 ? cleaned : 'unnamed';
 }
 
+export function assertContainerImageReference(value: string, label = '容器镜像'): void {
+  if (!value || value.length > 255 || value !== value.trim() || /\s/.test(value) || value.startsWith('-')) {
+    throw new Error(`${label}不是合法镜像引用`);
+  }
+  const digestParts = value.split('@');
+  if (digestParts.length > 2) throw new Error(`${label}不是合法镜像引用`);
+  const reference = digestParts[0]!;
+  if (digestParts[1] !== undefined && !/^sha256:[a-fA-F0-9]{64}$/.test(digestParts[1])) {
+    throw new Error(`${label}的 digest 必须是 sha256 加 64 位十六进制`);
+  }
+  const slash = reference.lastIndexOf('/');
+  const colon = reference.lastIndexOf(':');
+  const tagged = colon > slash;
+  const name = tagged ? reference.slice(0, colon) : reference;
+  const tag = tagged ? reference.slice(colon + 1) : undefined;
+  if (tag !== undefined && !/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/.test(tag)) {
+    throw new Error(`${label}不是合法镜像引用`);
+  }
+  const segments = name.split('/');
+  if (segments.length > 1) {
+    const registry = segments.shift()!;
+    if (!/^(?:[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?)(?::\d{1,5})?$/.test(registry)) {
+      throw new Error(`${label}的 registry 不合法`);
+    }
+    const port = registry.match(/:(\d{1,5})$/)?.[1];
+    if (port && Number(port) > 65535) throw new Error(`${label}的 registry 端口不合法`);
+  }
+  if (segments.length === 0 || segments.some((part) => !/^[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*$/.test(part))) {
+    throw new Error(`${label}不是合法镜像引用`);
+  }
+}
+
 export function makeRunId(project: string): string {
   const d = new Date();
   const pad = (n: number): string => String(n).padStart(2, '0');
@@ -53,6 +85,19 @@ export function toPosix(value: string): string {
 
 export function relativeTo(base: string, target: string): string {
   return toPosix(path.relative(base, target));
+}
+
+export function isPathInside(root: string, target: string): boolean {
+  const relative = path.relative(path.resolve(root), path.resolve(target));
+  return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+}
+
+export async function resolveProjectPath(projectDir: string, input: string, label = '项目路径'): Promise<string> {
+  const target = path.resolve(projectDir, input);
+  if (!isPathInside(projectDir, target)) throw new Error(`${label}越出项目目录：${input}`);
+  const [resolvedRoot, resolvedTarget] = await Promise.all([realpath(projectDir), realpath(target)]);
+  if (!isPathInside(resolvedRoot, resolvedTarget)) throw new Error(`${label}解析后越出项目目录：${input}`);
+  return resolvedTarget;
 }
 
 export function truncate(value: string, max = 300): string {

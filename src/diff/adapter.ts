@@ -30,6 +30,8 @@ interface ApiArtifact {
     status?: number;
     headers?: Record<string, string>;
     body?: unknown;
+    body_hash?: string;
+    redacted_hashes?: Array<{ path: string; hash: string }>;
     text_truncated?: boolean;
   };
   error?: string | null;
@@ -419,6 +421,11 @@ function isApiArtifact(value: unknown): value is ApiArtifact {
     return false;
   }
   if (!Object.prototype.hasOwnProperty.call(value.response, 'body') && typeof value.error !== 'string') return false;
+  if (value.response.body_hash !== undefined && typeof value.response.body_hash !== 'string') return false;
+  if (value.response.redacted_hashes !== undefined && (!Array.isArray(value.response.redacted_hashes)
+    || value.response.redacted_hashes.some((item) => !isRecord(item) || typeof item.path !== 'string' || typeof item.hash !== 'string'))) {
+    return false;
+  }
   return value.response.text_truncated === undefined || typeof value.response.text_truncated === 'boolean';
 }
 
@@ -594,7 +601,7 @@ function normalizeApi(data: unknown): Record<string, unknown> {
   const artifact = (data ?? {}) as ApiArtifact;
   const headers = artifact.response?.headers ?? {};
   const contentType = Object.entries(headers).find(([key]) => key.toLowerCase() === 'content-type')?.[1];
-  return {
+  const result: Record<string, unknown> = {
     status: artifact.response?.status,
     contentType,
     body: typeof artifact.response?.body === 'string'
@@ -603,6 +610,18 @@ function normalizeApi(data: unknown): Record<string, unknown> {
     truncated: artifact.response?.text_truncated === true,
     error: artifact.error ?? undefined,
   };
+  if (typeof artifact.response?.body_hash === 'string') result.bodyHash = artifact.response.body_hash;
+  if (artifact.response?.redacted_hashes?.length) {
+    result.redactedHashes = Object.fromEntries(artifact.response.redacted_hashes.map((item) => [item.path, item.hash]));
+  }
+  return result;
+}
+
+function apiContentHash(value: Record<string, unknown>): string {
+  const content = { ...value };
+  delete content.bodyHash;
+  delete content.redactedHashes;
+  return hashValue(content);
 }
 
 function compareApi(beforeData: unknown, afterData: unknown): Comparison {
@@ -625,8 +644,20 @@ function compareApi(beforeData: unknown, afterData: unknown): Comparison {
   } else {
     addChange(context, '$.body', 'changed', before.body, after.body);
   }
+  const beforeRedacted = (before.redactedHashes ?? {}) as Record<string, string>;
+  const afterRedacted = (after.redactedHashes ?? {}) as Record<string, string>;
+  for (const pathName of [...new Set([...Object.keys(beforeRedacted), ...Object.keys(afterRedacted)])].sort()) {
+    if (typeof beforeRedacted[pathName] === 'string'
+      && typeof afterRedacted[pathName] === 'string'
+      && beforeRedacted[pathName] !== afterRedacted[pathName]) {
+      addChange(context, pathName, 'changed', REDACTED, REDACTED, true);
+    }
+  }
+  if (before.bodyHash && after.bodyHash && before.bodyHash !== after.bodyHash && context.changes.length === 0) {
+    addChange(context, '$.body', 'changed', REDACTED, REDACTED, true);
+  }
   context.truncated ||= before.truncated === true || after.truncated === true;
-  return { beforeHash: hashValue(before), afterHash: hashValue(after), changes: context.changes, truncated: context.truncated };
+  return { beforeHash: apiContentHash(before), afterHash: apiContentHash(after), changes: context.changes, truncated: context.truncated };
 }
 
 function normalizeCli(data: unknown): Record<string, unknown> {
@@ -863,7 +894,7 @@ async function findPreviousRun(
 
 function itemHash(item: EvidenceItem): string | undefined {
   if (item.error) return undefined;
-  if (item.kind === 'api') return hashValue(normalizeApi(item.data));
+  if (item.kind === 'api') return apiContentHash(normalizeApi(item.data));
   if (item.kind === 'cli') return hashValue(normalizeCli(item.data));
   return hashValue(normalizeEmbedded(item.data));
 }

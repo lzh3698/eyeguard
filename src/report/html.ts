@@ -518,6 +518,52 @@ function renderProbesAndTraversals(scene: SceneResult): string {
   return parts.length > 0 ? parts.join('') : '<p class="muted">本场景没有探针或游历数据。</p>';
 }
 
+function renderSecurity(result: RunResult): string {
+  const security = result.security;
+  if (!security) return '';
+  const impactClass = security.verdictImpact === 'blocked' ? 'bad' : security.verdictImpact === 'needs_review' ? 'warn' : 'ok';
+  const scannerRows = security.scanners.map((scanner) => `<tr>
+    <td class="mono">${escapeHtml(scanner.id)}</td>
+    <td><span class="chip ${scanner.status === 'error' ? 'bad' : scanner.status === 'findings' ? 'warn' : scanner.status === 'skipped' ? 'muted' : 'ok'}">${escapeHtml(scanner.status)}</span></td>
+    <td>${scanner.required ? '是' : '否'}</td>
+    <td>${scanner.findingCount}</td>
+    <td>${scanner.durationMs}ms</td>
+    <td>${escapeHtml(scanner.reason ?? scanner.toolVersion ?? '-')}</td>
+  </tr>`).join('');
+  const findingRows = security.findings.map((item) => {
+    const location = item.file
+      ? `${item.file}${item.line ? `:${item.line}` : ''}`
+      : item.url
+        ? `${item.method ?? 'GET'} ${item.url}`
+        : '-';
+    return `<tr>
+      <td><span class="chip ${item.severity === 'critical' || item.severity === 'high' ? 'bad' : item.severity === 'medium' ? 'warn' : 'muted'}">${escapeHtml(item.severity)}</span></td>
+      <td>${escapeHtml(item.status)}</td>
+      <td class="mono">${escapeHtml(`${item.scanner} / ${item.ruleId}`)}</td>
+      <td class="mono">${escapeHtml(location)}</td>
+      <td>${escapeHtml(item.title)}<div class="detail">${escapeHtml(item.description)}</div>${item.evidence ? `<div class="detail">证据：${escapeHtml(item.evidence)}</div>` : ''}</td>
+      <td>${escapeHtml(item.remediation ?? '-')}</td>
+    </tr>`;
+  }).join('');
+  return `<section class="scene security">
+    <div class="scene-head"><div><h2>项目安全审查</h2><p>有限安全扫描与有授权动态测试，不构成零漏洞保证。</p></div><span class="chip ${impactClass}">门禁 ${escapeHtml(security.verdictImpact)}</span></div>
+    <div class="facts">
+      <div><span class="label">状态</span><span>${escapeHtml(security.status)} · ${escapeHtml(security.mode)}</span></div>
+      <div><span class="label">目标</span><span class="mono">${escapeHtml(security.target ?? '未指定动态目标')}</span></div>
+      <div><span class="label">沙箱</span><span>${escapeHtml(security.sandbox.mode)} · ${security.sandbox.available ? '可用' : '不可用'}</span></div>
+      <div><span class="label">发现</span><span>开放 ${security.summary.open} / 已接受 ${security.summary.accepted} / 误报 ${security.summary.falsePositive}</span></div>
+      <div><span class="label">严重度</span><span>critical ${security.summary.critical} / high ${security.summary.high} / medium ${security.summary.medium} / low ${security.summary.low} / info ${security.summary.info}</span></div>
+      <div><span class="label">执行健康</span><span>扫描错误 ${security.summary.scannerErrors} / 必需缺失 ${security.summary.requiredMissing}</span></div>
+    </div>
+    <p class="muted">能力边界：扫描通过不代表项目没有漏洞，也不能保证发现未知漏洞；内置依赖基线不是实时完整漏洞库，SAST 与有限 DAST 不替代人工渗透测试；SSRF 回调必须人工核对服务端日志。</p>
+    ${security.reasons.length > 0 ? `<ul class="reasons">${security.reasons.map((reason) => `<li>${escapeHtml(reason)}</li>`).join('')}</ul>` : ''}
+    <h3>扫描器</h3>
+    <table class="checks"><thead><tr><th>扫描器</th><th>状态</th><th>必需</th><th>发现数</th><th>耗时</th><th>说明</th></tr></thead><tbody>${scannerRows}</tbody></table>
+    ${security.findings.length > 0 ? `<h3>安全发现</h3><table class="checks"><thead><tr><th>严重度</th><th>状态</th><th>扫描器 / 规则</th><th>位置</th><th>发现</th><th>修复建议</th></tr></thead><tbody>${findingRows}</tbody></table>` : ''}
+    <p class="muted">产物：<a href="${escapeHtml(result.artifacts.securityJson ?? security.artifacts.json)}">security.json</a> · <a href="${escapeHtml(result.artifacts.securitySarif ?? security.artifacts.sarif)}">security.sarif</a>${result.artifacts.sbomJson ?? security.artifacts.sbom ? ` · <a href="${escapeHtml(result.artifacts.sbomJson ?? security.artifacts.sbom!)}">sbom.json</a>` : ''}</p>
+  </section>`;
+}
+
 function renderGates(result: RunResult): string {
   const coverageDetails: string[] = [];
   if (result.coverage.requiredScenes.length > 0) {
@@ -1191,6 +1237,12 @@ export function renderHtml(result: RunResult): string {
       { label: '评分冲突', value: String(result.summary.criticConflicts) },
     );
   }
+  if (result.security) {
+    stats.push(
+      { label: '安全发现', value: String(result.security.summary.open), hint: `已接受 ${result.security.summary.accepted} · 误报 ${result.security.summary.falsePositive}` },
+      { label: '安全扫描错误', value: String(result.security.summary.scannerErrors), hint: `门禁 ${result.security.verdictImpact}` },
+    );
+  }
   const recordingErrors = result.scenes.filter((scene) => scene.recording?.status === 'error').length
     + (result.explore?.recording?.status === 'error' ? 1 : 0);
   const exploreRecording = result.explore?.recording?.status === 'recorded' ? 1 : 0;
@@ -1495,6 +1547,7 @@ footer p{margin:6px 0}
     ${result.adapter.reliability_notes.map((note) => `<p class="meta">可靠性说明：${escapeHtml(note)}</p>`).join('')}
   </section>
   <section class="stats">${statCards}</section>
+  ${renderSecurity(result)}
   ${renderGates(result)}
   ${reasons}
   ${renderExplore(result)}
@@ -1513,6 +1566,7 @@ footer p{margin:6px 0}
     <p>基线漂移提示只说明最近连续运行接近阈值，建议人工治理，不单独改变三态结论；批准前可用 approve --dry-run 查看基线影响分析。</p>
     <p>跨项目策略迁移只注入聚合后的语义提示，不包含 selector、URL、截图、输入值或原始控件文本；提示不改变三态结论，selector 仍必须来自当前页面快照。</p>
     <p>视觉模型只做筛查，不参与主观审美终审；报告中的「人工」项需人工终审。</p>
+    <p>安全审查按配置执行静态、供应链与有限动态测试；扫描通过不等于零漏洞。enforce 模式可因阻断级发现、扫描错误或必需扫描缺失而阻断，audit 模式至少进入需复核。</p>
   </div>
 </footer>
 </body>

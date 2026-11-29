@@ -95,13 +95,13 @@ const report = {
 };
 report.passed = report.total - report.failed;
 
-const reportDir = path.join(process.cwd(), 'reports');
+const reportPath = process.env.EYEGUARD_LIBRARY_REPORT_PATH ?? path.join(process.cwd(), 'reports/library-report.json');
 if (process.argv.includes('--no-report')) {
   console.log('library-demo: 故意跳过报告写入（报告契约测试）');
   process.exit(0);
 }
-await mkdir(reportDir, { recursive: true });
-await writeFile(path.join(reportDir, 'library-report.json'), `${JSON.stringify(report, null, 2)}\n`, 'utf8');
+await mkdir(path.dirname(reportPath), { recursive: true });
+await writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
 
 console.log(`library-demo: ${report.passed}/${report.total} 通过，失败 ${report.failed}，benchmark ${opsPerSec} ops/s，sink=${sink > 0}`);
 if (report.failed > 0) process.exitCode = 1;

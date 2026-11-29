@@ -4,6 +4,7 @@ import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { CONFIG_TEMPLATE, ConfigError, loadConfig } from '../config/load.js';
 import { runProject } from '../run.js';
+import { runSecurityReview } from '../security/runner.js';
 import { approveSceneBaseline } from '../baseline/approve.js';
 import { approvePerfBaseline } from '../baseline/perf.js';
 import {
@@ -44,9 +45,9 @@ import {
   strategyProfilePath,
 } from '../strategy/strategy.js';
 import type { AdapterDiffReport, ExplorerBudgetConfig, RunResult, StrategyMigration } from '../types.js';
-import { ensureDir, fileExists, readJson } from '../util.js';
+import { ensureDir, fileExists, makeRunId, readJson } from '../util.js';
 
-const VERSION = '0.23.0';
+const VERSION = '0.24.0';
 
 async function guard(action: () => Promise<void>): Promise<void> {
   try {
@@ -276,6 +277,40 @@ async function main(): Promise<void> {
         });
         console.log(renderConsoleSummary(result, runDir));
         process.exitCode = result.verdict === 'pass' ? 0 : result.verdict === 'needs_review' ? 1 : 2;
+      });
+    });
+
+  program
+    .command('security <project>')
+    .description('独立运行已配置的项目安全审查，输出发现、门禁影响和证据路径')
+    .option('-c, --config <path>', '配置文件路径', 'eyeguard.yaml')
+    .option('-t, --target <url>', 'DAST 目标；省略则使用配置中的 base_url')
+    .action(async (project: string, options: { config: string; target?: string }) => {
+      await guard(async () => {
+        const config = await loadConfig(options.config);
+        if (project !== config.project) {
+          throw new Error(`配置中的 project 是「${config.project}」，与命令参数「${project}」不一致`);
+        }
+        if (!config.security.enabled) {
+          throw new Error('当前项目未启用安全审查：请在 eyeguard.yaml 中设置 security.enabled: true');
+        }
+        const runDir = path.join(config.configDir, '.eyeguard', 'security-runs', `security-${makeRunId(config.project)}`);
+        await ensureDir(runDir);
+        const security = await runSecurityReview(config, {
+          runDir,
+          target: options.target,
+          onProgress: (message) => console.log(`· ${message}`),
+        });
+        console.log(`安全审查：${security.status}`);
+        console.log(`门禁影响：${security.verdictImpact}`);
+        console.log(`发现：${security.summary.open} 开放 / ${security.summary.accepted} 已接受 / ${security.summary.falsePositive} 误报 / ${security.summary.scannerErrors} 扫描错误`);
+        for (const item of security.findings.slice(0, 20)) {
+          console.log(`- [${item.severity}] ${item.ruleId}：${item.title}${item.file ? `（${item.file}${item.line ? `:${item.line}` : ''}）` : ''}`);
+        }
+        if (security.findings.length > 20) console.log(`另有 ${security.findings.length - 20} 项发现，详见安全报告。`);
+        for (const reason of security.reasons) console.log(`原因：${reason}`);
+        console.log(`产物：${runDir}`);
+        process.exitCode = security.verdictImpact === 'blocked' ? 2 : security.verdictImpact === 'needs_review' ? 1 : 0;
       });
     });
 

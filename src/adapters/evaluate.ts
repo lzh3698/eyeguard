@@ -131,14 +131,80 @@ export function schemaErrors(value: unknown, schema: unknown): string[] {
   return error ? [error] : [];
 }
 
+interface EncodedHostFunction {
+  id: number;
+  call(...args: unknown[]): unknown;
+}
+
+function encodeEvaluationValue(
+  value: unknown,
+  functions: EncodedHostFunction[],
+  ancestors: Set<object>,
+): unknown {
+  if (value === undefined) return ['undefined'];
+  if (typeof value === 'function') {
+    const id = functions.length;
+    functions.push({ id, call: value as EncodedHostFunction['call'] });
+    return ['function', id];
+  }
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return ['value', value];
+  if (typeof value === 'number') return ['number', String(value)];
+  if (typeof value !== 'object') throw new Error('表达式上下文包含不支持的值类型');
+  if (ancestors.has(value)) throw new Error('表达式上下文不能包含循环引用');
+  ancestors.add(value);
+  const encoded = Array.isArray(value)
+    ? ['array', value.map((item) => encodeEvaluationValue(item, functions, ancestors))]
+    : ['object', Object.entries(value).map(([key, item]) => [key, encodeEvaluationValue(item, functions, ancestors)])];
+  ancestors.delete(value);
+  return encoded;
+}
+
 export function evaluateAdapterValue(
   expression: string,
   context: Record<string, unknown>,
 ): AdapterValueEvaluation {
   try {
-    const sandbox = vm.createContext(context);
-    const value = vm.runInContext(`(${expression})`, sandbox, { timeout: 1000 });
-    return { ok: true, value };
+    const sandbox = vm.createContext(Object.create(null), {
+      name: 'EyeGuardAdapterExpression',
+      codeGeneration: { strings: false, wasm: false },
+    });
+    const runOptions = { timeout: 1000, codeGeneration: { strings: false, wasm: false } } as const;
+    const functions: EncodedHostFunction[] = [];
+    const encodedContext = JSON.stringify(encodeEvaluationValue(context, functions, new Set()));
+    const parsedContext = vm.runInContext(`JSON.parse(${JSON.stringify(encodedContext)})`, sandbox, runOptions) as unknown;
+    const decode = vm.runInContext(`(callback) => {
+      const wrap = (id) => function (...args) {
+        const result = JSON.parse(callback(id, JSON.stringify(args)));
+        if (Object.prototype.hasOwnProperty.call(result, 'error')) throw new Error(result.error);
+        return Object.prototype.hasOwnProperty.call(result, 'value') ? result.value : undefined;
+      };
+      const decode = (node) => {
+        if (node[0] === 'undefined') return undefined;
+        if (node[0] === 'value') return node[1];
+        if (node[0] === 'number') return Number(node[1]);
+        if (node[0] === 'function') return wrap(node[1]);
+        if (node[0] === 'array') return node[1].map(decode);
+        const result = {};
+        for (const [key, child] of node[1]) {
+          Object.defineProperty(result, key, { value: decode(child), writable: true, configurable: true, enumerable: true });
+        }
+        return result;
+      };
+      return decode;
+    }`, sandbox, runOptions) as (callback: (id: number, args: string) => string) => (node: unknown) => unknown;
+    const seeded = decode((id, args) => {
+      try {
+        const parsed = JSON.parse(args) as unknown[];
+        return JSON.stringify({ value: functions[id]!.call(...parsed) });
+      } catch (error) {
+        return JSON.stringify({ error: truncate((error as Error).message, 240) });
+      }
+    })(parsedContext) as Record<string, unknown>;
+    for (const [key, value] of Object.entries(seeded)) {
+      Object.defineProperty(sandbox, key, { value, writable: true, configurable: true, enumerable: true });
+    }
+    const encoded = vm.runInContext(`JSON.stringify((${expression}))`, sandbox, runOptions) as string | undefined;
+    return { ok: true, value: encoded === undefined ? undefined : JSON.parse(encoded) as unknown };
   } catch (error) {
     return {
       ok: false,

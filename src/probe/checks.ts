@@ -1,4 +1,4 @@
-import vm from 'node:vm';
+import { evaluateAdapterValue } from '../adapters/evaluate.js';
 import { truncate } from '../util.js';
 
 export interface ProbeEvaluation {
@@ -16,23 +16,21 @@ export function evaluateProbeExpr(expression: string, snapshot: unknown): ProbeE
   if (typeof snapshot !== 'object' || snapshot === null) {
     return { ok: false, detail: '探针快照不是对象，无法执行检查' };
   }
-  try {
-    const context = vm.createContext(snapshot as Record<string, unknown>);
-    const value = vm.runInContext(`(${expression})`, context, { timeout: 1000 });
-    let preview: string;
-    try {
-      preview = typeof value === 'string' ? value : JSON.stringify(value);
-    } catch {
-      preview = String(value);
-    }
-    return {
-      ok: Boolean(value),
-      detail: `${Boolean(value) ? '通过' : '失败'}，返回值：${truncate(String(preview), 240)}`,
-    };
-  } catch (error) {
+  const evaluation = evaluateAdapterValue(expression, snapshot as Record<string, unknown>);
+  if (!evaluation.ok) {
     return {
       ok: false,
-      detail: `探针表达式执行出错：${truncate((error as Error).message, 240)}`,
+      detail: `探针表达式执行出错：${truncate(evaluation.error ?? '未知错误', 240)}`,
     };
   }
+  let preview: string;
+  try {
+    preview = typeof evaluation.value === 'string' ? evaluation.value : JSON.stringify(evaluation.value);
+  } catch {
+    preview = String(evaluation.value);
+  }
+  return {
+    ok: Boolean(evaluation.value),
+    detail: `${Boolean(evaluation.value) ? '通过' : '失败'}，返回值：${truncate(String(preview), 240)}`,
+  };
 }

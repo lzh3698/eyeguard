@@ -7,7 +7,7 @@ import type {
   SceneResult,
   VisionVerdict,
 } from '../types.js';
-import { formatPercent, truncate, verdictLabel } from '../util.js';
+import { escapeHtml, formatPercent, truncate, verdictLabel } from '../util.js';
 import { SEAM_LABELS, systemLabel } from '../causal/evidence.js';
 import { engineBridgeLabel } from '../probe/engines.js';
 import { adapterDiffKindLabel, adapterDiffStatusLabel } from '../diff/adapter.js';
@@ -462,6 +462,48 @@ function renderCritic(scene: SceneResult): string {
   return lines.join('\n');
 }
 
+function renderSecurity(result: RunResult): string {
+  const security = result.security;
+  if (!security) return '';
+  const lines: string[] = [];
+  lines.push('## 项目安全审查');
+  lines.push('');
+  lines.push(`- 状态：${security.status} · 模式：${security.mode} · 门禁影响：${security.verdictImpact}`);
+  lines.push(`- 目标：${security.target ? `\`${markdownCell(security.target)}\`` : '未指定动态目标'}`);
+  lines.push(`- 沙箱：${security.sandbox.mode} · ${security.sandbox.available ? '可用' : '不可用'}${security.sandbox.reason ? `（${markdownCell(security.sandbox.reason)}）` : ''}`);
+  lines.push(`- 发现：开放 ${security.summary.open} / 已接受 ${security.summary.accepted} / 误报 ${security.summary.falsePositive} · critical ${security.summary.critical} / high ${security.summary.high} / medium ${security.summary.medium} / low ${security.summary.low} / info ${security.summary.info}`);
+  lines.push(`- 执行健康：扫描错误 ${security.summary.scannerErrors} · 必需扫描缺失 ${security.summary.requiredMissing}`);
+  lines.push('- 能力边界：扫描通过不代表项目没有漏洞，也不能保证发现未知漏洞；内置依赖基线不是实时完整漏洞库，SAST 与有限 DAST 不替代人工渗透测试；SSRF 回调必须人工核对服务端日志。');
+  for (const reason of security.reasons) lines.push(`- 门禁原因：${markdownCell(reason)}`);
+  lines.push('');
+  lines.push('| 扫描器 | 状态 | 必需 | 发现数 | 耗时 ms | 说明 |');
+  lines.push('| --- | --- | --- | ---: | ---: | --- |');
+  for (const scanner of security.scanners) {
+    lines.push(`| ${markdownCell(scanner.id)} | ${scanner.status} | ${scanner.required ? '是' : '否'} | ${scanner.findingCount} | ${scanner.durationMs} | ${markdownCell(scanner.reason ?? scanner.toolVersion ?? '-')} |`);
+  }
+  if (security.findings.length > 0) {
+    lines.push('');
+    lines.push('| 严重度 | 状态 | 扫描器 / 规则 | 位置 | 发现 | 修复建议 |');
+    lines.push('| --- | --- | --- | --- | --- | --- |');
+    for (const item of security.findings) {
+      const location = item.file
+        ? `${item.file}${item.line ? `:${item.line}` : ''}`
+        : item.url
+          ? `${item.method ?? 'GET'} ${item.url}`
+          : '-';
+      lines.push(`| ${item.severity} | ${item.status} | ${markdownCell(`${item.scanner} / ${item.ruleId}`)} | ${markdownCell(location)} | ${markdownCell(`${item.title}：${item.description}`)} | ${markdownCell(item.remediation ?? '-')} |`);
+    }
+  }
+  lines.push('');
+  lines.push(`- JSON：\`${result.artifacts.securityJson ?? security.artifacts.json}\``);
+  lines.push(`- SARIF：\`${result.artifacts.securitySarif ?? security.artifacts.sarif}\``);
+  if (result.artifacts.sbomJson ?? security.artifacts.sbom) {
+    lines.push(`- SBOM：\`${result.artifacts.sbomJson ?? security.artifacts.sbom}\``);
+  }
+  lines.push('');
+  return lines.join('\n');
+}
+
 function renderGates(result: RunResult): string {
   const lines: string[] = [];
   lines.push('## 覆盖率与风险预算');
@@ -538,7 +580,7 @@ const VERIFICATION_LABEL: Record<string, string> = {
 };
 
 function markdownCell(value: string): string {
-  return value.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  return escapeHtml(value).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 }
 
 function changeSummary(change: ExplorerStepChange, desktop = false): string {
@@ -1027,6 +1069,9 @@ export function renderMarkdown(result: RunResult): string {
   if (result.summary.libraryRuns > 0) {
     lines.push(`- 库运行：${result.summary.libraryRuns} 次（失败 ${result.summary.libraryFailures}）`);
   }
+  if (result.security) {
+    lines.push(`- 安全审查：${result.security.status} · 开放发现 ${result.security.summary.open} · 已接受 ${result.security.summary.accepted} · 扫描错误 ${result.security.summary.scannerErrors} · 门禁 ${result.security.verdictImpact}`);
+  }
   if (result.summary.perfLoads > 0) {
     const baselineNotes: string[] = [];
     if (result.summary.perfBaselineMissing > 0) {
@@ -1124,6 +1169,8 @@ export function renderMarkdown(result: RunResult): string {
     lines.push('');
   }
 
+  const securitySection = renderSecurity(result);
+  if (securitySection) lines.push(securitySection);
   lines.push(renderGates(result));
   const exploreSection = renderExplore(result);
   if (exploreSection) lines.push(exploreSection);

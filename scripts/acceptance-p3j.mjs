@@ -344,7 +344,7 @@ function parseToolPayload(response) {
 
 async function scenarioRegistry() {
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', String(version.stdout).trim() === '0.23.0', String(version.stdout).trim());
+  record('CLI 版本', String(version.stdout).trim() === '0.24.0', String(version.stdout).trim());
   const adapters = runCli(['adapters'], 60000);
   const text = `${adapters.stdout ?? ''}\n${adapters.stderr ?? ''}`;
   record('适配器声明性能基线能力', adapters.status === 0

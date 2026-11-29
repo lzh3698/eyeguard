@@ -1,0 +1,12 @@
+{
+  "name": "eyeguard-security-vulnerable-fixture",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "dependencies": {
+    "express": "4.19.1",
+    "gpl-package": "1.0.0",
+    "lodash": "4.17.20",
+    "unknown-package": "1.0.0"
+  }
+}

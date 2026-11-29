@@ -1,19 +1,24 @@
-import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
-import { readdir, stat } from 'node:fs/promises';
+import { createHash, randomBytes } from 'node:crypto';
+import { readFileSync, realpathSync } from 'node:fs';
+import { lstat, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import type { CliExecAction, CliExecRecord, Config } from '../types.js';
 import {
   ensureDir,
+  isPathInside,
   nowIso,
   relativeTo,
+  resolveProjectPath,
   safeSegment,
   sha256File,
   toPosix,
   truncate,
   writeJson,
 } from '../util.js';
+
+import { redactObject, redactText } from '../security/redact.js';
+import { buildSandboxInvocation, stopSandbox, type SandboxInvocation } from '../security/sandbox.js';
 
 const MAX_WATCH_FILES = 2000;
 const MAX_HASH_BYTES = 5 * 1024 * 1024;
@@ -39,7 +44,7 @@ async function hashEntry(
   if (budget.count >= MAX_WATCH_FILES) return;
   let info;
   try {
-    info = await stat(abs);
+    info = await lstat(abs);
   } catch {
     return;
   }
@@ -53,7 +58,8 @@ async function hashEntry(
       return;
     }
     for (const entry of entries) {
-      await hashEntry(path.join(abs, entry.name), `${rel}/${entry.name}`, out, budget);
+      const childRel = rel === '.' ? entry.name : `${rel}/${entry.name}`;
+      await hashEntry(path.join(abs, entry.name), childRel, out, budget);
     }
     return;
   }
@@ -75,8 +81,16 @@ export async function hashWatchFiles(config: Config): Promise<Map<string, string
   const budget: HashBudget = { count: 0 };
   for (const entry of config.cli.watchFiles) {
     const abs = path.resolve(config.configDir, entry);
-    const rel = toPosix(path.relative(config.configDir, abs)) || '.';
-    await hashEntry(abs, rel, result, budget);
+    if (!isPathInside(config.configDir, abs)) throw new Error(`CLI 监听文件越出项目目录：${entry}`);
+    let resolved: string;
+    try {
+      resolved = await resolveProjectPath(config.configDir, entry);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
+      throw error;
+    }
+    const rel = toPosix(path.relative(config.configDir, resolved)) || '.';
+    await hashEntry(resolved, rel, result, budget);
   }
   return result;
 }
@@ -141,7 +155,7 @@ export async function executeCliCommand(
   options: { sceneName: string; sceneDir: string; runDir: string; index: number; beforeFiles: Map<string, string> },
 ): Promise<{ outcome: CliExecOutcome; afterFiles: Map<string, string> }> {
   const name = safeSegment(action.name ?? `exec-${options.index}`);
-  const cwd = path.resolve(config.configDir, action.cwd ?? config.cli.cwd ?? '.');
+  const cwd = await resolveProjectPath(config.configDir, action.cwd ?? config.cli.cwd ?? '.', 'CLI 工作目录');
   const timeoutMs = action.timeoutMs ?? config.cli.timeoutMs;
   const started = Date.now();
   const artifactAbs = path.join(
@@ -152,12 +166,38 @@ export async function executeCliCommand(
   await ensureDir(path.dirname(artifactAbs));
   const capturedAt = nowIso();
 
-  const child = spawn(action.command, {
-    cwd,
-    env: { ...process.env, ...config.cli.env, ...(action.env ?? {}) },
-    shell: true,
-    windowsHide: true,
-  });
+  const env = Object.fromEntries(Object.entries({
+    ...(config.security.enabled ? {} : process.env),
+    ...config.cli.env,
+    ...(action.env ?? {}),
+  }).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+  let sandbox: SandboxInvocation | undefined;
+  try {
+    sandbox = config.security.enabled
+      ? buildSandboxInvocation(config, action.command, {
+        cwd,
+        env,
+        containerName: `eyeguard-cli-${randomBytes(6).toString('hex')}`,
+      })
+      : undefined;
+  } catch (error) {
+    throw new Error(`CLI 安全执行初始化失败：${redactText((error as Error).message)}`);
+  }
+  const child = sandbox
+    ? spawn(sandbox.command, sandbox.args, {
+      cwd: sandbox.cwd,
+      env: sandbox.env,
+      shell: sandbox.shell,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    : spawn(action.command, {
+      cwd,
+      env,
+      shell: true,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
 
   let stdout = '';
   let stderr = '';
@@ -183,6 +223,7 @@ export async function executeCliCommand(
     child.once('close', (code, signal) => resolve({ code, signal }));
   });
   clearTimeout(timer);
+  if (sandbox) await stopSandbox(sandbox);
 
   const durationMs = Date.now() - started;
   const afterFiles = await hashWatchFiles(config);
@@ -191,7 +232,7 @@ export async function executeCliCommand(
   if (timedOut) error = `命令超时（${timeoutMs}ms），已终止`;
   else if (closed.error) error = `命令启动失败：${closed.error.message}`;
 
-  await writeJson(artifactAbs, {
+  await writeJson(artifactAbs, redactObject({
     schema_version: 'eyeguard.exec/1',
     scene: options.sceneName,
     index: options.index,
@@ -210,25 +251,25 @@ export async function executeCliCommand(
     stderr_truncated: stderrTruncated,
     error: error ?? null,
     captured_at: capturedAt,
-  });
+  }));
 
   return {
     outcome: {
       record: {
         index: options.index,
         name,
-        command: action.command,
-        cwd,
+        command: redactText(action.command),
+        cwd: redactText(cwd),
         exitCode: closed.code,
         ...(closed.signal ? { signal: closed.signal } : {}),
         durationMs,
-        stdoutPreview: truncate(stdout, PREVIEW_CHARS),
-        stderrPreview: truncate(stderr, PREVIEW_CHARS),
+        stdoutPreview: redactText(truncate(stdout, PREVIEW_CHARS)),
+        stderrPreview: redactText(truncate(stderr, PREVIEW_CHARS)),
         stdoutTruncated,
         stderrTruncated,
         changedFiles,
         artifact: relativeTo(options.runDir, artifactAbs),
-        ...(error ? { error } : {}),
+        ...(error ? { error: redactText(error) } : {}),
       },
       stdout,
       stderr,
@@ -241,9 +282,22 @@ export function createCliHelpers(
   config: Config,
   executions: CliExecRecord[],
 ): Record<string, unknown> {
-  const resolve = (input: string): string => path.resolve(config.configDir, input);
+  const resolve = (input: string): string => {
+    const target = path.resolve(config.configDir, input);
+    if (!isPathInside(config.configDir, target)) throw new Error('CLI helper 文件路径越出项目目录');
+    const resolved = realpathSync(target);
+    if (!isPathInside(config.configDir, resolved)) throw new Error('CLI helper 文件解析后越出项目目录');
+    return resolved;
+  };
   return {
-    fileExists: (input: string): boolean => existsSync(resolve(input)),
+    fileExists: (input: string): boolean => {
+      try {
+        resolve(input);
+        return true;
+      } catch {
+        return false;
+      }
+    },
     fileText: (input: string): string | undefined => {
       try {
         return readFileSync(resolve(input), 'utf8').slice(0, 100 * 1024);

@@ -1,6 +1,7 @@
 import path from 'node:path';
 import type { ApiRequestAction, ApiRequestRecord, Config } from '../types.js';
 import { ensureDir, nowIso, relativeTo, safeSegment, truncate, writeJson } from '../util.js';
+import { fingerprintRedactedValue, redactHeaders, redactObject, redactText } from '../security/redact.js';
 
 const MAX_BODY_BYTES = 512 * 1024;
 const PREVIEW_CHARS = 600;
@@ -111,30 +112,31 @@ export async function executeApiRequest(
       headers,
       body,
       signal: AbortSignal.timeout(timeoutMs),
+      redirect: config.security.enabled ? 'error' : 'follow',
     });
   } catch (error) {
     const message = truncate((error as Error).message ?? String(error), 500);
     const latencyMs = Date.now() - started;
-    await writeJson(artifactAbs, {
+    await writeJson(artifactAbs, redactObject({
       schema_version: 'eyeguard.request/1',
       scene: options.sceneName,
       index: options.index,
       name,
-      request: { method: action.method, url },
+      request: { method: action.method, url, body: body ? redactText(body) : undefined },
       error: message,
       latency_ms: latencyMs,
       captured_at: capturedAt,
-    });
+    }));
     return {
       record: {
         index: options.index,
         name,
         method: action.method,
-        url,
+        url: redactText(url),
         ok: false,
         latencyMs,
         artifact: relativeTo(options.runDir, artifactAbs),
-        error: message,
+        error: redactText(message),
       },
       headers: {},
       body: undefined,
@@ -150,29 +152,29 @@ export async function executeApiRequest(
   } catch (error) {
     const message = truncate(`读取响应失败：${(error as Error).message}`, 500);
     const latencyMs = Date.now() - started;
-    await writeJson(artifactAbs, {
+    await writeJson(artifactAbs, redactObject({
       schema_version: 'eyeguard.request/1',
       scene: options.sceneName,
       index: options.index,
       name,
-      request: { method: action.method, url },
-      response: { status: response.status, headers: Object.fromEntries(response.headers.entries()) },
+      request: { method: action.method, url, body: body ? redactText(body) : undefined },
+      response: { status: response.status, headers: redactHeaders(Object.fromEntries(response.headers.entries())) },
       error: message,
       latency_ms: latencyMs,
       captured_at: capturedAt,
-    });
+    }));
     return {
       record: {
         index: options.index,
         name,
         method: action.method,
-        url,
+        url: redactText(url),
         status: response.status,
         ok: false,
         latencyMs,
-        responseHeaders: Object.fromEntries(response.headers.entries()),
+        responseHeaders: redactHeaders(Object.fromEntries(response.headers.entries())),
         artifact: relativeTo(options.runDir, artifactAbs),
-        error: message,
+        error: redactText(message),
       },
       status: response.status,
       headers: Object.fromEntries(response.headers.entries()),
@@ -186,33 +188,36 @@ export async function executeApiRequest(
   const latencyMs = Date.now() - started;
   const responseHeaders = Object.fromEntries(response.headers.entries());
   const parsed = parseBody(raw.text, responseHeaders['content-type'] ?? '');
-  await writeJson(artifactAbs, {
+  const responseFingerprint = fingerprintRedactedValue(parsed);
+  await writeJson(artifactAbs, redactObject({
     schema_version: 'eyeguard.request/1',
     scene: options.sceneName,
     index: options.index,
     name,
-    request: { method: action.method, url },
+    request: { method: action.method, url, body: body ? redactText(body) : undefined },
     response: {
       status: response.status,
       headers: responseHeaders,
       body: parsed,
+      body_hash: responseFingerprint.hash,
+      redacted_hashes: Object.entries(responseFingerprint.paths).map(([path, hash]) => ({ path, hash })),
       text_truncated: raw.truncated,
     },
     latency_ms: latencyMs,
     captured_at: capturedAt,
-  });
+  }));
 
   return {
     record: {
       index: options.index,
       name,
       method: action.method,
-      url,
+      url: redactText(url),
       status: response.status,
       ok: response.ok,
       latencyMs,
-      responseHeaders,
-      bodyPreview: previewBody(parsed),
+      responseHeaders: redactHeaders(responseHeaders),
+      bodyPreview: redactText(previewBody(parsed)),
       artifact: relativeTo(options.runDir, artifactAbs),
     },
     status: response.status,

@@ -1,0 +1,27 @@
+project: security-vulnerable
+type: cli
+
+security:
+  enabled: true
+  mode: enforce
+  fail_closed: true
+  block_severities: [critical, high]
+  review_severities: [medium]
+  required_scanners: [secrets, sast, dependencies, sbom, licenses, container, iac]
+  redact_evidence: true
+  license_policy:
+    allowed: [MIT]
+    denied: [GPL-3.0-only]
+    review: [AGPL-3.0-only]
+    fail_on_unknown: true
+
+scenes:
+  - name: smoke
+    actions:
+      - exec:
+          name: node-version
+          command: node --version
+    checks:
+      - type: deterministic
+        expr: exitCode === 0
+        description: Node 可执行

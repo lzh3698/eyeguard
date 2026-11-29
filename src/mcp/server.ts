@@ -5,6 +5,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import { loadConfig } from '../config/load.js';
 import { runProject } from '../run.js';
+import { runSecurityReview } from '../security/runner.js';
 import { parseBudgetDuration } from '../explore/budget.js';
 import { chaosSafetyError } from '../explore/safety.js';
 import { approveSceneBaseline } from '../baseline/approve.js';
@@ -30,10 +31,10 @@ import {
   readStrategyProfile,
   strategyProfilePath,
 } from '../strategy/strategy.js';
-import type { Config, ExplorerBudgetConfig, RunResult } from '../types.js';
-import { fileExists, truncate } from '../util.js';
+import type { Config, ExplorerBudgetConfig, RunResult, SecurityRunResult } from '../types.js';
+import { ensureDir, fileExists, makeRunId, truncate } from '../util.js';
 
-const VERSION = '0.23.0';
+const VERSION = '0.24.0';
 
 function toolText(payload: unknown): { content: Array<{ type: 'text'; text: string }> } {
   return { content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }] };
@@ -234,6 +235,7 @@ function summarizeRun(result: RunResult, runDir: string): Record<string, unknown
       passed: result.risk.passed,
       reasons: result.risk.reasons,
     },
+    security: result.security ? summarizeSecurity(result.security, runDir) : null,
     joint: result.joint
       ? {
           scenarios: result.joint.scenarios.length,
@@ -597,11 +599,71 @@ function summarizeRun(result: RunResult, runDir: string): Record<string, unknown
       ...(result.artifacts.criticJson
         ? { critic_json: path.join(runDir, 'critic.json') }
         : {}),
+      ...(result.artifacts.securityJson
+        ? {
+          security_json: path.join(runDir, result.artifacts.securityJson),
+          ...(result.artifacts.securitySarif
+            ? { security_sarif: path.join(runDir, result.artifacts.securitySarif) }
+            : {}),
+          ...(result.artifacts.sbomJson ? { sbom_json: path.join(runDir, result.artifacts.sbomJson) } : {}),
+        }
+        : {}),
       ...(result.artifacts.videos
         ? { videos: result.artifacts.videos.map((item) => path.join(runDir, item)) }
         : {}),
     },
     evidence,
+  };
+}
+
+function summarizeSecurity(security: SecurityRunResult, runDir: string): Record<string, unknown> {
+  return {
+    status: security.status,
+    mode: security.mode,
+    verdict_impact: security.verdictImpact,
+    target: security.target ?? null,
+    sandbox: security.sandbox,
+    summary: security.summary,
+    scanners: security.scanners.map((scanner) => ({
+      id: scanner.id,
+      status: scanner.status,
+      required: scanner.required,
+      finding_count: scanner.findingCount,
+      duration_ms: scanner.durationMs,
+      reason: scanner.reason ?? null,
+      tool_version: scanner.toolVersion ?? null,
+    })),
+    findings: security.findings.slice(0, 30).map((item) => ({
+      id: item.id,
+      scanner: item.scanner,
+      rule_id: item.ruleId,
+      title: item.title,
+      severity: item.severity,
+      confidence: item.confidence,
+      status: item.status,
+      fingerprint: item.fingerprint,
+      file: item.file ?? null,
+      line: item.line ?? null,
+      url: item.url ?? null,
+      method: item.method ?? null,
+      cwe: item.cwe,
+      cve: item.cve,
+      evidence: item.evidence ?? null,
+      remediation: item.remediation ?? null,
+    })),
+    findings_truncated: security.findings.length > 30,
+    reasons: security.reasons,
+    artifacts: {
+      json: path.join(runDir, security.artifacts.json),
+      sarif: path.join(runDir, security.artifacts.sarif),
+      ...(security.artifacts.sbom ? { sbom: path.join(runDir, security.artifacts.sbom) } : {}),
+    },
+    limitations: [
+      '扫描通过不代表项目没有漏洞，也不能保证覆盖未知漏洞。',
+      '内置依赖基线不是实时完整漏洞库；完整供应链审计需要 OSV、Trivy 等外部来源。',
+      'SAST 是模式规则，DAST 是有授权边界的有限测试，均不替代人工渗透测试。',
+      'SSRF 回调仅表示探针已发送，必须人工核对目标服务日志。',
+    ],
   };
 }
 
@@ -669,6 +731,36 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
           onProgress: (message) => console.error(`[eyeguard] ${message}`),
         }));
         return toolText(summarizeRun(result, runDir));
+      } catch (error) {
+        return toolError(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    'run_security_review',
+    {
+      title: '运行项目安全审查',
+      description: '独立执行已启用的安全扫描与有授权 DAST，返回发现、扫描错误、门禁影响及 JSON/SARIF/SBOM 路径。扫描通过不保证没有漏洞，不替代完整渗透测试。',
+      inputSchema: {
+        project: z.string().optional().describe('项目名或 eyeguard.yaml 路径；省略则使用 MCP 启动时的配置'),
+        target: z.string().url().optional().describe('DAST 目标；必须满足配置中的授权、主机和同源约束'),
+      },
+    },
+    async ({ project, target }) => {
+      try {
+        const config = await resolveConfig(defaultConfig, project);
+        if (!config.security.enabled) {
+          throw new Error('当前项目未启用安全审查：请在 eyeguard.yaml 中设置 security.enabled: true');
+        }
+        const runDir = path.join(config.configDir, '.eyeguard', 'security-runs', `security-${makeRunId(config.project)}`);
+        await ensureDir(runDir);
+        const security = await serialize(() => runSecurityReview(config, {
+          runDir,
+          target,
+          onProgress: (message) => console.error(`[eyeguard] ${message}`),
+        }));
+        return toolText(summarizeSecurity(security, runDir));
       } catch (error) {
         return toolError(error);
       }

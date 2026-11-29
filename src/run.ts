@@ -1,5 +1,5 @@
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
-import { copyFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type {
   ActionTrace,
@@ -25,6 +25,7 @@ import type {
   SceneConfig,
   SceneResult,
   SceneVisionResult,
+  SecurityRunResult,
   TemporalResult,
   TemporalSample,
   TraversalResult,
@@ -81,6 +82,9 @@ import { runCausal } from './causal/run.js';
 import { runJointScenarios } from './joint/run.js';
 import { renderMarkdown } from './report/markdown.js';
 import { renderHtml } from './report/html.js';
+import { runSecurityReview } from './security/runner.js';
+import { mergeSecurityVerdict } from './security/model.js';
+import { redactObject, redactText } from './security/redact.js';
 import {
   ensureDir,
   fileExists,
@@ -1315,7 +1319,7 @@ export async function runProject(
   const runDir = path.resolve(config.configDir, '.eyeguard', 'runs', runId);
   await ensureDir(runDir);
   const configSnapshotPath = path.join(runDir, 'config.snapshot.yaml');
-  await copyFile(config.configPath, configSnapshotPath);
+  await writeFile(configSnapshotPath, redactText(await readFile(config.configPath, 'utf8')), 'utf8');
 
   const createdAt = nowIso();
   const fatalReasons: string[] = [];
@@ -1374,6 +1378,7 @@ export async function runProject(
   let server: ServerHandle | null = null;
   let browser: Browser | null = null;
   let videoRuntime: VideoRuntime = { enabled: false };
+  let security: SecurityRunResult | undefined;
 
   try {
     if (jointMode) {
@@ -1532,6 +1537,19 @@ export async function runProject(
         }
       }
     }
+    if (config.security.enabled) {
+      options.onProgress?.('开始项目安全审查');
+      try {
+        security = await runSecurityReview(config, {
+          runDir,
+          target: config.type === 'api' ? config.api.baseUrl ?? config.baseUrl : config.baseUrl,
+          onProgress: options.onProgress,
+        });
+        options.onProgress?.(`安全审查：${security.status}（${security.findings.length} 项发现 / ${security.summary.scannerErrors} 项扫描错误）`);
+      } catch (error) {
+        fatalReasons.push(`安全审查执行失败：${truncate((error as Error).message ?? String(error), 1500)}`);
+      }
+    }
   } catch (error) {
     fatalReasons.push(`运行中断：${truncate((error as Error).message ?? String(error), 1500)}`);
   } finally {
@@ -1564,6 +1582,10 @@ export async function runProject(
   if (joint) verdictInputs.push(...joint.scenarios.map((scenario) => scenario.verdict));
   let overallVerdict: Verdict = combineVerdicts(verdictInputs, fatalReasons);
   const gateReasons: string[] = [];
+  if (security) {
+    overallVerdict = mergeSecurityVerdict(overallVerdict, security.verdictImpact);
+    gateReasons.push(...security.reasons.map((reason) => `[安全] ${reason}`));
+  }
   if (!coverage.passed) {
     const parts: string[] = [];
     if (coverage.missingScenes.length > 0) parts.push(`缺少场景：${coverage.missingScenes.join('、')}`);
@@ -1893,6 +1915,16 @@ export async function runProject(
         jointExtractionFailures: joint.extractionFailures,
       }
       : {}),
+    ...(security
+      ? {
+        securityFindings: security.findings.length,
+        securityBlocking: security.findings.filter(
+          (item) => item.status === 'open' && config.security.blockSeverities.includes(item.severity),
+        ).length,
+        securityScannerErrors: security.summary.scannerErrors,
+        securityAccepted: security.summary.accepted,
+      }
+      : {}),
   };
 
   const reasons: string[] = [...fatalReasons, ...gateReasons];
@@ -1944,6 +1976,7 @@ export async function runProject(
     causal,
     adapterDiff,
     joint,
+    security,
     environment: {
       node: process.version,
       platform: `${process.platform}-${process.arch}`,
@@ -1964,6 +1997,13 @@ export async function runProject(
       ...(causal ? { causalJson: 'causal.json' } : {}),
       ...(adapterDiff ? { adapterDiffJson: 'adapter-diffs.json' } : {}),
       ...(joint ? { jointJson: 'joint.json' } : {}),
+      ...(security
+        ? {
+          securityJson: security.artifacts.json,
+          securitySarif: security.artifacts.sarif,
+          ...(security.artifacts.sbom ? { sbomJson: security.artifacts.sbom } : {}),
+        }
+        : {}),
       ...(explore?.strategy ? { strategyJson: 'explore/strategy.json' } : {}),
       ...(sceneResults.some((scene) => scene.recording?.video) || explore?.recording?.video
         ? {

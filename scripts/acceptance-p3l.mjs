@@ -615,6 +615,30 @@ async function scenarioDirectContracts() {
     return JSON.stringify(report.summary.byKind);
   });
 
+  await withCheck('旧 API 证据缺少变更指纹不产生升级误报', async () => {
+    const { report } = await directCase('api-legacy-fingerprints', {
+      beforeFiles: {
+        'requests/plain.json': { response: { status: 200, body: { value: 1 } } },
+        'requests/redacted.json': { response: { status: 200, body: { access_token: '[REDACTED]' } } },
+      },
+      afterFiles: {
+        'requests/plain.json': { response: { status: 200, body: { value: 1 }, body_hash: 'plain-body-hash', redacted_hashes: [] } },
+        'requests/redacted.json': {
+          response: {
+            status: 200,
+            body: { access_token: '[REDACTED]' },
+            body_hash: 'redacted-body-hash',
+            redacted_hashes: [{ path: '$.access_token', hash: 'secret-value-hash' }],
+          },
+        },
+      },
+    });
+    assert.equal(report.summary.total, 2);
+    assert.equal(report.summary.same, 2);
+    assert.equal(report.summary.changed, 0);
+    return 'legacy → fingerprinted / same=2 changed=0';
+  });
+
   await withCheck('Embedded 空响应与空错误证据契约', async () => {
     const beforeFiles = {
       'embedded/error.json': { sent: '{"cmd":"read"}', response: null, expectation: { ok: true }, status: 'error', error: null },
@@ -1018,7 +1042,7 @@ async function scenarioMcp(apiRuns) {
     await withTimeout(client.connect(transport), 30000, 'MCP 连接');
     const tools = await client.listTools();
     record('MCP 工具清单未扩张', tools.tools.map((tool) => tool.name).sort().join(',') ===
-      'approve_baseline,approve_perf_baseline,baseline_impact,get_report,get_strategy,get_trend,list_adapters,list_baselines,list_bug_history,list_causal_hypotheses,list_projects,run_check,run_explore',
+      'approve_baseline,approve_perf_baseline,baseline_impact,get_report,get_strategy,get_trend,list_adapters,list_baselines,list_bug_history,list_causal_hypotheses,list_projects,run_check,run_explore,run_security_review',
     tools.tools.map((tool) => tool.name).sort().join(','));
 
     const response = await client.callTool({ name: 'get_report', arguments: { run_id: apiRuns.second.runId } });

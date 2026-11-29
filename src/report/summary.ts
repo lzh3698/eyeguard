@@ -59,6 +59,19 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
   if (result.summary.libraryRuns > 0) {
     lines.push(`库运行：${result.summary.libraryRuns} 次（失败 ${result.summary.libraryFailures}）`);
   }
+  if (result.security) {
+    const security = result.security;
+    lines.push(
+      `安全：${security.status} · 门禁 ${security.verdictImpact} · 发现 ${security.summary.open} 开放 / ${security.summary.accepted} 已接受 / ${security.summary.falsePositive} 误报 · 扫描错误 ${security.summary.scannerErrors} · 必需缺失 ${security.summary.requiredMissing}`,
+    );
+    lines.push(
+      `安全严重度：critical ${security.summary.critical} / high ${security.summary.high} / medium ${security.summary.medium} / low ${security.summary.low} / info ${security.summary.info}`,
+    );
+    lines.push('安全边界：扫描通过不代表没有漏洞；内置依赖基线、SAST 与有限 DAST 均不替代完整人工审计。');
+    if (result.artifacts.securityJson) lines.push(`安全产物：${path.join(runDir, result.artifacts.securityJson)}`);
+    if (result.artifacts.securitySarif) lines.push(`安全 SARIF：${path.join(runDir, result.artifacts.securitySarif)}`);
+    if (result.artifacts.sbomJson) lines.push(`SBOM：${path.join(runDir, result.artifacts.sbomJson)}`);
+  }
   if (result.summary.perfLoads > 0) {
     const p95 = result.summary.perfP95Ms === undefined ? '-' : `${result.summary.perfP95Ms}ms`;
     const baselineNotes: string[] = [];

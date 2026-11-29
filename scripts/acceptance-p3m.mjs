@@ -252,7 +252,7 @@ async function scenarioCliAndValidation() {
     const init = await runCli(['init', '--dir', path.join(tempDir, 'init')], 30000);
     assert.equal(version.status, 0);
     assert.equal(version.stdout.trim(), packageJson.version);
-    assert.equal(packageJson.version, '0.23.0');
+    assert.equal(packageJson.version, '0.24.0');
     assert.match(help.output, /--runs/);
     assert.match(help.output, /--duration/);
     assert.match(help.output, /--stop-on/);

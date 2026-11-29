@@ -42,6 +42,194 @@ export type CheckStatus =
   | 'not_applicable';
 
 export type IssueSeverity = 'low' | 'medium' | 'high';
+export type SecuritySeverity = 'critical' | 'high' | 'medium' | 'low' | 'info';
+export type SecurityMode = 'audit' | 'enforce';
+export type SecurityScannerId =
+  | 'secrets'
+  | 'sast'
+  | 'dependencies'
+  | 'sbom'
+  | 'licenses'
+  | 'container'
+  | 'iac'
+  | 'dast'
+  | 'fuzz'
+  | 'external';
+export type SecurityFindingStatus = 'open' | 'accepted' | 'false_positive' | 'fixed';
+
+export interface SecurityFinding {
+  id: string;
+  scanner: SecurityScannerId | string;
+  ruleId: string;
+  title: string;
+  description: string;
+  severity: SecuritySeverity;
+  confidence: number;
+  status: SecurityFindingStatus;
+  fingerprint: string;
+  cwe?: string[];
+  cve?: string[];
+  file?: string;
+  line?: number;
+  url?: string;
+  method?: string;
+  evidence?: string;
+  remediation?: string;
+  firstSeenAt?: string;
+  lastSeenAt?: string;
+}
+
+export interface SecurityException {
+  fingerprint: string;
+  reason: string;
+  approvedBy: string;
+  expiresAt: string;
+  allowCritical?: boolean;
+}
+
+export interface ExternalSecurityScannerConfig {
+  name: string;
+  enabled: boolean;
+  required: boolean;
+  image: string;
+  command: string[];
+  format: 'sarif' | 'semgrep' | 'trivy' | 'osv' | 'gitleaks' | 'text';
+  network?: 'none' | 'bridge' | 'host';
+  timeoutMs?: number;
+}
+
+export interface SecuritySandboxConfig {
+  mode: 'docker' | 'podman' | 'host';
+  image: string;
+  allowHostExecution: boolean;
+  network: 'none' | 'bridge' | 'host';
+  memoryMb: number;
+  cpus: number;
+  pidsLimit: number;
+  user: string;
+}
+
+export interface SecurityAuthorizationConfig {
+  enabled: boolean;
+  reference?: string;
+  allowedHosts: string[];
+  allowProduction: boolean;
+  maxRequests: number;
+  ratePerSecond: number;
+}
+
+export interface SecurityIdentityConfig {
+  name: string;
+  headers: Record<string, string>;
+  cookies: Record<string, string>;
+}
+
+export interface SecurityObjectConfig {
+  name: string;
+  path: string;
+  ownerIdentity: string;
+  otherIdentity: string;
+  ownerId: string;
+  otherId: string;
+}
+
+export interface SecurityFuzzConfig {
+  enabled: boolean;
+  method: string;
+  path: string;
+  seedBody?: unknown;
+  maxRequests: number;
+  timeoutMs: number;
+}
+
+export interface SecurityLicensePolicy {
+  allowed: string[];
+  denied: string[];
+  review: string[];
+  failOnUnknown: boolean;
+}
+
+export interface SecurityUploadConfig {
+  enabled: boolean;
+  path: string;
+  field: string;
+  filename: string;
+  allowedContentTypes: string[];
+}
+
+export interface SecurityDastConfig {
+  enabled: boolean;
+  active: boolean;
+  timeoutMs: number;
+  identities: SecurityIdentityConfig[];
+  protectedPaths: string[];
+  objects: SecurityObjectConfig[];
+  ssrfCallbackUrl?: string;
+  upload: SecurityUploadConfig;
+  fuzz: SecurityFuzzConfig;
+}
+
+export interface SecurityConfig {
+  enabled: boolean;
+  mode: SecurityMode;
+  failClosed: boolean;
+  blockSeverities: SecuritySeverity[];
+  reviewSeverities: SecuritySeverity[];
+  requiredScanners: SecurityScannerId[];
+  exceptionsPath: string;
+  sandbox: SecuritySandboxConfig;
+  authorization: SecurityAuthorizationConfig;
+  redactEvidence: boolean;
+  licensePolicy: SecurityLicensePolicy;
+  externalScanners: ExternalSecurityScannerConfig[];
+  dast: SecurityDastConfig;
+}
+
+export interface SecurityScannerResult {
+  id: string;
+  status: 'pass' | 'findings' | 'error' | 'skipped';
+  required: boolean;
+  findingCount: number;
+  durationMs: number;
+  reason?: string;
+  toolVersion?: string;
+}
+export interface SecurityRunResult {
+  schemaVersion: string;
+  status: 'checked' | 'error' | 'disabled';
+  mode: SecurityMode;
+  startedAt: string;
+  finishedAt: string;
+  durationMs: number;
+  target?: string;
+  sandbox: {
+    mode: SecuritySandboxConfig['mode'];
+    available: boolean;
+    reason?: string;
+  };
+  scanners: SecurityScannerResult[];
+  findings: SecurityFinding[];
+  summary: {
+    critical: number;
+    high: number;
+    medium: number;
+    low: number;
+    info: number;
+    open: number;
+    accepted: number;
+    falsePositive: number;
+    scannerErrors: number;
+    requiredMissing: number;
+  };
+  verdictImpact: 'none' | 'needs_review' | 'blocked';
+  reasons: string[];
+  artifacts: {
+    json: string;
+    sarif: string;
+    sbom?: string;
+  };
+}
+
 
 export type VisionVerdict = 'pass' | 'fail' | 'unknown';
 
@@ -1189,6 +1377,7 @@ export interface Config {
   perf: PerfConfig;
   embedded: EmbeddedConfig;
   desktop: DesktopConfig;
+  security: SecurityConfig;
   gate: GateConfig;
   vision: VisionConfig;
   critic: CriticConfig;
@@ -1819,6 +2008,10 @@ export interface RunSummary {
   jointFailures?: number;
   jointExtracted?: number;
   jointExtractionFailures?: number;
+  securityFindings?: number;
+  securityBlocking?: number;
+  securityScannerErrors?: number;
+  securityAccepted?: number;
 }
 
 export interface RunEnvironment {
@@ -1847,6 +2040,9 @@ export interface RunArtifacts {
   bugsDir?: string;
   chaosTracesJson?: string;
   criticJson?: string;
+  securityJson?: string;
+  securitySarif?: string;
+  sbomJson?: string;
   videos?: string[];
   probes?: string[];
   traversals?: string[];
@@ -1879,6 +2075,7 @@ export interface RunResult {
   causal?: CausalResult;
   adapterDiff?: AdapterDiffReport;
   joint?: JointRunResult;
+  security?: SecurityRunResult;
   environment: RunEnvironment;
   artifacts: RunArtifacts;
 }
