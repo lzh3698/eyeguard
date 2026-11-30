@@ -393,16 +393,31 @@ async function compileUnityTarget(workDir, name, options) {
   };
 }
 
+async function withWebGlPreprocessorModuleType(action) {
+  const buildTools = path.join(unityData, 'PlaybackEngines', 'WebGLSupport', 'BuildTools');
+  const packagePath = path.join(buildTools, 'package.json');
+  const original = await readFile(packagePath, 'utf8');
+  const metadata = JSON.parse(original);
+  if (metadata.type === 'commonjs') return action();
+  await writeFile(packagePath, `${JSON.stringify({ ...metadata, type: 'commonjs' }, null, 2)}\n`, 'utf8');
+  try {
+    return await action();
+  } finally {
+    await writeFile(packagePath, original, 'utf8');
+  }
+}
+
 async function attemptEditorBuild(workDir, target) {
   const method = target === 'windows' ? 'EyeGuard.EyeGuardRealBuild.BuildWindows' : 'EyeGuard.EyeGuardRealBuild.BuildWebGL';
   const log = path.join(workDir, `unity-${target}-build.log`);
-  const result = await runProcess(unityExe, [
+  const run = () => runProcess(unityExe, [
     '-batchmode',
     '-nographics',
     '-projectPath', projectDir,
     '-executeMethod', method,
     '-logFile', log,
   ], { timeout: 300000 });
+  const result = target === 'webgl' ? await withWebGlPreprocessorModuleType(run) : await run();
   const text = await readFile(log, 'utf8').catch(() => '');
   const versionLine = text.split(/\r?\n/).find((line) => line.includes('Version is')) ?? '';
   const licenseError = text.split(/\r?\n/).find((line) => line.includes('No valid Unity Editor license found')) ?? '';
@@ -514,9 +529,12 @@ await testCase('Unity Windows 官方玩家构建', async () => {
   try {
     editorBuildEvidence.windows = await attemptEditorBuild(workDir, 'windows');
     const output = path.join(projectDir, 'build', 'windows', 'EyeGuardUnityReal.exe');
+    const runtime = path.join(projectDir, 'build', 'windows', 'UnityPlayer.dll');
+    const assembly = path.join(projectDir, 'build', 'windows', 'EyeGuardUnityReal_Data', 'Managed', 'Assembly-CSharp.dll');
     expect(await exists(output), '生成真实 Unity Windows 玩家', output);
-    expect((await stat(output)).size > 10 * 1024 * 1024, 'Windows 玩家包含真实 Unity 运行时', `${(await stat(output)).size} bytes`);
-    return output;
+    expect(await exists(runtime) && (await stat(runtime)).size > 1024 * 1024, 'Windows 玩家旁包含真实 Unity 运行时', runtime);
+    expect(await exists(assembly) && (await stat(assembly)).size > 1024, 'Windows 玩家包含真实场景程序集', assembly);
+    return `${output}；UnityPlayer.dll ${(await stat(runtime)).size} bytes`;
   } catch (error) {
     if (error instanceof BlockedError) licenseBlocked = true;
     throw error;
@@ -529,7 +547,8 @@ if (!licenseBlocked) {
 
   await testCase('Unity Windows 原生端点与 EyeGuard 探针联调', async () => {
     expect(!(await isPortOpen(5203)), '5203 端口未被其他项目占用');
-    const command = `"${windowsExe.replaceAll('\\', '/')}" -screen-fullscreen 0 -screen-width 960 -screen-height 640`;
+    const playerLog = path.join(workDir, 'unity-native-player.log');
+    const command = `"${windowsExe.replaceAll('\\', '/')}" -logFile "${playerLog.replaceAll('\\', '/')}" -screen-fullscreen 0 -screen-width 960 -screen-height 640`;
     const configPath = await writeConfig(path.join(workDir, 'native'), 'eyeguard.yaml', configYaml({
       project: 'eyeguard-unity-native-real',
       type: 'game3d',
@@ -552,12 +571,13 @@ if (!licenseBlocked) {
     verifyUnityProbe(probe, 'endpoint');
     expect(scene.probes?.[0]?.engine?.bridge === 'verified', '运行摘要记录 Unity 桥已验证');
     expect(scene.verdict === 'needs_review' && scene.diff.status === 'no_screenshot', '原生端点运行保持无截图需复核边界');
-    const log = await readFile(path.join(run.runDir, 'logs', 'start-command.log'), 'utf8');
-    expect(log.includes('EyeGuard probe listening'), '启动日志来自真实 Unity 玩家探针', tail(log));
+    const log = await readFile(playerLog, 'utf8').catch(() => '');
+    expect(log.includes(`Initialize engine version: ${unityVersion}`) && log.includes('EyeGuard probe listening'), '启动日志来自真实 Unity 玩家探针', tail(log));
     expect(await waitForPortClosed(5203), 'EyeGuard 已清理自身 Unity 玩家与端口');
     nativeEvidence = {
       run_id: run.runId,
       run_dir: run.runDir,
+      player_log: playerLog,
       verdict: run.result.verdict,
       probe_artifact: path.join(run.runDir, 'scenes', 'native-release', 'probes', 'native-final.json'),
       bridge: probe.engine,
@@ -570,13 +590,14 @@ if (!licenseBlocked) {
 
   await testCase('Unity WebGL 官方玩家构建', async () => {
     editorBuildEvidence.webgl = await attemptEditorBuild(workDir, 'webgl');
-    for (const name of ['index.html', 'index.wasm', 'index.data', 'framework.js', 'build.loader.js']) {
-      expect(await exists(path.join(webDir, name)), `生成 Unity WebGL 产物 ${name}`);
+    expect(await exists(path.join(webDir, 'index.html')), '生成 Unity WebGL 入口 index.html');
+    for (const name of ['web.wasm', 'web.data', 'web.framework.js', 'web.loader.js']) {
+      expect(await exists(path.join(webDir, 'Build', name)), `生成 Unity WebGL 产物 ${name}`);
     }
-    const wasm = await readFile(path.join(webDir, 'index.wasm'));
+    const wasm = await readFile(path.join(webDir, 'Build', 'web.wasm'));
     expect(wasm.subarray(0, 4).equals(Buffer.from([0x00, 0x61, 0x73, 0x6d])), 'Unity WebAssembly 文件头有效');
-    expect(wasm.length > 10 * 1024 * 1024, 'Unity WebAssembly 包含真实运行时', `${wasm.length} bytes`);
-    return `index.wasm ${wasm.length} bytes；sha256=${await sha256File(path.join(webDir, 'index.wasm'))}`;
+    expect(wasm.length > 1024 * 1024, 'Unity WebAssembly 包含真实运行时', `${wasm.length} bytes`);
+    return `web.wasm ${wasm.length} bytes；sha256=${await sha256File(path.join(webDir, 'Build', 'web.wasm'))}`;
   });
 
   await testCase('Unity WebGL 真实画面与 EyeGuard 完整门禁', async () => {

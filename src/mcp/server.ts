@@ -1,6 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { readdir } from 'node:fs/promises';
+import { readdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { loadConfig } from '../config/load.js';
@@ -32,7 +32,7 @@ import {
   strategyProfilePath,
 } from '../strategy/strategy.js';
 import type { Config, ExplorerBudgetConfig, RunResult, SecurityRunResult } from '../types.js';
-import { ensureDir, fileExists, makeRunId, truncate } from '../util.js';
+import { createRunDirectory, fileExists, resolveProjectPath, truncate } from '../util.js';
 
 const VERSION = '0.24.0';
 
@@ -667,17 +667,55 @@ function summarizeSecurity(security: SecurityRunResult, runDir: string): Record<
   };
 }
 
-async function resolveConfig(defaultConfig: Config, project?: string): Promise<Config> {
+async function resolveConfig(defaultConfig: Config, project: string | undefined, trustedRoots: string[]): Promise<Config> {
   if (!project || project === defaultConfig.project) return defaultConfig;
   const hasPathHint = /[\\/]/.test(project) || /\.ya?ml$/i.test(project);
-  if (hasPathHint) {
-    return loadConfig(path.resolve(process.cwd(), project));
+  if (hasPathHint && !/\.ya?ml$/i.test(project)) {
+    throw new Error('MCP 项目参数必须指向 eyeguard.yaml 或 .yml 配置文件');
   }
-  const nested = path.resolve(process.cwd(), project, 'eyeguard.yaml');
-  if (await fileExists(nested)) return loadConfig(nested);
+  const relativeInput = hasPathHint ? project : path.join(project, 'eyeguard.yaml');
+  for (const root of trustedRoots) {
+    let configPath: string;
+    try {
+      configPath = await resolveProjectPath(root, relativeInput, 'MCP 项目配置');
+    } catch {
+      continue;
+    }
+    if (await fileExists(configPath)) return loadConfig(configPath);
+  }
   throw new Error(
-    `找不到项目「${project}」：请传 eyeguard.yaml 路径，或当前配置中的项目名「${defaultConfig.project}」`,
+    `找不到可信配置目录内的项目「${project}」：默认只允许 MCP 启动配置所在目录，额外目录须通过 --mcp-config-root 显式授权`,
   );
+}
+
+function assertMcpSecurityExecution(config: Config): void {
+  const sandbox = config.security.sandbox;
+  if (sandbox.mode === 'host' || sandbox.allowHostExecution) {
+    throw new Error('MCP 安全审查禁止宿主机执行；请使用 docker/podman 且 allow_host_execution=false');
+  }
+  if (sandbox.network === 'host') throw new Error('MCP 安全审查禁止 host 网络');
+  if (!/^[1-9]\d*(?::[1-9]\d*)?$/.test(sandbox.user)) {
+    throw new Error('MCP 安全审查禁止 root 用户；请配置非 root 的数字 UID 或 UID:GID');
+  }
+  if (!/@sha256:[a-f0-9]{64}$/i.test(sandbox.image)) {
+    throw new Error('MCP 安全审查要求 security.sandbox.image 固定 sha256 digest');
+  }
+  for (const scanner of config.security.externalScanners) {
+    if (!scanner.enabled) continue;
+    if (scanner.network === 'host') throw new Error(`MCP 安全审查禁止外部扫描器 ${scanner.name} 使用 host 网络`);
+    if (!/@sha256:[a-f0-9]{64}$/i.test(scanner.image)) {
+      throw new Error(`MCP 安全审查要求外部扫描器 ${scanner.name} 的镜像固定 sha256 digest`);
+    }
+  }
+}
+
+async function canonicalConfigRoots(defaultConfig: Config, additionalRoots: string[]): Promise<string[]> {
+  const roots: string[] = [];
+  for (const root of [defaultConfig.configDir, ...additionalRoots]) {
+    const resolved = await realpath(path.resolve(root));
+    if (!roots.includes(resolved)) roots.push(resolved);
+  }
+  return roots;
 }
 
 async function latestRunForScene(config: Config, scene: string): Promise<string> {
@@ -702,8 +740,9 @@ async function latestRunForScene(config: Config, scene: string): Promise<string>
   return latest.runId;
 }
 
-export async function startMcpServer(options: { configPath: string }): Promise<void> {
+export async function startMcpServer(options: { configPath: string; allowedConfigRoots?: string[] }): Promise<void> {
   const defaultConfig = await loadConfig(options.configPath);
+  const trustedRoots = await canonicalConfigRoots(defaultConfig, options.allowedConfigRoots ?? []);
   const server = new McpServer({ name: 'eyeguard', version: VERSION });
 
   let queue: Promise<unknown> = Promise.resolve();
@@ -719,13 +758,14 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
       title: '运行预设场景检查',
       description: '运行 EyeGuard 预设场景，返回三态结论、阻断原因、问题摘要、探针与游历计数（2D 网格 / 3D 导航网格）和报告路径。不返回完整日志。',
       inputSchema: {
-        project: z.string().optional().describe('项目名或 eyeguard.yaml 路径；省略则使用 MCP 启动时的配置'),
+        project: z.string().optional().describe('项目名或可信配置目录内的 eyeguard.yaml 路径；省略则使用 MCP 启动时的配置'),
         scene: z.string().optional().describe('只运行指定场景'),
       },
     },
     async ({ project, scene }) => {
       try {
-        const config = await resolveConfig(defaultConfig, project);
+        const config = await resolveConfig(defaultConfig, project, trustedRoots);
+        if (config.security.enabled) assertMcpSecurityExecution(config);
         const { result, runDir } = await serialize(() => runProject(config, {
           sceneName: scene,
           onProgress: (message) => console.error(`[eyeguard] ${message}`),
@@ -743,18 +783,18 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
       title: '运行项目安全审查',
       description: '独立执行已启用的安全扫描与有授权 DAST，返回发现、扫描错误、门禁影响及 JSON/SARIF/SBOM 路径。扫描通过不保证没有漏洞，不替代完整渗透测试。',
       inputSchema: {
-        project: z.string().optional().describe('项目名或 eyeguard.yaml 路径；省略则使用 MCP 启动时的配置'),
+        project: z.string().optional().describe('项目名或可信配置目录内的 eyeguard.yaml 路径；省略则使用 MCP 启动时的配置'),
         target: z.string().url().optional().describe('DAST 目标；必须满足配置中的授权、主机和同源约束'),
       },
     },
     async ({ project, target }) => {
       try {
-        const config = await resolveConfig(defaultConfig, project);
+        const config = await resolveConfig(defaultConfig, project, trustedRoots);
         if (!config.security.enabled) {
           throw new Error('当前项目未启用安全审查：请在 eyeguard.yaml 中设置 security.enabled: true');
         }
-        const runDir = path.join(config.configDir, '.eyeguard', 'security-runs', `security-${makeRunId(config.project)}`);
-        await ensureDir(runDir);
+        assertMcpSecurityExecution(config);
+        const { dir: runDir } = await createRunDirectory(config.configDir, path.join('.eyeguard', 'security-runs'), `security-${config.project}`);
         const security = await serialize(() => runSecurityReview(config, {
           runDir,
           target,
@@ -773,7 +813,7 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
       title: '运行 AI 自主探索',
       description: '以状态机策略自主探索 Web 页面或桌面应用（桌面暂不支持混沌探索），返回状态图规模、探索发现、可复现 bug 单和证据路径。需要在 eyeguard.yaml 中启用 explorer。',
       inputSchema: {
-        project: z.string().optional().describe('项目名或 eyeguard.yaml 路径；省略则使用 MCP 启动时的配置'),
+        project: z.string().optional().describe('项目名或可信配置目录内的 eyeguard.yaml 路径；省略则使用 MCP 启动时的配置'),
         budget: z.string().optional().describe('探索时长预算，如 10m / 90s；省略则用配置值'),
         max_steps: z.number().int().min(1).max(1000).optional().describe('最多探索步数；省略则用配置值'),
         chaos: z.boolean().optional().describe('开启混沌探索；省略则读取 explorer.chaos.enabled；传 false 强制关闭'),
@@ -781,7 +821,8 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
     },
     async ({ project, budget, max_steps, chaos }) => {
       try {
-        const config = await resolveConfig(defaultConfig, project);
+        const config = await resolveConfig(defaultConfig, project, trustedRoots);
+        if (config.security.enabled) assertMcpSecurityExecution(config);
         if (!config.explorer.enabled) {
           throw new Error('当前项目未启用自主探索：请在 eyeguard.yaml 中设置 explorer.enabled: true 并配置 provider');
         }
@@ -833,12 +874,12 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
       title: '查看 Bug 历史索引',
       description: '读取跨运行 Bug 历史索引，返回当前项目的新增、复发、开放、未再出现条目及首见/最近出现运行与证据链。未再出现不等同于已修复。',
       inputSchema: {
-        project: z.string().optional().describe('项目名或 eyeguard.yaml 路径；省略则使用 MCP 启动时的配置'),
+        project: z.string().optional().describe('项目名或可信配置目录内的 eyeguard.yaml 路径；省略则使用 MCP 启动时的配置'),
       },
     },
     async ({ project }) => {
       try {
-        const config = await resolveConfig(defaultConfig, project);
+        const config = await resolveConfig(defaultConfig, project, trustedRoots);
         const file = bugHistoryPath(config);
         const { history, exists, warning } = await readBugHistory(file);
         const scope = history.scopes.find(
@@ -970,7 +1011,7 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
     },
     async ({ project }) => {
       try {
-        const config = await resolveConfig(defaultConfig, project);
+        const config = await resolveConfig(defaultConfig, project, trustedRoots);
         const profilePath = strategyProfilePath(config);
         const local = await readStrategyProfile(profilePath);
         const { profiles, warnings } = await loadStrategyProfiles(config);
@@ -1045,7 +1086,7 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
     },
     async ({ scene, run_id, project, force, dry_run }) => {
       try {
-        const config = await resolveConfig(defaultConfig, project);
+        const config = await resolveConfig(defaultConfig, project, trustedRoots);
         const resolvedRunId = run_id ?? await latestRunForScene(config, scene);
         if (dry_run) {
           const impact = await analyzeBaselineImpact({ config, runId: resolvedRunId, scene, force });
@@ -1089,7 +1130,7 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
     },
     async ({ scene, load, run_id, project, force }) => {
       try {
-        const config = await resolveConfig(defaultConfig, project);
+        const config = await resolveConfig(defaultConfig, project, trustedRoots);
         const resolvedRunId = run_id ?? await latestRunForScene(config, scene);
         const approved = await approvePerfBaseline({ config, runId: resolvedRunId, scene, load, force });
         return toolText({
@@ -1120,13 +1161,13 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
       title: '查看运行趋势',
       description: '只读聚合最近 N 次运行的结论、问题、差异、性能、Bug、因果成本与场景热点，给出较上次变化与治理提示。不写入产物，不改变三态结论。',
       inputSchema: {
-        project: z.string().optional().describe('项目名或 eyeguard.yaml 路径；省略则使用 MCP 启动时的配置'),
+        project: z.string().optional().describe('项目名或可信配置目录内的 eyeguard.yaml 路径；省略则使用 MCP 启动时的配置'),
         limit: z.number().int().min(1).max(100).optional().describe('分析最近多少次运行，默认 10，最大 100'),
       },
     },
     async ({ project, limit }) => {
       try {
-        const config = await resolveConfig(defaultConfig, project);
+        const config = await resolveConfig(defaultConfig, project, trustedRoots);
         const report = await buildTrend(config, { limit: limit ?? 10 });
         return toolText({
           schema: report.schema,
@@ -1247,7 +1288,7 @@ export async function startMcpServer(options: { configPath: string }): Promise<v
     },
     async ({ scene, run_id, project, force }) => {
       try {
-        const config = await resolveConfig(defaultConfig, project);
+        const config = await resolveConfig(defaultConfig, project, trustedRoots);
         const resolvedRunId = run_id ?? await latestRunForScene(config, scene);
         const impact = await analyzeBaselineImpact({ config, runId: resolvedRunId, scene, force });
         return toolText({

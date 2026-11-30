@@ -52,6 +52,7 @@ export function securityFindingsToSarif(findings: SecurityFinding[]): Record<str
         fingerprint: finding.fingerprint,
         url: finding.url,
         method: finding.method,
+        package: finding.package,
         evidence: finding.evidence,
       },
     };

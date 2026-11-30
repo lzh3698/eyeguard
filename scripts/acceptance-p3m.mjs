@@ -626,8 +626,8 @@ async function scenarioReportSecurity() {
       const configPath = path.join(projectDir, 'eyeguard.yaml');
       await writeFile(configPath, stringify(configFor('p3m-root-junction', externalBase, [apiScene('stable', '/stable')])), 'utf8');
       const config = await loadConfig(configPath);
-      await assert.rejects(runSoak(config, { maxRuns: 1 }), /越出项目目录/);
-      await assert.rejects(loadSoakReport(projectDir, 'any'), /越出项目目录/);
+      await assert.rejects(runSoak(config, { maxRuns: 1 }), /越出项目目录|符号链接/);
+      await assert.rejects(loadSoakReport(projectDir, 'any'), /越出项目目录|符号链接/);
       assert.deepEqual(await readdir(outside), []);
     } finally {
       await unlink(linkedRoot);
@@ -642,7 +642,7 @@ async function scenarioReportSecurity() {
       const configPath = path.join(parentProjectDir, 'eyeguard.yaml');
       await writeFile(configPath, stringify(configFor('p3m-parent-junction', externalBase, [apiScene('stable', '/stable')])), 'utf8');
       const config = await loadConfig(configPath);
-      await assert.rejects(runSoak(config, { maxRuns: 1 }), /越出项目目录/);
+      await assert.rejects(runSoak(config, { maxRuns: 1 }), /越出项目目录|符号链接/);
       assert.deepEqual(await readdir(parentOutside), []);
     } finally {
       await unlink(linkedState);

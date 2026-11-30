@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { access, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { access, lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 export async function fileExists(filePath: string): Promise<boolean> {
@@ -14,6 +14,47 @@ export async function fileExists(filePath: string): Promise<boolean> {
 
 export async function ensureDir(dir: string): Promise<void> {
   await mkdir(dir, { recursive: true });
+}
+
+export async function ensureSafeDir(root: string, target: string): Promise<string> {
+  const canonicalRoot = await realpath(path.resolve(root));
+  const resolvedTarget = path.resolve(canonicalRoot, target);
+  if (!isPathInside(canonicalRoot, resolvedTarget)) throw new Error('目录路径越出可信根目录');
+  const relative = path.relative(canonicalRoot, resolvedTarget);
+  let current = canonicalRoot;
+  if (relative === '') return current;
+  for (const segment of relative.split(path.sep)) {
+    current = path.join(current, segment);
+    let info;
+    try {
+      info = await lstat(current);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      await mkdir(current);
+      info = await lstat(current);
+    }
+    if (info.isSymbolicLink() || !info.isDirectory()) throw new Error(`目录路径包含符号链接或非目录：${current}`);
+  }
+  return current;
+}
+
+export async function createRunDirectory(
+  root: string,
+  parentRelativePath: string,
+  namePrefix: string,
+): Promise<{ id: string; dir: string }> {
+  const parent = await ensureSafeDir(root, parentRelativePath);
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const id = makeRunId(namePrefix);
+    const dir = path.join(parent, id);
+    try {
+      await mkdir(dir);
+      return { id, dir };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+  }
+  throw new Error('无法分配唯一运行目录');
 }
 
 export async function readJson<T>(filePath: string): Promise<T> {
@@ -75,7 +116,7 @@ export function makeRunId(project: string): string {
   const d = new Date();
   const pad = (n: number): string => String(n).padStart(2, '0');
   const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
-  const suffix = randomBytes(2).toString('hex');
+  const suffix = randomBytes(16).toString('hex');
   return `${safeSegment(project)}-${stamp}-${suffix}`;
 }
 

@@ -1,0 +1,15 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Intentional non-production secrets in security regression fixtures"
+regexes = [
+  '''AKIAQ7W2E9R4T6Y8U3I1''',
+  '''sk-abcdefghijklmnopqrstuvwx''',
+]
+
+[[allowlists]]
+description = "Deliberately vulnerable security demo fixture"
+paths = [
+  '''^examples/security-demo/vulnerable/''',
+]

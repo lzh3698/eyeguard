@@ -2,7 +2,7 @@
 import { Command } from 'commander';
 import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { CONFIG_TEMPLATE, ConfigError, loadConfig } from '../config/load.js';
+import { configTemplateForProfile, ConfigError, loadConfig } from '../config/load.js';
 import { runProject } from '../run.js';
 import { runSecurityReview } from '../security/runner.js';
 import { approveSceneBaseline } from '../baseline/approve.js';
@@ -44,8 +44,8 @@ import {
   readStrategyProfile,
   strategyProfilePath,
 } from '../strategy/strategy.js';
-import type { AdapterDiffReport, ExplorerBudgetConfig, RunResult, StrategyMigration } from '../types.js';
-import { ensureDir, fileExists, makeRunId, readJson } from '../util.js';
+import type { AdapterDiffReport, ExplorerBudgetConfig, GateProfile, RunResult, StrategyMigration } from '../types.js';
+import { createRunDirectory, ensureDir, fileExists, readJson } from '../util.js';
 
 const VERSION = '0.24.0';
 
@@ -235,16 +235,20 @@ async function main(): Promise<void> {
     .command('init')
     .description('在当前目录生成 eyeguard.yaml 与 .eyeguard 目录')
     .option('-d, --dir <dir>', '目标目录，默认当前目录')
+    .option('-p, --profile <profile>', '配置预设：standard / release', 'standard')
     .option('-f, --force', '覆盖已存在的配置')
-    .action(async (options: { dir?: string; force?: boolean }) => {
+    .action(async (options: { dir?: string; profile: string; force?: boolean }) => {
       await guard(async () => {
+        if (options.profile !== 'standard' && options.profile !== 'release') {
+          throw new Error('--profile 只支持 standard / release');
+        }
         const targetDir = path.resolve(options.dir ?? process.cwd());
         await mkdir(targetDir, { recursive: true });
         const configPath = path.join(targetDir, 'eyeguard.yaml');
         if ((await fileExists(configPath)) && !options.force) {
           throw new Error(`配置文件已存在：${configPath}（使用 --force 覆盖）`);
         }
-        await writeFile(configPath, CONFIG_TEMPLATE, 'utf8');
+        await writeFile(configPath, configTemplateForProfile(options.profile as GateProfile), 'utf8');
         await ensureDir(path.join(targetDir, '.eyeguard', 'baselines'));
         await ensureDir(path.join(targetDir, '.eyeguard', 'runs'));
         console.log(`已创建配置：${configPath}`);
@@ -294,8 +298,7 @@ async function main(): Promise<void> {
         if (!config.security.enabled) {
           throw new Error('当前项目未启用安全审查：请在 eyeguard.yaml 中设置 security.enabled: true');
         }
-        const runDir = path.join(config.configDir, '.eyeguard', 'security-runs', `security-${makeRunId(config.project)}`);
-        await ensureDir(runDir);
+        const { dir: runDir } = await createRunDirectory(config.configDir, path.join('.eyeguard', 'security-runs'), `security-${config.project}`);
         const security = await runSecurityReview(config, {
           runDir,
           target: options.target,
@@ -907,10 +910,11 @@ async function main(): Promise<void> {
     .command('mcp')
     .description('以 MCP Server（stdio）运行，供 Agent 调用 run_check/run_explore/get_report/approve_baseline/approve_perf_baseline/baseline_impact/list_baselines/list_projects/list_adapters/list_bug_history/list_causal_hypotheses/get_trend/get_strategy')
     .option('-c, --config <path>', '配置文件路径', 'eyeguard.yaml')
-    .action(async (options: { config: string }) => {
+    .option('--mcp-config-root <path...>', '额外可信配置根目录；可空格分隔或重复传入')
+    .action(async (options: { config: string; mcpConfigRoot?: string[] }) => {
       await guard(async () => {
         const { startMcpServer } = await import('../mcp/server.js');
-        await startMcpServer({ configPath: options.config });
+        await startMcpServer({ configPath: options.config, allowedConfigRoots: options.mcpConfigRoot });
       });
     });
 

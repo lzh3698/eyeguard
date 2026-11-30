@@ -86,9 +86,9 @@ import { runSecurityReview } from './security/runner.js';
 import { mergeSecurityVerdict } from './security/model.js';
 import { redactObject, redactText } from './security/redact.js';
 import {
+  createRunDirectory,
   ensureDir,
   fileExists,
-  makeRunId,
   nowIso,
   relativeTo,
   safeSegment,
@@ -1315,9 +1315,7 @@ export async function runProject(
   config: Config,
   options: RunProjectOptions = {},
 ): Promise<RunProjectOutput> {
-  const runId = makeRunId(config.project);
-  const runDir = path.resolve(config.configDir, '.eyeguard', 'runs', runId);
-  await ensureDir(runDir);
+  const { id: runId, dir: runDir } = await createRunDirectory(config.configDir, path.join('.eyeguard', 'runs'), config.project);
   const configSnapshotPath = path.join(runDir, 'config.snapshot.yaml');
   await writeFile(configSnapshotPath, redactText(await readFile(config.configPath, 'utf8')), 'utf8');
 

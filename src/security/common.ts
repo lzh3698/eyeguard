@@ -36,6 +36,7 @@ export interface SourceInventory {
 export interface ScannerOutcome {
   findings: SecurityFinding[];
   reason?: string;
+  error?: string;
   data?: unknown;
 }
 
@@ -80,9 +81,10 @@ export function scannerResult(
 export function isSourceFile(name: string): boolean {
   const base = path.basename(name);
   if (base === '.env' || base.startsWith('.env.') || base.startsWith('Dockerfile') || base === 'Containerfile') return true;
-  if (['package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml', 'Cargo.lock', 'go.sum',
-    'requirements.txt', 'Pipfile.lock', 'poetry.lock', 'Gemfile.lock', 'composer.lock', 'LICENSE', 'LICENSE.md',
-    'NOTICE', 'NOTICE.txt'].includes(base)) return true;
+  if ((base.startsWith('requirements') && /\.(?:txt|in)$/.test(base))
+    || ['package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml', 'Cargo.lock', 'go.sum',
+      'Pipfile.lock', 'poetry.lock', 'Gemfile.lock', 'composer.lock', 'LICENSE', 'LICENSE.md',
+      'NOTICE', 'NOTICE.txt'].includes(base)) return true;
   return TEXT_EXTENSIONS.has(path.extname(name).toLowerCase());
 }
 
@@ -111,7 +113,10 @@ export async function inventoryProject(root: string): Promise<SourceInventory> {
         return;
       }
       const absolute = path.join(directory, entry.name);
-      if (entry.isSymbolicLink()) continue;
+      if (entry.isSymbolicLink()) {
+        errors.push(`${toPosix(path.relative(root, absolute))}: 符号链接未扫描`);
+        continue;
+      }
       if (entry.isDirectory()) {
         if (!SKIP_DIRS.has(entry.name)) await visit(absolute);
         continue;

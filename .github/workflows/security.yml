@@ -10,11 +10,13 @@ permissions:
 
 jobs:
   acceptance:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: windows-latest
+    timeout-minutes: 90
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -22,7 +24,13 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
       - name: Build
         run: npm run build
-      - name: Security acceptance
-        run: npm run acceptance:security
+      - name: Full serial acceptance
+        run: npm run acceptance
+      - name: Real container security smoke
+        run: npm run acceptance:security:containers
+      - name: Repository Git history secret scan
+        run: npm run acceptance:security:repository

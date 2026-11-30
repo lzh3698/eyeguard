@@ -69,6 +69,7 @@ export interface SecurityFinding {
   fingerprint: string;
   cwe?: string[];
   cve?: string[];
+  package?: string;
   file?: string;
   line?: number;
   url?: string;
@@ -83,8 +84,11 @@ export interface SecurityException {
   fingerprint: string;
   reason: string;
   approvedBy: string;
+  approvedAt: string;
+  approvalReference: string;
   expiresAt: string;
   allowCritical?: boolean;
+  signature?: string;
 }
 
 export interface ExternalSecurityScannerConfig {
@@ -96,7 +100,11 @@ export interface ExternalSecurityScannerConfig {
   format: 'sarif' | 'semgrep' | 'trivy' | 'osv' | 'gitleaks' | 'text';
   network?: 'none' | 'bridge' | 'host';
   timeoutMs?: number;
+  env?: Record<string, string>;
+  reportPath?: string;
 }
+
+export type GateProfile = 'standard' | 'release';
 
 export interface SecuritySandboxConfig {
   mode: 'docker' | 'podman' | 'host';
@@ -1357,6 +1365,7 @@ export interface JointConfig {
 
 export interface Config {
   project: string;
+  profile: GateProfile;
   type: ProjectType;
   baseUrl: string;
   startCommand?: string;

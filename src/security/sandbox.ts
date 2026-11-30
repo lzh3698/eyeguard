@@ -1,6 +1,7 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { chmod, mkdir } from 'node:fs/promises';
+import { StringDecoder } from 'node:string_decoder';
 import path from 'node:path';
 import type { Config, SecuritySandboxConfig } from '../types.js';
 import { assertContainerImageReference } from '../util.js';
@@ -22,6 +23,7 @@ export interface SandboxRunResult {
   stdout: string;
   stderr: string;
   timedOut: boolean;
+  outputTruncated?: boolean;
   error?: string;
 }
 
@@ -106,8 +108,20 @@ export function buildSandboxInvocation(
     args.push('--publish', `127.0.0.1:${port}:${port}`);
   }
   args.push('--volume', `${containerPath(workspace)}:/workspace:ro`);
-  args.push('--tmpfs', '/tmp:rw,noexec,nosuid,size=64m');
-  if (options.outputDir) args.push('--volume', `${containerPath(options.outputDir)}:/output:rw`);
+  args.push('--tmpfs', '/tmp:rw,noexec,nosuid,size=512m');
+  if (options.outputDir) {
+    const resolvedOutput = path.resolve(options.outputDir);
+    const workspaceFromOutput = path.relative(resolvedOutput, workspace);
+    if (workspaceFromOutput === '' || (workspaceFromOutput !== '..'
+      && !workspaceFromOutput.startsWith(`..${path.sep}`) && !path.isAbsolute(workspaceFromOutput))) {
+      throw new Error('沙箱输出目录不得等于或包含工作目录');
+    }
+    const relativeOutput = path.relative(workspace, resolvedOutput);
+    if (relativeOutput && relativeOutput !== '..' && !relativeOutput.startsWith(`..${path.sep}`) && !path.isAbsolute(relativeOutput)) {
+      args.push('--tmpfs', `/workspace/${relativeOutput.replace(/\\/g, '/')}:rw,noexec,nosuid,size=512m`);
+    }
+    args.push('--volume', `${containerPath(resolvedOutput)}:/output:rw`);
+  }
   args.push('--env', 'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin');
   args.push('--env', 'HOME=/tmp', '--env', 'npm_config_cache=/tmp/.npm', '--env', 'XDG_CACHE_HOME=/tmp/.cache');
   const hostOnlyEnv = /^(?:PATH|HOME|USERPROFILE|LANG|LC_ALL|TZ|SystemRoot|COMSPEC|PATHEXT)$/i;
@@ -191,6 +205,8 @@ export async function runSandboxCommand(
   let stderr = '';
   let bytes = 0;
   let truncated = false;
+  const stdoutDecoder = new StringDecoder('utf8');
+  const stderrDecoder = new StringDecoder('utf8');
   const collect = (chunk: Buffer, target: 'stdout' | 'stderr'): void => {
     if (bytes >= maxOutput) {
       truncated = true;
@@ -199,8 +215,8 @@ export async function runSandboxCommand(
     const remaining = maxOutput - bytes;
     const piece = chunk.subarray(0, Math.min(chunk.length, remaining));
     bytes += piece.length;
-    if (target === 'stdout') stdout += piece.toString('utf8');
-    else stderr += piece.toString('utf8');
+    if (target === 'stdout') stdout += stdoutDecoder.write(piece);
+    else stderr += stderrDecoder.write(piece);
     if (piece.length < chunk.length) truncated = true;
   };
   child.stdout?.on('data', (chunk: Buffer) => collect(chunk, 'stdout'));
@@ -216,12 +232,15 @@ export async function runSandboxCommand(
   });
   clearTimeout(timer);
   await stopSandbox(invocation);
+  stdout += stdoutDecoder.end();
+  stderr += stderrDecoder.end();
   return {
     code: closed.code,
     signal: closed.signal,
     stdout,
     stderr: stderr + (truncated ? '\n<输出已截断>' : ''),
     timedOut,
+    outputTruncated: truncated,
     ...(closed.error ? { error: closed.error.message } : {}),
   };
 }

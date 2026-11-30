@@ -6,12 +6,27 @@ const BEARER = /\b(Bearer|Basic)\s+[A-Za-z0-9+/_=.-]{12,}/gi;
 const AWS = /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g;
 const GITHUB = /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/g;
 const PROVIDER_TOKEN = /\b(?:sk-(?:ant-)?[A-Za-z0-9_-]{16,}|glpat-[A-Za-z0-9_-]{16,}|xox[baprs]-[A-Za-z0-9-]{16,})\b/g;
-const ASSIGNMENT = /((?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|authorization|client[_-]?secret|private[_-]?key|credentials?|session[_-]?id|cookie|set[_-]?cookie|jwt)\b\s*["']?\s*[:=]\s*)(?:"([^"\r\n]*)"|'([^'\r\n]*)'|([^\s,"'}\]]+))/gi;
-const URL_SECRET = /([?&](?:token|key|api_key|access_token|password|secret|sig|signature|session[_-]?id|sessionid|cookie|jwt)=)([^&#\s]+)/gi;
-const URI_PASSWORD = /\b((?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp):\/\/[^\s/@:"']+:)([^@\r\n"']+)(@)/gi;
+const ASSIGNMENT = /((?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|authorization|client[_-]?secret|private[_-]?key|credentials?|session[_-]?id|cookie|set[_-]?cookie|jwt)\b\s*(?:\\?["'])?\s*[:=]\s*)(?:\\?"(?:\\.|[^"\\\r\n])*\\?"|\\?'(?:\\.|[^'\\\r\n])*\\?'|\\?"[^\r\n]*|\\?'[^\r\n]*|([^\s,"'}\]]+))/gi;
+const URL_SECRET = /([?&](?:token|key|api_key|access_token|password|secret|sig|signature|session[_-]?id|sessionid|cookie|jwt)(?:\[\])?=)([^&#\s]+)/gi;
+const URI_USERINFO = /\b([a-z][a-z0-9+.-]*:\/\/)([^/@\r\n]+)(@)/gi;
+const SENSITIVE_HEADER = /^([ \t]*(?:authorization|proxy-authorization|cookie|set-cookie)[ \t]*:[ \t]*)[^\r\n]*/gim;
+const AUTHORIZATION_ASSIGNMENT = /\b((?:authorization|proxy-authorization)\b\s*(?:\\?["'])?\s*[:=]\s*)(?:\\?"(?:\\.|[^"\\\r\n])*\\?"|\\?'(?:\\.|[^'\\\r\n])*\\?'|[^\r\n,;}\]]+)/gi;
 
 export function redactText(value: string): string {
-  return value
+  return redactTextAtDepth(value, 0);
+}
+
+function redactTextAtDepth(value: string, depth: number): string {
+  if (depth > 20) return '<已脱敏：嵌套过深>';
+  const jsonRedacted = value.replace(/"(?:\\.|[^"\\\r\n])*"/g, (literal) => {
+    try {
+      const parsed: unknown = JSON.parse(literal);
+      return typeof parsed === 'string' ? JSON.stringify(redactTextAtDepth(parsed, depth + 1)) : literal;
+    } catch {
+      return literal;
+    }
+  });
+  return jsonRedacted
     .replace(PRIVATE_KEY, '<已脱敏：私钥>')
     .replace(JWT, '<已脱敏：JWT>')
     .replace(BEARER, '$1 <已脱敏>')
@@ -19,11 +34,13 @@ export function redactText(value: string): string {
     .replace(GITHUB, '<已脱敏：令牌>')
     .replace(PROVIDER_TOKEN, '<已脱敏：服务商令牌>')
     .replace(URL_SECRET, '$1<已脱敏>')
-    .replace(URI_PASSWORD, '$1<已脱敏>$3')
+    .replace(SENSITIVE_HEADER, '$1<已脱敏>')
+    .replace(AUTHORIZATION_ASSIGNMENT, '$1<已脱敏>')
+    .replace(URI_USERINFO, '$1<已脱敏>$3')
     .replace(ASSIGNMENT, (_match, prefix: string) => `${prefix}<已脱敏>`);
 }
 
-const SENSITIVE_KEY = /(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|authorization|client[_-]?secret|cookie|set-cookie|private[_-]?key|credentials?|sessionid|jwt)/i;
+const SENSITIVE_KEY = /(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|authorization|client[_-]?secret|cookie|set-cookie|private[_-]?key|credentials?|session[_-]?id|jwt)/i;
 
 export function redactObject(value: unknown, depth = 0): unknown {
   if (depth > 20) return '<已脱敏：嵌套过深>';

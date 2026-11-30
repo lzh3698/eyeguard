@@ -3,7 +3,7 @@ import { readFile, rename, realpath, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { runProject } from '../run.js';
 import type { Config, RunResult, Verdict } from '../types.js';
-import { ensureDir, makeRunId, nowIso, readJson, truncate } from '../util.js';
+import { ensureSafeDir, makeRunId, nowIso, readJson, truncate } from '../util.js';
 import { renderSoakHtml, renderSoakMarkdown } from './report.js';
 import {
   SOAK_SCHEMA_VERSION,
@@ -198,16 +198,8 @@ function artifactsFor(config: Config, soakId: string): SoakArtifacts {
 
 async function validateSoakDirectory(configDir: string, artifacts: SoakArtifacts): Promise<void> {
   const projectRoot = await realpath(path.resolve(configDir));
-  const stateRoot = path.resolve(configDir, '.eyeguard');
-  const root = path.resolve(stateRoot, 'soak');
-  assertInside(root, artifacts.dir);
-  await ensureDir(stateRoot);
-  assertInside(projectRoot, await realpath(stateRoot));
-  await ensureDir(root);
-  const canonicalRoot = await realpath(root);
-  assertInside(projectRoot, canonicalRoot);
-  await ensureDir(artifacts.dir);
-  assertInside(canonicalRoot, await realpath(artifacts.dir));
+  const canonicalDir = await ensureSafeDir(projectRoot, path.relative(projectRoot, artifacts.dir));
+  assertInside(projectRoot, canonicalDir);
 }
 
 async function atomicWrite(filePath: string, content: string): Promise<void> {

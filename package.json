@@ -39,6 +39,8 @@
     "acceptance:p3l": "node scripts/acceptance-p3l.mjs",
     "acceptance:p3m": "node scripts/acceptance-p3m.mjs",
     "acceptance:security": "node scripts/acceptance-security.mjs",
+    "acceptance:security:containers": "node scripts/acceptance-security-containers.mjs",
+    "acceptance:security:repository": "node scripts/acceptance-security-repository.mjs",
     "acceptance:godot-real": "node scripts/acceptance-godot-real.mjs",
     "acceptance:unity-real": "node scripts/acceptance-unity-real.mjs",
     "acceptance:unreal-real": "node scripts/acceptance-unreal-real.mjs",

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { parse as parseYaml } from 'yaml';
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import type {
   ActionConfig,
   ApiConfig,
@@ -23,8 +23,10 @@ import type {
   EmbeddedMode,
   EngineConfig,
   ExplorerConfig,
+  ExternalSecurityScannerConfig,
   GameConfig,
   GateConfig,
+  GateProfile,
   IgnoreRegion,
   JointChannelConfig,
   JointConfig,
@@ -65,6 +67,52 @@ export class ConfigError extends Error {
 }
 
 type Dict = Record<string, unknown>;
+
+const STANDARD_REQUIRED_SCANNERS: SecurityScannerId[] = ['secrets', 'sast', 'dependencies', 'sbom', 'licenses'];
+export const RELEASE_REQUIRED_SCANNERS: SecurityScannerId[] = [...STANDARD_REQUIRED_SCANNERS, 'container', 'iac', 'external'];
+const DEFAULT_SANDBOX_IMAGE = 'node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5';
+const GITLEAKS_TRUSTED_CONFIG = String.raw`[extend]
+useDefault = true
+
+[[rules]]
+id = "eyeguard-aws-access-key-id"
+description = "AWS access key ID"
+regex = '''\b(AKIA|ASIA)[A-Z0-9]{16}\b'''
+severity = "HIGH"
+`;
+export const RELEASE_EXTERNAL_SCANNER_PRESETS = [
+  {
+    name: 'osv', enabled: true, required: true, image: 'ghcr.io/google/osv-scanner:v2.3.2@sha256:3f9707926c6741647b30220a6235803d3537adcc473dac789b0f93cc031e2f21',
+    command: ['scan', 'source', '--format', 'json', '--recursive', '/workspace'],
+    format: 'osv', network: 'bridge', timeout_ms: 300000,
+  },
+  {
+    name: 'trivy', enabled: true, required: true, image: 'aquasec/trivy:0.74.0@sha256:62b1e65e8869bc4b4c6aa4fa2b21595256c7c2f6018a9d9ad61caf87187c1969',
+    command: ['fs', '--timeout', '9m', '--format', 'json', '--quiet', '--no-progress', '--skip-version-check', '--scanners', 'vuln,misconfig,secret', '--cache-dir', '/output/trivy-cache', '/workspace'],
+    format: 'trivy', network: 'bridge', timeout_ms: 600000,
+    env: {
+      TRIVY_DB_REPOSITORY: 'ghcr.io/aquasecurity/trivy-db',
+      TRIVY_JAVA_DB_REPOSITORY: 'ghcr.io/aquasecurity/trivy-java-db',
+    },
+  },
+  {
+    name: 'semgrep', enabled: true, required: true, image: 'semgrep/semgrep:1.172.0-nonroot@sha256:d1012a3bf2acf47721216fbf7ff12d4c2971cc7f9c7b77cf6c6e9dcf006bd487',
+    command: ['semgrep', 'scan', '--config', 'p/security-audit', '--config', 'r/javascript.browser.security.eval-detected', '--json', '--metrics=off', '/workspace'],
+    format: 'semgrep', network: 'bridge', timeout_ms: 300000,
+  },
+  {
+    name: 'gitleaks', enabled: true, required: true, image: 'zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f',
+    command: ['dir', '--report-format', 'json', '--report-path', '/output/gitleaks-report.json', '--redact', '--no-banner', '/workspace'],
+    format: 'gitleaks', network: 'none', timeout_ms: 300000, report_path: '/output/gitleaks-report.json',
+    env: { GITLEAKS_CONFIG_TOML: GITLEAKS_TRUSTED_CONFIG },
+  },
+] as const satisfies ReadonlyArray<Record<string, unknown>>;
+
+function assertDigestPinnedImage(image: string, label: string): void {
+  if (!/@sha256:[a-f0-9]{64}$/i.test(image)) {
+    throw new ConfigError(`${label} 必须固定到 sha256 digest，禁止使用可变版本标签`);
+  }
+}
 
 function isObject(value: unknown): value is Dict {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -638,15 +686,34 @@ function parseCoverage(value: unknown): CoverageConfig {
   };
 }
 
-function parseGate(value: unknown): GateConfig {
+function parseGate(value: unknown, profile: GateProfile, sceneNames: string[]): GateConfig {
   const obj = isObject(value) ? value : {};
+  const coverage = parseCoverage(obj.coverage);
+  const allowUnknown = obj.allow_unknown === undefined ? false : asBool(obj.allow_unknown, 'gate.allow_unknown');
+  const requireAllChecksCompiled = obj.require_all_checks_compiled === undefined
+    ? true
+    : asBool(obj.require_all_checks_compiled, 'gate.require_all_checks_compiled');
+  const riskBudget = parseRiskBudget(obj.risk_budget);
   return {
-    allowUnknown: obj.allow_unknown === undefined ? false : asBool(obj.allow_unknown, 'gate.allow_unknown'),
-    requireAllChecksCompiled: obj.require_all_checks_compiled === undefined
-      ? true
-      : asBool(obj.require_all_checks_compiled, 'gate.require_all_checks_compiled'),
-    riskBudget: parseRiskBudget(obj.risk_budget),
-    coverage: parseCoverage(obj.coverage),
+    allowUnknown: profile === 'release' ? false : allowUnknown,
+    requireAllChecksCompiled: profile === 'release' ? true : requireAllChecksCompiled,
+    riskBudget: profile === 'release'
+      ? {
+        maxDeterministicFailures: 0,
+        maxUnknown: 0,
+        maxVisualConflicts: 0,
+        maxAutonomousHighIssues: 0,
+        maxChaosHighIssues: 0,
+        maxCostUsd: 0,
+      }
+      : riskBudget,
+    coverage: profile === 'release'
+      ? {
+        requiredScenes: [...new Set([...sceneNames, ...coverage.requiredScenes])],
+        requiredCheckTypes: [...new Set([...coverage.requiredCheckTypes, 'deterministic'])],
+        requiredStates: coverage.requiredStates,
+      }
+      : coverage,
   };
 }
 
@@ -663,7 +730,7 @@ function parseSecuritySeverities(value: unknown, label: string): SecuritySeverit
 }
 
 function parseContainerImage(value: unknown, label: string): string {
-  const image = optionalString(value, label) ?? 'node:24-alpine';
+  const image = optionalString(value, label) ?? DEFAULT_SANDBOX_IMAGE;
   try {
     assertContainerImageReference(image, label);
   } catch (error) {
@@ -672,7 +739,7 @@ function parseContainerImage(value: unknown, label: string): string {
   return image;
 }
 
-function parseSecuritySandbox(value: unknown): SecuritySandboxConfig {
+function parseSecuritySandbox(value: unknown, profile: GateProfile = 'standard'): SecuritySandboxConfig {
   const obj = isObject(value) ? value : {};
   const mode = optionalString(obj.mode, 'security.sandbox.mode') ?? 'docker';
   if (mode !== 'docker' && mode !== 'podman' && mode !== 'host') {
@@ -689,9 +756,9 @@ function parseSecuritySandbox(value: unknown): SecuritySandboxConfig {
       ? false
       : asBool(obj.allow_host_execution, 'security.sandbox.allow_host_execution'),
     network,
-    memoryMb: obj.memory_mb === undefined ? 1024 : asInt(obj.memory_mb, 'security.sandbox.memory_mb', 128, 65536),
-    cpus: obj.cpus === undefined ? 1 : asNumber(obj.cpus, 'security.sandbox.cpus'),
-    pidsLimit: obj.pids_limit === undefined ? 128 : asInt(obj.pids_limit, 'security.sandbox.pids_limit', 16, 4096),
+    memoryMb: obj.memory_mb === undefined ? (profile === 'release' ? 2048 : 1024) : asInt(obj.memory_mb, 'security.sandbox.memory_mb', 128, 65536),
+    cpus: obj.cpus === undefined ? (profile === 'release' ? 2 : 1) : asNumber(obj.cpus, 'security.sandbox.cpus'),
+    pidsLimit: obj.pids_limit === undefined ? (profile === 'release' ? 256 : 128) : asInt(obj.pids_limit, 'security.sandbox.pids_limit', 16, 4096),
     user: optionalString(obj.user, 'security.sandbox.user') ?? '65534:65534',
   };
 }
@@ -805,32 +872,63 @@ function parseSecurityLicensePolicy(value: unknown): SecurityLicensePolicy {
   };
 }
 
-function parseSecurity(value: unknown): SecurityConfig {
-  if (value === undefined || value === null) {
-    return {
-      enabled: false,
-      mode: 'audit',
-      failClosed: true,
-      blockSeverities: ['critical', 'high'],
-      reviewSeverities: ['medium'],
-      requiredScanners: ['secrets', 'sast', 'dependencies', 'sbom', 'licenses'],
-      exceptionsPath: '.eyeguard/security-exceptions.json',
-      sandbox: parseSecuritySandbox(undefined),
-      authorization: parseSecurityAuthorization(undefined),
-      redactEvidence: true,
-      licensePolicy: parseSecurityLicensePolicy(undefined),
-      externalScanners: [],
-      dast: parseSecurityDast(undefined),
-    };
+function parseExternalScanner(value: unknown, label: string): ExternalSecurityScannerConfig {
+  const scanner = asObject(value, label);
+  const name = asString(scanner.name, `${label}.name`);
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(name)
+    || name.endsWith('.')
+    || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name)) {
+    throw new ConfigError(`${label}.name 必须是 1~64 位字母、数字、点、下划线或连字符，且不能是 Windows 保留设备名或以点结尾`);
   }
-  const obj = asObject(value, 'security');
-  const mode = optionalString(obj.mode, 'security.mode') ?? 'audit';
+  const command = asStringArray(scanner.command, `${label}.command`);
+  if (command.length === 0) throw new ConfigError(`${label}.command 不能为空`);
+  const format = optionalString(scanner.format, `${label}.format`) ?? 'sarif';
+  if (!['sarif', 'semgrep', 'trivy', 'osv', 'gitleaks', 'text'].includes(format)) {
+    throw new ConfigError(`${label}.format 不支持：${format}`);
+  }
+  const network = optionalString(scanner.network, `${label}.network`);
+  if (network !== undefined && network !== 'none' && network !== 'bridge' && network !== 'host') {
+    throw new ConfigError(`${label}.network 只支持 none / bridge / host`);
+  }
+  const env = parseStringMap(scanner.env, `${label}.env`);
+  for (const key of Object.keys(env)) {
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) throw new ConfigError(`${label}.env 包含非法环境变量名：${key}`);
+  }
+  const reportPath = optionalString(scanner.report_path, `${label}.report_path`);
+  const reportSegments = reportPath?.slice('/output/'.length).split('/');
+  if (reportPath && (reportPath.length <= '/output/'.length || !reportPath.startsWith('/output/') || reportPath.includes('\\') || path.posix.normalize(reportPath) !== reportPath
+    || reportSegments?.some((segment) => !segment || segment === '.' || segment === '..' || /[<>:"|?*\u0000-\u001f]/.test(segment)
+      || /[. ]$/.test(segment) || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(segment)))) {
+    throw new ConfigError(`${label}.report_path 必须是 /output 下的规范绝对路径`);
+  }
+  return {
+    name,
+    enabled: scanner.enabled === undefined ? true : asBool(scanner.enabled, `${label}.enabled`),
+    required: scanner.required === undefined ? false : asBool(scanner.required, `${label}.required`),
+    image: parseContainerImage(scanner.image, `${label}.image`),
+    command,
+    format: format as 'sarif' | 'semgrep' | 'trivy' | 'osv' | 'gitleaks' | 'text',
+    ...(network ? { network: network as 'none' | 'bridge' | 'host' } : {}),
+    timeoutMs: scanner.timeout_ms === undefined
+      ? 120000
+      : asInt(scanner.timeout_ms, `${label}.timeout_ms`, 1000, 600000),
+    ...(Object.keys(env).length > 0 ? { env } : {}),
+    ...(reportPath ? { reportPath } : {}),
+  };
+}
+
+function parseSecurity(value: unknown, profile: GateProfile): SecurityConfig {
+  const obj = value === undefined || value === null ? {} : asObject(value, 'security');
+  const enabled = obj.enabled === undefined ? profile === 'release' : asBool(obj.enabled, 'security.enabled');
+  const mode = optionalString(obj.mode, 'security.mode') ?? (profile === 'release' ? 'enforce' : 'audit');
   if (mode !== 'audit' && mode !== 'enforce') throw new ConfigError('security.mode 只支持 audit / enforce');
+  const failClosed = obj.fail_closed === undefined ? true : asBool(obj.fail_closed, 'security.fail_closed');
+  const redactEvidence = obj.redact_evidence === undefined ? true : asBool(obj.redact_evidence, 'security.redact_evidence');
   const scannerIds = new Set<SecurityScannerId>([
     'secrets', 'sast', 'dependencies', 'sbom', 'licenses', 'container', 'iac', 'dast', 'fuzz', 'external',
   ]);
   const requiredScanners = (obj.required_scanners === undefined
-    ? ['secrets', 'sast', 'dependencies', 'sbom', 'licenses']
+    ? profile === 'release' ? RELEASE_REQUIRED_SCANNERS : STANDARD_REQUIRED_SCANNERS
     : asStringArray(obj.required_scanners, 'security.required_scanners')).map((item) => {
       const id = item as SecurityScannerId;
       if (!scannerIds.has(id)) throw new ConfigError(`security.required_scanners 包含未知扫描器：${item}`);
@@ -839,39 +937,80 @@ function parseSecurity(value: unknown): SecurityConfig {
   if (new Set(requiredScanners).size !== requiredScanners.length) {
     throw new ConfigError('security.required_scanners 存在重复项');
   }
-  const externalRaw = obj.external_scanners === undefined ? [] : obj.external_scanners;
+  if (profile === 'release') {
+    for (const id of RELEASE_REQUIRED_SCANNERS) {
+      if (!requiredScanners.includes(id)) requiredScanners.push(id);
+    }
+  }
+  const blockSeverities = obj.block_severities === undefined
+    ? ['critical', 'high'] as SecuritySeverity[]
+    : parseSecuritySeverities(obj.block_severities, 'security.block_severities');
+  if (profile === 'release') {
+    for (const severity of ['critical', 'high'] as SecuritySeverity[]) {
+      if (!blockSeverities.includes(severity)) blockSeverities.push(severity);
+    }
+  }
+  const externalRaw = obj.external_scanners === undefined
+    ? profile === 'release' ? RELEASE_EXTERNAL_SCANNER_PRESETS : []
+    : obj.external_scanners;
   if (!Array.isArray(externalRaw)) throw new ConfigError('security.external_scanners 必须是数组');
   const externalNames = new Set<string>();
   const externalScanners = externalRaw.map((item, index) => {
-    const scanner = asObject(item, `security.external_scanners[${index}]`);
-    const name = asString(scanner.name, `security.external_scanners[${index}].name`);
-    if (externalNames.has(name)) throw new ConfigError(`security.external_scanners 名称重复：${name}`);
-    externalNames.add(name);
-    const command = asStringArray(scanner.command, `security.external_scanners[${index}].command`);
-    if (command.length === 0) throw new ConfigError(`security.external_scanners[${index}].command 不能为空`);
-    const format = optionalString(scanner.format, `security.external_scanners[${index}].format`) ?? 'sarif';
-    if (!['sarif', 'semgrep', 'trivy', 'osv', 'gitleaks', 'text'].includes(format)) {
-      throw new ConfigError(`security.external_scanners[${index}].format 不支持：${format}`);
-    }
-    const network = optionalString(scanner.network, `security.external_scanners[${index}].network`);
-    if (network !== undefined && network !== 'none' && network !== 'bridge' && network !== 'host') {
-      throw new ConfigError(`security.external_scanners[${index}].network 只支持 none / bridge / host`);
-    }
-    return {
-      name,
-      enabled: scanner.enabled === undefined ? true : asBool(scanner.enabled, `security.external_scanners[${index}].enabled`),
-      required: scanner.required === undefined ? false : asBool(scanner.required, `security.external_scanners[${index}].required`),
-      image: parseContainerImage(scanner.image, `security.external_scanners[${index}].image`),
-      command,
-      format: format as 'sarif' | 'semgrep' | 'trivy' | 'osv' | 'gitleaks' | 'text',
-      ...(network ? { network: network as 'none' | 'bridge' | 'host' } : {}),
-      timeoutMs: scanner.timeout_ms === undefined
-        ? 120000
-        : asInt(scanner.timeout_ms, `security.external_scanners[${index}].timeout_ms`, 1000, 600000),
-    };
+    const label = `security.external_scanners[${index}]`;
+    const scanner = parseExternalScanner(item, label);
+    const normalizedName = scanner.name.toLowerCase();
+    if (externalNames.has(normalizedName)) throw new ConfigError(`security.external_scanners 名称重复：${scanner.name}`);
+    externalNames.add(normalizedName);
+    return scanner;
   });
-  const sandbox = parseSecuritySandbox(obj.sandbox);
+  if (profile === 'release') {
+    for (const raw of RELEASE_EXTERNAL_SCANNER_PRESETS) {
+      const preset = parseExternalScanner(raw, `security.external_scanners.release.${raw.name}`);
+      const existing = externalScanners.find((scanner) => scanner.name === preset.name);
+      if (!existing) {
+        if (externalNames.has(preset.name.toLowerCase())) {
+          throw new ConfigError(`security.external_scanners 名称重复：${preset.name}`);
+        }
+        externalScanners.push(preset);
+        externalNames.add(preset.name.toLowerCase());
+        continue;
+      }
+      if (!existing.enabled || !existing.required) {
+        throw new ConfigError(`发布预设要求外部扫描器 ${preset.name} 必须启用且 required=true`);
+      }
+      const existingEnv = existing.env ?? {};
+      const presetEnv = preset.env ?? {};
+      const presetEnvKeys = Object.keys(presetEnv);
+      if (existing.format !== preset.format || existing.network !== preset.network
+        || existing.image !== preset.image
+        || JSON.stringify(existing.command) !== JSON.stringify(preset.command)
+        || existing.reportPath !== preset.reportPath
+        || existing.timeoutMs !== preset.timeoutMs
+        || Object.keys(existingEnv).length !== presetEnvKeys.length
+        || presetEnvKeys.some((key) => existingEnv[key] !== presetEnv[key])) {
+        throw new ConfigError(`发布预设要求外部扫描器 ${preset.name} 使用内置镜像、命令、格式、网络、环境变量、timeout_ms 与报告路径`);
+      }
+    }
+    for (const scanner of externalScanners) {
+      assertDigestPinnedImage(scanner.image, `security.external_scanners.${scanner.name}.image`);
+      if (scanner.network === 'host') throw new ConfigError(`发布预设禁止外部扫描器 ${scanner.name} 使用 host 网络`);
+    }
+  }
+  const sandbox = parseSecuritySandbox(obj.sandbox, profile);
   if (sandbox.cpus <= 0 || sandbox.cpus > 64) throw new ConfigError('security.sandbox.cpus 必须大于 0 且不超过 64');
+  if (profile === 'release') {
+    assertDigestPinnedImage(sandbox.image, 'security.sandbox.image');
+    if (sandbox.mode === 'host' || sandbox.allowHostExecution) {
+      throw new ConfigError('发布预设要求 security.sandbox.mode 使用 docker 或 podman，禁止宿主机执行');
+    }
+    if (sandbox.network === 'host') throw new ConfigError('发布预设禁止 security.sandbox.network 使用 host 网络');
+    if (!/^[1-9]\d*(?::[1-9]\d*)?$/.test(sandbox.user)) {
+      throw new ConfigError('发布预设要求 security.sandbox.user 使用非 root 的数字 UID 或 UID:GID');
+    }
+  }
+  if (sandbox.mode === 'host' && externalScanners.some((scanner) => scanner.reportPath)) {
+    throw new ConfigError('security.external_scanners.report_path 只能用于 docker/podman 沙箱');
+  }
   const authorization = parseSecurityAuthorization(obj.authorization);
   const dast = parseSecurityDast(obj.dast);
   const licensePolicy = parseSecurityLicensePolicy(obj.license_policy);
@@ -910,12 +1049,10 @@ function parseSecurity(value: unknown): SecurityConfig {
   if (dast.fuzz.enabled && !dast.enabled) throw new ConfigError('security.dast.fuzz.enabled=true 时必须先启用 security.dast.enabled');
   if (dast.upload.enabled && !dast.enabled) throw new ConfigError('security.dast.upload.enabled=true 时必须先启用 security.dast.enabled');
   return {
-    enabled: obj.enabled === undefined ? false : asBool(obj.enabled, 'security.enabled'),
-    mode,
-    failClosed: obj.fail_closed === undefined ? true : asBool(obj.fail_closed, 'security.fail_closed'),
-    blockSeverities: obj.block_severities === undefined
-      ? ['critical', 'high']
-      : parseSecuritySeverities(obj.block_severities, 'security.block_severities'),
+    enabled: profile === 'release' ? true : enabled,
+    mode: profile === 'release' ? 'enforce' : mode,
+    failClosed: profile === 'release' ? true : failClosed,
+    blockSeverities,
     reviewSeverities: obj.review_severities === undefined
       ? ['medium']
       : parseSecuritySeverities(obj.review_severities, 'security.review_severities'),
@@ -923,8 +1060,8 @@ function parseSecurity(value: unknown): SecurityConfig {
     exceptionsPath: optionalString(obj.exceptions_path, 'security.exceptions_path') ?? '.eyeguard/security-exceptions.json',
     sandbox,
     authorization,
-    redactEvidence: obj.redact_evidence === undefined ? true : asBool(obj.redact_evidence, 'security.redact_evidence'),
-    licensePolicy,
+    redactEvidence: profile === 'release' ? true : redactEvidence,
+    licensePolicy: profile === 'release' ? { ...licensePolicy, failOnUnknown: true } : licensePolicy,
     externalScanners,
     dast,
   };
@@ -1843,6 +1980,7 @@ function buildJointChannelConfig(
 
   const config: Config = {
     project: base.project,
+    profile: base.profile,
     type,
     baseUrl,
     startCommand: undefined,
@@ -1863,7 +2001,7 @@ function buildJointChannelConfig(
     perf,
     embedded,
     desktop: base.desktop,
-    security: parseSecurity(undefined),
+    security: base.security,
     gate: base.gate,
     vision: base.vision,
     critic: base.critic,
@@ -2016,6 +2154,9 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
   if (!isObject(raw)) throw new ConfigError('配置文件根节点必须是对象');
 
   const project = asString(raw.project, 'project');
+  const profileRaw = optionalString(raw.profile, 'profile') ?? 'standard';
+  if (profileRaw !== 'standard' && profileRaw !== 'release') throw new ConfigError('profile 只支持 standard / release');
+  const profile = profileRaw as GateProfile;
   const type = projectTypeFromString(optionalString(raw.type, 'type') ?? 'web', 'type');
   const jointRequested = isObject(raw.joint) && raw.joint.enabled === true;
   const adapterRaw = optionalString(raw.adapter, 'adapter');
@@ -2198,9 +2339,20 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
   }
   const vision = parseVision(raw.vision);
   const critic = parseCritic(raw.critic, vision.providers);
+  const jointScenes = jointRequested && isObject(raw.joint) && Array.isArray(raw.joint.scenarios)
+    ? raw.joint.scenarios
+    : [];
+  const releaseSceneNames = jointScenes.length > 0
+    ? jointScenes.flatMap((scenario) => isObject(scenario) && Array.isArray(scenario.channels)
+      ? scenario.channels.flatMap((channel) => isObject(channel) && Array.isArray(channel.scenes)
+        ? channel.scenes.map((scene) => isObject(scene) && typeof scene.name === 'string' ? scene.name : '').filter(Boolean)
+        : [])
+      : [])
+    : scenes.map((scene) => scene.name);
 
   const config: Config = {
     project,
+    profile,
     type,
     baseUrl,
     startCommand: optionalString(raw.start_command, 'start_command'),
@@ -2221,8 +2373,8 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
     perf,
     embedded,
     desktop,
-    security: parseSecurity(raw.security),
-    gate: parseGate(raw.gate),
+    security: parseSecurity(raw.security, profile),
+    gate: parseGate(raw.gate, profile, releaseSceneNames),
     vision,
     critic,
     explorer,
@@ -2243,6 +2395,7 @@ export const CONFIG_TEMPLATE = `# 火眼 EyeGuard 配置（统一门禁内核 + 
 # 混沌：eyeguard explore <project> --config <本文件> --chaos
 # 适配器：eyeguard adapters 查看能力、可靠性与人工介入点
 project: my-project
+profile: standard           # standard 保持辅助审查默认；release 强制安全、覆盖与零风险预算
 type: web                # web | api | cli | desktop | game2d（game-2d）| game3d（game-3d）| library | perf | embedded
 base_url: http://127.0.0.1:5173
 # start_command: npm run dev
@@ -2292,7 +2445,7 @@ security:                     # 默认关闭；扫描通过不代表没有漏洞
   redact_evidence: true
   sandbox:
     mode: docker              # docker | podman | host；host 必须显式授权
-    image: node:24-alpine
+    image: node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
     allow_host_execution: false
     network: none
     memory_mb: 1024
@@ -2301,7 +2454,7 @@ security:                     # 默认关闭；扫描通过不代表没有漏洞
     user: "65534:65534"
   authorization:             # DAST/模糊测试必须显式授权，仅允许列名主机
     enabled: false
-    reference: ""            # 例：变更单号或测试授权编号，不要写密钥
+    reference:               # 例：变更单号或测试授权编号，不要写密钥
     allowed_hosts: [127.0.0.1]
     allow_production: false
     max_requests: 200
@@ -2524,3 +2677,25 @@ scenes:
       # - type: vision        # P0 未接入视觉引擎，编译为 unknown；P1 启用
       #   text: "主按钮完整可见，没有重叠或溢出"
 `;
+
+export function configTemplateForProfile(profile: GateProfile): string {
+  if (profile !== 'release') return CONFIG_TEMPLATE;
+  const externalBlock = stringifyYaml({ external_scanners: RELEASE_EXTERNAL_SCANNER_PRESETS })
+    .trimEnd()
+    .split('\n')
+    .map((line) => `  ${line}`)
+    .join('\n');
+  return CONFIG_TEMPLATE
+    .replace('profile: standard           # standard 保持辅助审查默认；release 强制安全、覆盖与零风险预算',
+      'profile: release             # 强制 enforce、fail-closed、全部场景覆盖、零风险预算与容器外置扫描')
+    .replace('security:                     # 默认关闭；扫描通过不代表没有漏洞\n  enabled: false\n  mode: audit                 # audit 至少需复核；enforce 可对阻断级发现直接阻断',
+      'security:                     # 发布预设：扫描通过不代表没有漏洞\n  enabled: true\n  mode: enforce               # 阻断级发现、扫描错误和必需扫描缺失直接阻断')
+    .replace('  required_scanners: [secrets, sast, dependencies, sbom, licenses]',
+      `  required_scanners: [${RELEASE_REQUIRED_SCANNERS.join(', ')}]`)
+    .replace('  exceptions_path: .eyeguard/security-exceptions.json',
+      `${externalBlock}\n  exceptions_path: .eyeguard/security-exceptions.json`)
+    .replace('    memory_mb: 1024\n    cpus: 1\n    pids_limit: 128',
+      '    memory_mb: 2048\n    cpus: 2\n    pids_limit: 256')
+    .replace('  # 风险预算省略 = 不熔断；显式写 0 表示零容忍\n  # risk_budget:\n  #   max_deterministic_failures: 0\n  #   max_unknown: 0\n  #   max_visual_conflicts: 0\n  #   max_cost_usd: 0.5         # 模型成本上限；超过直接阻断（仅在配置了模型单价时可核对）\n  coverage: {}                # required_scenes / required_check_types / required_states',
+      '  risk_budget:              # release 强制零容忍\n    max_deterministic_failures: 0\n    max_unknown: 0\n    max_visual_conflicts: 0\n    max_autonomous_high_issues: 0\n    max_chaos_high_issues: 0\n    max_cost_usd: 0\n  coverage: {}                # release 自动要求全部 scenes 与 deterministic 检查');
+}

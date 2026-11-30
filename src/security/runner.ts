@@ -156,6 +156,7 @@ async function executeSecurityReview(
     let error: string | undefined;
     try {
       outcome = await action();
+      error = outcome.error;
     } catch (caught) {
       error = (caught as Error).message ?? String(caught);
       outcome = { findings: [] };

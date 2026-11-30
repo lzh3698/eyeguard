@@ -70,7 +70,7 @@ namespace EyeGuard
         public static void BuildWebGL()
         {
             Prepare();
-            var output = Path.Combine(ProjectRoot(), "build", "web", "index.html");
+            var output = Path.Combine(ProjectRoot(), "build", "web");
             RunBuild(BuildTarget.WebGL, output, "webgl");
         }
 
@@ -96,12 +96,22 @@ namespace EyeGuard
         {
             var shader = Shader.Find("Standard");
             if (shader == null) throw new InvalidOperationException("Unity Standard shader is unavailable");
-            var material = new Material(shader) { name = name };
-            material.color = color;
             var directory = Path.Combine(Application.dataPath, "Materials");
             Directory.CreateDirectory(directory);
-            var assetPath = AssetDatabase.GenerateUniqueAssetPath($"Assets/Materials/{name}.mat");
-            AssetDatabase.CreateAsset(material, assetPath);
+            var assetPath = $"Assets/Materials/{name}.mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(assetPath);
+            if (material == null)
+            {
+                material = new Material(shader) { name = name };
+                AssetDatabase.CreateAsset(material, assetPath);
+            }
+            else
+            {
+                material.shader = shader;
+                EditorUtility.SetDirty(material);
+            }
+            material.color = color;
+            AssetDatabase.SaveAssets();
             return material;
         }
 
@@ -118,7 +128,10 @@ namespace EyeGuard
                     EditorApplication.Exit(1);
                     return;
                 }
-                Debug.Log($"EYEGUARD_UNITY_BUILD_OK target={target} output={output} size={new FileInfo(output).Length} totalWarnings={report.summary.totalWarnings}");
+                var outputInfo = File.Exists(output)
+                    ? $"size={new FileInfo(output).Length}"
+                    : $"files={Directory.GetFiles(output, "*", SearchOption.AllDirectories).Length}";
+                Debug.Log($"EYEGUARD_UNITY_BUILD_OK target={target} output={output} {outputInfo} totalWarnings={report.summary.totalWarnings}");
                 EditorApplication.Exit(0);
             }
             catch (Exception error)

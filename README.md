@@ -35,7 +35,7 @@
 - 跨项目探索策略迁移：自主探索结束后按固定语义词表把动作目标与动作组合聚合为策略档案（只含计数与语义关键词，不保存 selector、URL、截图、输入值或原始控件文本）；启用后从同配置目录的其它项目档案中按适配器、类型、样本量与新鲜度筛选，生成有上限的迁移提示注入决策提示词，写入 `explore/strategy.json`；提示只作启发式参考，不改变三态结论，selector 仍必须来自当前快照；支持 `strategy` 命令导出/导入（严格校验并清洗未知字段）与 MCP 只读预览；
 - 跨运行适配器差异：API 响应、CLI 执行与 TCP 协议帧按「场景 + 动作名 + 出现序号」对比上一次同项目、同类型运行，输出 `adapter-diffs.json`（schema `eyeguard.adapter-diff/1`）与 Markdown/HTML/控制台/CLI/MCP 摘要；JSON 递归比较、文本按行比较，敏感字段与令牌脱敏，已脱敏敏感值通过 SHA-256 变更指纹保留变化检测且不保存原值，差异有数量/深度/节点上限；只作人工复核信息，不建立基线、不改变三态结论；
 - 多适配器联合场景：`joint.enabled=true` 时按 `joint.scenarios[].channels` 顺序执行 2~10 个通道（至少两种适配器），前序通道用 `extracts` 提取变量，后续场景与联合检查用 `{{name}}` 引用；联合检查在同一上下文读取 `channels` / `variables` / `scene()`，只支持 deterministic / protocol / metric 且必须带 `expr`；敏感提取在结果、报告、`joint.json` 与 MCP 中显示为 `<已脱敏>`，联合场景结论与通道结论共同进入整体三态；
-- 项目安全审查：显式启用后执行密钥/SAST/依赖/SBOM/许可证/容器/IaC 检查，并可在授权边界内运行有限 DAST 与有界模糊测试；支持失败闭合门禁、例外治理、SARIF/JSON/SBOM 产物、安全容器与证据脱敏，扫描通过不代表没有漏洞；
+- 项目安全审查：`standard` 默认保持辅助审查；`release` 发布预设强制启用安全、失败闭合、全部场景覆盖、零风险预算、容器/IaC 与 OSV/Trivy/Semgrep/Gitleaks 外置扫描；支持例外治理、SARIF/JSON/SBOM 产物、安全容器与证据脱敏，扫描通过不代表没有漏洞；
 - MCP 工具：`run_check` / `run_explore` / `run_security_review` / `get_report` / `approve_baseline` / `approve_perf_baseline` / `baseline_impact` / `list_baselines` / `list_projects` / `list_adapters` / `list_bug_history` / `list_causal_hypotheses` / `get_trend` / `get_strategy`。
 
 `eyeguard adapters` 与 MCP `list_adapters` 会列出全部适配器的输入类型、能力、限制、判定可靠性与人工介入点。九类适配器均已可用；桌面适配器目前仅支持 Windows，支持窗口/控件晚出现的重试、控件枚举轮询与逐次尝试诊断，桌面自主探索与桌面录屏均已可用（基于 UI Automation 与后台窗口帧采集，能力边界见适配器声明），嵌入式 HIL 已可用（需要外部夹具提供 `POST /power` 与 `POST /firmware`）。录屏需要 ffmpeg（PATH、Playwright 缓存或 `record.ffmpeg_path` 三选一），找不到时只降级为需复核，不会崩溃。
@@ -492,6 +492,8 @@ npm run acceptance
 | Unreal | `npm run acceptance:unreal-real` | 工程结构检查通过；官方 UE 5.6 工程与 BuildCookRun 入口已就绪 | 无 Epic Launcher、官方引擎、UnrealBuildTool 或授权缓存，标为 `blocked_missing_official_engine` |
 | 串口 / CAN / HIL | `npm run acceptance:hardware-real` | 设备枚举完成；仅有逻辑 COM1，无真实 USB 串口、CAN、调试探针或 HIL 台架 | 长稳未运行，标为 `blocked_missing_real_hardware`；mock/fixture/仿真器不计入真实硬件验证 |
 | WSL2 隔离压测 | `npm run acceptance:isolated-wsl` | 6 个不重复用例、73 条断言通过 | 只在隔离 WSL 中执行，不代表未隔离宿主环境 |
+| 安全容器 | `npm run acceptance:security:containers` | 在隔离 `EyeGuard-Container` WSL2 + Docker 29.10.1 中通过；OSV 4 项、Trivy 4 项、Semgrep 1 项、Gitleaks 1 项，合计 15 项预期发现、0 个扫描错误 | 使用四类固定 digest 镜像；结果不外推为没有未知漏洞 |
+| 仓库 Git 历史 | `npm run acceptance:security:repository` | 真实仓库 Git 全历史 Gitleaks 扫描通过，0 项发现 | 只覆盖已提交历史与当前规则，不等于完整供应链审计 |
 
 ### 1.16 查看基线影响与治理
 
@@ -643,7 +645,7 @@ rem 回读某次浸泡摘要
 
 | 命令 | 作用 |
 | --- | --- |
-| `eyeguard init [--dir <dir>] [--force]` | 生成 `eyeguard.yaml` 与 `.eyeguard/` 目录 |
+| `eyeguard init [--dir <dir>] [--profile standard\|release] [--force]` | 生成 `eyeguard.yaml` 与 `.eyeguard/` 目录；`release` 写入强制发布预设 |
 | `eyeguard run <project> [--config <path>] [--scene <name>]` | 跑预设场景、出三态结论与报告（按 `type` 路由到 web / api / cli / desktop / game2d / game3d / library / perf / embedded 适配器）；联合配置下按 `joint.scenarios` 顺序执行，`--scene` 过滤联合场景名 |
 | `eyeguard security <project> [--config <path>] [--target <url>]` | 独立运行已启用的安全审查，输出发现、门禁影响与 JSON/SARIF/SBOM 路径；动态目标仍受授权、主机、同源、预算和限速约束 |
 | `eyeguard adapters` | 列出全部适配器的能力、限制、判定可靠性、人工介入点与可用状态 |
@@ -673,6 +675,7 @@ rem 回读某次浸泡摘要
 
 ```yaml
 project: my-project
+profile: standard             # standard 辅助审查；release 强制发布门禁
 type: web
 base_url: http://127.0.0.1:5173
 start_command: npm run dev
@@ -1738,7 +1741,8 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 - 返回给 Agent 的是**短摘要**，不返回完整控制台日志；
 - 同一进程内的运行会串行排队，避免并发抢占浏览器与端口；
 - 进度日志只写 stderr，不污染 stdio 协议；
-- MCP 进程启动时绑定一份默认配置，可用 `project` 参数切换到其他 `eyeguard.yaml`。
+- MCP 进程启动时绑定一份默认配置；`project` 只能切换到启动配置所在目录或 `--mcp-config-root` 显式授权的额外目录，路径会做真实路径校验，拒绝目录外配置与符号链接/junction 越界；
+- MCP 安全审查额外禁止宿主机执行、host 网络、root 用户和未固定 digest 的沙箱或外置扫描器镜像。
 
 ---
 
@@ -1849,11 +1853,19 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 
 安全审查默认关闭，必须在项目配置中显式设置 `security.enabled: true`。它可以独立运行，也会在 `run` / `explore` 场景结束后执行，并把安全门禁合并到最终三态结论。
 
+**发布预设**：`profile: standard` 保持原有辅助审查默认；`profile: release` 会强制安全启用、`enforce`、`fail_closed`、证据脱敏、critical/high 阻断、未知许可证失败、Docker/Podman 沙箱、全部场景与 deterministic 检查覆盖、全部风险预算为 0，并自动加入 `container`、`iac`、`external` 及四类外置扫描器。联合配置会要求覆盖所有通道内的场景名。
+
 ```bat
-.\eyeguard.cmd security <project> --config eyeguard.yaml
-.\eyeguard.cmd security <project> --config eyeguard.yaml --target http://127.0.0.1:8080
+.\eyeguard.cmd init --dir <project> --profile release
+.\eyeguard.cmd security <project> --config <project>\eyeguard.yaml
 npm run acceptance:security
+npm run acceptance:security:containers
+npm run acceptance:security:repository
 ```
+
+release 要求外置扫描器的镜像、命令、格式、网络、显式 `env`、`timeout_ms` 与报告路径完全保持内置预设，不能禁用或改成非必需。所有预设镜像均固定具体版本及 `sha256` digest，禁止 `latest` 或仅用可变标签；升级时应在 `src/config/load.ts` 同步版本与 digest，并重新执行容器 smoke 与真实仓库历史扫描。`report_path` 只接受 `/output` 下的规范绝对路径，读取前会校验真实路径、普通文件类型与 8MB 上限。
+
+外置扫描器默认使用固定 digest 的 OSV、Trivy、Semgrep 与 Gitleaks 镜像。Trivy 默认从官方 `ghcr.io/aquasecurity/trivy-db` 与 `ghcr.io/aquasecurity/trivy-java-db` 获取数据库，`standard` 配置可用显式 `env` 覆盖为可达镜像；`release` 必须使用内置值。Semgrep 使用 `p/security-audit` 与 `r/javascript.browser.security.eval-detected` 规则并关闭 metrics；Gitleaks 通过 `GITLEAKS_CONFIG_TOML` 注入可信配置，忽略被扫描仓库自带的 `.gitleaks.toml`，避免目标仓库关闭密钥规则。容器模式的外置扫描报告与 Trivy 缓存先写入宿主临时目录，运行结束或失败时均清理；若输出目录位于工作区内，还会用 tmpfs 屏蔽该路径，避免扫描器读取自己的产物。OSV 解析兼容旧版 `vulns` 与 2.3.2 `packages[].vulnerabilities`，并支持 CVSS v2/v3/v4 基础向量评分。
 
 最小静态审查配置：
 
@@ -1869,27 +1881,30 @@ security:
   exceptions_path: .eyeguard/security-exceptions.json
   sandbox:
     mode: docker
-    image: node:24-alpine
+    image: node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
     allow_host_execution: false
     network: none
+    user: 65534:65534
 ```
 
 | 扫描器 | 已实现能力 | 边界 |
 | --- | --- | --- |
 | `secrets` | 私钥、访问令牌、模型服务商令牌、数据库连接串密码、敏感赋值 | 模式匹配，不保证识别所有编码、拆分或动态生成的秘密 |
 | `sast` | 动态执行、命令/SQL 拼接、危险 HTML、反序列化、TLS/debug/CORS/MD5 等基线 | 不是完整数据流分析或污点跟踪 |
-| `dependencies` | 多生态依赖清单与内置已知漏洞基线 | 基线不是实时完整漏洞库；完整审计应接 OSV/Trivy 等外部来源 |
-| `sbom` | CycloneDX 1.5、purl、生态/来源/直依赖属性与许可证 | npm 有直接依赖但缺锁文件时失败闭合，不生成虚假完整清单 |
+| `dependencies` | 多生态依赖清单与内置已知漏洞基线 | 内置基线不是实时完整漏洞库；release 另跑 OSV/Trivy 外置扫描；Python 范围版本、URL、可编辑安装、未固定版本和 dynamic dependencies 会进入清单错误并失败闭合 |
+| `sbom` | CycloneDX 1.5、purl、生态/来源/直依赖属性与许可证 | npm 有直接依赖但缺锁文件、Python 清单不完整或无法固定版本时失败闭合，不生成虚假完整清单 |
 | `licenses` | allowed / denied / review / unknown 策略 | 未知许可证是否阻断由 `fail_on_unknown` 明确控制 |
 | `container` | privileged、root、latest、管道 shell、过宽权限等 | 只检查可读取的 Dockerfile/Containerfile |
 | `iac` | 公网入口、public ACL、关闭加密、host network、高权限 capability、CI 过宽权限 | 只覆盖已实现的 Terraform/CI 规则 |
-| `external` | SARIF、Semgrep、Trivy、OSV、Gitleaks、text 报告解析 | 需要 Docker/Podman 运行外部扫描器；本机当前未做真实容器联调 |
+| `external` | SARIF、Semgrep、Trivy、OSV、Gitleaks、text 报告解析；release 自动运行固定 digest 的 OSV、Trivy、Semgrep、Gitleaks 镜像 | 需要 Docker/Podman 与相应网络访问；报告必须带完成元数据，扫描执行失败或格式错误不放行；真实容器 smoke 与真仓 Git 历史扫描已在本机通过，但扫描通过不代表没有漏洞 |
 | `dast` | 安全头、CORS、Cookie、TRACE、匿名受保护路径、双身份 IDOR、SQL/XSS/命令/路径 canary、SSRF 回调、上传 | 有授权边界的有限测试，不是完整渗透测试 |
 | `fuzz` | 有界请求预算、超时、限速、500 与堆栈泄露检测 | 只覆盖配置的 seed 与 canary，不保证发现业务逻辑漏洞 |
 
 动态测试必须同时满足：http/https、URL 无内嵌账号密码、`authorization.enabled: true`、填写 `reference`、主机在 `allowed_hosts` 中；非本机地址还要 `allow_production: true`。请求受全局数量、速率、超时、同源、拒绝重定向和 128 KiB 响应上限约束。DAST 客户端仍运行在宿主 Node 进程中，不是容器 worker；容器沙箱用于启动命令和外部扫描器，不能把 DAST 客户端描述成容器内执行。
 
-安全容器只读挂载 `/workspace`。库报告必须由测试命令写入 `EYEGUARD_LIBRARY_REPORT_PATH`（`/output/...`），宿主输出目录与场景证据分开；外部扫描器的 `/output` 也与宿主证据文件分开，避免容器产物覆盖证据。POSIX 下输出目录允许非 root 容器用户创建子目录，但报告读取会拒绝越界路径。安全沙箱使用 `network: none` 启动 HTTP 服务时会明确失败，必须显式配置 `network: bridge` 后重试，不再静默放宽网络策略。上述是参数与路径契约，本机仍因 Docker/Podman 不可用而未完成真实容器联调。
+外置报告先校验完成语义，再解析发现：SARIF 必须含非空 `runs`、每项 `results` 与 `invocations`，所有 `executionSuccessful` 为 true 且无 error 通知；Semgrep 必须含 `results` 和空 `errors`；Trivy 必须含 `Results`；OSV 必须含 `results`；Gitleaks 必须是发现数组或含 `findings` 数组。退出码 0 才无条件接受；退出码 1 仅在 SARIF/OSV/Gitleaks/Semgrep/text 有非空输出且确有发现时接受，Trivy 的退出码 1、空报告、零发现、其它非零退出码与 signal 均失败闭合。
+
+安全容器只读挂载 `/workspace`，`/tmp` 使用 512 MiB tmpfs，外置扫描器通过独立 `/output` 写报告。库报告必须由测试命令写入 `EYEGUARD_LIBRARY_REPORT_PATH`（`/output/...`），宿主输出目录与场景证据分开；外部扫描器的 `/output` 也与宿主证据文件分开，避免容器产物覆盖证据。POSIX 下输出目录允许非 root 容器用户创建子目录，报告读取会拒绝真实路径越界、符号链接与非普通文件。安全沙箱使用 `network: none` 启动 HTTP 服务时会明确失败，必须显式配置 `network: bridge` 后重试，不再静默放宽网络策略。release 与 MCP 安全审查还强制 digest 固定镜像、非 root 数字 UID、禁止 host 网络；release 禁止宿主执行，MCP 对任何来源配置都禁止宿主安全执行。运行产物目录逐级拒绝符号链接/junction，运行 ID 使用 128 位随机后缀并以排他 `mkdir` 分配，避免同秒并发覆盖。真实 Docker 容器 smoke 已在本机验证只读工作区、非 root 用户、四类外置扫描器、报告完成语义与预期漏洞命中；参数契约与真实容器联调均已通过，但仍受容器运行时、内核、镜像与扫描器自身可信度约束。
 
 ```yaml
 security:
@@ -1915,35 +1930,52 @@ security:
 
 `active` canary、模糊测试和上传测试只应在明确授权且可恢复的测试环境开启。SSRF 结果只表示回调探针已发送，必须人工核对目标服务日志；上传测试只使用无害 canary，不等于完整恶意文件检测。
 
-发现使用不含行号的稳定指纹。例外文件格式如下，必须包含审批人、理由和过期时间；过期例外自动忽略，critical 发现还需 `allow_critical: true`：
+发现使用不含行号的稳定指纹。0.24.0 修正了指纹对规则、路径、URL 与包名大小写及空白/分隔符的处理；旧版本生成的例外指纹不会自动迁移，也不会被静默信任。升级后如旧例外不再命中，应重新核对该发现并按当前报告的指纹重新审批，不能直接批量改写例外文件。例外文件必须包含审批人、审批时间、审批引用、理由和过期时间；过期或字段不完整的例外不会生效，重复指纹与无效条目会使治理扫描失败：
 
 ```json
 {
   "exceptions": [
     {
-      "fingerprint": "security-finding-fingerprint",
+      "fingerprint": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
       "reason": "已确认测试环境误报",
       "approvedBy": "审批人",
+      "approvedAt": "2026-01-01T00:00:00.000Z",
+      "approvalReference": "SEC-1234",
       "expiresAt": "2099-01-01T00:00:00.000Z",
-      "allowCritical": false
+      "allowCritical": false,
+      "signature": "<审批系统计算的 64 位 HMAC-SHA256>"
     }
   ]
 }
 ```
 
+`profile: release`、`security.mode: enforce`、`allowCritical: true` 或任何已提供签名的例外都必须通过 HMAC-SHA256 校验。审批系统从 `EYEGUARD_SECURITY_EXCEPTION_KEY` 读取至少 32 字节密钥，对 `version/fingerprint/reason/approvedBy/approvedAt/approvalReference/expiresAt/allowCritical` 的规范 JSON 载荷签名；密钥不得写入仓库或报告。critical 例外还必须显式 `allowCritical: true`。HMAC 只证明持密钥者未篡改内容，不能替代独立审批、职责分离和定期复核。
+
 `audit` 模式下阻断级发现至少进入需复核；`enforce` 模式下阻断级发现直接阻断，`fail_closed: true` 时扫描器错误或必需扫描缺失也阻断。`fixed` 发现不参与开放阻断。证据在结果与报告中脱敏；`redact_evidence: false` 当前也不会恢复原始秘密。API 响应证据另存响应体 SHA-256 与被脱敏字段 SHA-256 变更指纹，用于跨运行检测秘密值变化，不保存秘密原值；旧证据没有对应哈希时不会仅因字段新增产生差异。安全产物为 `security.json`、标准 SARIF 2.1.0 `security.sarif` 与可用的 `sbom.json`。
 
 **能力声明：扫描通过不代表项目没有漏洞，也不能保证发现未知漏洞。** SAST、有限 DAST、内置依赖基线和规则式容器/IaC 检查不能替代人工渗透测试、完整供应链审计和业务逻辑审查。
 
-专项验收 `scripts/acceptance-security.mjs` 当前结果 **57/57 个不重复用例、244 条断言通过**，覆盖配置拒绝、指纹/例外/门禁、脱敏与敏感值变更指纹、沙箱参数、库报告 `/output` 边界、clean/vulnerable 夹具、失败闭合、六种外部报告、动态正反例、CLI/MCP 与三类报告，并覆盖项目路径与符号链接边界、镜像参数注入、外部扫描器退出码/CVSS、npm 锁完整性、命令 canary 误报、表达式 VM 逃逸、启动日志跨片脱敏与 Markdown 转义。`.github/workflows/security.yml` 在 GitHub Actions 串行执行构建与专项验收。`examples/security-demo/vulnerable` 是故意含假漏洞的夹具，不要把它当生产代码，也不要直接扫描整个仓库后把夹具发现误报成产品漏洞。
+专项验收 `scripts/acceptance-security.mjs` 当前结果 **121/121 个不重复用例、694 条断言通过**，覆盖 release 预设与联合通道覆盖、digest/root/host 拒绝、MCP 可信配置根与宿主执行拒绝、扫描完成元数据与退出码、HMAC 例外、128 位运行 ID 与符号链接目录、Python/Cargo/Pipfile/Poetry 清单失败闭合、依赖声明与锁文件一致性、版本精度与 npm 预发行范围、OSV 严重度校验、指纹/门禁、脱敏与敏感值变更指纹、沙箱参数与输出目录重叠拒绝、库报告 `/output` 边界、clean/vulnerable 夹具、六种外部报告、外置报告文件与符号链接越界、CVSS v2/v3/v4、动态正反例、CLI/MCP 与三类报告。真实 Docker 容器 smoke 已在本机执行并通过：Trivy 4 项、OSV 4 项、Semgrep 1 项、Gitleaks 1 项，合计 15 项预期发现、0 个扫描错误；真实仓库 Git 全历史 Gitleaks 扫描通过且为 0 项发现。`.github/workflows/security.yml` 在 Windows GitHub Actions 的同一 job 内串行执行依赖安装、Playwright、构建、27 套全量验收、真实容器 smoke 与完整 Git 历史的真实仓库密钥扫描；容器 smoke 必须实际命中预期漏洞/密钥，空报告或零发现不能通过，真仓历史扫描要求 Docker/Podman 可用且零发现。`examples/security-demo/vulnerable` 和验收脚本中的密钥都是故意构造的假夹具，不要把它们当生产代码，也不要直接扫描整个仓库后把夹具发现误报成产品漏洞。
 
-## 12. 验收记录（2026-11-22 ～ 2026-11-29）
+## 12. 验收记录（2026-11-22 ～ 2026-11-30）
 
 P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F / P2-G / P2-H / P2-I / P3-A / P3-B / P3-C / P3-D / P3-E / P3-F / P3-G / P3-H / P3-I / P3-J / P3-K / P3-L / P3-M 已于 2026-11-27 在最终代码上以 **26 套串行回归合计 1779/1779 通过**，其中 P3-M 专项 **25/25**。这里的数字是**验收检查项**，不是单元测试用例数；各套件内部按功能维度展开，失败分类见各节。
 
 2026-11-28 外部实证修复后的最终单链回归：在便携 Node 24.22.3 下执行 `PATH="$PWD/.tools/node:$PATH" npm run acceptance`，26 套验收严格串行、退出码 0，合计 **1781/1781 个验收检查项通过、0 个 FAIL**。该数字是检查/断言口径，不是 1781 个不重复用例；主链中 P3-L、P3-M 明确输出各 47、25 个不重复用例，Godot 与 WSL 专项另计各 6 个不重复用例及 60、73 条断言，均未混入本总数。完整日志保存在 `.tmp/acceptance-final-20261128.log`。本次主链仍使用套件内 mock/fixture，不代表物理硬件或全部真实引擎已通过。
 
 2026-11-29 安全加固后的最终单链回归：在便携 Node 24.22.3 下执行 `PATH="$PWD/.tools/node:$PATH" npm run acceptance`，27 套验收严格串行、退出码 0，合计 **1839/1839 个验收检查项通过、0 个 FAIL**。其中安全专项为 **57 个不重复用例、244 条断言**，P3-L 为 **48 个不重复用例、48 项完整检查**；1839 是主链检查项口径，不与专项内部断言数重复相加。本轮将 `TEMP`/`TMP` 指向仓库 F 盘 `.tmp/acceptance-temp`，避免验收临时文件占用 C 盘；完整日志保存在 `.tmp/acceptance-final-run.log`。主链仍使用 mock/fixture，不代表真实容器、物理硬件或全部真实引擎已通过。
+
+2026-11-29 发布预设与外部扫描器加固后的最终单链回归：在便携 Node 24.22.3 下执行 `PATH="$PWD/.tools/node:$PATH" npm run acceptance`，27 套验收严格串行、退出码 0，合计 **1846/1846 个验收检查项通过、0 个 FAIL**，实际耗时 **32 分 46 秒**。其中安全专项为 **64 个不重复用例、311 条断言**，P3-L 为 **48 个不重复用例、48 项完整检查**；1846 是主链检查项口径，不与专项内部断言数重复相加。完整日志保存在 `.tmp/acceptance-release-final.log`。本轮未包含真实容器 smoke；本机无 Docker/Podman，Windows GitHub Actions 的容器联调结果待验证，主链 mock/fixture 通过也不代表真实容器、物理硬件或全部真实引擎已通过。
+
+2026-11-29 安全边界加固后的最终逐套串行复验：27 套验收全部退出码 0，合计 **2117/2117 个验收检查项通过、0 个 FAIL**，日志时间跨度约 **47 分钟**。其中安全专项为 **70 个不重复用例、335 条断言**，P3-L 为 **48 个不重复用例、48 项完整检查**，P3-M 为 **25 个不重复用例、25 项完整检查**；2117 是主链检查/断言口径，不与专项用例数重复相加。P3-M 首次运行仅因旧断言未接受新的“符号链接”拒绝文案而失败，修正断言兼容两种安全拒绝文案后整套复验通过，产品拒绝行为未放宽。逐套日志保存在 `.tmp/acceptance-security-final-*.log`。真实容器 smoke、固定镜像实拉与完整 Git 历史真仓扫描仍因本机无 Docker/Podman 而保留给 Windows CI 验证，不能合并宣称为全部外部环境已通过。
+
+2026-11-30 真实安全容器与仓库历史专项：在本机临时 Docker/WSL2 环境中实拉并校验全部固定 digest 镜像，真实容器 smoke 命中 Trivy 4 项、OSV 4 项、Semgrep 1 项、Gitleaks 1 项，合计 **15 项预期发现、0 个扫描错误**；真实仓库 Git 全历史 Gitleaks 扫描为 **0 项发现**。同期修复 OSV 2.3.2 新 schema、CVSS v4 基础向量评分、Semgrep 退出码与规则、Gitleaks 可信配置注入、扫描输出自扫描与临时缓存清理等问题；安全专项为 **71/71 个不重复用例、361/361 条断言通过**，TypeScript 构建通过。本轮结果是真实容器与真实仓库证据，不代表未知漏洞、全部物理硬件或全部真实引擎均已覆盖。
+
+2026-11-30 最终全量串行回归：在便携 Node 24.22.3 下执行 `PATH="$PWD/.tools/node:$PATH" TEMP="$PWD/.tmp/acceptance-temp" TMP="$PWD/.tmp/acceptance-temp" npm run acceptance`，27 套验收严格串行、退出码 0、**0 个 FAIL**，实际耗时 **31 分 39 秒**。其中前 26 套通用验收合计 **1782/1782 个检查项**，安全专项为 **71/71 个不重复用例、361/361 条断言**，P3-L 为 **48 个不重复用例、48 项完整检查**，P3-M 为 **25 个不重复用例、25 项完整检查**；按既有主链检查/断言口径合计 **2143/2143**，不把安全专项用例数重复相加。完整日志保存在 `.tmp/acceptance-final-20261130.log`。本轮主链仍使用套件内 mock/fixture，真实容器与真仓历史结果以上一条专项记录为准，不能外推为未知漏洞、物理硬件或全部真实引擎均无问题。
+
+2026-11-30 第四轮安全边界加固后的最终逐套串行复验：在便携 Node 24.22.3 下将 27 套验收分四段前台串行执行，全部退出码 0、**0 个 FAIL**。首段 P0～P2-H 共 12 套完成后，P2I 在收尾阶段触及执行器 10 分钟上限被停止；确认无本项目验收进程与 5209 监听残留后，从 P2I 重新串行续跑，随后依次完成 P3-A～P3-E、P3-F～P3-K、P3-L～安全专项，未并发执行其他任务。前 26 套通用验收合计 **1782/1782 个检查项**；安全专项为 **87/87 个不重复用例、514/514 条断言**；按既有主链检查/断言口径合计 **2296/2296**。P3-L 为 **48/48 个不重复用例、48 项完整检查**，P3-M 为 **25/25 个不重复用例、25 项完整检查**；TypeScript 构建复验通过。本轮额外修复超大数字版本与超长数字预发行标识的精度比较、无法核对版本仍被跳过、npm 连字符范围误接受预发行版本、OSV 非法严重度降级、合法空 Pipfile 误报，以及沙箱输出目录包含工作目录时的反向只读绕过。真实容器 smoke 在隔离 `EyeGuard-Container` WSL2 + Docker 29.10.1 中复跑通过，四类外置扫描器合计 **15 项预期发现、0 个扫描错误**；真实仓库 Git 全历史 Gitleaks 扫描为 **0 项发现**；Unity 真实专项复跑为 **8/8 个不重复用例、99/99 条断言通过**。本轮逐套结果在当时终端输出，未另建单文件合并日志。主链仍使用套件内 mock/fixture，以上结果不外推为没有未知漏洞、物理硬件或全部真实引擎问题。
+
+2026-11-30 第五轮安全边界加固后的最终回归：在便携 Node 24.22.3 下执行 `PATH="$PWD/.tools/node:$PATH" TEMP="$PWD/.tmp/acceptance-temp" TMP="$PWD/.tmp/acceptance-temp" npm run acceptance`，27 套验收严格串行、退出码 0、**0 个 FAIL**，日志跨度 **32 分 15 秒**。前 26 套通用验收合计 **1782/1782 个检查项**；安全专项为 **121/121 个不重复用例、694/694 条断言**；两种口径不相加，完整日志保存在 `.tmp/final-acceptance.log`。本轮修复发现指纹大小写/空白/分隔符碰撞、外部报告超长规则 ID 反向碰撞、Trivy Maven PURL group 丢失、npm 可选 peer 与 v1/v2 alias/file workspace 解析、Cargo 子表与三引号 source、requirements 行尾哈希、pyproject 带引号 optional extra，并补充外部 SARIF 防伪造身份回归。还原测试期临时 dist 修改后，安全专项再次 **121/121、694/694** 通过，日志为 `.tmp/final-security-after-build.log`。真实容器 smoke 通过，四类外置扫描器合计 **15 项预期发现、0 个扫描错误**，日志为 `.tmp/final-security-containers-long2.log`；其中 Trivy 漏洞库首次下载超过产品既有的 10 分钟单项上限，验收仅以临时测试包装放宽到 30 分钟，产品源码与正式脚本上限均未修改，测试后已重新构建还原。真实仓库 Git 全历史 Gitleaks 扫描为 **0 项发现**，日志为 `.tmp/final-security-repository.log`。以上结果不外推为没有未知漏洞，也不代表物理硬件或全部真实引擎均已覆盖。
 
 2026-11-28 真实外部专项结果：免费视觉 5/5 用例、19/19 断言（GLM-4.6V 复测仍 429，已切换两路官方免费视觉模型）；Godot 6/6、60/60；Cocos 3/3、58/58，均完成真实引擎编译与浏览器/端点探针联调。Unity 4/5、32/32 完成官方 C# 原生、WebGL 与编辑器构建脚本编译，真实玩家构建被无有效许可证阻塞；Unreal 工程结构和插件检查通过，但本机无官方引擎/UnrealBuildTool/授权缓存，真实编译阻塞；硬件盘点仅见逻辑 COM1，真实串口/CAN/调试目标/HIL 台架均缺失，长稳未运行。对应证据分别位于 `.tmp/free-vision-real-acceptance-Y1urZl/`、`.tmp/godot-real-acceptance-q1W9bD/`、`.tmp/cocos-real-acceptance-MOwZOc/`、`.tmp/unity-real-acceptance-9fMaXp/`、`.tmp/unreal-real-acceptance-WetWcq/`、`.tmp/hardware-real-acceptance-GACNDT/`，各目录含 `verification.json`。这些结果不能合并宣称为“所有外部环境已通过”。
 
@@ -2593,6 +2625,7 @@ scripts/
   acceptance-p3l.mjs   API/CLI/协议帧跨运行差异、脱敏、截断、证据与门禁隔离验收
   acceptance-p3m.mjs   长时浸泡编排、生命周期、停止/中断、汇总、报告路径与进程回收验收
   acceptance-security.mjs  安全配置、模型、沙箱、静态/供应链/动态、CLI/MCP 与报告专项验收
+  acceptance-security-containers.mjs  Docker/Podman 真实容器内 OSV/Trivy/Semgrep/Gitleaks smoke
   acceptance-free-vision-real.mjs  免费视觉模型实时清单、429 复测与双 provider 门禁
   acceptance-godot-real.mjs       官方 Godot 真实工程导出与探针联调
   acceptance-cocos-real.mjs       官方 Cocos Creator 真实 Release 编译与浏览器门禁
@@ -2702,4 +2735,4 @@ examples/joint-demo/
 
 构建：`.\build.cmd`（或把 `.tools/node` 加入 PATH 后 `npm run build`）。
 
-P3-A ～ P3-M 已完成：统一门禁内核已能路由 Web / API / CLI / 桌面 / 2D 游戏 / 3D 游戏 / 库 / 性能 / 嵌入式九类适配器；嵌入式 HIL 可经外部夹具执行掉电恢复与固件回滚，用恢复后的验证帧、固件版本和 RTT 抖动证明结论；跨运行 Bug 历史会用稳定指纹区分首次出现与复发、累计出现/未出现次数并保留证据链，预算耗尽或探索失败不会把旧 Bug 误标为未再出现；跨系统因果假设会把多系统证据整理成确定性证据包，按八类接缝让模型提出假设，并用规则拒绝编造证据、单系统、不可用接缝、缺因果说明与重复候选，有据假设与生成异常只进需复核。基线治理现在覆盖批准前后全链路——批准前用 `approve --dry-run` 或 MCP `baseline_impact` 预览将替换的旧审批、旧图哈希、像素差异、历史版本、审批次数与漂移状态，正式批准把影响摘要与是否强制写进 `approvals.jsonl`，最新影响存为 `.eyeguard/baseline-impact/1` 产物；运行时按 `meta.json` 的 sha256 校验基线是否被外部篡改，最近连续接近阈值的差异会按 `baseline.drift_alert_runs` 提示 `watch` / `alert`，漂移只提示治理、绝不单独改变三态结论；`eyeguard baseline [scene]` 与 MCP `list_baselines` 可审计全项目基线的批准状态、完整性、漂移与孤儿目录，损坏基线可在影响分析留痕后重新批准修复。桌面链路现在对窗口晚出现、控件晚加载、助手超时等不稳定因素有稳定错误码与逐次尝试诊断：只读动作可安全重试，点击/输入仅在窗口或控件未找到时重试，避免重复输入；控件枚举按 `control_timeout_ms` 轮询，失败会写明「已尝试 N 次」而不是一句超时。结果、报告、CLI（`bugs` / `causal` / `baseline` / `trend`）与 MCP（`list_bug_history` / `list_causal_hypotheses` / `baseline_impact` / `list_baselines` / `get_trend`）均可查询；趋势报告把最近运行的三态、问题、性能、Bug、成本与场景热点聚合成 JSON/Markdown，并给出较上次升降与治理提示，但只读聚合、不改变单次结论。多适配器联合场景把 API / CLI / 库 / 性能 / 嵌入式通道按顺序串起来，前序提取变量经模板传入后续 Web 场景，跨通道检查在同一上下文读取通道结论与提取值，联合检查计入覆盖率与风险预算，敏感提取在结果与报告中脱敏，API/CLI 结构化证据按通用规则清洗并保存变更指纹。3D VLM 目标驱动游历把“去哪”交给模型、把“怎么走”留给导航网格：模型只能从探针声明的节点中选择目标或结束，无效节点与不连通目标只进需复核、不移动角色，每次决策的截图、思考、路线、token 与成本都会进入结果与报告，底层仍兼容 `eyeguard.traverse/2`。性能基线治理把压测从“单次看阈值”推进到“与批准基线按容差比较”：`approve-perf` / MCP `approve_perf_baseline` 写入带来源运行、指标、隔离标记与容差的基线并归档旧版本，运行时分 p95/p99/错误率比较，缺基线、回退与环境不一致只降到需复核；`gate.risk_budget.max_cost_usd` 在成本可核对时超限阻断，所有已计价来源进入同一份成本汇总，未配置单价不估算；`vision.cache.max_entries` 给缓存目录加上限。全程声明能力、可靠性、限制与人工介入点。P3-K 引擎探针桥把探针接入统一成一份可验证的契约：Three.js / Phaser / PixiJS / Cocos 提供浏览器桥，Unity / Godot 支持页面或 HTTP 端点，Unreal 仅支持端点；`engines` 命令与 MCP 能列出各引擎的传输方式、推荐字段与限制，运行时会校验标记、契约版本与引擎类型，缺失标记只提示而契约或引擎不匹配会阻断，桥状态同时进入产物、控制台与 Markdown/HTML 报告。P3-L 跨运行差异报告现把 API 响应、CLI 执行与协议帧按同项目、同类型的上一次有效运行进行比较，以相同、变化、新增、移除、无参考与证据错误呈现；它不把上次运行当作批准基线，也不改变三态结论。最终规划中的 P0～P3-M 与项目安全审查阶段已交付；本机可完成的真实免费视觉、Godot、Cocos、Unity 与 WSL2 隔离压测已验证。剩余外部阻塞是 Unreal 官方引擎与授权缓存、真实串口/CAN/调试目标/HIL 台架及其安全长稳流程，以及本机 Docker/Podman 不可用导致的真实安全容器与外部扫描器联调；这些条件未满足前，不能把 C# 编译、工程文本检查、mock、fixture 或参数契约宣称为对应真实环境通过。
+P3-A ～ P3-M 已完成：统一门禁内核已能路由 Web / API / CLI / 桌面 / 2D 游戏 / 3D 游戏 / 库 / 性能 / 嵌入式九类适配器；嵌入式 HIL 可经外部夹具执行掉电恢复与固件回滚，用恢复后的验证帧、固件版本和 RTT 抖动证明结论；跨运行 Bug 历史会用稳定指纹区分首次出现与复发、累计出现/未出现次数并保留证据链，预算耗尽或探索失败不会把旧 Bug 误标为未再出现；跨系统因果假设会把多系统证据整理成确定性证据包，按八类接缝让模型提出假设，并用规则拒绝编造证据、单系统、不可用接缝、缺因果说明与重复候选，有据假设与生成异常只进需复核。基线治理现在覆盖批准前后全链路——批准前用 `approve --dry-run` 或 MCP `baseline_impact` 预览将替换的旧审批、旧图哈希、像素差异、历史版本、审批次数与漂移状态，正式批准把影响摘要与是否强制写进 `approvals.jsonl`，最新影响存为 `.eyeguard/baseline-impact/1` 产物；运行时按 `meta.json` 的 sha256 校验基线是否被外部篡改，最近连续接近阈值的差异会按 `baseline.drift_alert_runs` 提示 `watch` / `alert`，漂移只提示治理、绝不单独改变三态结论；`eyeguard baseline [scene]` 与 MCP `list_baselines` 可审计全项目基线的批准状态、完整性、漂移与孤儿目录，损坏基线可在影响分析留痕后重新批准修复。桌面链路现在对窗口晚出现、控件晚加载、助手超时等不稳定因素有稳定错误码与逐次尝试诊断：只读动作可安全重试，点击/输入仅在窗口或控件未找到时重试，避免重复输入；控件枚举按 `control_timeout_ms` 轮询，失败会写明「已尝试 N 次」而不是一句超时。结果、报告、CLI（`bugs` / `causal` / `baseline` / `trend`）与 MCP（`list_bug_history` / `list_causal_hypotheses` / `baseline_impact` / `list_baselines` / `get_trend`）均可查询；趋势报告把最近运行的三态、问题、性能、Bug、成本与场景热点聚合成 JSON/Markdown，并给出较上次升降与治理提示，但只读聚合、不改变单次结论。多适配器联合场景把 API / CLI / 库 / 性能 / 嵌入式通道按顺序串起来，前序提取变量经模板传入后续 Web 场景，跨通道检查在同一上下文读取通道结论与提取值，联合检查计入覆盖率与风险预算，敏感提取在结果与报告中脱敏，API/CLI 结构化证据按通用规则清洗并保存变更指纹。3D VLM 目标驱动游历把“去哪”交给模型、把“怎么走”留给导航网格：模型只能从探针声明的节点中选择目标或结束，无效节点与不连通目标只进需复核、不移动角色，每次决策的截图、思考、路线、token 与成本都会进入结果与报告，底层仍兼容 `eyeguard.traverse/2`。性能基线治理把压测从“单次看阈值”推进到“与批准基线按容差比较”：`approve-perf` / MCP `approve_perf_baseline` 写入带来源运行、指标、隔离标记与容差的基线并归档旧版本，运行时分 p95/p99/错误率比较，缺基线、回退与环境不一致只降到需复核；`gate.risk_budget.max_cost_usd` 在成本可核对时超限阻断，所有已计价来源进入同一份成本汇总，未配置单价不估算；`vision.cache.max_entries` 给缓存目录加上限。全程声明能力、可靠性、限制与人工介入点。P3-K 引擎探针桥把探针接入统一成一份可验证的契约：Three.js / Phaser / PixiJS / Cocos 提供浏览器桥，Unity / Godot 支持页面或 HTTP 端点，Unreal 仅支持端点；`engines` 命令与 MCP 能列出各引擎的传输方式、推荐字段与限制，运行时会校验标记、契约版本与引擎类型，缺失标记只提示而契约或引擎不匹配会阻断，桥状态同时进入产物、控制台与 Markdown/HTML 报告。P3-L 跨运行差异报告现把 API 响应、CLI 执行与协议帧按同项目、同类型的上一次有效运行进行比较，以相同、变化、新增、移除、无参考与证据错误呈现；它不把上次运行当作批准基线，也不改变三态结论。最终规划中的 P0～P3-M 与项目安全审查阶段已交付；本机可完成的真实免费视觉、Godot、Cocos、Unity 与 WSL2 隔离压测已验证。剩余外部阻塞是 Unreal 官方引擎与授权缓存、真实串口/CAN/调试目标/HIL 台架及其安全长稳流程；真实 Docker 安全容器、四类外置扫描器与完整 Git 历史扫描已在本机完成验证。这些结果不能消除未知漏洞、扫描器漏报/误报、业务逻辑缺陷、运行时与内核可信度、密钥保管及凭据轮换等固有边界。
