@@ -463,6 +463,21 @@ function renderRecordingAndTemporal(scene: SceneResult): string {
       parts.push(`<p class="muted">帧间数据：<a href="${escapeHtml(temporal.artifact)}">temporal.json</a></p>`);
     }
   }
+  if (scene.visualTimeline) {
+    const timeline = scene.visualTimeline;
+    parts.push(`
+    <div class="facts">
+      <div><span class="label">视觉时序</span><span>${escapeHtml(timeline.summary)}</span></div>
+      <div><span class="label">异常</span><span>${timeline.anomalies.length} 项（高 ${timeline.anomalies.filter((item) => item.severity === 'high').length}）</span></div>
+    </div>`);
+    if (timeline.reason) parts.push(`<p class="muted">${escapeHtml(timeline.reason)}</p>`);
+    if (timeline.anomalies.length > 0) {
+      parts.push(`<ul class="reasons timeline-anomalies">${timeline.anomalies.map((item) => `<li><span class="tag ${item.severity === 'high' ? 'fail' : 'warn'}">${item.severity}</span>${escapeHtml(item.description)}</li>`).join('')}</ul>`);
+    }
+    if (timeline.artifact) {
+      parts.push(`<p class="muted">时序数据：<a href="${escapeHtml(timeline.artifact)}">timeline.json</a></p>`);
+    }
+  }
   return parts.length > 0 ? parts.join('') : '<p class="muted">本场景未开启录屏或帧间检查。</p>';
 }
 
@@ -1061,7 +1076,7 @@ function renderScene(scene: SceneResult, isVisual: boolean, projectType: string)
     ${renderChecks(scene)}
     ${isVisual ? `<h3>视觉交叉投票</h3>${renderVision(scene)}` : ''}
     ${scene.critic ? `<h3>布局与美观评审</h3>${renderCritic(scene)}` : ''}
-    ${scene.recording || scene.temporal ? `<h3>录屏与帧间检查</h3>${renderRecordingAndTemporal(scene)}` : ''}
+    ${scene.recording || scene.temporal || scene.visualTimeline ? `<h3>录屏与帧间检查</h3>${renderRecordingAndTemporal(scene)}` : ''}
     ${scene.probes || scene.traversals ? `<h3>${probeSectionTitle}</h3>${renderProbesAndTraversals(scene)}` : ''}
     <h3>采集</h3>
     ${renderCapture(scene)}
@@ -1257,6 +1272,22 @@ export function renderHtml(result: RunResult): string {
     stats.push({
       label: '帧间异常',
       value: `${result.summary.temporalAnomalies}（高 ${result.summary.temporalHighAnomalies}）`,
+      hint: '最高只进需复核',
+    });
+  }
+  if (result.scenes.some((scene) => scene.visualTimeline)) {
+    const timelineAnomalies = result.scenes.reduce(
+      (sum, scene) => sum + (scene.visualTimeline?.anomalies.length ?? 0),
+      0,
+    );
+    const timelineHigh = result.scenes.reduce(
+      (sum, scene) => sum
+        + (scene.visualTimeline?.anomalies.filter((item) => item.severity === 'high').length ?? 0),
+      0,
+    );
+    stats.push({
+      label: '视觉时序异常',
+      value: `${timelineAnomalies}（高 ${timelineHigh}）`,
       hint: '最高只进需复核',
     });
   }

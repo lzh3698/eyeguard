@@ -50,6 +50,7 @@ import type {
   SecuritySeverity,
   StrategyMigrationConfig,
   TemporalConfig,
+  TimelineConfig,
   Viewport,
   VisionConfig,
   VisionProviderConfig,
@@ -282,6 +283,59 @@ function parseTemporal(value: unknown): TemporalConfig {
     frameCount: obj.frame_count === undefined ? 4 : asInt(obj.frame_count, 'temporal.frame_count', 2, 10),
     intervalMs: obj.interval_ms === undefined ? 250 : asInt(obj.interval_ms, 'temporal.interval_ms', 50, 5000),
     changeThreshold,
+    timeline: parseTemporalTimeline(obj.timeline),
+  };
+}
+
+function parseTemporalTimeline(value: unknown): TimelineConfig {
+  const obj = isObject(value) ? value : {};
+  const mode = optionalString(obj.mode, 'temporal.timeline.mode') ?? 'raf';
+  if (mode !== 'raf' && mode !== 'step') {
+    throw new ConfigError('temporal.timeline.mode 只支持 raf 或 step');
+  }
+  const fmin = obj.flicker_min_hz === undefined
+    ? 3
+    : asNumber(obj.flicker_min_hz, 'temporal.timeline.flicker_min_hz');
+  const fmax = obj.flicker_max_hz === undefined
+    ? 50
+    : asNumber(obj.flicker_max_hz, 'temporal.timeline.flicker_max_hz');
+  if (fmin <= 0 || fmax <= fmin) {
+    throw new ConfigError('temporal.timeline 频率范围无效：需满足 0 < flicker_min_hz < flicker_max_hz');
+  }
+  const regionRaw = isObject(obj.region) ? obj.region : {};
+  const regionValue = (key: string, fallback: number): number => {
+    const raw = regionRaw[key];
+    return raw === undefined ? fallback : asNumber(raw, `temporal.timeline.region.${key}`);
+  };
+  const region = {
+    x: regionValue('x', 0),
+    y: regionValue('y', 0),
+    w: regionValue('w', 1),
+    h: regionValue('h', 1),
+  };
+  if (region.x < 0 || region.y < 0 || region.w <= 0 || region.h <= 0
+    || region.x + region.w > 1.0001 || region.y + region.h > 1.0001) {
+    throw new ConfigError('temporal.timeline.region 必须是 0~1 的归一化区域且不越界');
+  }
+  return {
+    mode,
+    fps: obj.fps === undefined ? 60 : asInt(obj.fps, 'temporal.timeline.fps', 24, 240),
+    durationMs: obj.duration_ms === undefined
+      ? 3000
+      : asInt(obj.duration_ms, 'temporal.timeline.duration_ms', 200, 120000),
+    blockCols: obj.block_cols === undefined ? 10 : asInt(obj.block_cols, 'temporal.timeline.block_cols', 2, 64),
+    blockRows: obj.block_rows === undefined ? 6 : asInt(obj.block_rows, 'temporal.timeline.block_rows', 2, 64),
+    region,
+    selector: optionalString(obj.selector, 'temporal.timeline.selector') ?? 'canvas',
+    flickerMinHz: fmin,
+    flickerMaxHz: fmax,
+    flickerMinAmplitude: obj.flicker_min_amplitude === undefined
+      ? 4
+      : asNumber(obj.flicker_min_amplitude, 'temporal.timeline.flicker_min_amplitude'),
+    flickerMinCycles: obj.flicker_min_cycles === undefined
+      ? 2
+      : asInt(obj.flicker_min_cycles, 'temporal.timeline.flicker_min_cycles', 1, 100),
+    jitterStd: obj.jitter_std === undefined ? 4 : asNumber(obj.jitter_std, 'temporal.timeline.jitter_std'),
   };
 }
 
@@ -1591,6 +1645,30 @@ function parseAction(raw: unknown, index: number): ActionConfig {
         : asInt(frames.interval_ms, `${label}.frames.interval_ms`, 50, 5000),
     };
   }
+  if ('timeline' in obj) {
+    if (typeof obj.timeline === 'number') {
+      return { kind: 'timeline', durationMs: asInt(obj.timeline, `${label}.timeline`, 200, 120000) };
+    }
+    const timeline = asObject(obj.timeline, `${label}.timeline`);
+    let mode: 'raf' | 'step' | undefined;
+    if (timeline.mode !== undefined) {
+      const rawMode = asString(timeline.mode, `${label}.timeline.mode`);
+      if (rawMode !== 'raf' && rawMode !== 'step') {
+        throw new ConfigError(`${label}.timeline.mode 仅支持 raf 或 step`);
+      }
+      mode = rawMode;
+    }
+    return {
+      kind: 'timeline',
+      durationMs: timeline.duration_ms === undefined
+        ? undefined
+        : asInt(timeline.duration_ms, `${label}.timeline.duration_ms`, 200, 120000),
+      fps: timeline.fps === undefined
+        ? undefined
+        : asInt(timeline.fps, `${label}.timeline.fps`, 24, 240),
+      mode,
+    };
+  }
   if ('probe' in obj) {
     if (obj.probe === true || obj.probe === null || obj.probe === undefined) {
       return { kind: 'probe' };
@@ -2433,6 +2511,19 @@ temporal:
   frame_count: 4              # frames 动作默认采样帧数（2~10）
   interval_ms: 250            # frames 动作默认采样间隔
   change_threshold: 0.45      # 相邻帧变化像素占比超过此值记为突变
+  timeline:                   # timeline 动作的块级时序检测参数（微闪/抖动/卡顿）
+    mode: raf                 # raf | step（step 以虚拟时间驱动，可突破显示器帧率）
+    fps: 60                   # 24~240
+    duration_ms: 3000         # 200~120000
+    block_cols: 10            # 采样网格列数（2~64）
+    block_rows: 6             # 采样网格行数（2~64）
+    selector: canvas          # 被采样的画布元素
+    region: { x: 0, y: 0, w: 1, h: 1 }  # 画布内归一化区域
+    flicker_min_hz: 3         # 闪烁频率下限
+    flicker_max_hz: 50        # 闪烁频率上限
+    flicker_min_amplitude: 4  # 块亮度峰峰值下限（0~255）
+    flicker_min_cycles: 2     # 至少几个明暗循环才算闪烁
+    jitter_std: 4             # 非周期亮度抖动的标准差下限
 
 security:                     # 默认关闭；扫描通过不代表没有漏洞
   enabled: false
@@ -2652,6 +2743,7 @@ scenes:
       # - frames:             # 连续采样做帧间异常检测（配合 temporal 配置）
       #     count: 4
       #     interval_ms: 250
+      # - timeline: { duration_ms: 3000, fps: 120, mode: step }  # 块级微闪/抖动/卡顿检测
       # - probe: player-state # 采集引擎探针快照（游戏场景）
       # - traverse:           # 2D 瓦片网格游历
       #     mode: path

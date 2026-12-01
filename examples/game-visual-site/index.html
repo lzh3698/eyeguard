@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>火眼视觉缺陷演示 · 微闪与单帧阴影</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main>
+    <h1>火眼视觉缺陷演示</h1>
+    <p id="hud" class="hud">加载中…</p>
+    <canvas id="stage" width="640" height="400"></canvas>
+    <p class="hint">
+      <code>?bug=flicker</code> 天花板 8Hz 微闪（±6 亮度） ·
+      <code>?bug=shadow</code> 第 90 帧掠过单帧阴影 ·
+      无参数为正常房间
+    </p>
+  </main>
+  <script src="scene.js"></script>
+</body>
+</html>

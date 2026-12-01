@@ -26,8 +26,10 @@ import type {
   SceneResult,
   SceneVisionResult,
   SecurityRunResult,
+  TemporalAnomaly,
   TemporalResult,
   TemporalSample,
+  TimelineResult,
   TraversalResult,
   Verdict,
   VideoRuntime,
@@ -59,6 +61,8 @@ import { finalizePageVideo } from './record/video.js';
 import { startDesktopRecorder, type DesktopRecorder } from './record/desktop.js';
 import { sampleFrames } from './temporal/sample.js';
 import { analyzeFrames } from './temporal/detector.js';
+import { captureTimeline } from './temporal/timeline.js';
+import { detectTimeline } from './temporal/flicker.js';
 import { captureProbe } from './probe/capture.js';
 import { engineBridgeLabel } from './probe/engines.js';
 import { runGridTraversal } from './game/traverse.js';
@@ -217,6 +221,14 @@ async function runScene(
   const temporalSamples: TemporalSample[] = [];
   const temporalErrors: string[] = [];
   let temporalFrames = 0;
+  const timelineRuns: Array<{
+    mode: 'raf' | 'step';
+    fps: number;
+    frames: number;
+    durationMs: number;
+    anomalies: TemporalAnomaly[];
+    reason?: string;
+  }> = [];
   const probes: ProbeCapture[] = [];
   const traversals: TraversalResult[] = [];
   let lastProbeSnapshot: unknown;
@@ -250,6 +262,64 @@ async function runScene(
         });
         if (analyzed.sample) temporalSamples.push(analyzed.sample);
         if (analyzed.error) temporalErrors.push(analyzed.error);
+        actionTraces.push({
+          index: index + 1,
+          action: describeAction(action, config.game.dimension),
+          ok: true,
+          durationMs: Date.now() - actionStart,
+        });
+      } catch (error) {
+        const message = truncate((error as Error).message ?? String(error), 1000);
+        actionTraces.push({
+          index: index + 1,
+          action: describeAction(action, config.game.dimension),
+          ok: false,
+          durationMs: Date.now() - actionStart,
+          error: message,
+        });
+        sceneError = `动作 ${index + 1}（${describeAction(action, config.game.dimension)}）失败：${message}`;
+        break;
+      }
+      continue;
+    }
+    if (action.kind === 'timeline') {
+      try {
+        const timelineCfg = config.temporal.timeline;
+        const mode = action.mode ?? timelineCfg.mode;
+        const fps = action.fps ?? timelineCfg.fps;
+        const durationMs = action.durationMs ?? timelineCfg.durationMs;
+        const captured = await captureTimeline({
+          page,
+          mode,
+          fps,
+          durationMs,
+          cols: timelineCfg.blockCols,
+          rows: timelineCfg.blockRows,
+          region: timelineCfg.region,
+          selector: timelineCfg.selector,
+        });
+        const anomalies = captured.error
+          ? []
+          : detectTimeline({
+              records: captured.records,
+              cols: timelineCfg.blockCols,
+              rows: timelineCfg.blockRows,
+              mode,
+              expectedFps: fps,
+              flickerMinHz: timelineCfg.flickerMinHz,
+              flickerMaxHz: timelineCfg.flickerMaxHz,
+              flickerMinAmplitude: timelineCfg.flickerMinAmplitude,
+              flickerMinCycles: timelineCfg.flickerMinCycles,
+              jitterStd: timelineCfg.jitterStd,
+            });
+        timelineRuns.push({
+          mode,
+          fps,
+          frames: captured.records.length,
+          durationMs,
+          anomalies,
+          reason: captured.error,
+        });
         actionTraces.push({
           index: index + 1,
           action: describeAction(action, config.game.dimension),
@@ -494,6 +564,57 @@ async function runScene(
     temporal.artifact = relativeTo(runDir, artifactAbs);
   }
 
+  let visualTimeline: TimelineResult | undefined;
+  if (timelineRuns.length > 0) {
+    const anomalies = timelineRuns.flatMap((item) => item.anomalies);
+    const high = anomalies.filter((item) => item.severity === 'high').length;
+    const errors = timelineRuns
+      .map((item) => item.reason)
+      .filter((item): item is string => Boolean(item));
+    const frames = timelineRuns.reduce((sum, item) => sum + item.frames, 0);
+    const counts = new Map<string, number>();
+    for (const anomaly of anomalies) counts.set(anomaly.kind, (counts.get(anomaly.kind) ?? 0) + 1);
+    const kinds = [...counts.entries()].map(([kind, count]) => `${kind} ${count}`).join(' / ');
+    const dominant = timelineRuns.reduce(
+      (best, item) => (item.frames > best.frames ? item : best),
+      timelineRuns[0]!,
+    );
+    const summary = `${timelineRuns.length} 段时序采样共 ${frames} 帧（${dominant.mode} ${dominant.fps}fps）；${
+      anomalies.length === 0 ? '未发现闪烁/抖动/卡顿' : `发现 ${anomalies.length} 个时序异常（${kinds}）`
+    }${high > 0 ? `，其中高严重度 ${high} 个` : ''}${errors.length > 0 ? `；${errors.length} 段采样失败` : ''}`;
+    visualTimeline = {
+      status: errors.length > 0 ? 'error' : 'checked',
+      mode: dominant.mode,
+      fps: dominant.fps,
+      frames,
+      durationMs: timelineRuns.reduce((sum, item) => sum + item.durationMs, 0),
+      blocks: {
+        cols: config.temporal.timeline.blockCols,
+        rows: config.temporal.timeline.blockRows,
+      },
+      anomalies,
+      summary,
+      reason: errors.length > 0 ? errors.join('；') : undefined,
+    };
+    const artifactAbs = path.join(sceneDir, 'timeline.json');
+    await writeJson(artifactAbs, {
+      schema_version: 'eyeguard.timeline/1',
+      scene: scene.name,
+      blocks: visualTimeline.blocks,
+      thresholds: {
+        flicker_min_hz: config.temporal.timeline.flickerMinHz,
+        flicker_max_hz: config.temporal.timeline.flickerMaxHz,
+        flicker_min_amplitude: config.temporal.timeline.flickerMinAmplitude,
+        flicker_min_cycles: config.temporal.timeline.flickerMinCycles,
+        jitter_std: config.temporal.timeline.jitterStd,
+      },
+      status: visualTimeline.status,
+      summary,
+      runs: timelineRuns,
+    });
+    visualTimeline.artifact = relativeTo(runDir, artifactAbs);
+  }
+
   const sceneDurationMs = Date.now() - start;
   await page.close().catch(() => undefined);
 
@@ -612,6 +733,7 @@ async function runScene(
     vision: sceneVision,
     critic,
     temporal,
+    visualTimeline,
     recording,
     probes,
     traversals,
@@ -635,6 +757,7 @@ async function runScene(
       error: sceneError,
       recording,
       temporal,
+      ...(visualTimeline ? { visualTimeline } : {}),
       ...(probes.length > 0 ? { probes } : {}),
       ...(traversals.length > 0 ? { traversals } : {}),
       vision: sceneVision,

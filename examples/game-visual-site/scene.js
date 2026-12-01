@@ -1,0 +1,112 @@
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const bug = params.get('bug') ?? 'none';
+  const FLICKER_FREQ_HZ = 8;
+  const FLICKER_AMPLITUDE = 6;
+  const SHADOW_FRAME = 90;
+
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d');
+  const hud = document.getElementById('hud');
+  if (bug === 'flicker') {
+    hud.textContent = '注入缺陷：天花板 8Hz 微闪（±6 亮度）';
+  } else if (bug === 'shadow') {
+    hud.textContent = '注入缺陷：第 90 帧掠过单帧小阴影';
+  } else {
+    hud.textContent = '正常房间（未注入缺陷）';
+  }
+
+  const W = 640;
+  const H = 400;
+  const CEILING_H = 90;
+  let frameIndex = 0;
+
+  function drawRoom(flickerOffset) {
+    const lift = Math.round(flickerOffset);
+    ctx.fillStyle = `rgb(${92 + lift},${96 + lift},${106 + lift})`;
+    ctx.fillRect(0, 0, W, CEILING_H);
+
+    ctx.fillStyle = 'rgb(224,216,190)';
+    ctx.fillRect(292, 58, 56, 16);
+    ctx.fillStyle = 'rgb(198,192,168)';
+    ctx.beginPath();
+    ctx.ellipse(320, 78, 44, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgb(58,62,70)';
+    ctx.fillRect(0, CEILING_H, W, 210);
+
+    ctx.fillStyle = 'rgb(48,51,58)';
+    ctx.fillRect(0, CEILING_H, 36, 210);
+    ctx.fillRect(W - 36, CEILING_H, 36, 210);
+    ctx.fillStyle = 'rgb(52,55,63)';
+    ctx.fillRect(36, CEILING_H, 6, 210);
+    ctx.fillRect(W - 42, CEILING_H, 6, 210);
+
+    ctx.fillStyle = 'rgb(44,46,52)';
+    ctx.fillRect(0, 300, W, 100);
+    ctx.strokeStyle = 'rgb(56,58,66)';
+    ctx.lineWidth = 2;
+    for (const y of [320, 346, 376]) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+    }
+    for (const x of [140, 320, 500]) {
+      ctx.beginPath();
+      ctx.moveTo(x, 300);
+      ctx.lineTo(x + (x - 320) * 0.55, 400);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = 'rgb(26,28,33)';
+    ctx.fillRect(70, 130, 150, 110);
+    ctx.fillStyle = 'rgb(104,136,164)';
+    ctx.fillRect(76, 136, 138, 98);
+    ctx.fillStyle = 'rgb(80,84,92)';
+    ctx.fillRect(64, 238, 162, 8);
+    ctx.fillStyle = 'rgb(70,74,82)';
+    ctx.fillRect(143, 136, 4, 98);
+    ctx.fillRect(76, 181, 138, 4);
+
+    ctx.fillStyle = 'rgb(66,58,66)';
+    ctx.beginPath();
+    ctx.ellipse(260, 352, 120, 26, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgb(104,78,56)';
+    ctx.fillRect(380, 250, 190, 14);
+    ctx.fillStyle = 'rgb(120,92,66)';
+    ctx.fillRect(380, 250, 190, 4);
+    ctx.fillStyle = 'rgb(84,62,44)';
+    ctx.fillRect(390, 264, 10, 36);
+    ctx.fillRect(550, 264, 10, 36);
+
+    ctx.fillStyle = 'rgb(206,206,210)';
+    ctx.fillRect(420, 234, 26, 16);
+    ctx.fillStyle = 'rgb(112,148,96)';
+    ctx.beginPath();
+    ctx.ellipse(433, 226, 16, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawShadow() {
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.beginPath();
+    ctx.ellipse(480, 233, 52, 26, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function render(timestamp) {
+    frameIndex += 1;
+    const offset = bug === 'flicker'
+      ? FLICKER_AMPLITUDE * Math.sin((2 * Math.PI * FLICKER_FREQ_HZ * timestamp) / 1000)
+      : 0;
+    drawRoom(offset);
+    if (bug === 'shadow' && frameIndex === SHADOW_FRAME) drawShadow();
+    window.requestAnimationFrame(render);
+  }
+
+  window.requestAnimationFrame(render);
+})();

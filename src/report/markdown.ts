@@ -934,6 +934,14 @@ function renderRecordingAndTemporal(scene: SceneResult): string {
     }
     if (temporal.artifact) lines.push(`- 帧间数据：\`${temporal.artifact}\``);
   }
+  if (scene.visualTimeline) {
+    const timeline = scene.visualTimeline;
+    lines.push(`- 视觉时序：${timeline.summary}${timeline.reason ? `（${timeline.reason}）` : ''}`);
+    for (const anomaly of timeline.anomalies) {
+      lines.push(`  - [${anomaly.severity}] ${anomaly.description}`);
+    }
+    if (timeline.artifact) lines.push(`- 时序数据：\`${timeline.artifact}\``);
+  }
   return lines.length > 0 ? lines.join('\n') : '（本场景未开启录屏或帧间检查）';
 }
 
@@ -1115,8 +1123,17 @@ export function renderMarkdown(result: RunResult): string {
   if (result.summary.criticScenes > 0 || result.scenes.some((scene) => scene.critic?.enabled)) {
     lines.push(`- 界面评审：${result.summary.criticScenes} 个场景 / ${result.summary.criticIssues} 个问题（高 ${result.summary.criticHighIssues}）/ 评分冲突 ${result.summary.criticConflicts}（最高只进需复核）`);
   }
-  if (result.summary.recordedScenes > 0 || result.scenes.some((scene) => scene.temporal)) {
-    lines.push(`- 录屏与帧间：${result.summary.recordedScenes} 个场景录屏 / ${result.summary.keyframes} 张关键帧 / 帧间异常 ${result.summary.temporalAnomalies} 个（高 ${result.summary.temporalHighAnomalies}，最高只进需复核）`);
+  if (result.summary.recordedScenes > 0
+    || result.scenes.some((scene) => scene.temporal)
+    || result.scenes.some((scene) => scene.visualTimeline)) {
+    const timelineAnomalies = result.scenes.reduce(
+      (sum, scene) => sum + (scene.visualTimeline?.anomalies.length ?? 0),
+      0,
+    );
+    const timelinePart = result.scenes.some((scene) => scene.visualTimeline)
+      ? ` / 视觉时序异常 ${timelineAnomalies} 个（最高只进需复核）`
+      : '';
+    lines.push(`- 录屏与帧间：${result.summary.recordedScenes} 个场景录屏 / ${result.summary.keyframes} 张关键帧 / 帧间异常 ${result.summary.temporalAnomalies} 个（高 ${result.summary.temporalHighAnomalies}，最高只进需复核）${timelinePart}`);
   }
   if (result.summary.probeChecks > 0 || result.summary.probeScenes > 0) {
     lines.push(`- 引擎探针：${result.summary.probeChecks} 个检查（失败 ${result.summary.probeFailures}）/ ${result.summary.probeScenes} 个场景采样成功`);
@@ -1216,7 +1233,7 @@ export function renderMarkdown(result: RunResult): string {
       lines.push(renderCritic(scene));
       lines.push('');
     }
-    if (scene.recording || scene.temporal) {
+    if (scene.recording || scene.temporal || scene.visualTimeline) {
       lines.push('### 录屏与帧间检查');
       lines.push('');
       lines.push(renderRecordingAndTemporal(scene));

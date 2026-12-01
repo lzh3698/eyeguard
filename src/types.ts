@@ -300,6 +300,22 @@ export interface TemporalConfig {
   frameCount: number;
   intervalMs: number;
   changeThreshold: number;
+  timeline: TimelineConfig;
+}
+
+export interface TimelineConfig {
+  mode: 'raf' | 'step';
+  fps: number;
+  durationMs: number;
+  blockCols: number;
+  blockRows: number;
+  region: { x: number; y: number; w: number; h: number };
+  selector: string;
+  flickerMinHz: number;
+  flickerMaxHz: number;
+  flickerMinAmplitude: number;
+  flickerMinCycles: number;
+  jitterStd: number;
 }
 
 export type RecordingStatus = 'recorded' | 'error';
@@ -316,7 +332,10 @@ export type TemporalAnomalyKind =
   | 'sudden_change'
   | 'flash_white'
   | 'flash_black'
-  | 'solid_frame';
+  | 'solid_frame'
+  | 'flicker'
+  | 'jitter'
+  | 'stutter';
 
 export interface TemporalFrame {
   index: number;
@@ -330,6 +349,22 @@ export interface TemporalAnomaly {
   description: string;
   frameIndex: number;
   ratio?: number;
+  region?: { col: number; row: number };
+  frequencyHz?: number;
+  amplitude?: number;
+}
+
+export interface TimelineResult {
+  status: 'checked' | 'error';
+  mode: 'raf' | 'step';
+  fps: number;
+  frames: number;
+  durationMs: number;
+  blocks: { cols: number; rows: number };
+  anomalies: TemporalAnomaly[];
+  summary: string;
+  artifact?: string;
+  reason?: string;
 }
 
 export interface TemporalSample {
@@ -1313,6 +1348,7 @@ export type ActionConfig =
   | { kind: 'scroll'; x: number; y: number; selector?: string }
   | { kind: 'assert'; text: string }
   | { kind: 'frames'; count?: number; intervalMs?: number }
+  | { kind: 'timeline'; durationMs?: number; fps?: number; mode?: 'raf' | 'step' }
   | { kind: 'probe'; name?: string }
   | { kind: 'traverse'; mode: TraversalMode; steps: number; path?: string; screenshots: boolean }
   | ApiRequestAction
@@ -1882,6 +1918,7 @@ export interface SceneResult {
   error?: string;
   recording?: RecordingResult;
   temporal?: TemporalResult;
+  visualTimeline?: TimelineResult;
   probes?: ProbeCapture[];
   traversals?: TraversalResult[];
   requests?: ApiRequestRecord[];

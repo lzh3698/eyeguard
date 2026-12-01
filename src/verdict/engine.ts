@@ -9,6 +9,7 @@ import type {
   RecordingResult,
   SceneVisionResult,
   TemporalResult,
+  TimelineResult,
   TraversalResult,
   Verdict,
 } from '../types.js';
@@ -26,6 +27,7 @@ export interface SceneVerdictInput {
   vision?: SceneVisionResult;
   critic?: CriticResult;
   temporal?: TemporalResult;
+  visualTimeline?: TimelineResult;
   recording?: RecordingResult;
   probes?: ProbeCapture[];
   traversals?: TraversalResult[];
@@ -194,6 +196,24 @@ export function evaluateSceneVerdict(input: SceneVerdictInput): SceneVerdict {
         `帧间异常 ${input.temporal.anomalies.length} 项${high > 0 ? `（高严重度 ${high} 项）` : ''}：${truncate(sample, 400)}`,
       );
       verdict = worst(verdict, 'needs_review');
+    }
+  }
+
+  if (input.visualTimeline) {
+    if (input.visualTimeline.status === 'error' && input.visualTimeline.anomalies.length === 0) {
+      reasons.push(`视觉时序检查未完成：${truncate(input.visualTimeline.reason ?? '采样失败', 400)}`);
+      verdict = worst(verdict, 'needs_review');
+    } else if (input.visualTimeline.anomalies.length > 0) {
+      const anomalies = input.visualTimeline.anomalies;
+      const high = anomalies.filter((item) => item.severity === 'high').length;
+      const sample = anomalies.slice(0, 3).map((item) => item.description).join('；');
+      reasons.push(
+        `视觉时序异常 ${anomalies.length} 项${high > 0 ? `（高严重度 ${high} 项）` : ''}：${truncate(sample, 500)}`,
+      );
+      verdict = worst(verdict, 'needs_review');
+      if (input.visualTimeline.status === 'error') {
+        reasons.push(`部分时序采样失败：${truncate(input.visualTimeline.reason ?? '未知原因', 300)}`);
+      }
     }
   }
 

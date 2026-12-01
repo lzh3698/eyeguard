@@ -35,6 +35,8 @@ export function describeAction(action: ActionConfig, dimension?: TraversalDimens
       return `断言动作：${action.text}`;
     case 'frames':
       return `采样 ${action.count ?? '默认'} 帧（间隔 ${action.intervalMs ?? '默认'}ms）`;
+    case 'timeline':
+      return `时序采样 ${action.durationMs ?? '默认'}ms（${action.mode ?? '默认模式'} ${action.fps ?? '默认'}fps）`;
     case 'probe':
       return dimension === '3d'
         ? `采集 3D 引擎探针${action.name ? ` ${action.name}` : ''}`
@@ -147,6 +149,8 @@ export async function executeAction(page: Page, action: ActionConfig, context: A
       return {};
     case 'frames':
       throw new Error('frames 动作由场景运行器直接处理');
+    case 'timeline':
+      throw new Error('timeline 动作由场景运行器直接处理');
     case 'probe':
       throw new Error('probe 动作由场景运行器直接处理');
     case 'traverse':

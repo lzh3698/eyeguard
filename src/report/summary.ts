@@ -291,10 +291,11 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
     lines.push(`联合场景产物：${path.join(runDir, result.artifacts.jointJson)}`);
   }
   const hasTemporal = result.scenes.some((scene) => scene.temporal);
+  const hasTimeline = result.scenes.some((scene) => scene.visualTimeline);
   const recordingErrors = result.scenes.filter((scene) => scene.recording?.status === 'error').length
     + (result.explore?.recording?.status === 'error' ? 1 : 0);
   const exploreRecording = result.explore?.recording?.status === 'recorded' ? 1 : 0;
-  if (result.summary.recordedScenes > 0 || exploreRecording > 0 || recordingErrors > 0 || hasTemporal) {
+  if (result.summary.recordedScenes > 0 || exploreRecording > 0 || recordingErrors > 0 || hasTemporal || hasTimeline) {
     const videos = result.summary.recordedScenes + exploreRecording;
     lines.push(
       `录屏：${videos} 段 · 关键帧 ${result.summary.keyframes} 张${recordingErrors > 0 ? ` · 失败 ${recordingErrors}` : ''}`,
@@ -303,6 +304,18 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
       lines.push(
         `帧间：异常 ${result.summary.temporalAnomalies} 项（高 ${result.summary.temporalHighAnomalies}）· 最高只进需复核`,
       );
+    }
+    if (hasTimeline) {
+      const timelineAnomalies = result.scenes.reduce(
+        (sum, scene) => sum + (scene.visualTimeline?.anomalies.length ?? 0),
+        0,
+      );
+      const timelineHigh = result.scenes.reduce(
+        (sum, scene) => sum
+          + (scene.visualTimeline?.anomalies.filter((item) => item.severity === 'high').length ?? 0),
+        0,
+      );
+      lines.push(`视觉时序：异常 ${timelineAnomalies} 项（高 ${timelineHigh}）· 最高只进需复核`);
     }
     for (const video of result.artifacts.videos ?? []) {
       lines.push(`录屏产物：${path.join(runDir, video)}`);
