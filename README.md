@@ -22,6 +22,7 @@
 - 探针数值序列断言（P4-5）：`probe_series` 动作在采样窗口内按绝对时间持续读取探针快照的点分路径数值字段（如 `lighting.intensity`、`shadows.opacity`），相邻采样变化超过 `max_delta` 记为 `param_jitter` 异常（实测最大变化达到 2× 阈值时升为高严重度），最高只进需复核、不占风险预算；字段缺失或非数值时如实标为路径不可用、不伪造数值；序列证据写入 `scenes/<scene>/probe-series.json`（schema `eyguard.probe-series/1`），桥契约以可选 `lighting.*` / `shadows.*` 字段扩展、不升桥版本；
 - 重放一致性检验（P4-6）：`replay_consistency` 动作把同一页面在固定种子与虚拟帧号下重放 2~4 遍并逐帧比对——CDP 在文档加载前接管 `requestAnimationFrame` 保证零真实帧先渲染、帧号确定性，URL 注入 `eyeguard_seed` 参数供页面播种；按 10×6（可配）块级亮度差统计，块差超过 `block_tolerance` 的块占比超过 `mismatch_ratio` 记为一帧 `replay_mismatch`（2× 阈值升为高严重度），最高只进需复核、不占风险预算；确定性渲染（含单帧阴影类确定性缺陷）重放零不一致，未播种随机数、渲染顺序与资源竞争类非确定性直接暴露；证据写入 `scenes/<scene>/replay.json`（schema `eyguard.replay/1`）；
 - 时序频率分离与运动过滤（P4-7）：`timeline` 检测器对 jitter 候选做两级过滤——全局同向变化（≥50% 块在同一帧出现同向 ≥`flicker_min_amplitude` 台阶，典型如场景过渡、全局曝光渐变）与运动传播（≥2 个相邻块在 ±0.25s 内出现同向事件且非同一帧，典型如移动光点/方块扫过）；被过滤候选计入 `suppressed` 并在摘要与产物中如实标注，全局慢变与移动物体不再误报 jitter，单块局部持续变化与周期性闪烁照常检出；`temporal.timeline.motion_filter`（默认 `true`）关闭后回退原行为；
+- 剧本化断言（P4-8）：`scripted_check` 动作把预期动态写进脚本并做双向断言——`block_change` 期望某网格块在第 `from`–`to` 帧出现给定方向的亮度变化（基线取窗口前至多 30 帧），窗口内该变化必须出现（否则 `script_missing`）、窗口外同幅度变化不得出现（否则 `script_unexpected`）；`probe` 期望在第 `at` 帧探针某点分路径数值等于 `equals±tolerance`（否则 `script_mismatch`）；步进复用 CDP 文档加载前接管 rAF 的虚拟帧机制，探针在精确帧号读取，异常最高只进需复核、不占风险预算；证据写入 `scenes/<scene>/scripted.json`（schema `eyguard.scripted/1`）；
 - 引擎探针：页面内 `window.__EYEGUARD_PROBE__` 或 HTTP 端点按需采集游戏状态快照；`probe` 动作落盘快照，`type: probe` 检查项对快照做断言，`probe_series` 动作（P4-5）按点分路径做数值序列采样与抖动断言；
 - 引擎探针桥：`engine.kind` 支持 `unity` / `unreal` / `godot` / `cocos` / `three` / `phaser` / `pixi`（含 `ue5`、`unity3d`、`three.js` 等别名）与 `custom`；随仓库提供各引擎的桥包、统一契约 `eyeguard.probe-bridge/1` 与 `custom` 兜底，快照标记 `eyeguard_bridge` 缺失只提示、契约或引擎归属不一致会阻断探针动作，`eyeguard engines [kind]` 与 MCP `list_adapters` 可查看接入方式与桥文件；
 - 2D 网格游历：`traverse` 动作按随机或脚本路径驱动键盘走格子，检测卡死、走进墙里、走出地图与路径点不可达，证据截图与覆盖率自动落盘；
@@ -1388,6 +1389,32 @@ actions:
 
 `replay_consistency` 用 CDP `Page.addScriptToEvaluateOnNewDocument` 在文档加载前接管 `requestAnimationFrame`：页面 rAF 回调先入队、零真实帧先渲染，随后每次重放按固定虚拟帧号（dt = 1000/fps）逐帧执行回调并做 10×6（复用 `temporal.timeline` 网格/selector/region）块亮度采样，帧号与画面在确定性页面中可精确复现。重放前把当前 URL 加上 `eyeguard_seed=<seed>` 再导航，页面可读取该参数播种 PRNG。第 1 遍为基准，逐帧逐块比较亮度：块差超过 `block_tolerance` 计为差异块，差异块占比超过 `mismatch_ratio` 记为一帧 `replay_mismatch`，占比达到 2× 阈值为高严重度、其余中严重度；异常上限 8 条、每次比对明细上限 32 帧。确定性渲染的重放零不一致（含单帧阴影等确定性缺陷），未播种随机数、渲染顺序竞争、资源竞争类非确定性会被直接暴露。结果写入 `SceneResult.replayConsistency` 与 `scenes/<scene>/replay.json`（schema `eyguard.replay/1`：seed / fps / frames / blocks / thresholds / status / summary / runs / comparisons），异常最高只进**需复核**、不占风险预算。演示站见 `examples/game-visual-site`（`?bug=race` 每帧未播种随机亮度 ±12，演示被检出；`?bug=shadow` 的第 90 帧单帧阴影为确定性缺陷，重放可复现、零不一致）。前提：页面渲染由 `requestAnimationFrame` 驱动，WebGL/Canvas 内容须能在逐帧步进下渲染。
 
+剧本化断言动作（P4-8）：
+
+```yaml
+actions:
+  - goto: /?bug=script
+  - wait_ms: 500
+  - scripted_check:
+      frames: 180              # 2~600，虚拟帧总数（第 1~N 帧，1 起）
+      fps: 60                  # 24~240，虚拟帧率（dt=1000/fps）
+      expectations:            # 1~16 项
+        - kind: block_change   # 某块在指定帧窗必须出现给定方向亮度变化
+          col: 7               # 0 起、< block_cols
+          row: 3               # 0 起、< block_rows
+          from: 60             # 2~frames，窗口起始帧（基线取 max(1,from-30)..from-1 的块亮度均值）
+          to: 120              # from~frames，窗口结束帧（含端点）
+          delta: -15           # 非零、|delta|≤255；负=变暗、正=变亮
+        - kind: probe          # 第 at 帧探针路径数值必须等于 equals±tolerance
+          at: 90
+          path: shadow.active  # 点分字段路径
+          equals: 1
+          tolerance: 0         # 非负，默认 0
+  - screenshot: final
+```
+
+`scripted_check` 复用 P4-6 的步进机制：CDP 在文档加载前进驻、rAF 永久入队暂停，Node 侧按帧号推进到每个探针检查点（在该精确帧读取引擎探针）、随后推进到 `frames` 并快照全部 10×6（沿用 `temporal.timeline` 网格/selector/region）块亮度。`block_change` 是双向断言：窗口内出现同向偏差 ≥|delta| 才算「该出现时出现」，窗口外任意帧出现同向偏差 ≥|delta| 即 `script_unexpected`（基线取窗口前至多 30 帧均值，因此窗口应放在预期变化的起点、且其前 30 帧应处于安静基线）；窗口内未达到幅度记 `script_missing`。`probe` 在帧号处读取引擎探针点分路径，非有限数字或路径缺失标记该项无法判定（`status: error`，不伪造数值）；偏差超过容差记 `script_mismatch`。三类异常一律高严重度、最高只进**需复核**、不占风险预算。动作结束后页面 rAF 保持冻结、停留在末帧（截图与后续确定性检查针对冻结画面，可复现）；因此同一场景内不建议再混用 `timeline`（`raf`）、`probe_series` 等依赖真实时间的动作。结果写入 `SceneResult.scriptedCheck` 与 `scenes/<scene>/scripted.json`（schema `eyguard.scripted/1`：frames / fps / blocks / passed / failed / errored / expectations（含每条断言的基线、峰值帧与窗口外违约证据）/ anomalies / status / summary）。演示站见 `examples/game-visual-site`（`?bug=script`：第 60–120 帧在块 (7,3) 渲染阴影，探针 `window.__EYEGUARD_PROBE__` 暴露 `shadow.active`）。
+
 ---
 
 ## 4. 视觉投票规则
@@ -2440,6 +2467,21 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 | 配置拒绝 | 1 | `motion_filter: "abc"` 退出码 2，文案 `temporal.timeline.motion_filter 必须是 true 或 false` |
 
 实现依据（先测量后实现，合成块序列 60fps、10×6）：旧检测器对全局台阶 +40、0.5Hz 全局慢漂（峰峰 80）、快/慢移动光点与方块、移动云影均误报 jitter（各 1~6 项），单帧阴影与 8Hz 闪烁正常检出。据此新增两级过滤（全局同向台阶 ≥50% 块同向判场景过渡；邻域 ±2 块内 ≥2 个同向错时事件判运动），实测 9 类合法动态全部零告警（过滤 10~60 项候选），对照缺陷不变：单帧阴影仍 jitter、8Hz 闪烁仍 flicker、白噪声 σ2 仍零误报。开发期修正两处：drift 初版用平滑渐变+正弦漂移，其残差在去趋势窗口内低于阈值、候选数为零（验收断言失败）；改为分档硬台阶并确认 `suppressed=60`。扩展后 **105/105**；回归 calibration 14/14（各项检出率与误报率数字不变）、screencast 33/33、probe-series 47/47、p3k 59/59、P2-D 101/101、P2-E 127/127，全部串行执行。主链套数仍为 31。
+
+### P4-8（剧本化断言）
+
+执行 `node scripts/acceptance-game-visual.mjs`，结果 **149/149 通过**（在 P4-7 的 105 项上扩展剧本断言分组、不新增主链套件；不依赖外部服务、真实模型或硬件，全程串行）。新增 44 项：
+
+| 分组 | 验收项数 | 覆盖内容 |
+| --- | --- | --- |
+| 运行与结论 | 4 | 剧本运行退出码 1、3 个剧本场景、总结论需复核、异常只进需复核（`risk.passed=true` 且无场景阻断） |
+| 确定性剧本 | 11 | `scripted-ok` 通过、状态 `checked`、180 帧 / 60fps / 10×6 网格、4 项期望全过、零异常、摘要「1 段剧本各 180 帧（60fps）断言 4 项：全部符合预期」、产物 `scenes/scripted-ok/scripted.json`、schema `eyguard.scripted/1`、计数 4/0/0、块证据（基线 61.72、峰值帧 60、峰值偏差 36.98）、探针证据 [0,1,0] |
+| 错误窗口与探针 | 11 | `scripted-wrong-window` 需复核、状态 `checked`、3 项不符 / 0 无法判定、异常组合 [missing, unexpected, missing, mismatch]、四类描述精确匹配、纯缺失期望无窗口外证据、结论原因、产物块外证据（`outsideFrame` 60、`outsideDeviation` 23.42）、纯缺失证据（`peakDeviation` 0） |
+| 窗口外多余变化 | 3 | `scripted-extra-motion` 需复核、仅 `script_unexpected@71`、窗口内已检出（peak 36.98） |
+| 报告与输出 | 3 | 控制台「剧本断言：不符 4 项（高 5）· 最高只进需复核」、Markdown「剧本数据」小节、HTML `scripted.json` 链接 |
+| 配置拒绝 | 12 | frames=1、fps=10、expectations=[]、kind=pixel、from=1、from 100 > to 50、delta=0、delta=300、at=0、path 非法、equals 非数字、tolerance=-1 全部退出码 2 且文案精确匹配 |
+
+修正记录：开发期测量发现并处理四处：① 剧本动作永久接管 rAF 后，截图前 `stabilize()` 等待两次真实 rAF 回调永不返回，CLI 挂起 6 分钟无产物——双 rAF 等待加 800ms 超时兜底（同时保护后台标签页节流）；② 采样缺最后一段推进（探针检查点后未补 `advance`），180 帧场景只记录 150 帧——改为末次 `advance(total); snapshot()` 在同一 evaluate 内完成；③ `block_change` 基线取 `[from−30, from−1]` 帧块亮度均值，若该窗口与变化段重叠则基线被污染、偏差恒为 0——`scripted-extra-motion` 初版 from=90 与阴影段 60–120 重叠，把「窗口外多余变化」误判为缺失，改为 from=60（变化起点）后双向判定正确（窗口内 peak 36.98 + `script_unexpected@71`），README 动作文档已写明窗口须对准变化起点；④ 摘要口径——控制台「不符 N 项」计不符期望数、「高 H」计异常条数（同一期望可产生 missing+unexpected 两条异常），验收断言按 result.json 实际值（failed 4 / high 5）固化。扩展后 **149/149**；回归 calibration 14/14、screencast 33/33、probe-series 47/47、p3k 59/59、P2-D 101/101、P2-E 127/127，全部串行执行。主链套数仍为 31（本次仅扩展既有 game-visual 套件）。
 
 ### P2-G（3D 导航网格游历）
 
