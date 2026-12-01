@@ -19,7 +19,8 @@
 - Critic 界面评审：设计规则查重叠/溢出/低对比度/过窄间距，两个视觉模型打布局与美观分，低分和评分冲突只进需复核；
 - 录屏与帧间检查：Web 页面与 Windows 桌面窗口的场景、探索过程都可录 WebM，自动抽关键帧；`frames` 动作连续采帧，抓闪白/闪黑、突变与纯色帧，最高只进需复核；
 - 视觉时序检测（P4-2/P4-3）：`timeline` 动作支持三种采样通道——`raf` 逐帧读画布、`mode: step` 虚拟时间（可到 240fps）、`mode: screencast` 走 CDP `Page.startScreencast` 合成器帧（Web 通用，含非游戏页面）；按 10×6（可配）块级网格检测 `flicker`（周期性微闪）/ `jitter`（非周期抖动，含单帧阴影）/ `stutter`（帧间隔卡顿），周期频率以零交叉 + 128 点 FFT 频谱峰值判定，异常最高只进需复核，证据写入 `scenes/<scene>/timeline.json`（schema `eyeguard.timeline/1`）；检测灵敏度已用 128 个合成标注样本校准（P4-4），条款式量化声明见「视觉时序量化声明（P4-4）」；
-- 引擎探针：页面内 `window.__EYEGUARD_PROBE__` 或 HTTP 端点按需采集游戏状态快照；`probe` 动作落盘快照，`type: probe` 检查项对快照做断言；
+- 探针数值序列断言（P4-5）：`probe_series` 动作在采样窗口内按绝对时间持续读取探针快照的点分路径数值字段（如 `lighting.intensity`、`shadows.opacity`），相邻采样变化超过 `max_delta` 记为 `param_jitter` 异常（实测最大变化达到 2× 阈值时升为高严重度），最高只进需复核、不占风险预算；字段缺失或非数值时如实标为路径不可用、不伪造数值；序列证据写入 `scenes/<scene>/probe-series.json`（schema `eyguard.probe-series/1`），桥契约以可选 `lighting.*` / `shadows.*` 字段扩展、不升桥版本；
+- 引擎探针：页面内 `window.__EYEGUARD_PROBE__` 或 HTTP 端点按需采集游戏状态快照；`probe` 动作落盘快照，`type: probe` 检查项对快照做断言，`probe_series` 动作（P4-5）按点分路径做数值序列采样与抖动断言；
 - 引擎探针桥：`engine.kind` 支持 `unity` / `unreal` / `godot` / `cocos` / `three` / `phaser` / `pixi`（含 `ue5`、`unity3d`、`three.js` 等别名）与 `custom`；随仓库提供各引擎的桥包、统一契约 `eyeguard.probe-bridge/1` 与 `custom` 兜底，快照标记 `eyeguard_bridge` 缺失只提示、契约或引擎归属不一致会阻断探针动作，`eyeguard engines [kind]` 与 MCP `list_adapters` 可查看接入方式与桥文件；
 - 2D 网格游历：`traverse` 动作按随机或脚本路径驱动键盘走格子，检测卡死、走进墙里、走出地图与路径点不可达，证据截图与覆盖率自动落盘；
 - 3D 探针断言：对相机、骨骼挂载、材质加载、节点可见与动画状态做确定性校验；
@@ -1347,6 +1348,25 @@ actions:
 
 该声明**只在这些条款内成立**，不覆盖：色度闪烁（只测亮度）、高于采样率一半（Nyquist）的频闪（screencast 通道实际约 21~28Hz）、亚像素或小于块中心间距的微瑕、低于 3Hz 或高于 50Hz 的周期变化、缓慢漂移类变化的量化判定、审美与布局问题、显示器/PWM/GPU 层造成的闪烁。块内噪声 σ≥4 灰度级会经 `jitter_std` 通道触发抖动告警，慢于 0.5Hz 的周期变化也可能被当作 jitter，需人工复核；修改 `temporal.timeline` 阈值或网格后原数字不再适用。
 
+探针数值序列动作（P4-5）：
+
+```yaml
+actions:
+  - goto: /
+  - wait_ms: 300
+  - probe_series:
+      duration_ms: 2000            # 200~120000ms，采样窗口
+      interval_ms: 100             # 20~5000ms，且不超过 duration_ms 的一半（至少 3 个采样点）
+      watch:                       # 1~16 条点分字段路径
+        - path: lighting.intensity
+          max_delta: 0.05          # 正数；相邻采样变化超过它记为 param_jitter
+        - path: shadows.opacity
+          max_delta: 0.02
+  - screenshot: final
+```
+
+`probe_series` 在窗口内按绝对时间调度采集探针快照（offset = 0, interval, …, ≤duration_ms，2000/100 实测 21 次采样），对每条 `watch` 路径取数值序列；相邻采样变化超过 `max_delta` 记为 `param_jitter` 异常，实测最大变化达到 2× 阈值时为高严重度、其余为中严重度，异常最高只进**需复核**、不占风险预算。字段缺失、路径中途不是对象或值不是有限数字时，该路径标记为不可用（`status: error`）并写明缺少的字段与采样序号，序列状态为 `error`，结论进需复核且不伪造数值；采样结束后的末次快照仍交给 `probe_checks` 评估。结果写入 `SceneResult.probeSeries` 与 `scenes/<scene>/probe-series.json`（schema `eyguard.probe-series/1`：每段运行的 `durationMs` / `intervalMs` / 采样数与来源、逐路径 `status` / `min` / `max` / `observedDelta` / `peakSample` / 数值序列与异常明细；单路径序列超过 256 个采样时只保留统计并标记 `valuesOmitted`）。桥契约 `bridges/contract/eyguard-probe.contract.json` 新增 `lighting_and_shadows` 段（`lighting.intensity` / `ambient` / `color`，`shadows.enabled` / `opacity` / `bias`），属可选扩展、不改变桥版本（仍为 `1.0.0`）；演示站见 `examples/probe-series-site`（`?bug=jitter` 为 9Hz 方波：光照强度 ±0.06 触发高严重度、阴影不透明度 ±0.012 触发中严重度）。
+
 ---
 
 ## 4. 视觉投票规则
@@ -1997,7 +2017,7 @@ security:
 
 **能力声明：扫描通过不代表项目没有漏洞，也不能保证发现未知漏洞。** SAST、有限 DAST、内置依赖基线和规则式容器/IaC 检查不能替代人工渗透测试、完整供应链审计和业务逻辑审查。
 
-专项验收 `scripts/acceptance-security.mjs` 当前结果 **121/121 个不重复用例、694 条断言通过**，覆盖 release 预设与联合通道覆盖、digest/root/host 拒绝、MCP 可信配置根与宿主执行拒绝、扫描完成元数据与退出码、HMAC 例外、128 位运行 ID 与符号链接目录、Python/Cargo/Pipfile/Poetry 清单失败闭合、依赖声明与锁文件一致性、版本精度与 npm 预发行范围、OSV 严重度校验、指纹/门禁、脱敏与敏感值变更指纹、沙箱参数与输出目录重叠拒绝、库报告 `/output` 边界、clean/vulnerable 夹具、六种外部报告、外置报告文件与符号链接越界、CVSS v2/v3/v4、动态正反例、CLI/MCP 与三类报告。真实 Docker 容器 smoke 已在本机执行并通过：Trivy 4 项、OSV 4 项、Semgrep 1 项、Gitleaks 1 项，合计 15 项预期发现、0 个扫描错误；真实仓库 Git 全历史 Gitleaks 扫描通过且为 0 项发现。`.github/workflows/security.yml` 在 Windows GitHub Actions 的同一 job 内串行执行依赖安装、Playwright、构建、30 套全量验收、真实容器 smoke 与完整 Git 历史的真实仓库密钥扫描；容器 smoke 必须实际命中预期漏洞/密钥，空报告或零发现不能通过，真仓历史扫描要求 Docker/Podman 可用且零发现。`examples/security-demo/vulnerable` 和验收脚本中的密钥都是故意构造的假夹具，不要把它们当生产代码，也不要直接扫描整个仓库后把夹具发现误报成产品漏洞。
+专项验收 `scripts/acceptance-security.mjs` 当前结果 **121/121 个不重复用例、694 条断言通过**，覆盖 release 预设与联合通道覆盖、digest/root/host 拒绝、MCP 可信配置根与宿主执行拒绝、扫描完成元数据与退出码、HMAC 例外、128 位运行 ID 与符号链接目录、Python/Cargo/Pipfile/Poetry 清单失败闭合、依赖声明与锁文件一致性、版本精度与 npm 预发行范围、OSV 严重度校验、指纹/门禁、脱敏与敏感值变更指纹、沙箱参数与输出目录重叠拒绝、库报告 `/output` 边界、clean/vulnerable 夹具、六种外部报告、外置报告文件与符号链接越界、CVSS v2/v3/v4、动态正反例、CLI/MCP 与三类报告。真实 Docker 容器 smoke 已在本机执行并通过：Trivy 4 项、OSV 4 项、Semgrep 1 项、Gitleaks 1 项，合计 15 项预期发现、0 个扫描错误；真实仓库 Git 全历史 Gitleaks 扫描通过且为 0 项发现。`.github/workflows/security.yml` 在 Windows GitHub Actions 的同一 job 内串行执行依赖安装、Playwright、构建、31 套全量验收、真实容器 smoke 与完整 Git 历史的真实仓库密钥扫描；容器 smoke 必须实际命中预期漏洞/密钥，空报告或零发现不能通过，真仓历史扫描要求 Docker/Podman 可用且零发现。`examples/security-demo/vulnerable` 和验收脚本中的密钥都是故意构造的假夹具，不要把它们当生产代码，也不要直接扫描整个仓库后把夹具发现误报成产品漏洞。
 
 ## 12. 验收记录（2026-11-22 ～ 2026-12-01）
 
@@ -2354,6 +2374,21 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 | 进程与端口 | 1 | 5223 释放 |
 
 修正记录：首轮 **9/13**，校准集暴露三处真实缺陷——① 3Hz 闪烁全漏检：频谱带内下限用 `ceil(minHz/binHz)` 把带边缘主瓣截掉，bin 4 不是局部极大，抛物线插值算出 +4.85 bin 偏移，频率窜到 8.29Hz、功率占比不足被判非周期；② 正常白噪声 σ2 因 `peak|残差|` 的尾部（60 块 × 120 帧多重比较）越过 3σ 鲁棒门，造成 3/11 误报；③ 峰峰 4 灰度级在 σ1~2 下检出率仅 52%，属声明线以下样本。修复：带内下限改 `floor`、插值仅在凹峰（denom<0）时启用并夹紧 ±0.5 bin；jitter 鲁棒门从 `3·robustSigma+2` 收紧到 `4·robustSigma+2`；声明线定在峰峰 ≥6（σ≤2）与单帧 ≥8（σ≤1）。修复后 **14/14**，回归 game-visual 47/47、screencast 33/33、P2-D 101/101。校准套件已接入 `npm run acceptance` 串行主链（30 套）。
+
+### P4-5（探针桥光照/阴影字段扩展与数值序列断言）
+
+执行 `node scripts/acceptance-probe-series.mjs`，结果 **47/47 通过**（演示站 `examples/probe-series-site` 端口 5224，临时配置与运行目录，不依赖外部服务、真实模型或硬件，全程串行）：
+
+| 分组 | 验收项数 | 覆盖内容 |
+| --- | --- | --- |
+| 运行与结论 | 4 | 退出码 1、总结论需复核、4 个场景、参数异常只进需复核且不占风险预算 |
+| 正常场景 | 10 | 通过、序列 `checked`、21 次采样（2000ms/100ms、来源 page）、两条路径全部受检且相邻变化为零、数值序列落盘、`probe_checks` 末次快照交接 |
+| 9Hz 方波抖动 | 7 | 需复核、2 条 `param_jitter` 异常、光照高严重度（幅度 0.12 ≥ 2×0.05）、阴影中严重度（幅度 0.024）、结论原因、探针检查仍通过 |
+| 路径不可用 | 10 | 部分路径不可用（`error`、原因含缺少字段、逐路径明细）与仅不可用路径（序列检查未完成、无误报抖动）两种场景，均只进需复核 |
+| 产物与报告 | 8 | 控制台摘要、`probe-series.json` schema/运行段/数值序列/异常落盘/不可用状态落盘、Markdown 与 HTML 序列小节 |
+| 配置拒绝与清理 | 8 | 7 个配置拒绝用例（watch 空/超 16 项、路径非法、阈值非正、采样点不足、duration/interval 越界，均退出码 2）、5224 端口释放 |
+
+修正记录：开发期首轮 8/9——CLI 退出后父进程枚举 `.eyguard/runs` 在本机偶发持续 ENOENT（同路径深层文件仍可直达），运行目录扫描断言误报；套件改为解析 CLI 输出的 `result.json` 路径直读并稳定通过。另修正两处口径与真实缺陷：`missing-path` 场景同时监控光照触发异常，断言改按「部分探针路径不可用」；Markdown/HTML 报告的「录屏与帧间检查」小节门控遗漏 `probeSeries`，序列已生成但报告不出小节，补齐门控后断言通过。修正后 **47/47**，回归 p3k 59/59、game-visual 47/47、screencast 33/33、calibration 14/14、P2-D 101/101、P2-E 127/127。探针序列套件已接入 `npm run acceptance` 串行主链（31 套）。
 
 ### P2-G（3D 导航网格游历）
 
