@@ -94,7 +94,8 @@ export function spectralPeak(
   }
   fftInPlace(re, im);
   const binHz = sampleRateHz / FFT_SIZE;
-  const lo = Math.max(1, Math.ceil(minHz / binHz));
+  // 用 floor 收边：下限用 ceil 会截掉带边缘信号的主瓣，抛物线插值在非局部极大处失真
+  const lo = Math.max(1, Math.floor(minHz / binHz));
   const hi = Math.min(FFT_SIZE / 2 - 1, Math.floor(maxHz / binHz));
   if (hi < lo) return null;
   let total = 0;
@@ -115,7 +116,7 @@ export function spectralPeak(
     const left = Math.abs(re[bestBin - 1]!) ** 2 + Math.abs(im[bestBin - 1]!) ** 2;
     const right = Math.abs(re[bestBin + 1]!) ** 2 + Math.abs(im[bestBin + 1]!) ** 2;
     const denom = left - 2 * bestPower + right;
-    if (denom !== 0) freqOffset = (0.5 * (left - right)) / denom;
+    if (denom < 0) freqOffset = Math.max(-0.5, Math.min(0.5, (0.5 * (left - right)) / denom));
   }
   const frequencyHz = Math.max(0, (bestBin + freqOffset) * binHz);
   const amplitude = (4 * Math.sqrt(bestPower)) / take;

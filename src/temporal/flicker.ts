@@ -98,23 +98,26 @@ export function detectTimeline(input: TimelineDetectInput): TemporalAnomaly[] {
       }
     }
     let frequencyHz = crossings / 2 / durationSec;
-    let periodic = crossings >= input.flickerMinCycles * 2
-      && frequencyHz >= input.flickerMinHz
-      && frequencyHz <= input.flickerMaxHz;
-    if (periodic || crossings >= 2) {
-      const uniform = resampleUniform(
-        residual.map((value, frameIndex) => ({ t: input.records[frameIndex]!.t, value })),
-        sampleRate,
-        128,
-      );
-      const peak = uniform.length >= 16
-        ? spectralPeak(uniform, sampleRate, input.flickerMinHz, input.flickerMaxHz)
-        : null;
-      if (peak && peak.powerRatio >= 0.3) {
-        periodic = true;
-        frequencyHz = peak.frequencyHz;
-      }
+    const uniform = resampleUniform(
+      residual.map((value, frameIndex) => ({ t: input.records[frameIndex]!.t, value })),
+      sampleRate,
+      128,
+    );
+    const peak = uniform.length >= 16
+      ? spectralPeak(uniform, sampleRate, input.flickerMinHz, input.flickerMaxHz)
+      : null;
+    let periodic: boolean;
+    if (peak) {
+      periodic = peak.powerRatio >= 0.3 && crossings >= 2;
+      if (periodic) frequencyHz = peak.frequencyHz;
+    } else {
+      periodic = crossings >= input.flickerMinCycles * 2
+        && frequencyHz >= input.flickerMinHz
+        && frequencyHz <= input.flickerMaxHz;
     }
+    const centeredAbsolute = residual.map((value) => Math.abs(value - mean)).sort((a, b) => a - b);
+    const peakAbs = centeredAbsolute[centeredAbsolute.length - 1] ?? 0;
+    const robustSigma = 1.4826 * (centeredAbsolute[Math.floor(centeredAbsolute.length / 2)] ?? 0);
     let peakIndex = 0;
     let peakValue = 0;
     residual.forEach((value, frameIndex) => {
@@ -138,7 +141,10 @@ export function detectTimeline(input: TimelineDetectInput): TemporalAnomaly[] {
         peakIndex,
         severity: amplitude >= input.flickerMinAmplitude * 2 ? 'high' : 'medium',
       });
-    } else if (amplitude >= input.flickerMinAmplitude || std >= input.jitterStd) {
+    } else if (
+      (peakAbs >= input.flickerMinAmplitude && peakAbs >= 4 * robustSigma + 2)
+      || std >= input.jitterStd
+    ) {
       candidates.push({
         kind: 'jitter',
         col,
