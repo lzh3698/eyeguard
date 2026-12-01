@@ -20,6 +20,7 @@
 - 录屏与帧间检查：Web 页面与 Windows 桌面窗口的场景、探索过程都可录 WebM，自动抽关键帧；`frames` 动作连续采帧，抓闪白/闪黑、突变与纯色帧，最高只进需复核；
 - 视觉时序检测（P4-2/P4-3）：`timeline` 动作支持三种采样通道——`raf` 逐帧读画布、`mode: step` 虚拟时间（可到 240fps）、`mode: screencast` 走 CDP `Page.startScreencast` 合成器帧（Web 通用，含非游戏页面）；按 10×6（可配）块级网格检测 `flicker`（周期性微闪）/ `jitter`（非周期抖动，含单帧阴影）/ `stutter`（帧间隔卡顿），周期频率以零交叉 + 128 点 FFT 频谱峰值判定，异常最高只进需复核，证据写入 `scenes/<scene>/timeline.json`（schema `eyeguard.timeline/1`）；检测灵敏度已用 128 个合成标注样本校准（P4-4），条款式量化声明见「视觉时序量化声明（P4-4）」；
 - 探针数值序列断言（P4-5）：`probe_series` 动作在采样窗口内按绝对时间持续读取探针快照的点分路径数值字段（如 `lighting.intensity`、`shadows.opacity`），相邻采样变化超过 `max_delta` 记为 `param_jitter` 异常（实测最大变化达到 2× 阈值时升为高严重度），最高只进需复核、不占风险预算；字段缺失或非数值时如实标为路径不可用、不伪造数值；序列证据写入 `scenes/<scene>/probe-series.json`（schema `eyguard.probe-series/1`），桥契约以可选 `lighting.*` / `shadows.*` 字段扩展、不升桥版本；
+- 重放一致性检验（P4-6）：`replay_consistency` 动作把同一页面在固定种子与虚拟帧号下重放 2~4 遍并逐帧比对——CDP 在文档加载前接管 `requestAnimationFrame` 保证零真实帧先渲染、帧号确定性，URL 注入 `eyeguard_seed` 参数供页面播种；按 10×6（可配）块级亮度差统计，块差超过 `block_tolerance` 的块占比超过 `mismatch_ratio` 记为一帧 `replay_mismatch`（2× 阈值升为高严重度），最高只进需复核、不占风险预算；确定性渲染（含单帧阴影类确定性缺陷）重放零不一致，未播种随机数、渲染顺序与资源竞争类非确定性直接暴露；证据写入 `scenes/<scene>/replay.json`（schema `eyguard.replay/1`）；
 - 引擎探针：页面内 `window.__EYEGUARD_PROBE__` 或 HTTP 端点按需采集游戏状态快照；`probe` 动作落盘快照，`type: probe` 检查项对快照做断言，`probe_series` 动作（P4-5）按点分路径做数值序列采样与抖动断言；
 - 引擎探针桥：`engine.kind` 支持 `unity` / `unreal` / `godot` / `cocos` / `three` / `phaser` / `pixi`（含 `ue5`、`unity3d`、`three.js` 等别名）与 `custom`；随仓库提供各引擎的桥包、统一契约 `eyeguard.probe-bridge/1` 与 `custom` 兜底，快照标记 `eyeguard_bridge` 缺失只提示、契约或引擎归属不一致会阻断探针动作，`eyeguard engines [kind]` 与 MCP `list_adapters` 可查看接入方式与桥文件；
 - 2D 网格游历：`traverse` 动作按随机或脚本路径驱动键盘走格子，检测卡死、走进墙里、走出地图与路径点不可达，证据截图与覆盖率自动落盘；
@@ -1367,6 +1368,24 @@ actions:
 
 `probe_series` 在窗口内按绝对时间调度采集探针快照（offset = 0, interval, …, ≤duration_ms，2000/100 实测 21 次采样），对每条 `watch` 路径取数值序列；相邻采样变化超过 `max_delta` 记为 `param_jitter` 异常，实测最大变化达到 2× 阈值时为高严重度、其余为中严重度，异常最高只进**需复核**、不占风险预算。字段缺失、路径中途不是对象或值不是有限数字时，该路径标记为不可用（`status: error`）并写明缺少的字段与采样序号，序列状态为 `error`，结论进需复核且不伪造数值；采样结束后的末次快照仍交给 `probe_checks` 评估。结果写入 `SceneResult.probeSeries` 与 `scenes/<scene>/probe-series.json`（schema `eyguard.probe-series/1`：每段运行的 `durationMs` / `intervalMs` / 采样数与来源、逐路径 `status` / `min` / `max` / `observedDelta` / `peakSample` / 数值序列与异常明细；单路径序列超过 256 个采样时只保留统计并标记 `valuesOmitted`）。桥契约 `bridges/contract/eyguard-probe.contract.json` 新增 `lighting_and_shadows` 段（`lighting.intensity` / `ambient` / `color`，`shadows.enabled` / `opacity` / `bias`），属可选扩展、不改变桥版本（仍为 `1.0.0`）；演示站见 `examples/probe-series-site`（`?bug=jitter` 为 9Hz 方波：光照强度 ±0.06 触发高严重度、阴影不透明度 ±0.012 触发中严重度）。
 
+重放一致性动作（P4-6）：
+
+```yaml
+actions:
+  - goto: /?bug=race
+  - wait_ms: 500
+  - replay_consistency:
+      runs: 3                  # 2~4，重放遍数（第 1 遍为基准）
+      frames: 120              # 2~600，每次重放采样的虚拟帧数
+      fps: 60                  # 24~240，虚拟帧率（dt=1000/fps 驱动 rAF 回调）
+      seed: 42                 # 0~2147483647，重放 URL 注入 ?eyeguard_seed=<seed>
+      block_tolerance: 2       # 0~64，块亮度差超过它才算差异块
+      mismatch_ratio: 0.02     # 0.001~1，差异块占比超过它记一帧不一致
+  - screenshot: final
+```
+
+`replay_consistency` 用 CDP `Page.addScriptToEvaluateOnNewDocument` 在文档加载前接管 `requestAnimationFrame`：页面 rAF 回调先入队、零真实帧先渲染，随后每次重放按固定虚拟帧号（dt = 1000/fps）逐帧执行回调并做 10×6（复用 `temporal.timeline` 网格/selector/region）块亮度采样，帧号与画面在确定性页面中可精确复现。重放前把当前 URL 加上 `eyeguard_seed=<seed>` 再导航，页面可读取该参数播种 PRNG。第 1 遍为基准，逐帧逐块比较亮度：块差超过 `block_tolerance` 计为差异块，差异块占比超过 `mismatch_ratio` 记为一帧 `replay_mismatch`，占比达到 2× 阈值为高严重度、其余中严重度；异常上限 8 条、每次比对明细上限 32 帧。确定性渲染的重放零不一致（含单帧阴影等确定性缺陷），未播种随机数、渲染顺序竞争、资源竞争类非确定性会被直接暴露。结果写入 `SceneResult.replayConsistency` 与 `scenes/<scene>/replay.json`（schema `eyguard.replay/1`：seed / fps / frames / blocks / thresholds / status / summary / runs / comparisons），异常最高只进**需复核**、不占风险预算。演示站见 `examples/game-visual-site`（`?bug=race` 每帧未播种随机亮度 ±12，演示被检出；`?bug=shadow` 的第 90 帧单帧阴影为确定性缺陷，重放可复现、零不一致）。前提：页面渲染由 `requestAnimationFrame` 驱动，WebGL/Canvas 内容须能在逐帧步进下渲染。
+
 ---
 
 ## 4. 视觉投票规则
@@ -2389,6 +2408,21 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 | 配置拒绝与清理 | 8 | 7 个配置拒绝用例（watch 空/超 16 项、路径非法、阈值非正、采样点不足、duration/interval 越界，均退出码 2）、5224 端口释放 |
 
 修正记录：开发期首轮 8/9——CLI 退出后父进程枚举 `.eyguard/runs` 在本机偶发持续 ENOENT（同路径深层文件仍可直达），运行目录扫描断言误报；套件改为解析 CLI 输出的 `result.json` 路径直读并稳定通过。另修正两处口径与真实缺陷：`missing-path` 场景同时监控光照触发异常，断言改按「部分探针路径不可用」；Markdown/HTML 报告的「录屏与帧间检查」小节门控遗漏 `probeSeries`，序列已生成但报告不出小节，补齐门控后断言通过。修正后 **47/47**，回归 p3k 59/59、game-visual 47/47、screencast 33/33、calibration 14/14、P2-D 101/101、P2-E 127/127。探针序列套件已接入 `npm run acceptance` 串行主链（31 套）。
+
+### P4-6（动态游戏重放一致性检验）
+
+执行 `node scripts/acceptance-game-visual.mjs`，结果 **86/86 通过**（game-visual 演示站端口 5222，在既有视觉时序套件上扩展重放分组、不新增主链套件；不依赖外部服务、真实模型或硬件，全程串行）。新增 39 项：
+
+| 分组 | 验收项数 | 覆盖内容 |
+| --- | --- | --- |
+| 运行与结论 | 4 | 重放运行退出码 1、3 个重放场景、总结论需复核、异常只进需复核（`risk.passed=true` 且无场景阻断） |
+| 确定性正常页 | 12 | `replay-normal` 通过、状态 `checked`、2 次 × 120 帧且无失败、种子 42 / 60fps、1 组比对零不一致、零异常、`eyeguard_seed=42` 注入重放 URL、产物路径 `scenes/replay-normal/replay.json`、schema `eyguard.replay/1`、网格 10×6 与阈值 2 / 0.02、产物 runs 与 comparisons 落盘 |
+| 确定性缺陷可复现 | 3 | `replay-shadow` 第 90 帧单帧阴影在 2 次重放中逐帧一致（0 不一致帧）、零异常、结论通过 |
+| 非确定性暴露 | 11 | `replay-race` 需复核、状态 `checked`、3 次 × 120 帧、2 组比对均检出不一致（103/98 帧，合计 201）、异常全部为 `replay_mismatch`、含 8 条高严重度、描述含「与第 1 次重放不一致」、差异块区域与振幅落盘、结论原因、产物 comparisons 含 maxRatio 0.1667 |
+| 报告与输出 | 3 | 控制台「重放一致性：不一致 … · 最高只进需复核」、Markdown「重放数据」小节、HTML `replay.json` 链接 |
+| 配置拒绝 | 6 | runs=1、frames=1000、fps=10、seed=-1、block_tolerance=100、mismatch_ratio=0 全部退出码 2 且文案精确匹配 |
+
+修正记录：开发期先以手工配置验证三种页面——正常页零不一致、阴影页确定性缺陷零不一致、race 页 3 次重放检出 191 帧不一致（10/60 块、最大块差 4~13、8 条高严重度）——再固化为验收断言。期间修复两处真实缺陷：CDP 注入脚本在导航后的新文档未执行、重放环境未安装，补 `Page.enable` 后生效；页面在重放开始前已先渲染 1~3 帧导致帧号漂移，改为文档加载前接管 rAF 后阴影缺陷稳定落在第 90 帧。扩展后 **86/86**，原 5 个时序场景与 7 个 timeline 配置拒绝、5222 端口释放保持通过；回归 p3k 59/59、screencast 33/33、calibration 14/14、probe-series 47/47、P2-D 101/101、P2-E 127/127。主链套数仍为 31（本次仅扩展既有 game-visual 套件）。
 
 ### P2-G（3D 导航网格游历）
 
