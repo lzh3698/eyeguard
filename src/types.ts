@@ -336,7 +336,8 @@ export type TemporalAnomalyKind =
   | 'flicker'
   | 'jitter'
   | 'stutter'
-  | 'param_jitter';
+  | 'param_jitter'
+  | 'replay_mismatch';
 
 export interface TemporalFrame {
   index: number;
@@ -403,6 +404,43 @@ export interface ProbeSeriesResult {
   runs: ProbeSeriesRun[];
   samples: number;
   paths: number;
+  anomalies: TemporalAnomaly[];
+  summary: string;
+  artifact?: string;
+  reason?: string;
+}
+
+export interface ReplayRunRecord {
+  index: number;
+  url: string;
+  frames: number;
+  error?: string;
+}
+
+export interface ReplayFrameMismatch {
+  frame: number;
+  diffBlocks: number;
+  totalBlocks: number;
+  ratio: number;
+  maxBlockDiff: number;
+  block?: { col: number; row: number };
+}
+
+export interface ReplayComparison {
+  run: number;
+  mismatchedFrames: number;
+  maxRatio: number;
+  mismatches: ReplayFrameMismatch[];
+}
+
+export interface ReplayConsistencyResult {
+  status: 'checked' | 'error';
+  seed: number;
+  fps: number;
+  frames: number;
+  runs: ReplayRunRecord[];
+  blocks: { cols: number; rows: number };
+  comparisons: ReplayComparison[];
   anomalies: TemporalAnomaly[];
   summary: string;
   artifact?: string;
@@ -1393,6 +1431,15 @@ export type ActionConfig =
   | { kind: 'timeline'; durationMs?: number; fps?: number; mode?: 'raf' | 'step' | 'screencast' }
   | { kind: 'probe'; name?: string }
   | { kind: 'probe_series'; durationMs: number; intervalMs: number; watch: ProbeSeriesWatch[] }
+  | {
+    kind: 'replay_consistency';
+    runs: number;
+    frames: number;
+    fps: number;
+    seed: number;
+    blockTolerance: number;
+    mismatchRatio: number;
+  }
   | { kind: 'traverse'; mode: TraversalMode; steps: number; path?: string; screenshots: boolean }
   | ApiRequestAction
   | CliExecAction
@@ -1963,6 +2010,7 @@ export interface SceneResult {
   temporal?: TemporalResult;
   visualTimeline?: TimelineResult;
   probeSeries?: ProbeSeriesResult;
+  replayConsistency?: ReplayConsistencyResult;
   probes?: ProbeCapture[];
   traversals?: TraversalResult[];
   requests?: ApiRequestRecord[];

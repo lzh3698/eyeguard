@@ -22,6 +22,8 @@ import type {
   ProbeSeriesResult,
   ProbeSeriesRun,
   RecordingResult,
+  ReplayComparison,
+  ReplayConsistencyResult,
   RunCostReport,
   RunResult,
   SceneConfig,
@@ -65,6 +67,7 @@ import { sampleFrames } from './temporal/sample.js';
 import { analyzeFrames } from './temporal/detector.js';
 import { captureTimeline } from './temporal/timeline.js';
 import { captureScreencast } from './temporal/screencast.js';
+import { captureReplayRuns, compareReplayRuns, type ReplayRunOutput } from './temporal/replay.js';
 import { detectTimeline } from './temporal/flicker.js';
 import { captureProbe } from './probe/capture.js';
 import { sampleProbeSeries } from './probe/series.js';
@@ -235,6 +238,17 @@ async function runScene(
   }> = [];
   const probes: ProbeCapture[] = [];
   const probeSeriesRuns: ProbeSeriesRun[] = [];
+  const replayRuns: ReplayRunOutput[] = [];
+  const replayComparisons: ReplayComparison[] = [];
+  const replayAnomalies: TemporalAnomaly[] = [];
+  const replayErrors: string[] = [];
+  let replayMeta: {
+    seed: number;
+    fps: number;
+    frames: number;
+    blockTolerance: number;
+    mismatchRatio: number;
+  } | undefined;
   const traversals: TraversalResult[] = [];
   let lastProbeSnapshot: unknown;
   let probeCount = 0;
@@ -452,6 +466,61 @@ async function runScene(
         });
         probeSeriesRuns.push(sampling.run);
         if (sampling.lastSnapshot) lastProbeSnapshot = sampling.lastSnapshot;
+        actionTraces.push({
+          index: index + 1,
+          action: describeAction(action, config.game.dimension),
+          ok: true,
+          durationMs: Date.now() - actionStart,
+        });
+      } catch (error) {
+        const message = truncate((error as Error).message ?? String(error), 1000);
+        actionTraces.push({
+          index: index + 1,
+          action: describeAction(action, config.game.dimension),
+          ok: false,
+          durationMs: Date.now() - actionStart,
+          error: message,
+        });
+        sceneError = `动作 ${index + 1}（${describeAction(action, config.game.dimension)}）失败：${message}`;
+        break;
+      }
+      continue;
+    }
+    if (action.kind === 'replay_consistency') {
+      try {
+        const timelineCfg = config.temporal.timeline;
+        const captured = await captureReplayRuns({
+          page,
+          runs: action.runs,
+          frames: action.frames,
+          fps: action.fps,
+          seed: action.seed,
+          cols: timelineCfg.blockCols,
+          rows: timelineCfg.blockRows,
+          region: timelineCfg.region,
+          selector: timelineCfg.selector,
+          timeoutMs: config.capture.timeoutMs,
+        });
+        const base = replayRuns.length;
+        const offsetRuns = captured.map((run) => ({ ...run, index: base + run.index }));
+        replayRuns.push(...offsetRuns);
+        replayMeta = {
+          seed: action.seed,
+          fps: action.fps,
+          frames: action.frames,
+          blockTolerance: action.blockTolerance,
+          mismatchRatio: action.mismatchRatio,
+        };
+        const compared = compareReplayRuns({
+          runs: offsetRuns,
+          cols: timelineCfg.blockCols,
+          rows: timelineCfg.blockRows,
+          blockTolerance: action.blockTolerance,
+          mismatchRatio: action.mismatchRatio,
+        });
+        replayComparisons.push(...compared.comparisons);
+        replayAnomalies.push(...compared.anomalies);
+        replayErrors.push(...compared.errors);
         actionTraces.push({
           index: index + 1,
           action: describeAction(action, config.game.dimension),
@@ -703,6 +772,58 @@ async function runScene(
     probeSeries.artifact = relativeTo(runDir, artifactAbs);
   }
 
+  let replayConsistency: ReplayConsistencyResult | undefined;
+  if (replayRuns.length > 0) {
+    const mismatchedFrames = replayComparisons.reduce((sum, item) => sum + item.mismatchedFrames, 0);
+    const maxRatio = replayComparisons.reduce((max, item) => Math.max(max, item.maxRatio), 0);
+    const high = replayAnomalies.filter((item) => item.severity === 'high').length;
+    const runFailures = replayRuns.filter((run) => run.error).length;
+    const frames = replayMeta?.frames ?? replayRuns[0]?.frames ?? 0;
+    const summary = `${replayRuns.length} 次重放各 ${frames} 帧（${replayMeta?.fps ?? 0}fps，种子 ${replayMeta?.seed ?? 0}）；${
+      mismatchedFrames === 0 && replayAnomalies.length === 0
+        ? '未发现重放不一致'
+        : `发现 ${mismatchedFrames} 帧重放不一致（最大差异占比 ${(maxRatio * 100).toFixed(1)}%）`
+    }${high > 0 ? `，其中高严重度 ${high} 帧` : ''}${runFailures > 0 ? `；${runFailures} 次重放失败` : ''}`;
+    replayConsistency = {
+      status: replayErrors.length > 0 ? 'error' : 'checked',
+      seed: replayMeta?.seed ?? 0,
+      fps: replayMeta?.fps ?? 0,
+      frames,
+      runs: replayRuns.map((run) => ({
+        index: run.index,
+        url: run.url,
+        frames: run.frames,
+        ...(run.error ? { error: run.error } : {}),
+      })),
+      blocks: {
+        cols: config.temporal.timeline.blockCols,
+        rows: config.temporal.timeline.blockRows,
+      },
+      comparisons: replayComparisons,
+      anomalies: replayAnomalies,
+      summary,
+      ...(replayErrors.length > 0 ? { reason: replayErrors.join('；') } : {}),
+    };
+    const artifactAbs = path.join(sceneDir, 'replay.json');
+    await writeJson(artifactAbs, {
+      schema_version: 'eyguard.replay/1',
+      scene: scene.name,
+      seed: replayConsistency.seed,
+      fps: replayConsistency.fps,
+      frames: replayConsistency.frames,
+      blocks: replayConsistency.blocks,
+      thresholds: {
+        block_tolerance: replayMeta?.blockTolerance ?? 0,
+        mismatch_ratio: replayMeta?.mismatchRatio ?? 0,
+      },
+      status: replayConsistency.status,
+      summary,
+      runs: replayConsistency.runs,
+      comparisons: replayComparisons,
+    });
+    replayConsistency.artifact = relativeTo(runDir, artifactAbs);
+  }
+
   const sceneDurationMs = Date.now() - start;
   await page.close().catch(() => undefined);
 
@@ -823,6 +944,7 @@ async function runScene(
     temporal,
     visualTimeline,
     probeSeries,
+    replayConsistency,
     recording,
     probes,
     traversals,
@@ -848,6 +970,7 @@ async function runScene(
       temporal,
       ...(visualTimeline ? { visualTimeline } : {}),
       ...(probeSeries ? { probeSeries } : {}),
+      ...(replayConsistency ? { replayConsistency } : {}),
       ...(probes.length > 0 ? { probes } : {}),
       ...(traversals.length > 0 ? { traversals } : {}),
       vision: sceneVision,

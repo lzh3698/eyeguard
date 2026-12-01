@@ -331,6 +331,252 @@ async function scenarioFullRun() {
   record('HTML 时序小节', html.includes('视觉时序') && html.includes('timeline.json'), '');
 }
 
+function replayConfigYaml(project) {
+  return `project: ${project}
+type: game3d
+base_url: http://127.0.0.1:${sitePort}
+start_command: node ../../examples/game-visual-site/server.mjs
+ready_wait_ms: 20000
+browser: msedge
+headless: true
+viewport:
+  width: 1280
+  height: 720
+baseline:
+  dir: .eyeguard/baselines
+  require_approval: false
+  drift_alert_runs: 3
+diff:
+  pixel_threshold: 0.001
+  pixelmatch_threshold: 0.1
+  ignore_regions: []
+capture:
+  console_errors: true
+  network_failures: true
+  ignore_network_patterns: []
+  full_page: false
+  stabilize: true
+  timeout_ms: 30000
+temporal:
+  timeline:
+    mode: raf
+    fps: 60
+    duration_ms: 2000
+    block_cols: 10
+    block_rows: 6
+    selector: canvas
+    flicker_min_hz: 3
+    flicker_max_hz: 50
+    flicker_min_amplitude: 4
+    flicker_min_cycles: 2
+    jitter_std: 4
+engine:
+  kind: custom
+  probe_timeout_ms: 2000
+game:
+  dimension: 3d
+  probe_checks: []
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+vision:
+  enabled: false
+  providers: []
+critic:
+  enabled: false
+scenes:
+  - name: replay-normal
+    actions:
+      - goto: /
+      - wait_ms: 500
+      - replay_consistency: { runs: 2, frames: 120 }
+      - screenshot: final
+    checks:
+      - type: deterministic
+        expr: "document.title.includes('视觉')"
+        description: "视觉演示页已渲染"
+      - type: deterministic
+        text: "无控制台 error"
+  - name: replay-shadow
+    actions:
+      - goto: /?bug=shadow
+      - wait_ms: 500
+      - replay_consistency: { runs: 2, frames: 120 }
+      - screenshot: final
+    checks:
+      - type: deterministic
+        expr: "document.title.includes('视觉')"
+        description: "视觉演示页已渲染"
+      - type: deterministic
+        text: "无控制台 error"
+  - name: replay-race
+    actions:
+      - goto: /?bug=race
+      - wait_ms: 500
+      - replay_consistency: { runs: 3, frames: 120 }
+      - screenshot: final
+    checks:
+      - type: deterministic
+        expr: "document.title.includes('视觉')"
+        description: "视觉演示页已渲染"
+      - type: deterministic
+        text: "无控制台 error"
+`;
+}
+
+async function scenarioReplayRun() {
+  const run = await runProject(
+    'game-visual-replay',
+    'acceptance-game-visual-replay',
+    replayConfigYaml('acceptance-game-visual-replay'),
+  );
+  if (!run) return;
+  const { result, runDir, proc, output } = run;
+
+  record('重放运行退出码', proc.status === 1, `实际 ${proc.status}；${tail(proc.stderr, 200)}`);
+  record('重放场景数 3', (result.scenes ?? []).length === 3, String((result.scenes ?? []).length));
+  record('重放总结论需复核', result.verdict === 'needs_review', String(result.verdict));
+  record('重放异常只进需复核', result.risk?.passed === true
+    && (result.scenes ?? []).every((scene) => scene.verdict !== 'blocked'),
+  `verdict=${result.verdict} risk=${result.risk?.passed}`);
+
+  const normal = sceneByName(result, 'replay-normal');
+  const normalReplay = normal?.replayConsistency;
+  record('replay-normal 通过', normal?.verdict === 'pass', String(normal?.verdict));
+  record('replay-normal 状态', normalReplay?.status === 'checked', String(normalReplay?.status));
+  record('replay-normal runs', (normalReplay?.runs ?? []).length === 2
+    && (normalReplay?.runs ?? []).every((item) => item.frames === 120 && !item.error),
+  JSON.stringify((normalReplay?.runs ?? []).map((item) => `${item.index}/${item.frames}/${item.error ?? ''}`)));
+  record('replay-normal 种子与帧率', normalReplay?.seed === 42 && normalReplay?.fps === 60,
+    `${normalReplay?.seed}/${normalReplay?.fps}`);
+  record('replay-normal comparisons', (normalReplay?.comparisons ?? []).length === 1
+    && normalReplay?.comparisons?.[0]?.mismatchedFrames === 0,
+  JSON.stringify(normalReplay?.comparisons?.map((item) => `${item.run}/${item.mismatchedFrames}`)));
+  record('replay-normal 无异常', (normalReplay?.anomalies ?? []).length === 0,
+    String(normalReplay?.anomalies?.length));
+  record('replay-normal 种子入 URL', (normalReplay?.runs ?? []).every((item) => item.url.includes('eyeguard_seed=42')),
+    tail((normalReplay?.runs ?? []).map((item) => item.url).join('；'), 200));
+  record('replay 产物路径', normalReplay?.artifact === 'scenes/replay-normal/replay.json',
+    String(normalReplay?.artifact));
+
+  const artifact = JSON.parse(
+    await readFile(path.join(runDir, normalReplay?.artifact ?? 'missing'), 'utf8'),
+  );
+  record('replay 产物 schema', artifact.schema_version === 'eyguard.replay/1', String(artifact.schema_version));
+  record('replay 产物网格与阈值', artifact.blocks?.cols === 10
+    && artifact.blocks?.rows === 6
+    && artifact.thresholds?.block_tolerance === 2
+    && artifact.thresholds?.mismatch_ratio === 0.02, JSON.stringify(artifact.thresholds ?? null));
+  record('replay 产物 runs', artifact.seed === 42 && artifact.fps === 60 && artifact.frames === 120
+    && (artifact.runs ?? []).length === 2,
+  JSON.stringify({ seed: artifact.seed, fps: artifact.fps, frames: artifact.frames, runs: artifact.runs?.length }));
+  record('replay 产物 comparisons', (artifact.comparisons ?? []).length === 1
+    && artifact.comparisons?.[0]?.mismatchedFrames === 0,
+  String(artifact.comparisons?.length));
+
+  const shadow = sceneByName(result, 'replay-shadow');
+  const shadowReplay = shadow?.replayConsistency;
+  record('replay-shadow 通过', shadow?.verdict === 'pass', String(shadow?.verdict));
+  record('replay-shadow 确定性缺陷可复现', shadowReplay?.status === 'checked'
+    && (shadowReplay?.comparisons ?? []).length === 1
+    && shadowReplay?.comparisons?.[0]?.mismatchedFrames === 0,
+  JSON.stringify(shadowReplay?.comparisons?.map((item) => item.mismatchedFrames)));
+  record('replay-shadow 无异常', (shadowReplay?.anomalies ?? []).length === 0,
+    String(shadowReplay?.anomalies?.length));
+
+  const race = sceneByName(result, 'replay-race');
+  const raceReplay = race?.replayConsistency;
+  const raceAnomalies = raceReplay?.anomalies ?? [];
+  const raceMismatched = (raceReplay?.comparisons ?? []).reduce((sum, item) => sum + item.mismatchedFrames, 0);
+  record('replay-race 需复核', race?.verdict === 'needs_review', String(race?.verdict));
+  record('replay-race 状态', raceReplay?.status === 'checked', String(raceReplay?.status));
+  record('replay-race 三次重放', (raceReplay?.runs ?? []).length === 3
+    && (raceReplay?.runs ?? []).every((item) => item.frames === 120),
+  JSON.stringify((raceReplay?.runs ?? []).map((item) => `${item.index}/${item.frames}`)));
+  record('replay-race 两组比对', (raceReplay?.comparisons ?? []).length === 2
+    && raceReplay?.comparisons?.every((item) => item.mismatchedFrames > 0),
+  JSON.stringify(raceReplay?.comparisons?.map((item) => item.mismatchedFrames)));
+  record('replay-race 检出不一致帧', raceMismatched >= 60, String(raceMismatched));
+  record('replay-race 异常种类', raceAnomalies.length > 0
+    && raceAnomalies.every((item) => item.kind === 'replay_mismatch'),
+  JSON.stringify(raceAnomalies.map((item) => item.kind).slice(0, 5)));
+  record('replay-race 含高严重度', raceAnomalies.some((item) => item.severity === 'high'),
+    JSON.stringify(raceAnomalies.map((item) => item.severity).slice(0, 8)));
+  record('replay-race 异常描述', raceAnomalies.every((item) => item.description.includes('与第 1 次重放不一致')),
+    tail(raceAnomalies[0]?.description ?? '', 200));
+  record('replay-race 差异块与振幅', raceAnomalies.some((item) => (item.amplitude ?? 0) > 2
+    && item.region?.col !== undefined && item.region?.row !== undefined),
+  JSON.stringify(raceAnomalies.slice(0, 3).map((item) => ({ a: item.amplitude, r: item.region }))));
+  record('replay-race 结论原因', (race?.reasons ?? []).some((reason) => reason.includes('重放一致性异常')),
+    tail((race?.reasons ?? []).join('；'), 200));
+
+  const raceArtifact = JSON.parse(
+    await readFile(path.join(runDir, raceReplay?.artifact ?? 'missing'), 'utf8'),
+  );
+  record('replay-race 产物比对数据', (raceArtifact.comparisons ?? []).length === 2
+    && raceArtifact.comparisons?.some((item) => (item.mismatches ?? []).length > 0 && item.maxRatio > 0.02),
+  JSON.stringify(raceArtifact.comparisons?.map((item) => ({ n: item.mismatchedFrames, r: item.maxRatio }))));
+
+  record('控制台重放摘要', output.includes('重放一致性：不一致') && output.includes('最高只进需复核'),
+    tail(output, 300));
+
+  const md = await readFile(path.join(runDir, 'report.md'), 'utf8');
+  const html = await readFile(path.join(runDir, 'report.html'), 'utf8');
+  record('Markdown 重放小节', md.includes('重放一致性') && md.includes('重放数据')
+    && md.includes('scenes/replay-normal/replay.json'), '');
+  record('HTML 重放小节', html.includes('重放一致性') && html.includes('replay.json'), '');
+}
+
+function replayErrorYaml(project, action) {
+  return `project: ${project}
+type: game3d
+base_url: http://127.0.0.1:${sitePort}
+start_command: node ../../examples/game-visual-site/server.mjs
+ready_wait_ms: 1000
+browser: msedge
+headless: true
+viewport: { width: 1280, height: 720 }
+baseline: { dir: .eyeguard/baselines, require_approval: false, drift_alert_runs: 3 }
+diff: { pixel_threshold: 0.001, pixelmatch_threshold: 0.1, ignore_regions: [] }
+capture: { console_errors: true, network_failures: true, ignore_network_patterns: [], full_page: false, stabilize: true, timeout_ms: 30000 }
+temporal:
+  timeline: { mode: raf, fps: 60, duration_ms: 2000, block_cols: 10, block_rows: 6, selector: canvas, flicker_min_hz: 3, flicker_max_hz: 50, flicker_min_amplitude: 4, flicker_min_cycles: 2, jitter_std: 4 }
+engine: { kind: custom, probe_timeout_ms: 2000 }
+game: { dimension: 3d, probe_checks: [] }
+gate: { allow_unknown: false, require_all_checks_compiled: true, coverage: {} }
+vision: { enabled: false, providers: [] }
+critic: { enabled: false }
+scenes:
+  - name: replay-invalid
+    actions:
+      - goto: /
+      - wait_ms: 100
+      - replay_consistency: ${action}
+    checks:
+      - type: deterministic
+        text: "无控制台 error"
+`;
+}
+
+async function scenarioReplayConfigErrors() {
+  const cases = [
+    { name: 'runs', action: '{ runs: 1 }', expect: 'scenes.actions[2].replay_consistency.runs 必须是 2~4 之间的整数' },
+    { name: 'frames', action: '{ frames: 1000 }', expect: 'scenes.actions[2].replay_consistency.frames 必须是 2~600 之间的整数' },
+    { name: 'fps', action: '{ fps: 10 }', expect: 'scenes.actions[2].replay_consistency.fps 必须是 24~240 之间的整数' },
+    { name: 'seed', action: '{ seed: -1 }', expect: 'scenes.actions[2].replay_consistency.seed 必须是 0~2147483647 之间的整数' },
+    { name: 'block-tolerance', action: '{ block_tolerance: 100 }', expect: 'scenes.actions[2].replay_consistency.block_tolerance 必须是 0~64 之间的数字' },
+    { name: 'mismatch-ratio', action: '{ mismatch_ratio: 0 }', expect: 'scenes.actions[2].replay_consistency.mismatch_ratio 必须是 0.001~1 之间的数字' },
+  ];
+  for (const item of cases) {
+    const file = path.join(tempDir, `invalid-replay-${item.name}.yaml`);
+    await writeFile(file, replayErrorYaml('acceptance-game-visual-replay-invalid', item.action), 'utf8');
+    const proc = runCli(['list', '--config', file], 60000);
+    record(`配置拒绝 replay-${item.name}`, proc.status === 2 && String(proc.stderr).includes(item.expect),
+      tail(proc.stderr, 200));
+  }
+}
+
 async function scenarioConfigErrors() {
   const base = baseConfigYaml('acceptance-game-visual-invalid');
   const cases = [
@@ -394,7 +640,9 @@ async function main() {
   }
 
   await scenarioFullRun();
+  await scenarioReplayRun();
   await scenarioConfigErrors();
+  await scenarioReplayConfigErrors();
   await sleep(500);
   await scenarioCleanup();
 

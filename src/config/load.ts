@@ -1711,6 +1711,38 @@ function parseAction(raw: unknown, index: number): ActionConfig {
     });
     return { kind: 'probe_series', durationMs, intervalMs, watch };
   }
+  if ('replay_consistency' in obj) {
+    const replay = asObject(obj.replay_consistency, `${label}.replay_consistency`);
+    const blockTolerance = replay.block_tolerance === undefined
+      ? 2
+      : asNumber(replay.block_tolerance, `${label}.replay_consistency.block_tolerance`);
+    if (blockTolerance < 0 || blockTolerance > 64) {
+      throw new ConfigError(`${label}.replay_consistency.block_tolerance 必须是 0~64 之间的数字`);
+    }
+    const mismatchRatio = replay.mismatch_ratio === undefined
+      ? 0.02
+      : asNumber(replay.mismatch_ratio, `${label}.replay_consistency.mismatch_ratio`);
+    if (mismatchRatio < 0.001 || mismatchRatio > 1) {
+      throw new ConfigError(`${label}.replay_consistency.mismatch_ratio 必须是 0.001~1 之间的数字`);
+    }
+    return {
+      kind: 'replay_consistency',
+      runs: replay.runs === undefined
+        ? 2
+        : asInt(replay.runs, `${label}.replay_consistency.runs`, 2, 4),
+      frames: replay.frames === undefined
+        ? 120
+        : asInt(replay.frames, `${label}.replay_consistency.frames`, 2, 600),
+      fps: replay.fps === undefined
+        ? 60
+        : asInt(replay.fps, `${label}.replay_consistency.fps`, 24, 240),
+      seed: replay.seed === undefined
+        ? 42
+        : asInt(replay.seed, `${label}.replay_consistency.seed`, 0, 2147483647),
+      blockTolerance,
+      mismatchRatio,
+    };
+  }
   if ('traverse' in obj) {
     if (typeof obj.traverse === 'number') {
       return {

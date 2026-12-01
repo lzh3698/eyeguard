@@ -8,6 +8,7 @@ import type {
   ProbeCapture,
   ProbeSeriesResult,
   RecordingResult,
+  ReplayConsistencyResult,
   SceneVisionResult,
   TemporalResult,
   TimelineResult,
@@ -30,6 +31,7 @@ export interface SceneVerdictInput {
   temporal?: TemporalResult;
   visualTimeline?: TimelineResult;
   probeSeries?: ProbeSeriesResult;
+  replayConsistency?: ReplayConsistencyResult;
   recording?: RecordingResult;
   probes?: ProbeCapture[];
   traversals?: TraversalResult[];
@@ -233,6 +235,24 @@ export function evaluateSceneVerdict(input: SceneVerdictInput): SceneVerdict {
       verdict = worst(verdict, 'needs_review');
       if (input.probeSeries.status === 'error') {
         reasons.push(`部分探针路径不可用：${truncate(input.probeSeries.reason ?? '未知原因', 300)}`);
+      }
+    }
+  }
+
+  if (input.replayConsistency) {
+    if (input.replayConsistency.status === 'error' && input.replayConsistency.anomalies.length === 0) {
+      reasons.push(`重放一致性检查未完成：${truncate(input.replayConsistency.reason ?? '采样失败', 400)}`);
+      verdict = worst(verdict, 'needs_review');
+    } else if (input.replayConsistency.anomalies.length > 0) {
+      const anomalies = input.replayConsistency.anomalies;
+      const high = anomalies.filter((item) => item.severity === 'high').length;
+      const sample = anomalies.slice(0, 3).map((item) => item.description).join('；');
+      reasons.push(
+        `重放一致性异常 ${anomalies.length} 项${high > 0 ? `（高严重度 ${high} 项）` : ''}：${truncate(sample, 500)}`,
+      );
+      verdict = worst(verdict, 'needs_review');
+      if (input.replayConsistency.status === 'error') {
+        reasons.push(`部分重放失败或不可比：${truncate(input.replayConsistency.reason ?? '未知原因', 300)}`);
       }
     }
   }

@@ -296,7 +296,8 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
     + (result.explore?.recording?.status === 'error' ? 1 : 0);
   const exploreRecording = result.explore?.recording?.status === 'recorded' ? 1 : 0;
   const hasProbeSeries = result.scenes.some((scene) => scene.probeSeries);
-  if (result.summary.recordedScenes > 0 || exploreRecording > 0 || recordingErrors > 0 || hasTemporal || hasTimeline || hasProbeSeries) {
+  const hasReplay = result.scenes.some((scene) => scene.replayConsistency);
+  if (result.summary.recordedScenes > 0 || exploreRecording > 0 || recordingErrors > 0 || hasTemporal || hasTimeline || hasProbeSeries || hasReplay) {
     const videos = result.summary.recordedScenes + exploreRecording;
     lines.push(
       `录屏：${videos} 段 · 关键帧 ${result.summary.keyframes} 张${recordingErrors > 0 ? ` · 失败 ${recordingErrors}` : ''}`,
@@ -317,6 +318,30 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
         0,
       );
       lines.push(`视觉时序：异常 ${timelineAnomalies} 项（高 ${timelineHigh}）· 最高只进需复核`);
+    }
+    if (hasReplay) {
+      const replayScenes = result.scenes.filter((scene) => scene.replayConsistency);
+      const replayMismatches = replayScenes.reduce(
+        (sum, scene) => sum + (scene.replayConsistency?.comparisons.reduce(
+          (acc, item) => acc + item.mismatchedFrames,
+          0,
+        ) ?? 0),
+        0,
+      );
+      const replayHigh = replayScenes.reduce(
+        (sum, scene) => sum
+          + (scene.replayConsistency?.anomalies.filter((item) => item.severity === 'high').length ?? 0),
+        0,
+      );
+      const replayRuns = replayScenes.reduce(
+        (sum, scene) => sum + (scene.replayConsistency?.runs.length ?? 0),
+        0,
+      );
+      if (replayMismatches > 0) {
+        lines.push(`重放一致性：不一致 ${replayMismatches} 帧（高 ${replayHigh}）· 最高只进需复核`);
+      } else {
+        lines.push(`重放一致性：${replayRuns} 次重放 · 未发现不一致`);
+      }
     }
     const seriesScenes = result.scenes.filter((scene) => scene.probeSeries);
     if (seriesScenes.length > 0) {

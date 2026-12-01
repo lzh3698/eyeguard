@@ -4,6 +4,7 @@
   const FLICKER_FREQ_HZ = 8;
   const FLICKER_AMPLITUDE = 6;
   const SHADOW_FRAME = 90;
+  const RACE_AMPLITUDE = 12;
 
   const canvas = document.getElementById('stage');
   const ctx = canvas.getContext('2d');
@@ -12,6 +13,8 @@
     hud.textContent = '注入缺陷：天花板 8Hz 微闪（±6 亮度）';
   } else if (bug === 'shadow') {
     hud.textContent = '注入缺陷：第 90 帧掠过单帧小阴影';
+  } else if (bug === 'race') {
+    hud.textContent = '注入缺陷：渲染顺序竞争（每帧未播种随机亮度）';
   } else {
     hud.textContent = '正常房间（未注入缺陷）';
   }
@@ -100,9 +103,12 @@
 
   function render(timestamp) {
     frameIndex += 1;
-    const offset = bug === 'flicker'
-      ? FLICKER_AMPLITUDE * Math.sin((2 * Math.PI * FLICKER_FREQ_HZ * timestamp) / 1000)
-      : 0;
+    let offset = 0;
+    if (bug === 'flicker') {
+      offset = FLICKER_AMPLITUDE * Math.sin((2 * Math.PI * FLICKER_FREQ_HZ * timestamp) / 1000);
+    } else if (bug === 'race') {
+      offset = (Math.random() * 2 - 1) * RACE_AMPLITUDE;
+    }
     drawRoom(offset);
     if (bug === 'shadow' && frameIndex === SHADOW_FRAME) drawShadow();
     window.requestAnimationFrame(render);

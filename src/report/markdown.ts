@@ -950,6 +950,14 @@ function renderRecordingAndTemporal(scene: SceneResult): string {
     }
     if (series.artifact) lines.push(`- 序列数据：\`${series.artifact}\``);
   }
+  if (scene.replayConsistency) {
+    const replay = scene.replayConsistency;
+    lines.push(`- 重放一致性：${replay.summary}${replay.reason ? `（${replay.reason}）` : ''}`);
+    for (const anomaly of replay.anomalies) {
+      lines.push(`  - [${anomaly.severity}] ${anomaly.description}`);
+    }
+    if (replay.artifact) lines.push(`- 重放数据：\`${replay.artifact}\``);
+  }
   return lines.length > 0 ? lines.join('\n') : '（本场景未开启录屏或帧间检查）';
 }
 
@@ -1162,6 +1170,26 @@ export function renderMarkdown(result: RunResult): string {
     );
     lines.push(`- 探针序列：${seriesSamples} 次采样 / 参数异常 ${seriesAnomalies} 个（高 ${seriesHigh}，最高只进需复核）`);
   }
+  if (result.scenes.some((scene) => scene.replayConsistency)) {
+    const replayScenes = result.scenes.filter((scene) => scene.replayConsistency);
+    const replayRuns = replayScenes.reduce(
+      (sum, scene) => sum + (scene.replayConsistency?.runs.length ?? 0),
+      0,
+    );
+    const replayMismatches = replayScenes.reduce(
+      (sum, scene) => sum + (scene.replayConsistency?.comparisons.reduce(
+        (acc, item) => acc + item.mismatchedFrames,
+        0,
+      ) ?? 0),
+      0,
+    );
+    const replayHigh = replayScenes.reduce(
+      (sum, scene) => sum
+        + (scene.replayConsistency?.anomalies.filter((item) => item.severity === 'high').length ?? 0),
+      0,
+    );
+    lines.push(`- 重放一致性：${replayRuns} 次重放 / 不一致 ${replayMismatches} 帧（高 ${replayHigh}，最高只进需复核）`);
+  }
   if (result.scenes.some((scene) => scene.traversals)) {
     const coverage = result.summary.traversalCoverage;
     const traversalLabel = result.type === 'game3d' ? '3D 游历' : '2D 游历';
@@ -1257,7 +1285,7 @@ export function renderMarkdown(result: RunResult): string {
       lines.push(renderCritic(scene));
       lines.push('');
     }
-    if (scene.recording || scene.temporal || scene.visualTimeline || scene.probeSeries) {
+    if (scene.recording || scene.temporal || scene.visualTimeline || scene.probeSeries || scene.replayConsistency) {
       lines.push('### 录屏与帧间检查');
       lines.push('');
       lines.push(renderRecordingAndTemporal(scene));

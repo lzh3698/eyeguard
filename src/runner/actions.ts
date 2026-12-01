@@ -46,6 +46,8 @@ export function describeAction(action: ActionConfig, dimension?: TraversalDimens
         : `采集引擎探针${action.name ? ` ${action.name}` : ''}`;
     case 'probe_series':
       return `探针数值序列 ${action.durationMs}ms / 间隔 ${action.intervalMs}ms（${action.watch.length} 条路径）`;
+    case 'replay_consistency':
+      return `重放一致性检验 ${action.runs} 次 × ${action.frames} 帧（${action.fps}fps，种子 ${action.seed}）`;
     case 'traverse':
       if (dimension === '3d') {
         if (action.mode === 'vlm') return `3D VLM 目标驱动游历（最多 ${action.steps} 步）`;
@@ -160,6 +162,8 @@ export async function executeAction(page: Page, action: ActionConfig, context: A
       throw new Error('probe 动作由场景运行器直接处理');
     case 'probe_series':
       throw new Error('probe_series 动作由场景运行器直接处理');
+    case 'replay_consistency':
+      throw new Error('replay_consistency 动作由场景运行器直接处理');
     case 'traverse':
       throw new Error('traverse 动作由场景运行器直接处理');
     case 'request':

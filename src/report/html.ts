@@ -493,6 +493,21 @@ function renderRecordingAndTemporal(scene: SceneResult): string {
       parts.push(`<p class="muted">序列数据：<a href="${escapeHtml(series.artifact)}">probe-series.json</a></p>`);
     }
   }
+  if (scene.replayConsistency) {
+    const replay = scene.replayConsistency;
+    parts.push(`
+    <div class="facts">
+      <div><span class="label">重放一致性</span><span>${escapeHtml(replay.summary)}</span></div>
+      <div><span class="label">不一致</span><span>${replay.anomalies.length} 项（高 ${replay.anomalies.filter((item) => item.severity === 'high').length}）</span></div>
+    </div>`);
+    if (replay.reason) parts.push(`<p class="muted">${escapeHtml(replay.reason)}</p>`);
+    if (replay.anomalies.length > 0) {
+      parts.push(`<ul class="reasons timeline-anomalies">${replay.anomalies.map((item) => `<li><span class="tag ${item.severity === 'high' ? 'fail' : 'warn'}">${item.severity}</span>${escapeHtml(item.description)}</li>`).join('')}</ul>`);
+    }
+    if (replay.artifact) {
+      parts.push(`<p class="muted">重放数据：<a href="${escapeHtml(replay.artifact)}">replay.json</a></p>`);
+    }
+  }
   return parts.length > 0 ? parts.join('') : '<p class="muted">本场景未开启录屏或帧间检查。</p>';
 }
 
@@ -1091,7 +1106,7 @@ function renderScene(scene: SceneResult, isVisual: boolean, projectType: string)
     ${renderChecks(scene)}
     ${isVisual ? `<h3>视觉交叉投票</h3>${renderVision(scene)}` : ''}
     ${scene.critic ? `<h3>布局与美观评审</h3>${renderCritic(scene)}` : ''}
-    ${scene.recording || scene.temporal || scene.visualTimeline || scene.probeSeries ? `<h3>录屏与帧间检查</h3>${renderRecordingAndTemporal(scene)}` : ''}
+    ${scene.recording || scene.temporal || scene.visualTimeline || scene.probeSeries || scene.replayConsistency ? `<h3>录屏与帧间检查</h3>${renderRecordingAndTemporal(scene)}` : ''}
     ${scene.probes || scene.traversals ? `<h3>${probeSectionTitle}</h3>${renderProbesAndTraversals(scene)}` : ''}
     <h3>采集</h3>
     ${renderCapture(scene)}
@@ -1319,6 +1334,25 @@ export function renderHtml(result: RunResult): string {
     stats.push({
       label: '探针序列异常',
       value: `${seriesAnomalies}（高 ${seriesHigh}）`,
+      hint: '最高只进需复核',
+    });
+  }
+  if (result.scenes.some((scene) => scene.replayConsistency)) {
+    const replayMismatches = result.scenes.reduce(
+      (sum, scene) => sum + (scene.replayConsistency?.comparisons.reduce(
+        (acc, item) => acc + item.mismatchedFrames,
+        0,
+      ) ?? 0),
+      0,
+    );
+    const replayHigh = result.scenes.reduce(
+      (sum, scene) => sum
+        + (scene.replayConsistency?.anomalies.filter((item) => item.severity === 'high').length ?? 0),
+      0,
+    );
+    stats.push({
+      label: '重放不一致',
+      value: `${replayMismatches} 帧（高 ${replayHigh}）`,
       hint: '最高只进需复核',
     });
   }
