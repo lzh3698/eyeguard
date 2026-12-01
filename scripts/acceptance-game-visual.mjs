@@ -338,7 +338,7 @@ async function scenarioConfigErrors() {
       name: 'timeline-mode',
       yaml: base.replace('      - timeline: { duration_ms: 2000, fps: 120, mode: step }',
         '      - timeline: { duration_ms: 2000, fps: 120, mode: fast }'),
-      expect: 'scenes.actions[2].timeline.mode 仅支持 raf 或 step',
+      expect: 'scenes.actions[2].timeline.mode 仅支持 raf、step 或 screencast',
     },
     {
       name: 'timeline-fps',
@@ -370,7 +370,7 @@ async function scenarioConfigErrors() {
     {
       name: 'timeline-config-mode',
       yaml: base.replace('    mode: raf', '    mode: fast'),
-      expect: 'temporal.timeline.mode 只支持 raf 或 step',
+      expect: 'temporal.timeline.mode 只支持 raf、step 或 screencast',
     },
   ];
   for (const item of cases) {

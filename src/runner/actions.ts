@@ -36,6 +36,9 @@ export function describeAction(action: ActionConfig, dimension?: TraversalDimens
     case 'frames':
       return `采样 ${action.count ?? '默认'} 帧（间隔 ${action.intervalMs ?? '默认'}ms）`;
     case 'timeline':
+      if (action.mode === 'screencast') {
+        return `CDP screencast 时序采样 ${action.durationMs ?? '默认'}ms`;
+      }
       return `时序采样 ${action.durationMs ?? '默认'}ms（${action.mode ?? '默认模式'} ${action.fps ?? '默认'}fps）`;
     case 'probe':
       return dimension === '3d'

@@ -62,6 +62,7 @@ import { startDesktopRecorder, type DesktopRecorder } from './record/desktop.js'
 import { sampleFrames } from './temporal/sample.js';
 import { analyzeFrames } from './temporal/detector.js';
 import { captureTimeline } from './temporal/timeline.js';
+import { captureScreencast } from './temporal/screencast.js';
 import { detectTimeline } from './temporal/flicker.js';
 import { captureProbe } from './probe/capture.js';
 import { engineBridgeLabel } from './probe/engines.js';
@@ -222,7 +223,7 @@ async function runScene(
   const temporalErrors: string[] = [];
   let temporalFrames = 0;
   const timelineRuns: Array<{
-    mode: 'raf' | 'step';
+    mode: 'raf' | 'step' | 'screencast';
     fps: number;
     frames: number;
     durationMs: number;
@@ -288,16 +289,31 @@ async function runScene(
         const mode = action.mode ?? timelineCfg.mode;
         const fps = action.fps ?? timelineCfg.fps;
         const durationMs = action.durationMs ?? timelineCfg.durationMs;
-        const captured = await captureTimeline({
-          page,
-          mode,
-          fps,
-          durationMs,
-          cols: timelineCfg.blockCols,
-          rows: timelineCfg.blockRows,
-          region: timelineCfg.region,
-          selector: timelineCfg.selector,
-        });
+        const captured = mode === 'screencast'
+          ? await captureScreencast({
+              page,
+              durationMs,
+              cols: timelineCfg.blockCols,
+              rows: timelineCfg.blockRows,
+              region: timelineCfg.region,
+            })
+          : await captureTimeline({
+              page,
+              mode,
+              fps,
+              durationMs,
+              cols: timelineCfg.blockCols,
+              rows: timelineCfg.blockRows,
+              region: timelineCfg.region,
+              selector: timelineCfg.selector,
+            });
+        const spanMs = captured.records.length >= 2
+          ? captured.records[captured.records.length - 1]!.t - captured.records[0]!.t
+          : 0;
+        const effectiveFps = spanMs > 0
+          ? Math.round(((captured.records.length - 1) / (spanMs / 1000)) * 10) / 10
+          : Math.round((captured.records.length / (durationMs / 1000)) * 10) / 10;
+        const runFps = mode === 'screencast' ? effectiveFps : fps;
         const anomalies = captured.error
           ? []
           : detectTimeline({
@@ -305,7 +321,7 @@ async function runScene(
               cols: timelineCfg.blockCols,
               rows: timelineCfg.blockRows,
               mode,
-              expectedFps: fps,
+              expectedFps: mode === 'screencast' ? Math.max(1, Math.round(effectiveFps)) : fps,
               flickerMinHz: timelineCfg.flickerMinHz,
               flickerMaxHz: timelineCfg.flickerMaxHz,
               flickerMinAmplitude: timelineCfg.flickerMinAmplitude,
@@ -314,9 +330,9 @@ async function runScene(
             });
         timelineRuns.push({
           mode,
-          fps,
+          fps: runFps,
           frames: captured.records.length,
-          durationMs,
+          durationMs: mode === 'screencast' && spanMs > 0 ? Math.round(spanMs) : durationMs,
           anomalies,
           reason: captured.error,
         });

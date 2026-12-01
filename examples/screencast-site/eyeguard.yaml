@@ -1,0 +1,86 @@
+# 火眼 EyeGuard CDP screencast 演示（通用网页，合成器帧块级时序检测）
+# 运行：node dist/cli/index.js run screencast-demo --config examples/screencast-site/eyeguard.yaml
+# 注入缺陷：?bug=flicker（状态横幅 12Hz 微闪 ±7 亮度）
+project: screencast-demo
+type: web
+base_url: http://127.0.0.1:5223
+start_command: node server.mjs
+ready_wait_ms: 8000
+browser: msedge
+headless: true
+viewport:
+  width: 1280
+  height: 720
+
+baseline:
+  dir: .eyeguard/baselines
+  require_approval: false
+  drift_alert_runs: 3
+
+diff:
+  pixel_threshold: 0.001
+  pixelmatch_threshold: 0.1
+  ignore_regions: []
+
+capture:
+  console_errors: true
+  network_failures: true
+  ignore_network_patterns: []
+  full_page: false
+  stabilize: true
+  timeout_ms: 15000
+
+temporal:
+  timeline:
+    mode: screencast
+    duration_ms: 2500
+    block_cols: 10
+    block_rows: 6
+    flicker_min_hz: 3
+    flicker_max_hz: 50
+    flicker_min_amplitude: 4
+    flicker_min_cycles: 2
+    jitter_std: 4
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+vision:
+  enabled: false
+  providers: []
+
+critic:
+  enabled: false
+
+scenes:
+  - name: normal
+    actions:
+      - goto: /
+      - wait_ms: 500
+      - timeline: { duration_ms: 2000 }
+      - screenshot: final
+    checks:
+      - type: deterministic
+        expr: "document.title.includes('网页')"
+        description: "通用网页已渲染"
+      - type: deterministic
+        text: "无控制台 error"
+      - type: deterministic
+        text: "无资源 404"
+
+  - name: flicker-12hz
+    actions:
+      - goto: /?bug=flicker
+      - wait_ms: 500
+      - timeline: { duration_ms: 2500 }
+      - screenshot: final
+    checks:
+      - type: deterministic
+        expr: "document.title.includes('网页')"
+        description: "通用网页已渲染"
+      - type: deterministic
+        text: "无控制台 error"
+      - type: deterministic
+        text: "无资源 404"

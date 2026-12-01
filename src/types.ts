@@ -304,7 +304,7 @@ export interface TemporalConfig {
 }
 
 export interface TimelineConfig {
-  mode: 'raf' | 'step';
+  mode: 'raf' | 'step' | 'screencast';
   fps: number;
   durationMs: number;
   blockCols: number;
@@ -356,7 +356,7 @@ export interface TemporalAnomaly {
 
 export interface TimelineResult {
   status: 'checked' | 'error';
-  mode: 'raf' | 'step';
+  mode: 'raf' | 'step' | 'screencast';
   fps: number;
   frames: number;
   durationMs: number;
@@ -1348,7 +1348,7 @@ export type ActionConfig =
   | { kind: 'scroll'; x: number; y: number; selector?: string }
   | { kind: 'assert'; text: string }
   | { kind: 'frames'; count?: number; intervalMs?: number }
-  | { kind: 'timeline'; durationMs?: number; fps?: number; mode?: 'raf' | 'step' }
+  | { kind: 'timeline'; durationMs?: number; fps?: number; mode?: 'raf' | 'step' | 'screencast' }
   | { kind: 'probe'; name?: string }
   | { kind: 'traverse'; mode: TraversalMode; steps: number; path?: string; screenshots: boolean }
   | ApiRequestAction

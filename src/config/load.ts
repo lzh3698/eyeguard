@@ -290,8 +290,8 @@ function parseTemporal(value: unknown): TemporalConfig {
 function parseTemporalTimeline(value: unknown): TimelineConfig {
   const obj = isObject(value) ? value : {};
   const mode = optionalString(obj.mode, 'temporal.timeline.mode') ?? 'raf';
-  if (mode !== 'raf' && mode !== 'step') {
-    throw new ConfigError('temporal.timeline.mode 只支持 raf 或 step');
+  if (mode !== 'raf' && mode !== 'step' && mode !== 'screencast') {
+    throw new ConfigError('temporal.timeline.mode 只支持 raf、step 或 screencast');
   }
   const fmin = obj.flicker_min_hz === undefined
     ? 3
@@ -1650,11 +1650,11 @@ function parseAction(raw: unknown, index: number): ActionConfig {
       return { kind: 'timeline', durationMs: asInt(obj.timeline, `${label}.timeline`, 200, 120000) };
     }
     const timeline = asObject(obj.timeline, `${label}.timeline`);
-    let mode: 'raf' | 'step' | undefined;
+    let mode: 'raf' | 'step' | 'screencast' | undefined;
     if (timeline.mode !== undefined) {
       const rawMode = asString(timeline.mode, `${label}.timeline.mode`);
-      if (rawMode !== 'raf' && rawMode !== 'step') {
-        throw new ConfigError(`${label}.timeline.mode 仅支持 raf 或 step`);
+      if (rawMode !== 'raf' && rawMode !== 'step' && rawMode !== 'screencast') {
+        throw new ConfigError(`${label}.timeline.mode 仅支持 raf、step 或 screencast`);
       }
       mode = rawMode;
     }
@@ -2512,7 +2512,7 @@ temporal:
   interval_ms: 250            # frames 动作默认采样间隔
   change_threshold: 0.45      # 相邻帧变化像素占比超过此值记为突变
   timeline:                   # timeline 动作的块级时序检测参数（微闪/抖动/卡顿）
-    mode: raf                 # raf | step（step 以虚拟时间驱动，可突破显示器帧率）
+    mode: raf                 # raf | step | screencast（screencast 走 CDP 合成器帧）
     fps: 60                   # 24~240
     duration_ms: 3000         # 200~120000
     block_cols: 10            # 采样网格列数（2~64）
@@ -2744,6 +2744,7 @@ scenes:
       #     count: 4
       #     interval_ms: 250
       # - timeline: { duration_ms: 3000, fps: 120, mode: step }  # 块级微闪/抖动/卡顿检测
+      # - timeline: { duration_ms: 3000, mode: screencast }      # CDP 合成器帧采样（Web 通用）
       # - probe: player-state # 采集引擎探针快照（游戏场景）
       # - traverse:           # 2D 瓦片网格游历
       #     mode: path

@@ -1,10 +1,11 @@
 import type { IssueSeverity, TemporalAnomaly } from '../types.js';
+import { resampleUniform, spectralPeak } from './fft.js';
 
 export interface TimelineDetectInput {
   records: Array<{ t: number; blocks: number[] }>;
   cols: number;
   rows: number;
-  mode: 'raf' | 'step';
+  mode: 'raf' | 'step' | 'screencast';
   expectedFps: number;
   flickerMinHz: number;
   flickerMaxHz: number;
@@ -63,6 +64,8 @@ export function detectTimeline(input: TimelineDetectInput): TemporalAnomaly[] {
   const durationSec = (input.records[count - 1]!.t - input.records[0]!.t) / 1000;
   if (durationSec <= 0) return anomalies;
   const window = Math.max(5, Math.round(input.expectedFps / 2));
+  const effectiveFps = (count - 1) / durationSec;
+  const sampleRate = Math.min(128, Math.max(8, effectiveFps));
   const totalBlocks = input.cols * input.rows;
   const candidates: Candidate[] = [];
 
@@ -94,7 +97,24 @@ export function detectTimeline(input: TimelineDetectInput): TemporalAnomaly[] {
         previousSign = sign;
       }
     }
-    const frequencyHz = crossings / 2 / durationSec;
+    let frequencyHz = crossings / 2 / durationSec;
+    let periodic = crossings >= input.flickerMinCycles * 2
+      && frequencyHz >= input.flickerMinHz
+      && frequencyHz <= input.flickerMaxHz;
+    if (periodic || crossings >= 2) {
+      const uniform = resampleUniform(
+        residual.map((value, frameIndex) => ({ t: input.records[frameIndex]!.t, value })),
+        sampleRate,
+        128,
+      );
+      const peak = uniform.length >= 16
+        ? spectralPeak(uniform, sampleRate, input.flickerMinHz, input.flickerMaxHz)
+        : null;
+      if (peak && peak.powerRatio >= 0.3) {
+        periodic = true;
+        frequencyHz = peak.frequencyHz;
+      }
+    }
     let peakIndex = 0;
     let peakValue = 0;
     residual.forEach((value, frameIndex) => {
@@ -106,9 +126,6 @@ export function detectTimeline(input: TimelineDetectInput): TemporalAnomaly[] {
 
     const col = index % input.cols;
     const row = Math.floor(index / input.cols);
-    const periodic = crossings >= input.flickerMinCycles * 2
-      && frequencyHz >= input.flickerMinHz
-      && frequencyHz <= input.flickerMaxHz;
     if (periodic) {
       candidates.push({
         kind: 'flicker',
