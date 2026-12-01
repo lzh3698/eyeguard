@@ -9,6 +9,20 @@
     "version": "1.0.0"
   },
   "snapshot": "顶层必须是 JSON 对象；字段语义由 engine.kind 与 game.probe_checks 约定",
+  "lighting_and_shadows": {
+    "purpose": "P4-5 可选字段：光照/阴影数值参数，供场景动作 probe_series 做相邻采样变化断言；桥不强制提供，提供后按点分路径读取",
+    "lighting": {
+      "intensity": "主光强度数值（尺度由项目约定）",
+      "ambient": "环境光强度数值",
+      "color": "可选 { r, g, b } 数值"
+    },
+    "shadows": {
+      "enabled": "布尔或 0/1",
+      "opacity": "阴影浓度 0~1 或项目自定义尺度",
+      "bias": "深度偏移等数值"
+    },
+    "note": "字段名固定为 lighting.* 与 shadows.*；缺失或非数值时 probe_series 将该路径标记为不可用，不会伪造数值"
+  },
   "dimensions": {
     "2d": {
       "required_for_traversal": ["player.col", "player.row", "tiles.cols", "tiles.rows", "tiles.walkable"],
@@ -24,35 +38,35 @@
       "id": "unity",
       "dimension": "2d/3d",
       "transports": ["page", "endpoint"],
-      "recommended_fields": ["scene.name", "player.x/y/z", "player.visible", "camera.*", "render.*"],
+      "recommended_fields": ["scene.name", "player.x/y/z", "player.visible", "camera.*", "render.*", "lighting.*", "shadows.*"],
       "files": ["bridges/unity/EyeGuardProbe.cs", "bridges/unity/EyeGuardProbe.jslib"]
     },
     {
       "id": "unreal",
       "dimension": "2d/3d",
       "transports": ["endpoint"],
-      "recommended_fields": ["scene.name", "player.x/y/z", "player.visible", "camera.*", "render.*"],
+      "recommended_fields": ["scene.name", "player.x/y/z", "player.visible", "camera.*", "render.*", "lighting.*", "shadows.*"],
       "files": ["bridges/unreal/EyeGuardProbeComponent.h", "bridges/unreal/EyeGuardProbeComponent.cpp"]
     },
     {
       "id": "godot",
       "dimension": "2d/3d",
       "transports": ["page", "endpoint"],
-      "recommended_fields": ["scene.name", "player.col/row", "tiles.*", "或 player.x/y/z + navmesh.*"],
+      "recommended_fields": ["scene.name", "player.col/row", "tiles.*", "或 player.x/y/z + navmesh.*", "lighting.*", "shadows.*"],
       "files": ["bridges/godot/eyeguard_probe.gd"]
     },
     {
       "id": "cocos",
       "dimension": "2d/3d",
       "transports": ["page"],
-      "recommended_fields": ["scene.name", "player.x/y", "player.col/row", "tiles.*", "或 player.x/y/z"],
+      "recommended_fields": ["scene.name", "player.x/y", "player.col/row", "tiles.*", "或 player.x/y/z", "lighting.*", "shadows.*"],
       "files": ["bridges/cocos/eyeguard-probe.js"]
     },
     {
       "id": "three",
       "dimension": "3d",
       "transports": ["page"],
-      "recommended_fields": ["scene.name", "player.x/y/z", "camera.*", "skeleton.*", "materials.*", "render.*", "navmesh.*"],
+      "recommended_fields": ["scene.name", "player.x/y/z", "camera.*", "skeleton.*", "materials.*", "render.*", "navmesh.*", "lighting.*", "shadows.*"],
       "files": ["bridges/three/eyeguard-probe.js"]
     },
     {
@@ -73,6 +87,7 @@
   "rules": [
     "缺少 eyeguard_bridge 只提示，不改变三态结论",
     "contract 不是 eyeguard.probe-bridge/1 或 engine 与 engine.kind 不一致时，探针动作失败",
-    "桥只负责统一标记与基础字段，业务字段、类型与缺失语义仍由项目与 probe_checks 负责"
+    "桥只负责统一标记与基础字段，业务字段、类型与缺失语义仍由项目与 probe_checks 负责",
+    "lighting.* 与 shadows.* 为可选扩展字段，不改变桥契约版本；缺失时 probe_series 路径报不可用"
   ]
 }

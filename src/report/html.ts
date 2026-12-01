@@ -478,6 +478,21 @@ function renderRecordingAndTemporal(scene: SceneResult): string {
       parts.push(`<p class="muted">时序数据：<a href="${escapeHtml(timeline.artifact)}">timeline.json</a></p>`);
     }
   }
+  if (scene.probeSeries) {
+    const series = scene.probeSeries;
+    parts.push(`
+    <div class="facts">
+      <div><span class="label">探针序列</span><span>${escapeHtml(series.summary)}</span></div>
+      <div><span class="label">异常</span><span>${series.anomalies.length} 项（高 ${series.anomalies.filter((item) => item.severity === 'high').length}）</span></div>
+    </div>`);
+    if (series.reason) parts.push(`<p class="muted">${escapeHtml(series.reason)}</p>`);
+    if (series.anomalies.length > 0) {
+      parts.push(`<ul class="reasons timeline-anomalies">${series.anomalies.map((item) => `<li><span class="tag ${item.severity === 'high' ? 'fail' : 'warn'}">${item.severity}</span>${escapeHtml(item.description)}</li>`).join('')}</ul>`);
+    }
+    if (series.artifact) {
+      parts.push(`<p class="muted">序列数据：<a href="${escapeHtml(series.artifact)}">probe-series.json</a></p>`);
+    }
+  }
   return parts.length > 0 ? parts.join('') : '<p class="muted">本场景未开启录屏或帧间检查。</p>';
 }
 
@@ -1076,7 +1091,7 @@ function renderScene(scene: SceneResult, isVisual: boolean, projectType: string)
     ${renderChecks(scene)}
     ${isVisual ? `<h3>视觉交叉投票</h3>${renderVision(scene)}` : ''}
     ${scene.critic ? `<h3>布局与美观评审</h3>${renderCritic(scene)}` : ''}
-    ${scene.recording || scene.temporal || scene.visualTimeline ? `<h3>录屏与帧间检查</h3>${renderRecordingAndTemporal(scene)}` : ''}
+    ${scene.recording || scene.temporal || scene.visualTimeline || scene.probeSeries ? `<h3>录屏与帧间检查</h3>${renderRecordingAndTemporal(scene)}` : ''}
     ${scene.probes || scene.traversals ? `<h3>${probeSectionTitle}</h3>${renderProbesAndTraversals(scene)}` : ''}
     <h3>采集</h3>
     ${renderCapture(scene)}
@@ -1288,6 +1303,22 @@ export function renderHtml(result: RunResult): string {
     stats.push({
       label: '视觉时序异常',
       value: `${timelineAnomalies}（高 ${timelineHigh}）`,
+      hint: '最高只进需复核',
+    });
+  }
+  if (result.scenes.some((scene) => scene.probeSeries)) {
+    const seriesAnomalies = result.scenes.reduce(
+      (sum, scene) => sum + (scene.probeSeries?.anomalies.length ?? 0),
+      0,
+    );
+    const seriesHigh = result.scenes.reduce(
+      (sum, scene) => sum
+        + (scene.probeSeries?.anomalies.filter((item) => item.severity === 'high').length ?? 0),
+      0,
+    );
+    stats.push({
+      label: '探针序列异常',
+      value: `${seriesAnomalies}（高 ${seriesHigh}）`,
       hint: '最高只进需复核',
     });
   }

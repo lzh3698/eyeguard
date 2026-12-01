@@ -6,6 +6,7 @@ import type {
   DiffResult,
   GateConfig,
   ProbeCapture,
+  ProbeSeriesResult,
   RecordingResult,
   SceneVisionResult,
   TemporalResult,
@@ -28,6 +29,7 @@ export interface SceneVerdictInput {
   critic?: CriticResult;
   temporal?: TemporalResult;
   visualTimeline?: TimelineResult;
+  probeSeries?: ProbeSeriesResult;
   recording?: RecordingResult;
   probes?: ProbeCapture[];
   traversals?: TraversalResult[];
@@ -213,6 +215,24 @@ export function evaluateSceneVerdict(input: SceneVerdictInput): SceneVerdict {
       verdict = worst(verdict, 'needs_review');
       if (input.visualTimeline.status === 'error') {
         reasons.push(`部分时序采样失败：${truncate(input.visualTimeline.reason ?? '未知原因', 300)}`);
+      }
+    }
+  }
+
+  if (input.probeSeries) {
+    if (input.probeSeries.status === 'error' && input.probeSeries.anomalies.length === 0) {
+      reasons.push(`探针序列检查未完成：${truncate(input.probeSeries.reason ?? '采样失败', 400)}`);
+      verdict = worst(verdict, 'needs_review');
+    } else if (input.probeSeries.anomalies.length > 0) {
+      const anomalies = input.probeSeries.anomalies;
+      const high = anomalies.filter((item) => item.severity === 'high').length;
+      const sample = anomalies.slice(0, 3).map((item) => item.description).join('；');
+      reasons.push(
+        `探针序列异常 ${anomalies.length} 项${high > 0 ? `（高严重度 ${high} 项）` : ''}：${truncate(sample, 500)}`,
+      );
+      verdict = worst(verdict, 'needs_review');
+      if (input.probeSeries.status === 'error') {
+        reasons.push(`部分探针路径不可用：${truncate(input.probeSeries.reason ?? '未知原因', 300)}`);
       }
     }
   }

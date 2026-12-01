@@ -19,6 +19,8 @@ import type {
   ExplorerBudgetConfig,
   JointRunResult,
   ProbeCapture,
+  ProbeSeriesResult,
+  ProbeSeriesRun,
   RecordingResult,
   RunCostReport,
   RunResult,
@@ -65,6 +67,7 @@ import { captureTimeline } from './temporal/timeline.js';
 import { captureScreencast } from './temporal/screencast.js';
 import { detectTimeline } from './temporal/flicker.js';
 import { captureProbe } from './probe/capture.js';
+import { sampleProbeSeries } from './probe/series.js';
 import { engineBridgeLabel } from './probe/engines.js';
 import { runGridTraversal } from './game/traverse.js';
 import { runNavmeshTraversal } from './game/navmesh.js';
@@ -231,6 +234,7 @@ async function runScene(
     reason?: string;
   }> = [];
   const probes: ProbeCapture[] = [];
+  const probeSeriesRuns: ProbeSeriesRun[] = [];
   const traversals: TraversalResult[] = [];
   let lastProbeSnapshot: unknown;
   let probeCount = 0;
@@ -439,6 +443,35 @@ async function runScene(
       }
       continue;
     }
+    if (action.kind === 'probe_series') {
+      try {
+        const sampling = await sampleProbeSeries(page, config.engine, {
+          durationMs: action.durationMs,
+          intervalMs: action.intervalMs,
+          watch: action.watch,
+        });
+        probeSeriesRuns.push(sampling.run);
+        if (sampling.lastSnapshot) lastProbeSnapshot = sampling.lastSnapshot;
+        actionTraces.push({
+          index: index + 1,
+          action: describeAction(action, config.game.dimension),
+          ok: true,
+          durationMs: Date.now() - actionStart,
+        });
+      } catch (error) {
+        const message = truncate((error as Error).message ?? String(error), 1000);
+        actionTraces.push({
+          index: index + 1,
+          action: describeAction(action, config.game.dimension),
+          ok: false,
+          durationMs: Date.now() - actionStart,
+          error: message,
+        });
+        sceneError = `动作 ${index + 1}（${describeAction(action, config.game.dimension)}）失败：${message}`;
+        break;
+      }
+      continue;
+    }
     if (action.kind === 'traverse') {
       traversalCount += 1;
       const artifactAbs = path.join(sceneDir, `traverse-${traversalCount}.json`);
@@ -631,6 +664,45 @@ async function runScene(
     visualTimeline.artifact = relativeTo(runDir, artifactAbs);
   }
 
+  let probeSeries: ProbeSeriesResult | undefined;
+  if (probeSeriesRuns.length > 0) {
+    const anomalies = probeSeriesRuns.flatMap((item) => item.anomalies);
+    const high = anomalies.filter((item) => item.severity === 'high').length;
+    const paths = probeSeriesRuns.flatMap((item) => item.paths);
+    const pathFailures = paths.filter((item) => item.status === 'error');
+    const runFailures = probeSeriesRuns
+      .map((item) => item.reason)
+      .filter((item): item is string => Boolean(item));
+    const samples = probeSeriesRuns.reduce((sum, item) => sum + item.samples, 0);
+    const summary = `${probeSeriesRuns.length} 段探针序列共 ${samples} 次采样（${paths.length} 条路径）；${
+      anomalies.length === 0 ? '未发现参数抖动' : `发现 ${anomalies.length} 个参数异常（param_jitter ${anomalies.length}）`
+    }${high > 0 ? `，其中高严重度 ${high} 个` : ''}${pathFailures.length > 0 ? `；${pathFailures.length} 条路径不可用` : ''}${
+      runFailures.length > 0 ? `；${runFailures.length} 段采样中断` : ''
+    }`;
+    const reasonParts = [
+      ...runFailures,
+      ...pathFailures.map((item) => item.reason ?? `${item.path} 不可用`),
+    ];
+    probeSeries = {
+      status: reasonParts.length > 0 ? 'error' : 'checked',
+      runs: probeSeriesRuns,
+      samples,
+      paths: paths.length,
+      anomalies,
+      summary,
+      ...(reasonParts.length > 0 ? { reason: reasonParts.join('；') } : {}),
+    };
+    const artifactAbs = path.join(sceneDir, 'probe-series.json');
+    await writeJson(artifactAbs, {
+      schema_version: 'eyguard.probe-series/1',
+      scene: scene.name,
+      status: probeSeries.status,
+      summary,
+      runs: probeSeriesRuns,
+    });
+    probeSeries.artifact = relativeTo(runDir, artifactAbs);
+  }
+
   const sceneDurationMs = Date.now() - start;
   await page.close().catch(() => undefined);
 
@@ -750,6 +822,7 @@ async function runScene(
     critic,
     temporal,
     visualTimeline,
+    probeSeries,
     recording,
     probes,
     traversals,
@@ -774,6 +847,7 @@ async function runScene(
       recording,
       temporal,
       ...(visualTimeline ? { visualTimeline } : {}),
+      ...(probeSeries ? { probeSeries } : {}),
       ...(probes.length > 0 ? { probes } : {}),
       ...(traversals.length > 0 ? { traversals } : {}),
       vision: sceneVision,

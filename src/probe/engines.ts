@@ -54,7 +54,7 @@ const ADAPTERS: EngineAdapterDescriptor[] = [
       'WebGL 路径依赖 Unity 的 DllImport("__Internal") 与 .jslib 桥',
       '默认快照不自动推断骨骼、材质与导航网格，需要项目自行扩展',
     ],
-    recommendedFields: ['scene.name', 'player.x/y/z', 'player.visible', 'camera.*', 'render.*'],
+    recommendedFields: ['scene.name', 'player.x/y/z', 'player.visible', 'camera.*', 'render.*', 'lighting.*', 'shadows.*'],
     install: '把 EyeGuardProbe.cs 加入 Assets，按需在场景相机或玩家对象上挂载；WebGL 同时放入 EyeGuardProbe.jslib。',
     bridgeFiles: [
       { path: 'bridges/unity/EyeGuardProbe.cs', role: 'C# 探针组件与原生 HTTP 服务', language: 'csharp' },
@@ -79,7 +79,7 @@ const ADAPTERS: EngineAdapterDescriptor[] = [
       '依赖 HTTPServer 模块，打包发行版默认可能不包含，需在目标构建中显式保留',
       '端点无鉴权，只应绑定回环地址并用于本地验收环境',
     ],
-    recommendedFields: ['scene.name', 'player.x/y/z', 'player.visible', 'camera.*', 'render.*'],
+    recommendedFields: ['scene.name', 'player.x/y/z', 'player.visible', 'camera.*', 'render.*', 'lighting.*', 'shadows.*'],
     install: '把 EyeGuardProbe 插件模块加入项目，启用 HTTPServer，挂载 UEyeGuardProbeComponent 并配置 engine.probe_endpoint。',
     bridgeFiles: [
       { path: 'bridges/unreal/EyeGuardProbeComponent.h', role: 'UE5 探针组件声明', language: 'cpp' },
@@ -106,7 +106,7 @@ const ADAPTERS: EngineAdapterDescriptor[] = [
       'Web 路径按固定间隔刷新快照，不是逐帧实时值',
       '业务字段必须由项目通过 snapshot_provider 或脚本扩展提供',
     ],
-    recommendedFields: ['eyeguard_bridge.*', 'scene.name', 'player.col/row', 'tiles.*', '或 player.x/y/z + navmesh.*'],
+    recommendedFields: ['eyeguard_bridge.*', 'scene.name', 'player.col/row', 'tiles.*', '或 player.x/y/z + navmesh.*', 'lighting.*', 'shadows.*'],
     install: '把 eyeguard_probe.gd 注册为 Autoload，设置 dimension、provider 与端口；Web 用页面探针，原生用 engine.probe_endpoint。',
     bridgeFiles: [
       { path: 'bridges/godot/eyeguard_probe.gd', role: 'Autoload 探针、Web 注入与本机 HTTP 端点', language: 'gdscript' },
@@ -130,7 +130,7 @@ const ADAPTERS: EngineAdapterDescriptor[] = [
       'TiledMap 或自定义瓦片需要传入 tiles 或 tilemap 适配函数',
       'Cocos Creator 2.x 节点 API 与 3.x 不同，需要按 README 调整',
     ],
-    recommendedFields: ['scene.name', 'player.x/y', 'player.col/row', 'tiles.*', '或 player.x/y/z'],
+    recommendedFields: ['scene.name', 'player.x/y', 'player.col/row', 'tiles.*', '或 player.x/y/z', 'lighting.*', 'shadows.*'],
     install: '把 eyeguard-probe.js 加入 assets 脚本，创建探针时传入 scene、player 与可选 tiles/tilemap，然后调用 install()。',
     bridgeFiles: [
       { path: 'bridges/cocos/eyeguard-probe.js', role: 'Cocos Creator 页面探针', language: 'javascript' },
@@ -155,7 +155,7 @@ const ADAPTERS: EngineAdapterDescriptor[] = [
       '材质缺失判断基于空材质槽，不等同于贴图加载成功',
       '骨骼缺失列表需要项目通过 extra 补充',
     ],
-    recommendedFields: ['scene.name', 'player.x/y/z', 'camera.*', 'skeleton.*', 'materials.*', 'render.*', 'navmesh.*'],
+    recommendedFields: ['scene.name', 'player.x/y/z', 'camera.*', 'skeleton.*', 'materials.*', 'render.*', 'navmesh.*', 'lighting.*', 'shadows.*'],
     install: '在场景初始化后调用 createThreeProbe({ scene, camera, renderer, player }) 并 install()。',
     bridgeFiles: [
       { path: 'bridges/three/eyeguard-probe.js', role: 'Three.js 场景图探针', language: 'javascript' },

@@ -1682,6 +1682,35 @@ function parseAction(raw: unknown, index: number): ActionConfig {
     const probe = asObject(obj.probe, `${label}.probe`);
     return { kind: 'probe', name: optionalString(probe.name, `${label}.probe.name`) };
   }
+  if ('probe_series' in obj) {
+    const series = asObject(obj.probe_series, `${label}.probe_series`);
+    const durationMs = series.duration_ms === undefined
+      ? 2000
+      : asInt(series.duration_ms, `${label}.probe_series.duration_ms`, 200, 120000);
+    const intervalMs = series.interval_ms === undefined
+      ? 100
+      : asInt(series.interval_ms, `${label}.probe_series.interval_ms`, 20, 5000);
+    if (Math.floor(durationMs / intervalMs) + 1 < 3) {
+      throw new ConfigError(`${label}.probe_series 需要至少 3 个采样点：interval_ms 不得超过 duration_ms 的一半`);
+    }
+    const watchRaw = series.watch;
+    if (!Array.isArray(watchRaw) || watchRaw.length === 0 || watchRaw.length > 16) {
+      throw new ConfigError(`${label}.probe_series.watch 必须是 1~16 项的数组`);
+    }
+    const watch = watchRaw.map((item, i) => {
+      const entry = asObject(item, `${label}.probe_series.watch[${i}]`);
+      const pathValue = asString(entry.path, `${label}.probe_series.watch[${i}].path`);
+      if (!/^[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)*$/.test(pathValue)) {
+        throw new ConfigError(`${label}.probe_series.watch[${i}].path 必须是点分字段路径（如 lighting.intensity）`);
+      }
+      const maxDelta = asNumber(entry.max_delta, `${label}.probe_series.watch[${i}].max_delta`);
+      if (!(maxDelta > 0)) {
+        throw new ConfigError(`${label}.probe_series.watch[${i}].max_delta 必须是正数`);
+      }
+      return { path: pathValue, maxDelta };
+    });
+    return { kind: 'probe_series', durationMs, intervalMs, watch };
+  }
   if ('traverse' in obj) {
     if (typeof obj.traverse === 'number') {
       return {

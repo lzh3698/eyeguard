@@ -1,0 +1,110 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #14161c;
+  color: #e8e6df;
+  font-family: "Microsoft YaHei", "Segoe UI", sans-serif;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 24px;
+  background: #1b1e26;
+  border-bottom: 1px solid #2c3040;
+}
+
+.topbar h1 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.badge {
+  padding: 2px 8px;
+  border: 1px solid #4a5169;
+  border-radius: 4px;
+  color: #9aa3c0;
+  font-size: 11px;
+  letter-spacing: 1px;
+}
+
+main {
+  padding: 28px 24px;
+}
+
+.room {
+  position: relative;
+  width: 640px;
+  height: 400px;
+  overflow: hidden;
+  border: 1px solid #2c3040;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #232733 0%, #1b1e26 65%, #191b22 100%);
+}
+
+.glow {
+  position: absolute;
+  top: -80px;
+  left: 220px;
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 226, 150, 0.85) 0%, rgba(255, 200, 90, 0.25) 45%, rgba(255, 200, 90, 0) 70%);
+  opacity: 0.82;
+  transform: scale(1.02);
+  pointer-events: none;
+}
+
+.lamp {
+  position: absolute;
+  top: 46px;
+  left: 296px;
+  width: 48px;
+  height: 18px;
+  border-radius: 4px;
+  background: #e0d8be;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+}
+
+.shadow {
+  position: absolute;
+  left: 258px;
+  top: 296px;
+  width: 124px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.6);
+  opacity: 0.56;
+}
+
+.floor {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 100px;
+  background: linear-gradient(180deg, #232631 0%, #1a1c23 100%);
+  border-top: 1px solid #2c3040;
+}
+
+.player {
+  position: absolute;
+  left: 306px;
+  top: 240px;
+  width: 28px;
+  height: 56px;
+  border-radius: 8px;
+  background: #6f9bd1;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.4);
+}
+
+.hud {
+  margin-top: 14px;
+  color: #9aa3c0;
+  font-size: 13px;
+}

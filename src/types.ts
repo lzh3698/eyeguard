@@ -335,7 +335,8 @@ export type TemporalAnomalyKind =
   | 'solid_frame'
   | 'flicker'
   | 'jitter'
-  | 'stutter';
+  | 'stutter'
+  | 'param_jitter';
 
 export interface TemporalFrame {
   index: number;
@@ -361,6 +362,47 @@ export interface TimelineResult {
   frames: number;
   durationMs: number;
   blocks: { cols: number; rows: number };
+  anomalies: TemporalAnomaly[];
+  summary: string;
+  artifact?: string;
+  reason?: string;
+}
+
+export interface ProbeSeriesWatch {
+  path: string;
+  maxDelta: number;
+}
+
+export interface ProbeSeriesPathResult {
+  path: string;
+  maxDelta: number;
+  status: 'checked' | 'error';
+  samples: number;
+  min?: number;
+  max?: number;
+  observedDelta?: number;
+  peakSample?: number;
+  values?: number[];
+  valuesOmitted?: boolean;
+  reason?: string;
+}
+
+export interface ProbeSeriesRun {
+  durationMs: number;
+  intervalMs: number;
+  samples: number;
+  source: ProbeSource;
+  capturedAt: string;
+  paths: ProbeSeriesPathResult[];
+  anomalies: TemporalAnomaly[];
+  reason?: string;
+}
+
+export interface ProbeSeriesResult {
+  status: 'checked' | 'error';
+  runs: ProbeSeriesRun[];
+  samples: number;
+  paths: number;
   anomalies: TemporalAnomaly[];
   summary: string;
   artifact?: string;
@@ -1350,6 +1392,7 @@ export type ActionConfig =
   | { kind: 'frames'; count?: number; intervalMs?: number }
   | { kind: 'timeline'; durationMs?: number; fps?: number; mode?: 'raf' | 'step' | 'screencast' }
   | { kind: 'probe'; name?: string }
+  | { kind: 'probe_series'; durationMs: number; intervalMs: number; watch: ProbeSeriesWatch[] }
   | { kind: 'traverse'; mode: TraversalMode; steps: number; path?: string; screenshots: boolean }
   | ApiRequestAction
   | CliExecAction
@@ -1919,6 +1962,7 @@ export interface SceneResult {
   recording?: RecordingResult;
   temporal?: TemporalResult;
   visualTimeline?: TimelineResult;
+  probeSeries?: ProbeSeriesResult;
   probes?: ProbeCapture[];
   traversals?: TraversalResult[];
   requests?: ApiRequestRecord[];

@@ -295,7 +295,8 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
   const recordingErrors = result.scenes.filter((scene) => scene.recording?.status === 'error').length
     + (result.explore?.recording?.status === 'error' ? 1 : 0);
   const exploreRecording = result.explore?.recording?.status === 'recorded' ? 1 : 0;
-  if (result.summary.recordedScenes > 0 || exploreRecording > 0 || recordingErrors > 0 || hasTemporal || hasTimeline) {
+  const hasProbeSeries = result.scenes.some((scene) => scene.probeSeries);
+  if (result.summary.recordedScenes > 0 || exploreRecording > 0 || recordingErrors > 0 || hasTemporal || hasTimeline || hasProbeSeries) {
     const videos = result.summary.recordedScenes + exploreRecording;
     lines.push(
       `录屏：${videos} 段 · 关键帧 ${result.summary.keyframes} 张${recordingErrors > 0 ? ` · 失败 ${recordingErrors}` : ''}`,
@@ -316,6 +317,27 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
         0,
       );
       lines.push(`视觉时序：异常 ${timelineAnomalies} 项（高 ${timelineHigh}）· 最高只进需复核`);
+    }
+    const seriesScenes = result.scenes.filter((scene) => scene.probeSeries);
+    if (seriesScenes.length > 0) {
+      const seriesAnomalies = seriesScenes.reduce(
+        (sum, scene) => sum + (scene.probeSeries?.anomalies.length ?? 0),
+        0,
+      );
+      const seriesHigh = seriesScenes.reduce(
+        (sum, scene) => sum
+          + (scene.probeSeries?.anomalies.filter((item) => item.severity === 'high').length ?? 0),
+        0,
+      );
+      if (seriesAnomalies > 0) {
+        lines.push(`探针序列：异常 ${seriesAnomalies} 项（高 ${seriesHigh}）· 最高只进需复核`);
+      } else {
+        const seriesSamples = seriesScenes.reduce(
+          (sum, scene) => sum + (scene.probeSeries?.samples ?? 0),
+          0,
+        );
+        lines.push(`探针序列：${seriesScenes.length} 个场景 ${seriesSamples} 次采样 · 未发现参数抖动`);
+      }
     }
     for (const video of result.artifacts.videos ?? []) {
       lines.push(`录屏产物：${path.join(runDir, video)}`);

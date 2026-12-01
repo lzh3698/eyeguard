@@ -1,0 +1,98 @@
+# 火眼 EyeGuard 探针数值序列演示（光照/阴影字段 + probe_series 相邻采样断言）
+# 运行：node dist/cli/index.js run probe-series-demo --config examples/probe-series-site/eyeguard.yaml
+# 注入缺陷：?bug=jitter（光照强度 9Hz 抖动 ±0.06、阴影浓度 ±0.012）
+project: probe-series-demo
+type: game3d
+base_url: http://127.0.0.1:5224
+start_command: node server.mjs
+ready_wait_ms: 8000
+browser: msedge
+headless: true
+viewport:
+  width: 1280
+  height: 720
+
+baseline:
+  dir: .eyeguard/baselines
+  require_approval: false
+  drift_alert_runs: 3
+
+diff:
+  pixel_threshold: 0.001
+  pixelmatch_threshold: 0.1
+  ignore_regions: []
+
+capture:
+  console_errors: true
+  network_failures: true
+  ignore_network_patterns: []
+  full_page: false
+  stabilize: true
+  timeout_ms: 15000
+
+engine:
+  kind: custom
+  probe_expr: "window.__EYEGUARD_PROBE__"
+  probe_timeout_ms: 2000
+
+game:
+  dimension: 3d
+  probe_checks:
+    - "lighting.intensity > 0.5"
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+vision:
+  enabled: false
+  providers: []
+
+critic:
+  enabled: false
+
+scenes:
+  - name: normal
+    actions:
+      - goto: /
+      - wait_ms: 300
+      - probe_series:
+          duration_ms: 2000
+          interval_ms: 100
+          watch:
+            - path: lighting.intensity
+              max_delta: 0.05
+            - path: shadows.opacity
+              max_delta: 0.02
+      - screenshot: final
+    checks:
+      - type: deterministic
+        expr: "document.title.includes('光照')"
+        description: "光照演示页已渲染"
+      - type: deterministic
+        text: "无控制台 error"
+      - type: deterministic
+        text: "无资源 404"
+
+  - name: jitter
+    actions:
+      - goto: /?bug=jitter
+      - wait_ms: 300
+      - probe_series:
+          duration_ms: 2000
+          interval_ms: 100
+          watch:
+            - path: lighting.intensity
+              max_delta: 0.05
+            - path: shadows.opacity
+              max_delta: 0.02
+      - screenshot: final
+    checks:
+      - type: deterministic
+        expr: "document.title.includes('光照')"
+        description: "光照演示页已渲染"
+      - type: deterministic
+        text: "无控制台 error"
+      - type: deterministic
+        text: "无资源 404"

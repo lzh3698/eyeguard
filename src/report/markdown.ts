@@ -942,6 +942,14 @@ function renderRecordingAndTemporal(scene: SceneResult): string {
     }
     if (timeline.artifact) lines.push(`- 时序数据：\`${timeline.artifact}\``);
   }
+  if (scene.probeSeries) {
+    const series = scene.probeSeries;
+    lines.push(`- 探针序列：${series.summary}${series.reason ? `（${series.reason}）` : ''}`);
+    for (const anomaly of series.anomalies) {
+      lines.push(`  - [${anomaly.severity}] ${anomaly.description}`);
+    }
+    if (series.artifact) lines.push(`- 序列数据：\`${series.artifact}\``);
+  }
   return lines.length > 0 ? lines.join('\n') : '（本场景未开启录屏或帧间检查）';
 }
 
@@ -1138,6 +1146,22 @@ export function renderMarkdown(result: RunResult): string {
   if (result.summary.probeChecks > 0 || result.summary.probeScenes > 0) {
     lines.push(`- 引擎探针：${result.summary.probeChecks} 个检查（失败 ${result.summary.probeFailures}）/ ${result.summary.probeScenes} 个场景采样成功`);
   }
+  if (result.scenes.some((scene) => scene.probeSeries)) {
+    const seriesSamples = result.scenes.reduce(
+      (sum, scene) => sum + (scene.probeSeries?.samples ?? 0),
+      0,
+    );
+    const seriesAnomalies = result.scenes.reduce(
+      (sum, scene) => sum + (scene.probeSeries?.anomalies.length ?? 0),
+      0,
+    );
+    const seriesHigh = result.scenes.reduce(
+      (sum, scene) => sum
+        + (scene.probeSeries?.anomalies.filter((item) => item.severity === 'high').length ?? 0),
+      0,
+    );
+    lines.push(`- 探针序列：${seriesSamples} 次采样 / 参数异常 ${seriesAnomalies} 个（高 ${seriesHigh}，最高只进需复核）`);
+  }
   if (result.scenes.some((scene) => scene.traversals)) {
     const coverage = result.summary.traversalCoverage;
     const traversalLabel = result.type === 'game3d' ? '3D 游历' : '2D 游历';
@@ -1233,7 +1257,7 @@ export function renderMarkdown(result: RunResult): string {
       lines.push(renderCritic(scene));
       lines.push('');
     }
-    if (scene.recording || scene.temporal || scene.visualTimeline) {
+    if (scene.recording || scene.temporal || scene.visualTimeline || scene.probeSeries) {
       lines.push('### 录屏与帧间检查');
       lines.push('');
       lines.push(renderRecordingAndTemporal(scene));
