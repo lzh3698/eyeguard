@@ -18,6 +18,7 @@
 - 混沌轨迹精确重放与贪心最小化，产出可复现 Bug 单；
 - Critic 界面评审：设计规则查重叠/溢出/低对比度/过窄间距，两个视觉模型打布局与美观分，低分和评分冲突只进需复核；
 - 录屏与帧间检查：Web 页面与 Windows 桌面窗口的场景、探索过程都可录 WebM，自动抽关键帧；`frames` 动作连续采帧，抓闪白/闪黑、突变与纯色帧，最高只进需复核；
+- 视觉时序检测（P4-2）：`timeline` 动作在场景内以 rAF 逐帧读取画布，按 10×6（可配）块级网格检测 `flicker`（周期性微闪）/ `jitter`（非周期抖动，含单帧阴影）/ `stutter`（帧间隔卡顿），支持 `raf` 与 `mode: step` 虚拟时间采样（可到 240fps），异常最高只进需复核，证据写入 `scenes/<scene>/timeline.json`（schema `eyeguard.timeline/1`）；
 - 引擎探针：页面内 `window.__EYEGUARD_PROBE__` 或 HTTP 端点按需采集游戏状态快照；`probe` 动作落盘快照，`type: probe` 检查项对快照做断言；
 - 引擎探针桥：`engine.kind` 支持 `unity` / `unreal` / `godot` / `cocos` / `three` / `phaser` / `pixi`（含 `ue5`、`unity3d`、`three.js` 等别名）与 `custom`；随仓库提供各引擎的桥包、统一契约 `eyeguard.probe-bridge/1` 与 `custom` 兜底，快照标记 `eyeguard_bridge` 缺失只提示、契约或引擎归属不一致会阻断探针动作，`eyeguard engines [kind]` 与 MCP `list_adapters` 可查看接入方式与桥文件；
 - 2D 网格游历：`traverse` 动作按随机或脚本路径驱动键盘走格子，检测卡死、走进墙里、走出地图与路径点不可达，证据截图与覆盖率自动落盘；
@@ -711,6 +712,19 @@ temporal:                      # P2-D frames 动作默认值
   frame_count: 4               # 2~10 帧
   interval_ms: 250             # 50~5000ms
   change_threshold: 0.45       # 0.01~1；相邻帧变化像素占比超过此值记为突变
+  timeline:                    # P4-2 timeline 动作默认值（块级微闪/抖动/卡顿检测）
+    mode: raf                  # raf（跟随显示器帧率）| step（虚拟时间驱动，可到 240fps）
+    fps: 60                    # 24~240；step 模式按此帧率生成虚拟帧
+    duration_ms: 3000          # 200~120000
+    block_cols: 10             # 2~64；采样网格列数
+    block_rows: 6              # 2~64；采样网格行数
+    selector: canvas           # 被采样的画布元素
+    region: { x: 0, y: 0, w: 1, h: 1 }  # 画布内 0~1 归一化区域
+    flicker_min_hz: 3          # 周期性闪烁频率下限
+    flicker_max_hz: 50         # 周期性闪烁频率上限
+    flicker_min_amplitude: 4   # 块亮度峰峰值下限（0~255）
+    flicker_min_cycles: 2      # 至少几个明暗循环才算闪烁
+    jitter_std: 4              # 非周期亮度抖动的标准差下限
 
 engine:                        # P2-E 引擎探针；P3-K 提供引擎桥包（游戏必须有探针，普通 Web 页面可不配）
   kind: custom                 # unity/unreal/godot/cocos/three/phaser/pixi/custom；可用 eyeguard engines 查看
@@ -1305,6 +1319,18 @@ actions:
 
 `frames` 会按间隔连续截图并立即与上一帧比较，默认值来自顶层 `temporal`；动画页面建议显式写 `interval_ms`。
 
+视觉时序动作（P4-2）：
+
+```yaml
+actions:
+  - goto: /?bug=flicker
+  - wait_ms: 500
+  - timeline: { duration_ms: 2000 }                  # raf 模式，默认 60fps
+  - timeline: { duration_ms: 2000, fps: 120, mode: step }  # 虚拟时间 120fps 采样
+```
+
+`timeline` 在场景运行器内以 rAF 回调逐帧读取画布，按 10×6（可配）网格统计块亮度序列，检测 `flicker`（3~50Hz 周期性闪烁）、`jitter`（非周期亮度抖动，含单帧阴影）与 `stutter`（raf 模式帧间隔卡顿）。结果写入 `SceneResult.visualTimeline` 与 `scenes/<scene>/timeline.json`（schema `eyeguard.timeline/1`），异常最高只进**需复核**；`step` 模式要求页面渲染由 `requestAnimationFrame` 驱动。演示站见 `examples/game-visual-site`（`?bug=flicker` 天花板 8Hz 微闪、`?bug=shadow` 第 90 帧单帧阴影）。
+
 ---
 
 ## 4. 视觉投票规则
@@ -1632,7 +1658,7 @@ API 提取上下文还提供 `requests`、`lastRequest`、`request(name)` 与 `b
 | 结论 | 触发条件 |
 | --- | --- |
 | **可发布** | 确定性检查全过；协议与指标检查全过；API 请求全部成功；CLI 退出码与文件变更符合预期；探针检查全过；游历无高严重度发现且可走格子全部访问；视觉检查全部一致通过；无控制台/网络错误；基线已批准（Web）；差异未超阈值（Web）；无 unknown/uncompiled；界面评审已完成且无中高严重度问题、无低分、无评分冲突；覆盖率达标；未超风险预算；探索正常结束且无确定性发现；因果假设未启用、无证据或全部待验证且无生成异常 |
-| **需复核** | 首次运行的候选基线（Web）；差异超阈值（Web）；基线不一致或缺失（Web）；未采集截图（Web）；视觉低/中严重度失败；视觉冲突或模型 unknown；`allow_unknown: true` 时无法评估的检查；界面评审低分、评分冲突、仅规则层、模型全部失败或无截图；探索有自主发现；探索预算耗尽或探索失败；混沌发现；混沌预算耗尽、被安全策略拒绝或执行异常；游历步数耗尽但仍有可走格子未访问；有据的跨系统因果假设或因果假设生成异常；联合场景中的通道为需复核 |
+| **需复核** | 首次运行的候选基线（Web）；差异超阈值（Web）；基线不一致或缺失（Web）；未采集截图（Web）；视觉低/中严重度失败；视觉冲突或模型 unknown；`allow_unknown: true` 时无法评估的检查；界面评审低分、评分冲突、仅规则层、模型全部失败或无截图；探索有自主发现；探索预算耗尽或探索失败；混沌发现；混沌预算耗尽、被安全策略拒绝或执行异常；游历步数耗尽但仍有可走格子未访问；视觉时序异常（`flicker` / `jitter` / `stutter`，含高严重度）；有据的跨系统因果假设或因果假设生成异常；联合场景中的通道为需复核 |
 | **阻断** | 确定性断言失败；协议或指标断言失败；API 请求失败/超时/可达性错误；CLI 动作失败/超时/退出码不符；探针检查失败；游历发现 `stuck` / `inside_wall` / `out_of_map` / `waypoint_blocked` / `probe_error`；视觉高严重度失败；控制台错误/未捕获异常；网络失败/4xx/5xx；uncompiled 检查项；`allow_unknown: false` 时无法评估的检查；覆盖率不达标；风险预算超限；场景执行失败；探索发现确定性异常或不变式违反；Bug 历史索引写入失败；联合场景中的通道阻断、变量提取失败或联合检查失败。界面评审本身永不进入此列 |
 
 `subjective` 主观项永远列为「人工」，不参与自动通过，也不单独阻断。API/CLI 不支持视觉与探针，相关检查项标为 `not_applicable`，不进入上述任何结论。
@@ -1955,9 +1981,9 @@ security:
 
 **能力声明：扫描通过不代表项目没有漏洞，也不能保证发现未知漏洞。** SAST、有限 DAST、内置依赖基线和规则式容器/IaC 检查不能替代人工渗透测试、完整供应链审计和业务逻辑审查。
 
-专项验收 `scripts/acceptance-security.mjs` 当前结果 **121/121 个不重复用例、694 条断言通过**，覆盖 release 预设与联合通道覆盖、digest/root/host 拒绝、MCP 可信配置根与宿主执行拒绝、扫描完成元数据与退出码、HMAC 例外、128 位运行 ID 与符号链接目录、Python/Cargo/Pipfile/Poetry 清单失败闭合、依赖声明与锁文件一致性、版本精度与 npm 预发行范围、OSV 严重度校验、指纹/门禁、脱敏与敏感值变更指纹、沙箱参数与输出目录重叠拒绝、库报告 `/output` 边界、clean/vulnerable 夹具、六种外部报告、外置报告文件与符号链接越界、CVSS v2/v3/v4、动态正反例、CLI/MCP 与三类报告。真实 Docker 容器 smoke 已在本机执行并通过：Trivy 4 项、OSV 4 项、Semgrep 1 项、Gitleaks 1 项，合计 15 项预期发现、0 个扫描错误；真实仓库 Git 全历史 Gitleaks 扫描通过且为 0 项发现。`.github/workflows/security.yml` 在 Windows GitHub Actions 的同一 job 内串行执行依赖安装、Playwright、构建、27 套全量验收、真实容器 smoke 与完整 Git 历史的真实仓库密钥扫描；容器 smoke 必须实际命中预期漏洞/密钥，空报告或零发现不能通过，真仓历史扫描要求 Docker/Podman 可用且零发现。`examples/security-demo/vulnerable` 和验收脚本中的密钥都是故意构造的假夹具，不要把它们当生产代码，也不要直接扫描整个仓库后把夹具发现误报成产品漏洞。
+专项验收 `scripts/acceptance-security.mjs` 当前结果 **121/121 个不重复用例、694 条断言通过**，覆盖 release 预设与联合通道覆盖、digest/root/host 拒绝、MCP 可信配置根与宿主执行拒绝、扫描完成元数据与退出码、HMAC 例外、128 位运行 ID 与符号链接目录、Python/Cargo/Pipfile/Poetry 清单失败闭合、依赖声明与锁文件一致性、版本精度与 npm 预发行范围、OSV 严重度校验、指纹/门禁、脱敏与敏感值变更指纹、沙箱参数与输出目录重叠拒绝、库报告 `/output` 边界、clean/vulnerable 夹具、六种外部报告、外置报告文件与符号链接越界、CVSS v2/v3/v4、动态正反例、CLI/MCP 与三类报告。真实 Docker 容器 smoke 已在本机执行并通过：Trivy 4 项、OSV 4 项、Semgrep 1 项、Gitleaks 1 项，合计 15 项预期发现、0 个扫描错误；真实仓库 Git 全历史 Gitleaks 扫描通过且为 0 项发现。`.github/workflows/security.yml` 在 Windows GitHub Actions 的同一 job 内串行执行依赖安装、Playwright、构建、28 套全量验收、真实容器 smoke 与完整 Git 历史的真实仓库密钥扫描；容器 smoke 必须实际命中预期漏洞/密钥，空报告或零发现不能通过，真仓历史扫描要求 Docker/Podman 可用且零发现。`examples/security-demo/vulnerable` 和验收脚本中的密钥都是故意构造的假夹具，不要把它们当生产代码，也不要直接扫描整个仓库后把夹具发现误报成产品漏洞。
 
-## 12. 验收记录（2026-11-22 ～ 2026-11-30）
+## 12. 验收记录（2026-11-22 ～ 2026-12-01）
 
 P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F / P2-G / P2-H / P2-I / P3-A / P3-B / P3-C / P3-D / P3-E / P3-F / P3-G / P3-H / P3-I / P3-J / P3-K / P3-L / P3-M 已于 2026-11-27 在最终代码上以 **26 套串行回归合计 1779/1779 通过**，其中 P3-M 专项 **25/25**。这里的数字是**验收检查项**，不是单元测试用例数；各套件内部按功能维度展开，失败分类见各节。
 
@@ -2265,6 +2291,24 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 
 修正记录：首轮 **19/22**，补上 31 天边界的 `d` 单位解析，并把 API 夹具的确定性检查改为 `status === 200`，使 HTTP 500 能真实进入阻断与提前停止路径，复跑 **22/22**。独立只读审查发现慢轮超时仍标记完成、`require_approval:false` 可能自动建立 Web 批准基线、项目外 soak 根 junction 可越界读写三项中危问题；修复为明确的时长调度预算与轮内提前停止、soak 固定 `candidate_only`、项目/根/轮次/文件真实路径边界及独占临时文件，并新增 3 个不重复用例。收尾复核又把 `.eyeguard` 状态根本身纳入真实路径校验，避免项目外 junction 在拒绝前先创建 `soak` 子目录；该边界并入既有 junction 用例，不新增计数。扩展后首轮 **24/25**，唯一失败是 Web 夹具请求 favicon 得到 404、被产品控制台门禁正确阻断；补上 204 favicon 响应后 **25/25**，未放宽产品判定。中断用例直接验证编排层的 AbortSignal 契约；Windows 控制台实际 `SIGINT` / `SIGTERM` 事件路径尚未独立验收，不把二者混称为已通过。
 
+### P4-2（游戏微闪与单帧阴影时序检测）
+
+执行 `node scripts/acceptance-game-visual.mjs`，结果 **47/47 通过**（演示站 `examples/game-visual-site` 端口 5222，临时配置与运行目录，不依赖外部服务、真实模型或硬件，全程串行）：
+
+| 分组 | 验收项数 | 覆盖内容 |
+| --- | --- | --- |
+| 运行与结论 | 4 | 退出码 1、总结论需复核、5 个场景、时序异常只进需复核且不占风险预算 |
+| 正常场景 | 7 | raf 60fps 采样 120 帧、10×6 网格、无 flicker/jitter、结论不涉时序、产物路径 `scenes/normal/timeline.json` |
+| 8Hz 微闪（raf） | 7 | 5 个块级 `flicker`、频率 8.2Hz、全部高严重度、区域仅顶部、幅度 12.3、结论原因 |
+| 单帧阴影 | 6 | 单帧 `jitter`、命中 (7,3)、高严重度、非周期性文案、幅度 37 |
+| 120fps 步进微闪 | 5 | `step` / 120fps、240 帧、5 个 `flicker`、频率 8Hz |
+| 产物与报告 | 7 | `timeline.json` schema/网格/阈值/运行段/异常落盘、Markdown/HTML 小节、控制台摘要 |
+| 无时序场景 | 2 | 无 `visualTimeline` 字段、场景通过 |
+| 配置拒绝 | 7 | 动作 mode/fps/duration 非法值、区域越界、频率范围、全局 fps/mode 非法值 |
+| 进程与端口 | 1 | 5222 释放 |
+
+修正记录：开发期首轮冒烟 `shadow` 场景漏检——演示椭圆中心恰好落在采样块中心点之外，块级缩放采样近似“块中心点采样”（实测 55% 面积的深色块仅让块均值降约 3 级），把阴影中心对准块中心后单帧缺陷以幅度 37、高严重度被捕获；检测阈值与判定逻辑未放宽。另有一轮运行参数与配置 `project` 不一致导致 0 个运行目录，修正后专项 **47/47**。
+
 ### P2-G（3D 导航网格游历）
 
 执行 `node scripts/acceptance-p2g.mjs`，结果 **51/51 通过**（3D 导航网格演示站点端口 5206 与 `.tmp` 临时副本，不产生模型费用，全程串行）：
@@ -2461,6 +2505,7 @@ GLM 输出预算需按模型调整：`glm-4.5-flash` 的推理会消耗输出 to
 - **适配器可靠性是声明不是保证**：`high` / `medium` / `low` 用来提示哪类结论更可信，不能替代人工终审。
 - **录屏依赖 ffmpeg**：优先用 `record.ffmpeg_path`，否则查 PATH 与 Playwright 缓存；都找不到时只降级为需复核，不会自动下载。
 - **帧间检测是粗粒度筛查**：按 2 像素步长抽样，只判断相邻帧的整体变化、闪白/闪黑与纯色帧，不做逐像素动画差异、不测帧率、不分析音频。
+- **视觉时序检测是块级灰度采样**：`timeline` 把画布缩放到 N×M 网格（默认 10×6）后逐帧读取块中心亮度，只测亮度时序，不测颜色、几何或文字；Chromium 的缩放采样近似“块中心点采样”而非严格面积平均，小于块中心间距的细小缺陷可能漏检，需要调大 `block_cols`/`block_rows`（最高 64×64）或缩小 `region`。单帧缺陷必须落在采样窗口内；`raf` 模式受显示器 60Hz 上限约束（实测帧率解锁无效），`step` 模式以虚拟时间驱动 rAF 回调，要求页面渲染必须挂在 `requestAnimationFrame` 上，直接 `setTimeout` 或异步渲染的页面会失真。判定阈值（幅度 4、频率 3~50Hz）是启发式默认值，强噪声或 TAA 画面需要自行调参并配合人工复核。
 - **Web 录屏只覆盖主页面**：探索中的组合/重放实验使用临时页面，不单独保留视频；需要证据时仍有逐步截图与 Bug 单截图。
 - **桌面录屏是可见窗口的帧采集**：250ms 一帧、最长 600 帧，只录窗口区域且不含音频；窗口移动、缩放、被遮挡、最小化或显示器休眠会造成裁切/黑帧，需要完整窗口证据时请保持窗口置顶可见；原始帧为 JPEG，关键帧因此是 `.jpg` 而不是浏览器录屏的 `.png`。
 - **帧间采样时机由场景控制**：`frames` 只采动作执行期间；页面加载前或场景结束后的瞬时异常需要调整等待与采样窗口。
