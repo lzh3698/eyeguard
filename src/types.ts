@@ -316,6 +316,7 @@ export interface TimelineConfig {
   flickerMinAmplitude: number;
   flickerMinCycles: number;
   jitterStd: number;
+  motionFilter: boolean;
 }
 
 export type RecordingStatus = 'recorded' | 'error';
@@ -364,6 +365,7 @@ export interface TimelineResult {
   durationMs: number;
   blocks: { cols: number; rows: number };
   anomalies: TemporalAnomaly[];
+  suppressed?: number;
   summary: string;
   artifact?: string;
   reason?: string;

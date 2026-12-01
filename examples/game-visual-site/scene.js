@@ -5,6 +5,11 @@
   const FLICKER_AMPLITUDE = 6;
   const SHADOW_FRAME = 90;
   const RACE_AMPLITUDE = 12;
+  const DRIFT_FIRST_MS = 1200;
+  const DRIFT_STEP_MS = 800;
+  const DRIFT_STEP_LIFT = 40;
+  const MOVER_WIDTH = 192;
+  const MOVER_STEP = 64;
 
   const canvas = document.getElementById('stage');
   const ctx = canvas.getContext('2d');
@@ -15,6 +20,10 @@
     hud.textContent = '注入缺陷：第 90 帧掠过单帧小阴影';
   } else if (bug === 'race') {
     hud.textContent = '注入缺陷：渲染顺序竞争（每帧未播种随机亮度）';
+  } else if (bug === 'drift') {
+    hud.textContent = '合法动态：全局曝光分档过渡（场景过渡，不应告警）';
+  } else if (bug === 'mover') {
+    hud.textContent = '合法动态：高亮方块水平快速扫过（运动，不应告警）';
   } else {
     hud.textContent = '正常房间（未注入缺陷）';
   }
@@ -101,6 +110,12 @@
     ctx.fill();
   }
 
+  function drawMover() {
+    const x = ((frameIndex * MOVER_STEP) % (W + MOVER_WIDTH)) - MOVER_WIDTH;
+    ctx.fillStyle = 'rgb(214,214,218)';
+    ctx.fillRect(x, 140, MOVER_WIDTH, 120);
+  }
+
   function render(timestamp) {
     frameIndex += 1;
     let offset = 0;
@@ -110,6 +125,15 @@
       offset = (Math.random() * 2 - 1) * RACE_AMPLITUDE;
     }
     drawRoom(offset);
+    if (bug === 'drift') {
+      const level = Math.min(3, Math.max(0, Math.floor((timestamp - DRIFT_FIRST_MS) / DRIFT_STEP_MS)));
+      const lift = DRIFT_STEP_LIFT * level;
+      if (lift > 0) {
+        ctx.fillStyle = `rgba(255,255,255,${Math.min(1, lift / 255)})`;
+        ctx.fillRect(0, 0, W, H);
+      }
+    }
+    if (bug === 'mover') drawMover();
     if (bug === 'shadow' && frameIndex === SHADOW_FRAME) drawShadow();
     window.requestAnimationFrame(render);
   }

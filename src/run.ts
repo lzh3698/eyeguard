@@ -68,7 +68,7 @@ import { analyzeFrames } from './temporal/detector.js';
 import { captureTimeline } from './temporal/timeline.js';
 import { captureScreencast } from './temporal/screencast.js';
 import { captureReplayRuns, compareReplayRuns, type ReplayRunOutput } from './temporal/replay.js';
-import { detectTimeline } from './temporal/flicker.js';
+import { detectTimelineDetailed } from './temporal/flicker.js';
 import { captureProbe } from './probe/capture.js';
 import { sampleProbeSeries } from './probe/series.js';
 import { engineBridgeLabel } from './probe/engines.js';
@@ -234,6 +234,7 @@ async function runScene(
     frames: number;
     durationMs: number;
     anomalies: TemporalAnomaly[];
+    suppressed?: number;
     reason?: string;
   }> = [];
   const probes: ProbeCapture[] = [];
@@ -332,9 +333,9 @@ async function runScene(
           ? Math.round(((captured.records.length - 1) / (spanMs / 1000)) * 10) / 10
           : Math.round((captured.records.length / (durationMs / 1000)) * 10) / 10;
         const runFps = mode === 'screencast' ? effectiveFps : fps;
-        const anomalies = captured.error
-          ? []
-          : detectTimeline({
+        const detected = captured.error
+          ? { anomalies: [], suppressed: 0 }
+          : detectTimelineDetailed({
               records: captured.records,
               cols: timelineCfg.blockCols,
               rows: timelineCfg.blockRows,
@@ -345,13 +346,15 @@ async function runScene(
               flickerMinAmplitude: timelineCfg.flickerMinAmplitude,
               flickerMinCycles: timelineCfg.flickerMinCycles,
               jitterStd: timelineCfg.jitterStd,
+              motionFilter: timelineCfg.motionFilter,
             });
         timelineRuns.push({
           mode,
           fps: runFps,
           frames: captured.records.length,
           durationMs: mode === 'screencast' && spanMs > 0 ? Math.round(spanMs) : durationMs,
-          anomalies,
+          anomalies: detected.anomalies,
+          suppressed: detected.suppressed,
           reason: captured.error,
         });
         actionTraces.push({
@@ -697,9 +700,11 @@ async function runScene(
       (best, item) => (item.frames > best.frames ? item : best),
       timelineRuns[0]!,
     );
+    const suppressed = timelineRuns.reduce((sum, item) => sum + (item.suppressed ?? 0), 0);
     const summary = `${timelineRuns.length} 段时序采样共 ${frames} 帧（${dominant.mode} ${dominant.fps}fps）；${
       anomalies.length === 0 ? '未发现闪烁/抖动/卡顿' : `发现 ${anomalies.length} 个时序异常（${kinds}）`
-    }${high > 0 ? `，其中高严重度 ${high} 个` : ''}${errors.length > 0 ? `；${errors.length} 段采样失败` : ''}`;
+    }${high > 0 ? `，其中高严重度 ${high} 个` : ''}${suppressed > 0 ? `；已过滤 ${suppressed} 项低频/运动候选` : ''}${
+      errors.length > 0 ? `；${errors.length} 段采样失败` : ''}`;
     visualTimeline = {
       status: errors.length > 0 ? 'error' : 'checked',
       mode: dominant.mode,
@@ -711,6 +716,7 @@ async function runScene(
         rows: config.temporal.timeline.blockRows,
       },
       anomalies,
+      suppressed,
       summary,
       reason: errors.length > 0 ? errors.join('；') : undefined,
     };
@@ -725,6 +731,7 @@ async function runScene(
         flicker_min_amplitude: config.temporal.timeline.flickerMinAmplitude,
         flicker_min_cycles: config.temporal.timeline.flickerMinCycles,
         jitter_std: config.temporal.timeline.jitterStd,
+        motion_filter: config.temporal.timeline.motionFilter,
       },
       status: visualTimeline.status,
       summary,

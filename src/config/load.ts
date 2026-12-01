@@ -336,6 +336,9 @@ function parseTemporalTimeline(value: unknown): TimelineConfig {
       ? 2
       : asInt(obj.flicker_min_cycles, 'temporal.timeline.flicker_min_cycles', 1, 100),
     jitterStd: obj.jitter_std === undefined ? 4 : asNumber(obj.jitter_std, 'temporal.timeline.jitter_std'),
+    motionFilter: obj.motion_filter === undefined
+      ? true
+      : asBool(obj.motion_filter, 'temporal.timeline.motion_filter'),
   };
 }
 
@@ -2585,6 +2588,7 @@ temporal:
     flicker_min_amplitude: 4  # 块亮度峰峰值下限（0~255）
     flicker_min_cycles: 2     # 至少几个明暗循环才算闪烁
     jitter_std: 4             # 非周期亮度抖动的标准差下限
+    motion_filter: true       # 过滤全局同向变化与运动传播候选（false 回退原行为）
 
 security:                     # 默认关闭；扫描通过不代表没有漏洞
   enabled: false

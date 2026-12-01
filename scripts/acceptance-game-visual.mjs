@@ -528,6 +528,142 @@ async function scenarioReplayRun() {
   record('HTML 重放小节', html.includes('重放一致性') && html.includes('replay.json'), '');
 }
 
+function motionFilterConfigYaml(project) {
+  return `project: ${project}
+type: game3d
+base_url: http://127.0.0.1:${sitePort}
+start_command: node ../../examples/game-visual-site/server.mjs
+ready_wait_ms: 20000
+browser: msedge
+headless: true
+viewport:
+  width: 1280
+  height: 720
+baseline:
+  dir: .eyeguard/baselines
+  require_approval: false
+  drift_alert_runs: 3
+diff:
+  pixel_threshold: 0.001
+  pixelmatch_threshold: 0.1
+  ignore_regions: []
+capture:
+  console_errors: true
+  network_failures: true
+  ignore_network_patterns: []
+  full_page: false
+  stabilize: true
+  timeout_ms: 30000
+temporal:
+  timeline:
+    mode: raf
+    fps: 60
+    duration_ms: 2000
+    block_cols: 10
+    block_rows: 6
+    selector: canvas
+    flicker_min_hz: 3
+    flicker_max_hz: 50
+    flicker_min_amplitude: 4
+    flicker_min_cycles: 2
+    jitter_std: 4
+    motion_filter: true
+engine:
+  kind: custom
+  probe_timeout_ms: 2000
+game:
+  dimension: 3d
+  probe_checks: []
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+vision:
+  enabled: false
+  providers: []
+critic:
+  enabled: false
+scenes:
+  - name: mf-normal
+    actions:
+      - goto: /
+      - wait_ms: 500
+      - timeline: { duration_ms: 2000 }
+      - screenshot: final
+    checks:
+      - type: deterministic
+        expr: "document.title.includes('视觉')"
+        description: "视觉演示页已渲染"
+      - type: deterministic
+        text: "无控制台 error"
+  - name: mf-drift
+    actions:
+      - goto: /?bug=drift
+      - wait_ms: 500
+      - timeline: { duration_ms: 2500 }
+      - screenshot: final
+    checks:
+      - type: deterministic
+        expr: "document.title.includes('视觉')"
+        description: "视觉演示页已渲染"
+      - type: deterministic
+        text: "无控制台 error"
+  - name: mf-mover
+    actions:
+      - goto: /?bug=mover
+      - wait_ms: 500
+      - timeline: { duration_ms: 2500 }
+      - screenshot: final
+    checks:
+      - type: deterministic
+        expr: "document.title.includes('视觉')"
+        description: "视觉演示页已渲染"
+      - type: deterministic
+        text: "无控制台 error"
+`;
+}
+
+async function scenarioMotionFilter() {
+  const run = await runProject(
+    'game-visual-motion-filter',
+    'acceptance-game-visual-motion-filter',
+    motionFilterConfigYaml('acceptance-game-visual-motion-filter'),
+  );
+  if (!run) return;
+  const { result, runDir, proc } = run;
+
+  record('运动过滤运行退出码', proc.status === 0, `实际 ${proc.status}；${tail(proc.stderr, 200)}`);
+  record('运动过滤总结论通过', result.verdict === 'pass', String(result.verdict));
+  record('运动过滤场景数 3', (result.scenes ?? []).length === 3, String((result.scenes ?? []).length));
+
+  const normal = sceneByName(result, 'mf-normal');
+  record('mf-normal 通过零误报', normal?.verdict === 'pass'
+    && (normal?.visualTimeline?.anomalies ?? []).length === 0, String(normal?.verdict));
+
+  for (const [sceneName, label] of [['mf-drift', '全局慢漂移'], ['mf-mover', '运动方块']]) {
+    const scene = sceneByName(result, sceneName);
+    const timeline = scene?.visualTimeline;
+    record(`${label} 场景通过`, scene?.verdict === 'pass', String(scene?.verdict));
+    record(`${label} 无时序异常`, (timeline?.anomalies ?? []).length === 0,
+      JSON.stringify((timeline?.anomalies ?? []).map((item) => item.kind)));
+    record(`${label} 过滤候选计数`, (timeline?.suppressed ?? 0) >= 1, String(timeline?.suppressed));
+    record(`${label} 摘要含过滤说明`, String(timeline?.summary ?? '').includes('已过滤'),
+      tail(timeline?.summary ?? '', 200));
+    const artifact = JSON.parse(
+      await readFile(path.join(runDir, timeline?.artifact ?? 'missing'), 'utf8'),
+    );
+    record(`${label} 产物 motion_filter`, artifact.thresholds?.motion_filter === true,
+      String(artifact.thresholds?.motion_filter));
+    record(`${label} 产物 suppressed`, (artifact.runs ?? []).some((item) => (item.suppressed ?? 0) >= 1),
+      JSON.stringify((artifact.runs ?? []).map((item) => item.suppressed ?? 0)));
+  }
+
+  const md = await readFile(path.join(runDir, 'report.md'), 'utf8');
+  record('Markdown 含过滤说明', md.includes('已过滤'), '');
+  const out = `${proc.stdout ?? ''}\n${proc.stderr ?? ''}`;
+  record('运动过滤无时序告警', out.includes('视觉时序：异常 0 项'), tail(out, 200));
+}
+
 function replayErrorYaml(project, action) {
   return `project: ${project}
 type: game3d
@@ -618,6 +754,11 @@ async function scenarioConfigErrors() {
       yaml: base.replace('    mode: raf', '    mode: fast'),
       expect: 'temporal.timeline.mode 只支持 raf、step 或 screencast',
     },
+    {
+      name: 'timeline-motion-filter',
+      yaml: base.replace('    jitter_std: 4', '    jitter_std: 4\n    motion_filter: "abc"'),
+      expect: 'temporal.timeline.motion_filter 必须是 true 或 false',
+    },
   ];
   for (const item of cases) {
     const file = path.join(tempDir, `invalid-${item.name}.yaml`);
@@ -641,6 +782,7 @@ async function main() {
 
   await scenarioFullRun();
   await scenarioReplayRun();
+  await scenarioMotionFilter();
   await scenarioConfigErrors();
   await scenarioReplayConfigErrors();
   await sleep(500);
