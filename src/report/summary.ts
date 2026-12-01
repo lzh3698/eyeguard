@@ -297,7 +297,8 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
   const exploreRecording = result.explore?.recording?.status === 'recorded' ? 1 : 0;
   const hasProbeSeries = result.scenes.some((scene) => scene.probeSeries);
   const hasReplay = result.scenes.some((scene) => scene.replayConsistency);
-  if (result.summary.recordedScenes > 0 || exploreRecording > 0 || recordingErrors > 0 || hasTemporal || hasTimeline || hasProbeSeries || hasReplay) {
+  const hasScripted = result.scenes.some((scene) => scene.scriptedCheck);
+  if (result.summary.recordedScenes > 0 || exploreRecording > 0 || recordingErrors > 0 || hasTemporal || hasTimeline || hasProbeSeries || hasReplay || hasScripted) {
     const videos = result.summary.recordedScenes + exploreRecording;
     lines.push(
       `录屏：${videos} 段 · 关键帧 ${result.summary.keyframes} 张${recordingErrors > 0 ? ` · 失败 ${recordingErrors}` : ''}`,
@@ -341,6 +342,33 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
         lines.push(`重放一致性：不一致 ${replayMismatches} 帧（高 ${replayHigh}）· 最高只进需复核`);
       } else {
         lines.push(`重放一致性：${replayRuns} 次重放 · 未发现不一致`);
+      }
+    }
+    if (hasScripted) {
+      const scriptedScenes = result.scenes.filter((scene) => scene.scriptedCheck);
+      const scriptedTotal = scriptedScenes.reduce(
+        (sum, scene) => sum + (scene.scriptedCheck?.expectations.length ?? 0),
+        0,
+      );
+      const scriptedFailed = scriptedScenes.reduce(
+        (sum, scene) => sum + (scene.scriptedCheck?.failed ?? 0),
+        0,
+      );
+      const scriptedErrored = scriptedScenes.reduce(
+        (sum, scene) => sum + (scene.scriptedCheck?.errored ?? 0),
+        0,
+      );
+      const scriptedHigh = scriptedScenes.reduce(
+        (sum, scene) => sum
+          + (scene.scriptedCheck?.anomalies.filter((item) => item.severity === 'high').length ?? 0),
+        0,
+      );
+      if (scriptedFailed > 0 || scriptedErrored > 0) {
+        lines.push(
+          `剧本断言：不符 ${scriptedFailed} 项${scriptedErrored > 0 ? ` · 无法判定 ${scriptedErrored}` : ''}（高 ${scriptedHigh}）· 最高只进需复核`,
+        );
+      } else {
+        lines.push(`剧本断言：${scriptedScenes.length} 个场景 ${scriptedTotal} 项期望全部符合`);
       }
     }
     const seriesScenes = result.scenes.filter((scene) => scene.probeSeries);

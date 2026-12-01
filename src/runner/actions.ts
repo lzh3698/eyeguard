@@ -48,6 +48,8 @@ export function describeAction(action: ActionConfig, dimension?: TraversalDimens
       return `探针数值序列 ${action.durationMs}ms / 间隔 ${action.intervalMs}ms（${action.watch.length} 条路径）`;
     case 'replay_consistency':
       return `重放一致性检验 ${action.runs} 次 × ${action.frames} 帧（${action.fps}fps，种子 ${action.seed}）`;
+    case 'scripted_check':
+      return `剧本断言 ${action.expectations.length} 项（${action.frames} 帧 ${action.fps}fps）`;
     case 'traverse':
       if (dimension === '3d') {
         if (action.mode === 'vlm') return `3D VLM 目标驱动游历（最多 ${action.steps} 步）`;
@@ -94,7 +96,14 @@ async function stabilize(page: Page): Promise<void> {
   });
   await page.evaluate(async () => {
     if (document.fonts?.ready) await document.fonts.ready;
-    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    await new Promise<void>((resolve) => {
+      // rAF 被剧本/重放钩子接管或页面被节流时不再回调，超时兜底避免截图永久挂起
+      const timer = setTimeout(() => resolve(), 800);
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        clearTimeout(timer);
+        resolve();
+      }));
+    });
   });
   await page.waitForTimeout(50);
 }
@@ -164,6 +173,8 @@ export async function executeAction(page: Page, action: ActionConfig, context: A
       throw new Error('probe_series 动作由场景运行器直接处理');
     case 'replay_consistency':
       throw new Error('replay_consistency 动作由场景运行器直接处理');
+    case 'scripted_check':
+      throw new Error('scripted_check 动作由场景运行器直接处理');
     case 'traverse':
       throw new Error('traverse 动作由场景运行器直接处理');
     case 'request':

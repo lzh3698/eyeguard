@@ -29,6 +29,8 @@ import type {
   SceneConfig,
   SceneResult,
   SceneVisionResult,
+  ScriptedCheckResult,
+  ScriptedExpectationResult,
   SecurityRunResult,
   TemporalAnomaly,
   TemporalResult,
@@ -68,6 +70,7 @@ import { analyzeFrames } from './temporal/detector.js';
 import { captureTimeline } from './temporal/timeline.js';
 import { captureScreencast } from './temporal/screencast.js';
 import { captureReplayRuns, compareReplayRuns, type ReplayRunOutput } from './temporal/replay.js';
+import { captureScriptedCheck, evaluateScriptedExpectations } from './temporal/scripted.js';
 import { detectTimelineDetailed } from './temporal/flicker.js';
 import { captureProbe } from './probe/capture.js';
 import { sampleProbeSeries } from './probe/series.js';
@@ -249,6 +252,15 @@ async function runScene(
     frames: number;
     blockTolerance: number;
     mismatchRatio: number;
+  } | undefined;
+  const scriptedResults: ScriptedExpectationResult[] = [];
+  const scriptedAnomalies: TemporalAnomaly[] = [];
+  const scriptedErrors: string[] = [];
+  let scriptedCount = 0;
+  let scriptedMeta: {
+    runs: number;
+    fps: number;
+    frames: number;
   } | undefined;
   const traversals: TraversalResult[] = [];
   let lastProbeSnapshot: unknown;
@@ -524,6 +536,68 @@ async function runScene(
         replayComparisons.push(...compared.comparisons);
         replayAnomalies.push(...compared.anomalies);
         replayErrors.push(...compared.errors);
+        actionTraces.push({
+          index: index + 1,
+          action: describeAction(action, config.game.dimension),
+          ok: true,
+          durationMs: Date.now() - actionStart,
+        });
+      } catch (error) {
+        const message = truncate((error as Error).message ?? String(error), 1000);
+        actionTraces.push({
+          index: index + 1,
+          action: describeAction(action, config.game.dimension),
+          ok: false,
+          durationMs: Date.now() - actionStart,
+          error: message,
+        });
+        sceneError = `动作 ${index + 1}（${describeAction(action, config.game.dimension)}）失败：${message}`;
+        break;
+      }
+      continue;
+    }
+    if (action.kind === 'scripted_check') {
+      try {
+        const timelineCfg = config.temporal.timeline;
+        scriptedCount += 1;
+        const probeFrames = [...new Set(
+          action.expectations
+            .filter((item) => item.kind === 'probe')
+            .map((item) => item.at),
+        )].sort((a, b) => a - b);
+        const captured = await captureScriptedCheck({
+          page,
+          frames: action.frames,
+          fps: action.fps,
+          cols: timelineCfg.blockCols,
+          rows: timelineCfg.blockRows,
+          region: timelineCfg.region,
+          selector: timelineCfg.selector,
+          probeFrames,
+          ...(probeFrames.length > 0
+            ? { readProbe: async () => (await captureProbe(page, config.engine)).data }
+            : {}),
+          timeoutMs: config.capture.timeoutMs,
+        });
+        scriptedMeta = {
+          runs: (scriptedMeta?.runs ?? 0) + 1,
+          fps: action.fps,
+          frames: action.frames,
+        };
+        const evaluated = evaluateScriptedExpectations({
+          records: captured.records,
+          probes: captured.probes,
+          cols: timelineCfg.blockCols,
+          rows: timelineCfg.blockRows,
+          frames: action.frames,
+          expectations: action.expectations,
+          indexOffset: scriptedResults.length,
+          ...(captured.error ? { captureError: captured.error } : {}),
+        });
+        scriptedResults.push(...evaluated.results);
+        scriptedAnomalies.push(...evaluated.anomalies);
+        scriptedErrors.push(...evaluated.errors);
+        if (captured.error) scriptedErrors.push(`剧本采样失败：${captured.error}`);
         actionTraces.push({
           index: index + 1,
           action: describeAction(action, config.game.dimension),
@@ -831,6 +905,53 @@ async function runScene(
     replayConsistency.artifact = relativeTo(runDir, artifactAbs);
   }
 
+  let scriptedCheck: ScriptedCheckResult | undefined;
+  if (scriptedCount > 0) {
+    const passed = scriptedResults.filter((item) => item.status === 'pass').length;
+    const failed = scriptedResults.filter((item) => item.status === 'fail').length;
+    const errored = scriptedResults.filter((item) => item.status === 'error').length;
+    const high = scriptedAnomalies.filter((item) => item.severity === 'high').length;
+    const frames = scriptedMeta?.frames ?? 0;
+    const fps = scriptedMeta?.fps ?? 0;
+    const summary = `${scriptedMeta?.runs ?? 0} 段剧本各 ${frames} 帧（${fps}fps）断言 ${scriptedResults.length} 项：${
+      failed === 0 && errored === 0
+        ? '全部符合预期'
+        : `不符 ${failed} 项${high > 0 ? `（高 ${high} 项）` : ''}${errored > 0 ? `，无法判定 ${errored} 项` : ''}`
+    }`;
+    scriptedCheck = {
+      status: scriptedErrors.length > 0 ? 'error' : 'checked',
+      frames,
+      fps,
+      blocks: {
+        cols: config.temporal.timeline.blockCols,
+        rows: config.temporal.timeline.blockRows,
+      },
+      expectations: scriptedResults,
+      passed,
+      failed,
+      errored,
+      anomalies: scriptedAnomalies,
+      summary,
+      ...(scriptedErrors.length > 0 ? { reason: scriptedErrors.join('；') } : {}),
+    };
+    const artifactAbs = path.join(sceneDir, 'scripted.json');
+    await writeJson(artifactAbs, {
+      schema_version: 'eyguard.scripted/1',
+      scene: scene.name,
+      frames: scriptedCheck.frames,
+      fps: scriptedCheck.fps,
+      blocks: scriptedCheck.blocks,
+      status: scriptedCheck.status,
+      summary,
+      passed,
+      failed,
+      errored,
+      expectations: scriptedResults,
+      anomalies: scriptedAnomalies,
+    });
+    scriptedCheck.artifact = relativeTo(runDir, artifactAbs);
+  }
+
   const sceneDurationMs = Date.now() - start;
   await page.close().catch(() => undefined);
 
@@ -952,6 +1073,7 @@ async function runScene(
     visualTimeline,
     probeSeries,
     replayConsistency,
+    scriptedCheck,
     recording,
     probes,
     traversals,
@@ -978,6 +1100,7 @@ async function runScene(
       ...(visualTimeline ? { visualTimeline } : {}),
       ...(probeSeries ? { probeSeries } : {}),
       ...(replayConsistency ? { replayConsistency } : {}),
+      ...(scriptedCheck ? { scriptedCheck } : {}),
       ...(probes.length > 0 ? { probes } : {}),
       ...(traversals.length > 0 ? { traversals } : {}),
       vision: sceneVision,

@@ -664,6 +664,352 @@ async function scenarioMotionFilter() {
   record('运动过滤无时序告警', out.includes('视觉时序：异常 0 项'), tail(out, 200));
 }
 
+function scriptedConfigYaml(project) {
+  return `project: ${project}
+type: game3d
+base_url: http://127.0.0.1:${sitePort}
+start_command: node ../../examples/game-visual-site/server.mjs
+ready_wait_ms: 20000
+browser: msedge
+headless: true
+viewport:
+  width: 1280
+  height: 720
+baseline:
+  dir: .eyeguard/baselines
+  require_approval: false
+  drift_alert_runs: 3
+diff:
+  pixel_threshold: 0.001
+  pixelmatch_threshold: 0.1
+  ignore_regions: []
+capture:
+  console_errors: true
+  network_failures: true
+  ignore_network_patterns: []
+  full_page: false
+  stabilize: true
+  timeout_ms: 30000
+temporal:
+  timeline:
+    mode: raf
+    fps: 60
+    duration_ms: 2000
+    block_cols: 10
+    block_rows: 6
+    selector: canvas
+    flicker_min_hz: 3
+    flicker_max_hz: 50
+    flicker_min_amplitude: 4
+    flicker_min_cycles: 2
+    jitter_std: 4
+    motion_filter: true
+engine:
+  kind: custom
+  probe_expr: "window.__EYEGUARD_PROBE__"
+  probe_timeout_ms: 2000
+game:
+  dimension: 3d
+  probe_checks: []
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+vision:
+  enabled: false
+  providers: []
+critic:
+  enabled: false
+scenes:
+  - name: scripted-ok
+    actions:
+      - goto: /?bug=script
+      - wait_ms: 500
+      - scripted_check:
+          frames: 180
+          fps: 60
+          expectations:
+            - { kind: block_change, col: 7, row: 3, from: 60, to: 120, delta: -15 }
+            - { kind: probe, at: 30, path: shadow.active, equals: 0 }
+            - { kind: probe, at: 90, path: shadow.active, equals: 1 }
+            - { kind: probe, at: 150, path: shadow.active, equals: 0 }
+      - screenshot: final
+    checks:
+      - type: deterministic
+        expr: "document.title.includes('视觉')"
+        description: "视觉演示页已渲染"
+      - type: deterministic
+        text: "无控制台 error"
+  - name: scripted-wrong-window
+    actions:
+      - goto: /?bug=script
+      - wait_ms: 500
+      - scripted_check:
+          frames: 180
+          fps: 60
+          expectations:
+            - { kind: block_change, col: 7, row: 3, from: 140, to: 170, delta: -15 }
+            - { kind: block_change, col: 1, row: 1, from: 60, to: 120, delta: -15 }
+            - { kind: probe, at: 90, path: shadow.active, equals: 0 }
+      - screenshot: final
+    checks:
+      - type: deterministic
+        expr: "document.title.includes('视觉')"
+        description: "视觉演示页已渲染"
+      - type: deterministic
+        text: "无控制台 error"
+  - name: scripted-extra-motion
+    actions:
+      - goto: /?bug=script
+      - wait_ms: 500
+      - scripted_check:
+          frames: 180
+          fps: 60
+          expectations:
+            - { kind: block_change, col: 7, row: 3, from: 60, to: 70, delta: -15 }
+      - screenshot: final
+    checks:
+      - type: deterministic
+        expr: "document.title.includes('视觉')"
+        description: "视觉演示页已渲染"
+      - type: deterministic
+        text: "无控制台 error"
+`;
+}
+
+async function scenarioScriptedRun() {
+  const run = await runProject(
+    'game-visual-scripted',
+    'acceptance-game-visual-scripted',
+    scriptedConfigYaml('acceptance-game-visual-scripted'),
+  );
+  if (!run) return;
+  const { result, runDir, proc, output } = run;
+
+  record('剧本运行退出码', proc.status === 1, `实际 ${proc.status}；${tail(proc.stderr, 200)}`);
+  record('剧本场景数 3', (result.scenes ?? []).length === 3, String((result.scenes ?? []).length));
+  record('剧本总结论需复核', result.verdict === 'needs_review', String(result.verdict));
+  record('剧本异常只进需复核', result.risk?.passed === true
+    && (result.scenes ?? []).every((scene) => scene.verdict !== 'blocked'),
+  `verdict=${result.verdict} risk=${result.risk?.passed}`);
+
+  const ok = sceneByName(result, 'scripted-ok');
+  const okScripted = ok?.scriptedCheck;
+  record('scripted-ok 通过', ok?.verdict === 'pass', String(ok?.verdict));
+  record('scripted-ok 状态', okScripted?.status === 'checked', String(okScripted?.status));
+  record('scripted-ok 帧与网格', okScripted?.frames === 180
+    && okScripted?.fps === 60
+    && okScripted?.blocks?.cols === 10
+    && okScripted?.blocks?.rows === 6, JSON.stringify({
+    frames: okScripted?.frames,
+    fps: okScripted?.fps,
+    blocks: okScripted?.blocks,
+  }));
+  record('scripted-ok 四项全过', (okScripted?.expectations ?? []).length === 4
+    && (okScripted?.expectations ?? []).every((item) => item.status === 'pass')
+    && okScripted?.passed === 4
+    && okScripted?.failed === 0
+    && okScripted?.errored === 0,
+  JSON.stringify((okScripted?.expectations ?? []).map((item) => item.status)));
+  record('scripted-ok 无异常', (okScripted?.anomalies ?? []).length === 0,
+    String(okScripted?.anomalies?.length));
+  record('scripted-ok 摘要', String(okScripted?.summary ?? '').includes('全部符合预期'),
+    tail(okScripted?.summary ?? '', 200));
+  record('剧本产物路径', okScripted?.artifact === 'scenes/scripted-ok/scripted.json',
+    String(okScripted?.artifact));
+
+  const okArtifact = JSON.parse(
+    await readFile(path.join(runDir, okScripted?.artifact ?? 'missing'), 'utf8'),
+  );
+  record('剧本产物 schema', okArtifact.schema_version === 'eyguard.scripted/1',
+    String(okArtifact.schema_version));
+  record('剧本产物计数', okArtifact.passed === 4 && okArtifact.failed === 0 && okArtifact.errored === 0
+    && (okArtifact.expectations ?? []).length === 4,
+  JSON.stringify({ p: okArtifact.passed, f: okArtifact.failed, e: okArtifact.errored }));
+  const okBlock = (okArtifact.expectations ?? []).find((item) => item.kind === 'block_change');
+  record('剧本产物块证据', okBlock?.status === 'pass'
+    && okBlock?.block?.col === 7
+    && okBlock?.block?.row === 3
+    && (okBlock?.block?.peakDeviation ?? 0) >= 15,
+  JSON.stringify(okBlock?.block ?? null));
+  const okProbes = (okArtifact.expectations ?? []).filter((item) => item.kind === 'probe');
+  record('剧本产物探针证据', okProbes.length === 3
+    && okProbes.map((item) => item.probe?.observed).join(',') === '0,1,0',
+  JSON.stringify(okProbes.map((item) => item.probe?.observed)));
+
+  const wrong = sceneByName(result, 'scripted-wrong-window');
+  const wrongScripted = wrong?.scriptedCheck;
+  const wrongAnomalies = wrongScripted?.anomalies ?? [];
+  const wrongKinds = wrongAnomalies.map((item) => item.kind);
+  record('scripted-wrong-window 需复核', wrong?.verdict === 'needs_review', String(wrong?.verdict));
+  record('scripted-wrong-window 状态', wrongScripted?.status === 'checked', String(wrongScripted?.status));
+  record('scripted-wrong-window 三项不符', wrongScripted?.failed === 3
+    && wrongScripted?.errored === 0, `${wrongScripted?.failed}/${wrongScripted?.errored}`);
+  record('scripted-wrong-window 异常组合', wrongKinds.filter((kind) => kind === 'script_missing').length === 2
+    && wrongKinds.filter((kind) => kind === 'script_unexpected').length === 1
+    && wrongKinds.filter((kind) => kind === 'script_mismatch').length === 1,
+  JSON.stringify(wrongKinds));
+  record('scripted-missing 描述', wrongAnomalies.some((item) => item.kind === 'script_missing'
+    && item.description.includes('剧本期望未出现')), tail(wrongAnomalies.map((item) => item.description).join('；'), 300));
+  record('scripted-missing 纯缺失无窗口外', wrongAnomalies.some((item) => item.kind === 'script_missing'
+    && item.region?.col === 1 && item.region?.row === 1)
+    && !wrongAnomalies.some((item) => item.kind === 'script_unexpected' && item.region?.col === 1),
+  JSON.stringify(wrongAnomalies.map((item) => `${item.kind}:${item.region?.col},${item.region?.row}`)));
+  record('scripted-unexpected 描述', wrongAnomalies.some((item) => item.kind === 'script_unexpected'
+    && item.description.includes('剧本窗口外出现变化')
+    && (item.frameIndex ?? 0) >= 60 && (item.frameIndex ?? 0) <= 120),
+  tail(wrongAnomalies.map((item) => `${item.kind}@${item.frameIndex}`).join('；'), 300));
+  record('scripted-mismatch 探针', wrongAnomalies.some((item) => item.kind === 'script_mismatch'
+    && item.frameIndex === 90
+    && item.description.includes('实测 1')), tail(wrongAnomalies.map((item) => item.description).join('；'), 300));
+  record('scripted-wrong-window 结论原因', (wrong?.reasons ?? []).some((reason) => reason.includes('剧本断言异常')),
+    tail((wrong?.reasons ?? []).join('；'), 200));
+
+  const wrongArtifact = JSON.parse(
+    await readFile(path.join(runDir, wrongScripted?.artifact ?? 'missing'), 'utf8'),
+  );
+  const wrongBlock7 = (wrongArtifact.expectations ?? []).find((item) => item.kind === 'block_change'
+    && item.block?.col === 7);
+  const wrongBlock1 = (wrongArtifact.expectations ?? []).find((item) => item.kind === 'block_change'
+    && item.block?.col === 1);
+  record('剧本产物块外证据', wrongBlock7?.status === 'fail'
+    && wrongBlock7?.block?.outsideFrame >= 60
+    && wrongBlock7?.block?.outsideFrame <= 120,
+  JSON.stringify(wrongBlock7?.block ?? null));
+  record('剧本产物纯缺失证据', wrongBlock1?.status === 'fail'
+    && wrongBlock1?.block?.outsideFrame === undefined,
+  JSON.stringify(wrongBlock1?.block ?? null));
+
+  const extra = sceneByName(result, 'scripted-extra-motion');
+  const extraScripted = extra?.scriptedCheck;
+  const extraAnomalies = extraScripted?.anomalies ?? [];
+  record('scripted-extra-motion 需复核', extra?.verdict === 'needs_review', String(extra?.verdict));
+  record('scripted-extra-motion 只判窗口外', extraAnomalies.length === 1
+    && extraAnomalies[0]?.kind === 'script_unexpected'
+    && (extraAnomalies[0]?.frameIndex ?? 0) >= 71
+    && (extraAnomalies[0]?.frameIndex ?? 0) <= 120,
+  JSON.stringify(extraAnomalies.map((item) => `${item.kind}@${item.frameIndex}`)));
+  record('scripted-extra-motion 窗口内已出现', (extraScripted?.expectations ?? [])
+    .some((item) => item.kind === 'block_change' && (item.block?.peakDeviation ?? 0) >= 15
+      && (item.block?.outsideFrame ?? 0) >= 71),
+  JSON.stringify((extraScripted?.expectations ?? []).map((item) => ({
+    peak: item.block?.peakDeviation ?? null,
+    outside: item.block?.outsideFrame ?? null,
+  }))));
+
+  record('控制台剧本摘要', output.includes('剧本断言：不符 4 项（高 5）· 最高只进需复核'),
+    tail(output, 400));
+
+  const md = await readFile(path.join(runDir, 'report.md'), 'utf8');
+  const html = await readFile(path.join(runDir, 'report.html'), 'utf8');
+  record('Markdown 剧本小节', md.includes('剧本断言') && md.includes('剧本数据')
+    && md.includes('scenes/scripted-ok/scripted.json'), '');
+  record('HTML 剧本小节', html.includes('剧本断言') && html.includes('scripted.json'), '');
+}
+
+function scriptedErrorYaml(project, action) {
+  return `project: ${project}
+type: game3d
+base_url: http://127.0.0.1:${sitePort}
+start_command: node ../../examples/game-visual-site/server.mjs
+ready_wait_ms: 1000
+browser: msedge
+headless: true
+viewport: { width: 1280, height: 720 }
+baseline: { dir: .eyeguard/baselines, require_approval: false, drift_alert_runs: 3 }
+diff: { pixel_threshold: 0.001, pixelmatch_threshold: 0.1, ignore_regions: [] }
+capture: { console_errors: true, network_failures: true, ignore_network_patterns: [], full_page: false, stabilize: true, timeout_ms: 30000 }
+temporal:
+  timeline: { mode: raf, fps: 60, duration_ms: 2000, block_cols: 10, block_rows: 6, selector: canvas, flicker_min_hz: 3, flicker_max_hz: 50, flicker_min_amplitude: 4, flicker_min_cycles: 2, jitter_std: 4 }
+engine: { kind: custom, probe_timeout_ms: 2000 }
+game: { dimension: 3d, probe_checks: [] }
+gate: { allow_unknown: false, require_all_checks_compiled: true, coverage: {} }
+vision: { enabled: false, providers: [] }
+critic: { enabled: false }
+scenes:
+  - name: scripted-invalid
+    actions:
+      - goto: /
+      - wait_ms: 100
+      - scripted_check: ${action}
+    checks:
+      - type: deterministic
+        text: "无控制台 error"
+`;
+}
+
+async function scenarioScriptedConfigErrors() {
+  const cases = [
+    {
+      name: 'frames',
+      action: '{ frames: 1, expectations: [{ kind: probe, at: 1, path: "a", equals: 0 }] }',
+      expect: 'scenes.actions[2].scripted_check.frames 必须是 2~600 之间的整数',
+    },
+    {
+      name: 'fps',
+      action: '{ fps: 10, expectations: [{ kind: probe, at: 1, path: "a", equals: 0 }] }',
+      expect: 'scenes.actions[2].scripted_check.fps 必须是 24~240 之间的整数',
+    },
+    {
+      name: 'expectations-empty',
+      action: '{ expectations: [] }',
+      expect: 'scenes.actions[2].scripted_check.expectations 必须是 1~16 项的数组',
+    },
+    {
+      name: 'kind',
+      action: '{ expectations: [{ kind: pixel }] }',
+      expect: 'scenes.actions[2].scripted_check.expectations[0].kind 仅支持 block_change 或 probe',
+    },
+    {
+      name: 'from',
+      action: '{ expectations: [{ kind: block_change, col: 1, row: 1, from: 1, to: 10, delta: -10 }] }',
+      expect: 'scenes.actions[2].scripted_check.expectations[0].from 必须是 2~180 之间的整数',
+    },
+    {
+      name: 'to',
+      action: '{ expectations: [{ kind: block_change, col: 1, row: 1, from: 100, to: 50, delta: -10 }] }',
+      expect: 'scenes.actions[2].scripted_check.expectations[0].to 必须是 100~180 之间的整数',
+    },
+    {
+      name: 'delta-zero',
+      action: '{ expectations: [{ kind: block_change, col: 1, row: 1, from: 10, to: 20, delta: 0 }] }',
+      expect: 'scenes.actions[2].scripted_check.expectations[0].delta 必须是非零数字',
+    },
+    {
+      name: 'delta-range',
+      action: '{ expectations: [{ kind: block_change, col: 1, row: 1, from: 10, to: 20, delta: 300 }] }',
+      expect: 'scenes.actions[2].scripted_check.expectations[0].delta 必须是非零数字',
+    },
+    {
+      name: 'probe-at',
+      action: '{ expectations: [{ kind: probe, at: 0, path: "a.b", equals: 1 }] }',
+      expect: 'scenes.actions[2].scripted_check.expectations[0].at 必须是 1~180 之间的整数',
+    },
+    {
+      name: 'probe-path',
+      action: '{ expectations: [{ kind: probe, at: 10, path: "bad path", equals: 1 }] }',
+      expect: 'scenes.actions[2].scripted_check.expectations[0].path 必须是点分字段路径',
+    },
+    {
+      name: 'probe-equals',
+      action: '{ expectations: [{ kind: probe, at: 10, path: "a.b", equals: "x" }] }',
+      expect: 'scenes.actions[2].scripted_check.expectations[0].equals 必须是数字',
+    },
+    {
+      name: 'probe-tolerance',
+      action: '{ expectations: [{ kind: probe, at: 10, path: "a.b", equals: 1, tolerance: -1 }] }',
+      expect: 'scenes.actions[2].scripted_check.expectations[0].tolerance 必须是非负数字',
+    },
+  ];
+  for (const item of cases) {
+    const file = path.join(tempDir, `invalid-scripted-${item.name}.yaml`);
+    await writeFile(file, scriptedErrorYaml('acceptance-game-visual-scripted-invalid', item.action), 'utf8');
+    const proc = runCli(['list', '--config', file], 60000);
+    record(`配置拒绝 scripted-${item.name}`, proc.status === 2 && String(proc.stderr).includes(item.expect),
+      tail(proc.stderr, 200));
+  }
+}
+
 function replayErrorYaml(project, action) {
   return `project: ${project}
 type: game3d
@@ -783,8 +1129,10 @@ async function main() {
   await scenarioFullRun();
   await scenarioReplayRun();
   await scenarioMotionFilter();
+  await scenarioScriptedRun();
   await scenarioConfigErrors();
   await scenarioReplayConfigErrors();
+  await scenarioScriptedConfigErrors();
   await sleep(500);
   await scenarioCleanup();
 

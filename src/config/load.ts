@@ -39,6 +39,7 @@ import type {
   RecordConfig,
   RiskBudgetConfig,
   SceneConfig,
+  ScriptedExpectationConfig,
   SecurityConfig,
   SecurityDastConfig,
   SecurityFuzzConfig,
@@ -1745,6 +1746,52 @@ function parseAction(raw: unknown, index: number): ActionConfig {
       blockTolerance,
       mismatchRatio,
     };
+  }
+  if ('scripted_check' in obj) {
+    const scripted = asObject(obj.scripted_check, `${label}.scripted_check`);
+    const frames = scripted.frames === undefined
+      ? 180
+      : asInt(scripted.frames, `${label}.scripted_check.frames`, 2, 600);
+    const fps = scripted.fps === undefined
+      ? 60
+      : asInt(scripted.fps, `${label}.scripted_check.fps`, 24, 240);
+    const listRaw = scripted.expectations;
+    if (!Array.isArray(listRaw) || listRaw.length === 0 || listRaw.length > 16) {
+      throw new ConfigError(`${label}.scripted_check.expectations 必须是 1~16 项的数组`);
+    }
+    const expectations = listRaw.map((item, i): ScriptedExpectationConfig => {
+      const prefix = `${label}.scripted_check.expectations[${i}]`;
+      const entry = asObject(item, prefix);
+      const kind = asString(entry.kind, `${prefix}.kind`);
+      if (kind === 'block_change') {
+        const col = asInt(entry.col, `${prefix}.col`, 0, 63);
+        const row = asInt(entry.row, `${prefix}.row`, 0, 63);
+        const from = asInt(entry.from, `${prefix}.from`, 2, frames);
+        const to = asInt(entry.to, `${prefix}.to`, from, frames);
+        const delta = asNumber(entry.delta, `${prefix}.delta`);
+        if (delta === 0 || Math.abs(delta) > 255) {
+          throw new ConfigError(`${prefix}.delta 必须是非零数字（绝对值不超过 255，负值表示变暗）`);
+        }
+        return { kind: 'block_change', col, row, from, to, delta };
+      }
+      if (kind === 'probe') {
+        const at = asInt(entry.at, `${prefix}.at`, 1, frames);
+        const pathValue = asString(entry.path, `${prefix}.path`);
+        if (!/^[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)*$/.test(pathValue)) {
+          throw new ConfigError(`${prefix}.path 必须是点分字段路径（如 player.hp）`);
+        }
+        const equals = asNumber(entry.equals, `${prefix}.equals`);
+        const tolerance = entry.tolerance === undefined
+          ? 0
+          : asNumber(entry.tolerance, `${prefix}.tolerance`);
+        if (tolerance < 0) {
+          throw new ConfigError(`${prefix}.tolerance 必须是非负数字`);
+        }
+        return { kind: 'probe', at, path: pathValue, equals, tolerance };
+      }
+      throw new ConfigError(`${prefix}.kind 仅支持 block_change 或 probe`);
+    });
+    return { kind: 'scripted_check', frames, fps, expectations };
   }
   if ('traverse' in obj) {
     if (typeof obj.traverse === 'number') {

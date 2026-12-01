@@ -958,6 +958,18 @@ function renderRecordingAndTemporal(scene: SceneResult): string {
     }
     if (replay.artifact) lines.push(`- 重放数据：\`${replay.artifact}\``);
   }
+  if (scene.scriptedCheck) {
+    const scripted = scene.scriptedCheck;
+    lines.push(`- 剧本断言：${scripted.summary}${scripted.reason ? `（${scripted.reason}）` : ''}`);
+    for (const expectation of scripted.expectations) {
+      if (expectation.status === 'pass') continue;
+      lines.push(`  - [${expectation.status}] ${expectation.description}${expectation.detail ? `：${expectation.detail}` : ''}`);
+    }
+    for (const anomaly of scripted.anomalies) {
+      lines.push(`  - [${anomaly.severity}] ${anomaly.description}`);
+    }
+    if (scripted.artifact) lines.push(`- 剧本数据：\`${scripted.artifact}\``);
+  }
   return lines.length > 0 ? lines.join('\n') : '（本场景未开启录屏或帧间检查）';
 }
 
@@ -1190,6 +1202,27 @@ export function renderMarkdown(result: RunResult): string {
     );
     lines.push(`- 重放一致性：${replayRuns} 次重放 / 不一致 ${replayMismatches} 帧（高 ${replayHigh}，最高只进需复核）`);
   }
+  if (result.scenes.some((scene) => scene.scriptedCheck)) {
+    const scriptedScenes = result.scenes.filter((scene) => scene.scriptedCheck);
+    const scriptedTotal = scriptedScenes.reduce(
+      (sum, scene) => sum + (scene.scriptedCheck?.expectations.length ?? 0),
+      0,
+    );
+    const scriptedFailed = scriptedScenes.reduce(
+      (sum, scene) => sum + (scene.scriptedCheck?.failed ?? 0),
+      0,
+    );
+    const scriptedErrored = scriptedScenes.reduce(
+      (sum, scene) => sum + (scene.scriptedCheck?.errored ?? 0),
+      0,
+    );
+    const scriptedHigh = scriptedScenes.reduce(
+      (sum, scene) => sum
+        + (scene.scriptedCheck?.anomalies.filter((item) => item.severity === 'high').length ?? 0),
+      0,
+    );
+    lines.push(`- 剧本断言：${scriptedTotal} 项期望 / 不符 ${scriptedFailed} 项（高 ${scriptedHigh}，最高只进需复核）${scriptedErrored > 0 ? ` / 无法判定 ${scriptedErrored} 项` : ''}`);
+  }
   if (result.scenes.some((scene) => scene.traversals)) {
     const coverage = result.summary.traversalCoverage;
     const traversalLabel = result.type === 'game3d' ? '3D 游历' : '2D 游历';
@@ -1285,7 +1318,7 @@ export function renderMarkdown(result: RunResult): string {
       lines.push(renderCritic(scene));
       lines.push('');
     }
-    if (scene.recording || scene.temporal || scene.visualTimeline || scene.probeSeries || scene.replayConsistency) {
+    if (scene.recording || scene.temporal || scene.visualTimeline || scene.probeSeries || scene.replayConsistency || scene.scriptedCheck) {
       lines.push('### 录屏与帧间检查');
       lines.push('');
       lines.push(renderRecordingAndTemporal(scene));

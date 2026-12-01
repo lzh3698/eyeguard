@@ -338,7 +338,10 @@ export type TemporalAnomalyKind =
   | 'jitter'
   | 'stutter'
   | 'param_jitter'
-  | 'replay_mismatch';
+  | 'replay_mismatch'
+  | 'script_missing'
+  | 'script_unexpected'
+  | 'script_mismatch';
 
 export interface TemporalFrame {
   index: number;
@@ -443,6 +446,57 @@ export interface ReplayConsistencyResult {
   runs: ReplayRunRecord[];
   blocks: { cols: number; rows: number };
   comparisons: ReplayComparison[];
+  anomalies: TemporalAnomaly[];
+  summary: string;
+  artifact?: string;
+  reason?: string;
+}
+
+export type ScriptedExpectationConfig =
+  | { kind: 'block_change'; col: number; row: number; from: number; to: number; delta: number }
+  | { kind: 'probe'; at: number; path: string; equals: number; tolerance: number };
+
+export interface ScriptedBlockEvidence {
+  col: number;
+  row: number;
+  from: number;
+  to: number;
+  delta: number;
+  baseline: number;
+  peakFrame: number;
+  peakDeviation: number;
+  outsideFrame?: number;
+  outsideDeviation?: number;
+}
+
+export interface ScriptedProbeEvidence {
+  at: number;
+  path: string;
+  equals: number;
+  tolerance: number;
+  observed?: number;
+  reason?: string;
+}
+
+export interface ScriptedExpectationResult {
+  index: number;
+  kind: 'block_change' | 'probe';
+  status: 'pass' | 'fail' | 'error';
+  description: string;
+  detail?: string;
+  block?: ScriptedBlockEvidence;
+  probe?: ScriptedProbeEvidence;
+}
+
+export interface ScriptedCheckResult {
+  status: 'checked' | 'error';
+  frames: number;
+  fps: number;
+  blocks: { cols: number; rows: number };
+  expectations: ScriptedExpectationResult[];
+  passed: number;
+  failed: number;
+  errored: number;
   anomalies: TemporalAnomaly[];
   summary: string;
   artifact?: string;
@@ -1442,6 +1496,12 @@ export type ActionConfig =
     blockTolerance: number;
     mismatchRatio: number;
   }
+  | {
+    kind: 'scripted_check';
+    frames: number;
+    fps: number;
+    expectations: ScriptedExpectationConfig[];
+  }
   | { kind: 'traverse'; mode: TraversalMode; steps: number; path?: string; screenshots: boolean }
   | ApiRequestAction
   | CliExecAction
@@ -2013,6 +2073,7 @@ export interface SceneResult {
   visualTimeline?: TimelineResult;
   probeSeries?: ProbeSeriesResult;
   replayConsistency?: ReplayConsistencyResult;
+  scriptedCheck?: ScriptedCheckResult;
   probes?: ProbeCapture[];
   traversals?: TraversalResult[];
   requests?: ApiRequestRecord[];

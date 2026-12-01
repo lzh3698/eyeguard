@@ -10,6 +10,8 @@
   const DRIFT_STEP_LIFT = 40;
   const MOVER_WIDTH = 192;
   const MOVER_STEP = 64;
+  const SCRIPT_SHADOW_FROM = 60;
+  const SCRIPT_SHADOW_TO = 120;
 
   const canvas = document.getElementById('stage');
   const ctx = canvas.getContext('2d');
@@ -24,6 +26,8 @@
     hud.textContent = '合法动态：全局曝光分档过渡（场景过渡，不应告警）';
   } else if (bug === 'mover') {
     hud.textContent = '合法动态：高亮方块水平快速扫过（运动，不应告警）';
+  } else if (bug === 'script') {
+    hud.textContent = '剧本模式：第 60–120 帧渲染阴影（剧本断言取证）';
   } else {
     hud.textContent = '正常房间（未注入缺陷）';
   }
@@ -135,8 +139,16 @@
     }
     if (bug === 'mover') drawMover();
     if (bug === 'shadow' && frameIndex === SHADOW_FRAME) drawShadow();
+    if (bug === 'script' && frameIndex >= SCRIPT_SHADOW_FROM && frameIndex <= SCRIPT_SHADOW_TO) drawShadow();
     window.requestAnimationFrame(render);
   }
+
+  window.__EYEGUARD_PROBE__ = () => ({
+    frame: frameIndex,
+    shadow: {
+      active: bug === 'script' && frameIndex >= SCRIPT_SHADOW_FROM && frameIndex <= SCRIPT_SHADOW_TO ? 1 : 0,
+    },
+  });
 
   window.requestAnimationFrame(render);
 })();

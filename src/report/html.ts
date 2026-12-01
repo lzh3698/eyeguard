@@ -508,6 +508,25 @@ function renderRecordingAndTemporal(scene: SceneResult): string {
       parts.push(`<p class="muted">重放数据：<a href="${escapeHtml(replay.artifact)}">replay.json</a></p>`);
     }
   }
+  if (scene.scriptedCheck) {
+    const scripted = scene.scriptedCheck;
+    const failedExpectations = scripted.expectations.filter((item) => item.status !== 'pass');
+    parts.push(`
+    <div class="facts">
+      <div><span class="label">剧本断言</span><span>${escapeHtml(scripted.summary)}</span></div>
+      <div><span class="label">不符合</span><span>${scripted.failed} 项（无法判定 ${scripted.errored}）· 异常 ${scripted.anomalies.length} 项（高 ${scripted.anomalies.filter((item) => item.severity === 'high').length}）</span></div>
+    </div>`);
+    if (scripted.reason) parts.push(`<p class="muted">${escapeHtml(scripted.reason)}</p>`);
+    if (failedExpectations.length > 0) {
+      parts.push(`<ul class="reasons timeline-anomalies">${failedExpectations.map((item) => `<li><span class="tag ${item.status === 'fail' ? 'fail' : 'warn'}">${item.status}</span>${escapeHtml(item.description)}${item.detail ? `：${escapeHtml(item.detail)}` : ''}</li>`).join('')}</ul>`);
+    }
+    if (scripted.anomalies.length > 0) {
+      parts.push(`<ul class="reasons timeline-anomalies">${scripted.anomalies.map((item) => `<li><span class="tag ${item.severity === 'high' ? 'fail' : 'warn'}">${item.severity}</span>${escapeHtml(item.description)}</li>`).join('')}</ul>`);
+    }
+    if (scripted.artifact) {
+      parts.push(`<p class="muted">剧本数据：<a href="${escapeHtml(scripted.artifact)}">scripted.json</a></p>`);
+    }
+  }
   return parts.length > 0 ? parts.join('') : '<p class="muted">本场景未开启录屏或帧间检查。</p>';
 }
 
@@ -1106,7 +1125,7 @@ function renderScene(scene: SceneResult, isVisual: boolean, projectType: string)
     ${renderChecks(scene)}
     ${isVisual ? `<h3>视觉交叉投票</h3>${renderVision(scene)}` : ''}
     ${scene.critic ? `<h3>布局与美观评审</h3>${renderCritic(scene)}` : ''}
-    ${scene.recording || scene.temporal || scene.visualTimeline || scene.probeSeries || scene.replayConsistency ? `<h3>录屏与帧间检查</h3>${renderRecordingAndTemporal(scene)}` : ''}
+    ${scene.recording || scene.temporal || scene.visualTimeline || scene.probeSeries || scene.replayConsistency || scene.scriptedCheck ? `<h3>录屏与帧间检查</h3>${renderRecordingAndTemporal(scene)}` : ''}
     ${scene.probes || scene.traversals ? `<h3>${probeSectionTitle}</h3>${renderProbesAndTraversals(scene)}` : ''}
     <h3>采集</h3>
     ${renderCapture(scene)}
@@ -1354,6 +1373,26 @@ export function renderHtml(result: RunResult): string {
       label: '重放不一致',
       value: `${replayMismatches} 帧（高 ${replayHigh}）`,
       hint: '最高只进需复核',
+    });
+  }
+  if (result.scenes.some((scene) => scene.scriptedCheck)) {
+    const scriptedTotal = result.scenes.reduce(
+      (sum, scene) => sum + (scene.scriptedCheck?.expectations.length ?? 0),
+      0,
+    );
+    const scriptedFailed = result.scenes.reduce(
+      (sum, scene) => sum + (scene.scriptedCheck?.failed ?? 0),
+      0,
+    );
+    const scriptedHigh = result.scenes.reduce(
+      (sum, scene) => sum
+        + (scene.scriptedCheck?.anomalies.filter((item) => item.severity === 'high').length ?? 0),
+      0,
+    );
+    stats.push({
+      label: '剧本断言不符',
+      value: `${scriptedFailed} / ${scriptedTotal} 项`,
+      hint: `高 ${scriptedHigh} · 最高只进需复核`,
     });
   }
   if (result.summary.probeChecks > 0 || result.summary.probeScenes > 0) {

@@ -10,6 +10,7 @@ import type {
   RecordingResult,
   ReplayConsistencyResult,
   SceneVisionResult,
+  ScriptedCheckResult,
   TemporalResult,
   TimelineResult,
   TraversalResult,
@@ -32,6 +33,7 @@ export interface SceneVerdictInput {
   visualTimeline?: TimelineResult;
   probeSeries?: ProbeSeriesResult;
   replayConsistency?: ReplayConsistencyResult;
+  scriptedCheck?: ScriptedCheckResult;
   recording?: RecordingResult;
   probes?: ProbeCapture[];
   traversals?: TraversalResult[];
@@ -253,6 +255,24 @@ export function evaluateSceneVerdict(input: SceneVerdictInput): SceneVerdict {
       verdict = worst(verdict, 'needs_review');
       if (input.replayConsistency.status === 'error') {
         reasons.push(`部分重放失败或不可比：${truncate(input.replayConsistency.reason ?? '未知原因', 300)}`);
+      }
+    }
+  }
+
+  if (input.scriptedCheck) {
+    if (input.scriptedCheck.status === 'error' && input.scriptedCheck.anomalies.length === 0) {
+      reasons.push(`剧本断言检查未完成：${truncate(input.scriptedCheck.reason ?? '采样失败', 400)}`);
+      verdict = worst(verdict, 'needs_review');
+    } else if (input.scriptedCheck.anomalies.length > 0) {
+      const anomalies = input.scriptedCheck.anomalies;
+      const high = anomalies.filter((item) => item.severity === 'high').length;
+      const sample = anomalies.slice(0, 3).map((item) => item.description).join('；');
+      reasons.push(
+        `剧本断言异常 ${anomalies.length} 项${high > 0 ? `（高严重度 ${high} 项）` : ''}：${truncate(sample, 500)}`,
+      );
+      verdict = worst(verdict, 'needs_review');
+      if (input.scriptedCheck.status === 'error') {
+        reasons.push(`部分剧本期望无法判定：${truncate(input.scriptedCheck.reason ?? '未知原因', 300)}`);
       }
     }
   }
