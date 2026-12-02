@@ -1,6 +1,6 @@
 # 火眼 EyeGuard · 统一门禁内核 + 多适配器
 
-火眼是一个独立的验收 QA 工具：**统一的三态门禁内核**（可发布 / 需复核 / 阻断）+ **多适配器**（Web / API / CLI / 桌面 / 2D / 3D 游戏 / 库 / 性能 / 嵌入式全部可用）。P0 完成确定性基线闭环与 API/CLI 适配器，P1 加入**视觉交叉投票、覆盖率门禁、风险预算、成本统计与 MCP Server**，P2-A 加入**AI 自主探索**，P2-B 加入**Composer 组合动作与混沌探索**，P2-C 加入**Critic 界面评审**，P2-D 加入**录屏与帧间异常检查**，P2-E 加入**引擎探针与 2D 游戏网格游历**，P2-F 加入**库 / 性能 / 嵌入式适配器**，P2-G 加入**3D 导航网格游历**，P2-H 加入**Windows 桌面应用自主探索**，P2-I 加入**桌面场景与桌面探索录屏**，P3-A 加入**嵌入式 HIL（掉电恢复、固件回滚与 RTT 抖动）**，P3-B 加入**跨运行 Bug 历史追踪（稳定指纹、复发与未再出现、证据链与损坏重建）**，P3-C 加入**跨系统因果假设（确定性证据包、接缝覆盖、严格校验，有据假设只进需复核）**，P3-D 加入**基线变更影响分析与自动治理（批准影响预览、完整性校验、漂移提示与项目审计）**，P3-E 加入**跨运行趋势报告（结论/问题/性能/Bug/成本聚合、场景热点与较上次变化）**，P3-F 加入**桌面链路稳定性加固（窗口/控件晚出现轮询重试、只读动作超时恢复、逐次尝试诊断与可复现演示）**，P3-G 加入**跨项目探索策略迁移（语义策略档案自动累积、跨项目相关度筛选、只读提示注入与导出/导入清洗）**，P3-H 加入**多适配器联合场景（按顺序共享提取变量、跨通道联合检查、API+UI 跨层回归）**，P3-I 加入**3D VLM 目标驱动游历（模型结合画面选择导航节点目标、导航网格校验并寻路、逐决策截图与成本统计，模型错误只进需复核）**，P3-J 加入**性能基线治理与成本/缓存治理（人工批准基线、容差比较与环境一致性、成本预算熔断、视觉缓存条目上限）**，P3-K 加入**引擎探针桥适配（Unity / Unreal / Godot / Cocos / Three.js / Phaser / PixiJS 统一桥契约、桥包与 CLI/MCP 发现）**，P1 适配器阶段加入**桌面窗口适配器（UI Automation）**与**2D/3D 游戏适配器**：
+火眼是一个独立的验收 QA 工具：**统一的三态门禁内核**（可发布 / 需复核 / 阻断）+ **多适配器**（Web / API / CLI / 桌面 / 2D / 3D 游戏 / 库 / 性能 / 嵌入式全部可用）。P0 完成确定性基线闭环与 API/CLI 适配器，P1 加入**视觉交叉投票、覆盖率门禁、风险预算、成本统计与 MCP Server**，P2-A 加入**AI 自主探索**，P2-B 加入**Composer 组合动作与混沌探索**，P2-C 加入**Critic 界面评审**，P2-D 加入**录屏与帧间异常检查**，P2-E 加入**引擎探针与 2D 游戏网格游历**，P2-F 加入**库 / 性能 / 嵌入式适配器**，P2-G 加入**3D 导航网格游历**，P2-H 加入**Windows 桌面应用自主探索**，P2-I 加入**桌面场景与桌面探索录屏**，P3-A 加入**嵌入式 HIL（掉电恢复、固件回滚与 RTT 抖动）**，P3-B 加入**跨运行 Bug 历史追踪（稳定指纹、复发与未再出现、证据链与损坏重建）**，P3-C 加入**跨系统因果假设（确定性证据包、接缝覆盖、严格校验，有据假设只进需复核）**，P3-D 加入**基线变更影响分析与自动治理（批准影响预览、完整性校验、漂移提示与项目审计）**，P3-E 加入**跨运行趋势报告（结论/问题/性能/Bug/成本聚合、场景热点与较上次变化）**，P3-F 加入**桌面链路稳定性加固（窗口/控件晚出现轮询重试、只读动作超时恢复、逐次尝试诊断与可复现演示）**，P3-G 加入**跨项目探索策略迁移（语义策略档案自动累积、跨项目相关度筛选、只读提示注入与导出/导入清洗）**，P3-H 加入**多适配器联合场景（按顺序共享提取变量、跨通道联合检查、API+UI 跨层回归）**，P3-I 加入**3D VLM 目标驱动游历（模型结合画面选择导航节点目标、导航网格校验并寻路、逐决策截图与成本统计，模型错误只进需复核）**，P3-J 加入**性能基线治理与成本/缓存治理（人工批准基线、容差比较与环境一致性、成本预算熔断、视觉缓存条目上限）**，P3-K 加入**引擎探针桥适配（Unity / Unreal / Godot / Cocos / Three.js / Phaser / PixiJS 统一桥契约、桥包与 CLI/MCP 发现）**，P4 加入**视觉时序检测（timeline 的 raf/step/screencast 三通道、重放一致性与剧本化断言）**，P1 适配器阶段加入**桌面窗口适配器（UI Automation）**与**2D/3D 游戏适配器**：
 
 - 适配器路由：`type: web | api | cli | desktop | game2d | game3d | library | perf | embedded`（也接受 `game-2d` / `game-3d` 别名）选择适配器，每个适配器声明输入、能力、限制、判定可靠性与人工介入点；
 - 页面确定性断言（表达式 + 内置短语）、控制台错误 / 未捕获异常、资源 404 / 网络请求失败、基线像素差异；
@@ -302,7 +302,7 @@ ffmpeg 会自动从 PATH 或 Playwright 缓存查找；也可以设置 `record.f
 
 ### 1.12 跑桌面应用验收演示（P1 适配器 / P2-H 探索 / P2-I 录屏）
 
-演示应用 `examples/desktop-demo/app.ps1` 是一个 WinForms 窗口（标题 `EyeGuard Desktop Demo`），包含输入框 `nameBox`、保存按钮 `saveButton`、报错按钮 `errorButton` 与状态标签，保存时写入 `demo.log`。**仅支持 Windows**，依赖系统自带的 Windows PowerShell 5.1 与 UI Automation，不需要安装额外依赖：
+演示应用 `examples/desktop-demo/app.ps1` 是一个 WinForms 窗口（标题 `火眼桌面验收演示`），包含输入框 `nameBox`、保存按钮 `saveButton`、报错按钮 `errorButton` 与状态标签，保存时写入 `demo.log`。窗口默认完全透明且不抢焦点（`WS_EX_NOACTIVATE` + `Opacity=0`），截图走窗口句柄渲染，不会遮挡或打断正在使用电脑的人。**仅支持 Windows**，依赖系统自带的 Windows PowerShell 5.1 与 UI Automation，不需要安装额外依赖：
 
 ```bat
 .\eyeguard.cmd run desktop-demo --config examples\desktop-demo\eyeguard.yaml
@@ -322,7 +322,7 @@ ffmpeg 会自动从 PATH 或 Playwright 缓存查找；也可以设置 `record.f
 .\eyeguard.cmd run desktop-demo-bug --config examples\desktop-demo\eyeguard.bug.yaml
 ```
 
-`错误日志` 场景点击 `errorButton` 后断言 `!logHasError()` 失败；`缺失控件` 场景断言不存在的 `missingButton` 被检出。桌面原生窗口存在光标闪烁等渲染噪声，示例把 `diff.pixel_threshold` 设为 0.5%；实际项目请按窗口动态区域配置基线阈值或忽略区域。
+`错误日志` 场景点击 `errorButton` 后断言 `!logHasError()` 失败（日志写入“错误：保存失败（演示）”，`logHasError()` 同时识别中英文错误关键字）；`缺失控件` 场景断言不存在的 `missingButton` 被检出。桌面原生窗口存在光标闪烁等渲染噪声，示例把 `diff.pixel_threshold` 设为 0.5%；实际项目请按窗口动态区域配置基线阈值或忽略区域。
 
 桌面链路稳定性演示（P3-F）使用 `late-app.ps1`，覆盖两种低内存/冷启动常见的晚就绪场景：
 
@@ -344,7 +344,7 @@ REM 控件晚加载：窗口立即可见，lateButton 在 1.6 秒后才加入控
 
 预期结果 **可发布**，并额外生成 `scenes/保存流程录屏/video.webm` 与 3 张 `keyframes/key-*.jpg`。桌面录屏由后台 PowerShell 进程约每 250ms 抓取一次窗口，优先直接渲染窗口自身内容，失败才回退屏幕可见区域；场景结束后把 JPEG 帧交给 ffmpeg 合成 VP9 WebM；最长录制 600 帧（约 150 秒）。抓取结果写入 `record-meta.json` 的 `window_frames`（直接抓窗口的帧数），便于区分抓取方式；找不到 ffmpeg 或录屏启动失败只会把结论降为 **需复核**，不会中断场景执行。
 
-桌面自主探索演示（P2-H）使用 `examples/desktop-demo/explore-app.ps1`：窗口标题 `EyeGuard Desktop Explore Demo`，包含输入框 `nameBox`、会写日志的 `saveButton`、**没有任何事件处理的 `deadButton`**、会写 `ERROR` 的 `errorButton` 与状态标签。仍然只需要 Windows PowerShell 5.1 与 UI Automation。开两个终端，先启动 5208 端口的 mock 决策服务：
+桌面自主探索演示（P2-H）使用 `examples/desktop-demo/explore-app.ps1`：窗口标题 `火眼桌面探索演示`，包含输入框 `nameBox`、会写日志的 `saveButton`、**没有任何事件处理的 `deadButton`**、会写错误日志的 `errorButton` 与状态标签。窗口同样默认完全透明且不抢焦点。仍然只需要 Windows PowerShell 5.1 与 UI Automation。开两个终端，先启动 5208 端口的 mock 决策服务：
 
 ```bat
 set MOCK_EXPLORER_PORT=5208
@@ -1127,7 +1127,7 @@ type: desktop
 start_command: powershell -NoProfile -ExecutionPolicy Bypass -File app.ps1
 ready_wait_ms: 2500
 desktop:
-  window_title: EyeGuard Desktop Demo   # 匹配窗口标题（正则或原生标题）
+  window_title: 火眼桌面验收演示        # 匹配窗口标题（正则或原生标题）
   process_name: powershell              # 可选；进一步限定进程
   logs: [demo.log]                      # 相对配置文件目录；日志进入 logText()/logHasError()
   timeout_ms: 10000                     # 每次 UIA 操作等待窗口的超时
@@ -1151,7 +1151,7 @@ scenes:
         expr: "controlExists('saveButton') && control('saveButton').enabled"
         description: 保存按钮存在且启用
       - type: deterministic
-        expr: "logText().includes('saved') && !logHasError()"
+        expr: "logText().includes('已保存') && !logHasError()"
         description: 保存日志写入且无错误
 ```
 
@@ -1335,7 +1335,7 @@ actions:
   - timeline: { duration_ms: 2500, mode: screencast }      # CDP 合成器帧，Web 通用（含非游戏页面）
 ```
 
-`timeline` 在场景运行器内按 10×6（可配）网格统计块亮度序列，检测 `flicker`（3~50Hz 周期性闪烁）、`jitter`（非周期亮度抖动，含单帧阴影）与 `stutter`（仅 `raf` 模式，帧间隔卡顿）。`raf`/`step` 在页面内以 rAF 回调逐帧读取画布（兼容游戏 2D/3D canvas）；`screencast` 通过 CDP `Page.startScreencast` 抓取浏览器合成器输出（PNG，宽度上限 960，实测约 43~57fps），在 Node 侧解码并做面积平均块采样，适用于任意 Web 页面且不要求页面配合，但只有页面内容变化时才出帧（静态页可能仅 1 帧）。周期性频率先由零交叉估计，再以 128 点 FFT（Hann 窗、抛物线插值）频谱峰值修正，丢帧导致的跨零低计会被频谱纠正。P4-7 起 jitter 候选再做两级频率分离过滤（`motion_filter`，默认开启）：① 全局同向变化——候选帧前后 ±0.4s 窗口的块均值台阶在 ≥50% 块上同向且幅度 ≥ `flicker_min_amplitude` 时判定为场景过渡/全局亮度渐变，不告警；② 运动传播——邻域（±2 块）内 ≥2 个块在 ±0.25s 内出现同向残差事件且帧号不同（物体在块间移动而非原地闪烁）时判定为运动，不告警。被过滤数量计入 `visualTimeline.suppressed` 与产物 `runs[].suppressed`，摘要追加「已过滤 N 项低频/运动候选」。结果写入 `SceneResult.visualTimeline` 与 `scenes/<scene>/timeline.json`（schema `eyeguard.timeline/1`），异常最高只进**需复核**；`step` 模式要求页面渲染由 `requestAnimationFrame` 驱动。演示站见 `examples/game-visual-site`（`?bug=flicker` 天花板 8Hz 微闪、`?bug=shadow` 第 90 帧单帧阴影、`?bug=drift` 全局曝光分档过渡与 `?bug=mover` 高亮方块横扫——后两者为合法动态，应零告警且 `suppressed`>0）与 `examples/screencast-site`（通用网页 `?bug=flicker` 状态横幅 12Hz 微闪）。
+`timeline` 在场景运行器内按 10×6（可配）网格统计块亮度序列，检测 `flicker`（3~50Hz 周期性闪烁）、`jitter`（非周期亮度抖动，含单帧阴影）与 `stutter`（仅 `raf` 模式，帧间隔卡顿）。`raf`/`step` 在页面内以 rAF 回调逐帧读取画布（兼容游戏 2D/3D canvas）；`screencast` 通过 CDP `Page.startScreencast` 抓取浏览器合成器输出（PNG，宽度上限 960，本机实测约 43~57fps，虚拟化 CI runner 实测约 24fps），在 Node 侧解码并做面积平均块采样，适用于任意 Web 页面且不要求页面配合，但只有页面内容变化时才出帧（静态页可能仅 1 帧）。周期性频率先由零交叉估计，再以 128 点 FFT（Hann 窗、抛物线插值）频谱峰值修正，丢帧导致的跨零低计会被频谱纠正。P4-7 起 jitter 候选再做两级频率分离过滤（`motion_filter`，默认开启）：① 全局同向变化——候选帧前后 ±0.4s 窗口的块均值台阶在 ≥50% 块上同向且幅度 ≥ `flicker_min_amplitude` 时判定为场景过渡/全局亮度渐变，不告警；② 运动传播——邻域（±2 块）内 ≥2 个块在 ±0.25s 内出现同向残差事件且帧号不同（物体在块间移动而非原地闪烁）时判定为运动，不告警。被过滤数量计入 `visualTimeline.suppressed` 与产物 `runs[].suppressed`，摘要追加「已过滤 N 项低频/运动候选」。结果写入 `SceneResult.visualTimeline` 与 `scenes/<scene>/timeline.json`（schema `eyeguard.timeline/1`），异常最高只进**需复核**；`step` 模式要求页面渲染由 `requestAnimationFrame` 驱动。演示站见 `examples/game-visual-site`（`?bug=flicker` 天花板 8Hz 微闪、`?bug=shadow` 第 90 帧单帧阴影、`?bug=drift` 全局曝光分档过渡与 `?bug=mover` 高亮方块横扫——后两者为合法动态，应零告警且 `suppressed`>0）与 `examples/screencast-site`（通用网页 `?bug=flicker` 状态横幅微闪，默认 12Hz，`&hz=` 可调频率，验收用 6Hz）。
 
 视觉时序量化声明（P4-4，2026-12-01 校准，执行 `node scripts/acceptance-calibration.mjs` 可复算；128 个固定种子合成标注样本，默认阈值 10×6 网格、幅度 4、3~50Hz、`jitter_std` 4）：
 
@@ -1350,7 +1350,7 @@ actions:
 | 正常画面误报 | 静态 / 线性渐变 / 0.5Hz 慢变 / 白噪声 σ≤2，2 秒 60fps | 误报率 **0%（0/11）** |
 | 跨通道端到端锚点 | screencast 通道 12Hz 微闪横幅与正常页 | 12Hz 命中、正常页零误报 |
 
-该声明**只在这些条款内成立**，不覆盖：色度闪烁（只测亮度）、高于采样率一半（Nyquist）的频闪（screencast 通道实际约 21~28Hz）、亚像素或小于块中心间距的微瑕、低于 3Hz 或高于 50Hz 的周期变化、缓慢漂移类变化的量化判定、审美与布局问题、显示器/PWM/GPU 层造成的闪烁。块内噪声 σ≥4 灰度级会经 `jitter_std` 通道触发抖动告警；P4-7 默认开启的 `motion_filter` 会过滤全局同向变化（≥50% 块同帧同向台阶，如场景过渡）与邻块同向错时事件（运动物体），被过滤数量在 `suppressed` 中如实计数——因此真实缺陷若在同一帧波及过半块、或与相邻块出现同向错时响应，存在被过滤的风险，需关闭 `motion_filter` 复核；以上数字在 P4-7 默认过滤开启下于 2026-12-01 复测不变。修改 `temporal.timeline` 阈值或网格后原数字不再适用。
+该声明**只在这些条款内成立**，不覆盖：色度闪烁（只测亮度）、高于采样率一半（Nyquist）的频闪（screencast 通道实际约 21~28Hz）、亚像素或小于块中心间距的微瑕、低于 3Hz 或高于 50Hz 的周期变化、缓慢漂移类变化的量化判定、审美与布局问题、显示器/PWM/GPU 层造成的闪烁。块内噪声 σ≥4 灰度级会经 `jitter_std` 通道触发抖动告警；P4-7 默认开启的 `motion_filter` 会过滤全局同向变化（≥50% 块同帧同向台阶，如场景过渡）与邻块同向错时事件（运动物体），被过滤数量在 `suppressed` 中如实计数——因此真实缺陷若在同一帧波及过半块、或与相邻块出现同向错时响应，存在被过滤的风险，需关闭 `motion_filter` 复核；以上数字在 P4-7 默认过滤开启下于 2026-12-01 复测不变。修改 `temporal.timeline` 阈值或网格后原数字不再适用。端到端锚点自 2026-12-02 起按环境自适应：验收脚本改用 `?bug=flicker&hz=6`（虚拟化 CI runner 实测约 24fps 时仍满足 ≥3.9 样本/周期，12Hz 在低于 24fps 的通道上会触碰 Nyquist），本机高帧率环境下 12Hz 锚点依旧通过。
 
 探针数值序列动作（P4-5）：
 
@@ -2067,7 +2067,7 @@ security:
 
 专项验收 `scripts/acceptance-security.mjs` 当前结果 **121/121 个不重复用例、694 条断言通过**，覆盖 release 预设与联合通道覆盖、digest/root/host 拒绝、MCP 可信配置根与宿主执行拒绝、扫描完成元数据与退出码、HMAC 例外、128 位运行 ID 与符号链接目录、Python/Cargo/Pipfile/Poetry 清单失败闭合、依赖声明与锁文件一致性、版本精度与 npm 预发行范围、OSV 严重度校验、指纹/门禁、脱敏与敏感值变更指纹、沙箱参数与输出目录重叠拒绝、库报告 `/output` 边界、clean/vulnerable 夹具、六种外部报告、外置报告文件与符号链接越界、CVSS v2/v3/v4、动态正反例、CLI/MCP 与三类报告。真实 Docker 容器 smoke 已在本机执行并通过：Trivy 4 项、OSV 4 项、Semgrep 1 项、Gitleaks 1 项，合计 15 项预期发现、0 个扫描错误；真实仓库 Git 全历史 Gitleaks 扫描通过且为 0 项发现。`.github/workflows/security.yml` 在 Windows GitHub Actions 的同一 job 内串行执行依赖安装、Playwright、构建、31 套全量验收、真实容器 smoke 与完整 Git 历史的真实仓库密钥扫描；容器 smoke 必须实际命中预期漏洞/密钥，空报告或零发现不能通过，真仓历史扫描要求 Docker/Podman 可用且零发现。`examples/security-demo/vulnerable` 和验收脚本中的密钥都是故意构造的假夹具，不要把它们当生产代码，也不要直接扫描整个仓库后把夹具发现误报成产品漏洞。
 
-## 12. 验收记录（2026-11-22 ～ 2026-12-01）
+## 12. 验收记录（2026-11-22 ～ 2026-12-02）
 
 P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F / P2-G / P2-H / P2-I / P3-A / P3-B / P3-C / P3-D / P3-E / P3-F / P3-G / P3-H / P3-I / P3-J / P3-K / P3-L / P3-M 已于 2026-11-27 在最终代码上以 **26 套串行回归合计 1779/1779 通过**，其中 P3-M 专项 **25/25**。这里的数字是**验收检查项**，不是单元测试用例数；各套件内部按功能维度展开，失败分类见各节。
 
@@ -2483,6 +2483,29 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 
 修正记录：开发期测量发现并处理四处：① 剧本动作永久接管 rAF 后，截图前 `stabilize()` 等待两次真实 rAF 回调永不返回，CLI 挂起 6 分钟无产物——双 rAF 等待加 800ms 超时兜底（同时保护后台标签页节流）；② 采样缺最后一段推进（探针检查点后未补 `advance`），180 帧场景只记录 150 帧——改为末次 `advance(total); snapshot()` 在同一 evaluate 内完成；③ `block_change` 基线取 `[from−30, from−1]` 帧块亮度均值，若该窗口与变化段重叠则基线被污染、偏差恒为 0——`scripted-extra-motion` 初版 from=90 与阴影段 60–120 重叠，把「窗口外多余变化」误判为缺失，改为 from=60（变化起点）后双向判定正确（窗口内 peak 36.98 + `script_unexpected@71`），README 动作文档已写明窗口须对准变化起点；④ 摘要口径——控制台「不符 N 项」计不符期望数、「高 H」计异常条数（同一期望可产生 missing+unexpected 两条异常），验收断言按 result.json 实际值（failed 4 / high 5）固化。扩展后 **149/149**；回归 calibration 14/14、screencast 33/33、probe-series 47/47、p3k 59/59、P2-D 101/101、P2-E 127/127，全部串行执行。主链套数仍为 31（本次仅扩展既有 game-visual 套件）。
 
+### 维护性改造与 CI 环境适配（2026-12-02）
+
+本轮做维护性治理与 CI 环境适配，不新增功能套件，主链仍为 31 套：
+
+- **版本号单一来源**：新增 `src/version.ts` 从 `package.json` 读取版本；此前 CLI `--version`、MCP 服务声明与 `package.json` 三处各自硬编码 `0.24.0`，现统一引用同一来源，验收脚本改按 `package.json` 动态断言版本号。
+- **MCP 工具清单单一来源**：新增 `scripts/lib/mcp-tools.mjs` 保存工具名清单（字典序），验收脚本不再各自硬编码完整清单，新增或改名工具只改一处。
+- **页内块采样器去重**：三个消费者（视觉时序 `timeline.ts`、重放一致性 `replay.ts`、剧本化断言 `scripted.ts`）原先各复制一份页内 canvas 灰度块采样实现，现合并为 `src/temporal/block-sampler.ts` 的 `BLOCK_SAMPLER_SOURCE` 统一注入，消除三份实现的漂移风险。
+- **录屏验收环境自适应**：GitHub Actions 上 `Page.startScreencast` 只有约 24fps，12Hz 闪烁低于奈奎斯特频率不可检出；验收目标调整为 6Hz（振幅不变），本机实测 57.6fps / 5.9Hz / 振幅 11.6 稳定检出，CI 低帧率环境同样可判。
+- **CI 工作流拆分**：容器化安全冒烟与 Git 历史密钥扫描从主验收工作流拆到 `.github/workflows/security.yml` 的独立 `security-smoke` job（ubuntu-latest），action 升到 checkout/setup-node v5；此前 Acceptance 因环境没有 Docker 而失败的步骤不再阻塞主链。
+- **桌面演示中文化 + 无感化**：`examples/desktop-demo/` 三个演示程序（验收/探索/晚启动）标题、按钮、状态与日志全部中文化；窗口改为**留在屏幕内但完全透明**（`Opacity=0`）+ `WS_EX_NOACTIVATE` 不抢焦点 + `ShowInTaskbar=$false`，验收截图走 `PrintWindow` 窗口句柄渲染，运行验收不再弹出可见窗口。注意不能用 `-32000` 屏幕外坐标：DPI 感知的 UI Automation 客户端会把窗口判为 `IsOffscreen`，导致 `window_not_found`，自主探索也会跳过全部控件。
+- **日志错误关键词补齐**：桌面适配器 `logHasError()` 与探索模块 `LOG_ERROR_PATTERN` 补上「错误 / 失败」，中文错误日志才能同时被确定性检查与自主探索识别（此前仅英文关键字，探索侧对中文错误日志漏报）。
+
+验收：全量 31 套分四段串行执行。30 套断言套件合计 **2113/2113 通过**；安全专项 **121/121 用例（694 条断言）通过**。
+
+| 分段 | 套件与断言数 | 结果 |
+| --- | --- | --- |
+| 第一段（10 套） | screencast 33 · calibration 14 · adapters 129 · p3k 59 · p3l 48 · p2e 127 · game-visual 149 · probe-series 47 · p3m 25 · security 121 用例（694 条断言） | 全绿 |
+| 第二段（7 套） | p0 17 · p1 21 · p2a 91 · p2b 62 · p2c 109 · p2d 101 · desktop-game3d 88 | 全绿（game3d 曾因截图时序抖动 85/88，单独重跑 88/88） |
+| 第三段（2 套） | p2f 104 · p2g（中断，转第四段重跑） | p2f 全绿 |
+| 第四段（14 套） | desktop-game3d 88 · p2g 51 · p2h 66 · p2i 43 · p3a 64 · p3b 64 · p3c 102 · p3d 78 · p3e 49 · p3f 46 · p3g 71 · p3h 47 · p3i 64 · p3j 56 | 全绿（889/889） |
+
+修正记录：① 演示程序中文化后，探索模块的日志错误正则仍是纯英文，`错误：保存失败` 检测不到，p2h 首跑 60/66（日志错误发现退化为 2 条自主异常、结论从阻断降为需复核）；补齐「错误/失败」后重跑 66/66。② 桌面示例的 Markdown 报告断言查「已保存」，但报告只记录日志字符数、不嵌内容，此前恰好命中截图文件名 `saved`；改为断言报告检查表中的「保存日志写入且无错误」后 desktop-game3d 重跑 88/88。
+
 ### P2-G（3D 导航网格游历）
 
 执行 `node scripts/acceptance-p2g.mjs`，结果 **51/51 通过**（3D 导航网格演示站点端口 5206 与 `.tmp` 临时副本，不产生模型费用，全程串行）：
@@ -2680,7 +2703,7 @@ GLM 输出预算需按模型调整：`glm-4.5-flash` 的推理会消耗输出 to
 - **录屏依赖 ffmpeg**：优先用 `record.ffmpeg_path`，否则查 PATH 与 Playwright 缓存；都找不到时只降级为需复核，不会自动下载。
 - **帧间检测是粗粒度筛查**：按 2 像素步长抽样，只判断相邻帧的整体变化、闪白/闪黑与纯色帧，不做逐像素动画差异、不测帧率、不分析音频。
 - **视觉时序检测是块级灰度采样**：`timeline` 把画布缩放到 N×M 网格（默认 10×6）后逐帧读取块中心亮度，只测亮度时序，不测颜色、几何或文字；Chromium 的缩放采样近似“块中心点采样”而非严格面积平均，小于块中心间距的细小缺陷可能漏检，需要调大 `block_cols`/`block_rows`（最高 64×64）或缩小 `region`。单帧缺陷必须落在采样窗口内；`raf` 模式受显示器 60Hz 上限约束（实测帧率解锁无效），`step` 模式以虚拟时间驱动 rAF 回调，要求页面渲染必须挂在 `requestAnimationFrame` 上，直接 `setTimeout` 或异步渲染的页面会失真。判定阈值（幅度 4、频率 3~50Hz）是启发式默认值，强噪声或 TAA 画面需要自行调参并配合人工复核。
-- **screencast 通道的能力边界**：`mode: screencast` 走 Chromium CDP 合成器帧（PNG、宽度上限 960、本机实测约 43~57fps，PNG 解码与确认回执会拖低出帧率并产生不规则间隔）；页面无内容变化时不出帧，静态页可能只有 1 帧，此时不检测也不报错；采样受 Nyquist 限制只能可靠覆盖约帧率一半以内的频率（约 21~28Hz），更高频闪烁需用 `raf`/`step` 通道；块亮度为 Node 侧面积平均（比画布缩放的块中心采样更接近真实亮度）；`stutter` 只在 `raf` 模式判定，screencast 出帧由内容驱动，帧间隔不代表卡顿。
+- **screencast 通道的能力边界**：`mode: screencast` 走 Chromium CDP 合成器帧（PNG、宽度上限 960、本机实测约 43~57fps、虚拟化 CI runner 约 24fps，PNG 解码与确认回执会拖低出帧率并产生不规则间隔）；页面无内容变化时不出帧，静态页可能只有 1 帧，此时不检测也不报错；采样受 Nyquist 限制只能可靠覆盖约帧率一半以内的频率（约 21~28Hz），更高频闪烁需用 `raf`/`step` 通道；块亮度为 Node 侧面积平均（比画布缩放的块中心采样更接近真实亮度）；`stutter` 只在 `raf` 模式判定，screencast 出帧由内容驱动，帧间隔不代表卡顿；端到端验收锚点用 `?bug=flicker&hz=6`（`&hz=` 可调）适配低帧率环境。
 - **视觉时序量化声明只覆盖合成标注口径**：P4-4 的检出率/误报率数字来自固定种子合成样本（正弦闪烁、单帧脉冲、帧间隔卡顿与四类正常画面），条款与不覆盖清单见「视觉时序量化声明（P4-4）」；不是对任意真实画面的保证。块内噪声 σ≥4 灰度级会触发 jitter、色度闪烁不在声明内，真实引擎画面请配合人工复核。P4-7 默认开启的 `motion_filter` 会用启发式规则过滤「全局同向台阶」（≥50% 块同帧同向）与「邻块同向错时事件」（±2 块内 ≥2 个邻居、±0.25s、不同帧）——移动物体与场景过渡因此零误报，但真实缺陷若覆盖过半画面或伴随邻块同向响应也可能被过滤，产物中的 `suppressed` 计数与摘要「已过滤 N 项」用于人工抽查，必要时关闭 `motion_filter` 复跑对比。
 - **Web 录屏只覆盖主页面**：探索中的组合/重放实验使用临时页面，不单独保留视频；需要证据时仍有逐步截图与 Bug 单截图。
 - **桌面录屏是可见窗口的帧采集**：250ms 一帧、最长 600 帧，只录窗口区域且不含音频；窗口移动、缩放、被遮挡、最小化或显示器休眠会造成裁切/黑帧，需要完整窗口证据时请保持窗口置顶可见；原始帧为 JPEG，关键帧因此是 `.jpg` 而不是浏览器录屏的 `.png`。
@@ -2806,7 +2829,7 @@ src/
   vision/         Prompt、JSON 校验、provider、缓存、投票
   critic/         界面评审：设计规则、评分 prompt、JSON 校验、缓存、双模型合成
   record/         ffmpeg 探测、录屏保存、关键帧抽取
-  temporal/       连续采帧与帧间异常检测
+  temporal/       连续采帧与帧间异常检测（含 timeline/replay/scripted 共享的页内块采样器）
   probe/          引擎探针采集、快照断言与引擎桥注册表（7 引擎 + custom、别名与契约检查）
   game/           2D 网格 / 3D 导航网格游历：寻路、移动、发现与证据
   explore/        自主探索与混沌：Web / 桌面快照、决策、动作、状态图、不变式、安全、重放与 Bug 单
@@ -2819,6 +2842,7 @@ src/
   mcp/            MCP Server 与工具实现
   run.ts          编排与产物落盘
 scripts/
+  lib/            验收脚本共享基准：package-version.mjs（package.json 版本）、mcp-tools.mjs（MCP 工具清单）
   acceptance-adapters.mjs   API/CLI 适配器验收
   acceptance-desktop-game3d.mjs   桌面 / 3D / 2D 适配器验收
   acceptance-p0.mjs
@@ -2956,4 +2980,4 @@ examples/joint-demo/
 
 构建：`.\build.cmd`（或把 `.tools/node` 加入 PATH 后 `npm run build`）。
 
-P3-A ～ P3-M 已完成：统一门禁内核已能路由 Web / API / CLI / 桌面 / 2D 游戏 / 3D 游戏 / 库 / 性能 / 嵌入式九类适配器；嵌入式 HIL 可经外部夹具执行掉电恢复与固件回滚，用恢复后的验证帧、固件版本和 RTT 抖动证明结论；跨运行 Bug 历史会用稳定指纹区分首次出现与复发、累计出现/未出现次数并保留证据链，预算耗尽或探索失败不会把旧 Bug 误标为未再出现；跨系统因果假设会把多系统证据整理成确定性证据包，按八类接缝让模型提出假设，并用规则拒绝编造证据、单系统、不可用接缝、缺因果说明与重复候选，有据假设与生成异常只进需复核。基线治理现在覆盖批准前后全链路——批准前用 `approve --dry-run` 或 MCP `baseline_impact` 预览将替换的旧审批、旧图哈希、像素差异、历史版本、审批次数与漂移状态，正式批准把影响摘要与是否强制写进 `approvals.jsonl`，最新影响存为 `.eyeguard/baseline-impact/1` 产物；运行时按 `meta.json` 的 sha256 校验基线是否被外部篡改，最近连续接近阈值的差异会按 `baseline.drift_alert_runs` 提示 `watch` / `alert`，漂移只提示治理、绝不单独改变三态结论；`eyeguard baseline [scene]` 与 MCP `list_baselines` 可审计全项目基线的批准状态、完整性、漂移与孤儿目录，损坏基线可在影响分析留痕后重新批准修复。桌面链路现在对窗口晚出现、控件晚加载、助手超时等不稳定因素有稳定错误码与逐次尝试诊断：只读动作可安全重试，点击/输入仅在窗口或控件未找到时重试，避免重复输入；控件枚举按 `control_timeout_ms` 轮询，失败会写明「已尝试 N 次」而不是一句超时。结果、报告、CLI（`bugs` / `causal` / `baseline` / `trend`）与 MCP（`list_bug_history` / `list_causal_hypotheses` / `baseline_impact` / `list_baselines` / `get_trend`）均可查询；趋势报告把最近运行的三态、问题、性能、Bug、成本与场景热点聚合成 JSON/Markdown，并给出较上次升降与治理提示，但只读聚合、不改变单次结论。多适配器联合场景把 API / CLI / 库 / 性能 / 嵌入式通道按顺序串起来，前序提取变量经模板传入后续 Web 场景，跨通道检查在同一上下文读取通道结论与提取值，联合检查计入覆盖率与风险预算，敏感提取在结果与报告中脱敏，API/CLI 结构化证据按通用规则清洗并保存变更指纹。3D VLM 目标驱动游历把“去哪”交给模型、把“怎么走”留给导航网格：模型只能从探针声明的节点中选择目标或结束，无效节点与不连通目标只进需复核、不移动角色，每次决策的截图、思考、路线、token 与成本都会进入结果与报告，底层仍兼容 `eyeguard.traverse/2`。性能基线治理把压测从“单次看阈值”推进到“与批准基线按容差比较”：`approve-perf` / MCP `approve_perf_baseline` 写入带来源运行、指标、隔离标记与容差的基线并归档旧版本，运行时分 p95/p99/错误率比较，缺基线、回退与环境不一致只降到需复核；`gate.risk_budget.max_cost_usd` 在成本可核对时超限阻断，所有已计价来源进入同一份成本汇总，未配置单价不估算；`vision.cache.max_entries` 给缓存目录加上限。全程声明能力、可靠性、限制与人工介入点。P3-K 引擎探针桥把探针接入统一成一份可验证的契约：Three.js / Phaser / PixiJS / Cocos 提供浏览器桥，Unity / Godot 支持页面或 HTTP 端点，Unreal 仅支持端点；`engines` 命令与 MCP 能列出各引擎的传输方式、推荐字段与限制，运行时会校验标记、契约版本与引擎类型，缺失标记只提示而契约或引擎不匹配会阻断，桥状态同时进入产物、控制台与 Markdown/HTML 报告。P3-L 跨运行差异报告现把 API 响应、CLI 执行与协议帧按同项目、同类型的上一次有效运行进行比较，以相同、变化、新增、移除、无参考与证据错误呈现；它不把上次运行当作批准基线，也不改变三态结论。最终规划中的 P0～P3-M 与项目安全审查阶段已交付；本机可完成的真实免费视觉、Godot、Cocos、Unity 与 WSL2 隔离压测已验证。剩余外部阻塞是 Unreal 官方引擎与授权缓存、真实串口/CAN/调试目标/HIL 台架及其安全长稳流程；真实 Docker 安全容器、四类外置扫描器与完整 Git 历史扫描已在本机完成验证。这些结果不能消除未知漏洞、扫描器漏报/误报、业务逻辑缺陷、运行时与内核可信度、密钥保管及凭据轮换等固有边界。
+P3-A ～ P3-M 已完成：统一门禁内核已能路由 Web / API / CLI / 桌面 / 2D 游戏 / 3D 游戏 / 库 / 性能 / 嵌入式九类适配器；嵌入式 HIL 可经外部夹具执行掉电恢复与固件回滚，用恢复后的验证帧、固件版本和 RTT 抖动证明结论；跨运行 Bug 历史会用稳定指纹区分首次出现与复发、累计出现/未出现次数并保留证据链，预算耗尽或探索失败不会把旧 Bug 误标为未再出现；跨系统因果假设会把多系统证据整理成确定性证据包，按八类接缝让模型提出假设，并用规则拒绝编造证据、单系统、不可用接缝、缺因果说明与重复候选，有据假设与生成异常只进需复核。基线治理现在覆盖批准前后全链路——批准前用 `approve --dry-run` 或 MCP `baseline_impact` 预览将替换的旧审批、旧图哈希、像素差异、历史版本、审批次数与漂移状态，正式批准把影响摘要与是否强制写进 `approvals.jsonl`，最新影响存为 `.eyeguard/baseline-impact/1` 产物；运行时按 `meta.json` 的 sha256 校验基线是否被外部篡改，最近连续接近阈值的差异会按 `baseline.drift_alert_runs` 提示 `watch` / `alert`，漂移只提示治理、绝不单独改变三态结论；`eyeguard baseline [scene]` 与 MCP `list_baselines` 可审计全项目基线的批准状态、完整性、漂移与孤儿目录，损坏基线可在影响分析留痕后重新批准修复。桌面链路现在对窗口晚出现、控件晚加载、助手超时等不稳定因素有稳定错误码与逐次尝试诊断：只读动作可安全重试，点击/输入仅在窗口或控件未找到时重试，避免重复输入；控件枚举按 `control_timeout_ms` 轮询，失败会写明「已尝试 N 次」而不是一句超时。结果、报告、CLI（`bugs` / `causal` / `baseline` / `trend`）与 MCP（`list_bug_history` / `list_causal_hypotheses` / `baseline_impact` / `list_baselines` / `get_trend`）均可查询；趋势报告把最近运行的三态、问题、性能、Bug、成本与场景热点聚合成 JSON/Markdown，并给出较上次升降与治理提示，但只读聚合、不改变单次结论。多适配器联合场景把 API / CLI / 库 / 性能 / 嵌入式通道按顺序串起来，前序提取变量经模板传入后续 Web 场景，跨通道检查在同一上下文读取通道结论与提取值，联合检查计入覆盖率与风险预算，敏感提取在结果与报告中脱敏，API/CLI 结构化证据按通用规则清洗并保存变更指纹。3D VLM 目标驱动游历把“去哪”交给模型、把“怎么走”留给导航网格：模型只能从探针声明的节点中选择目标或结束，无效节点与不连通目标只进需复核、不移动角色，每次决策的截图、思考、路线、token 与成本都会进入结果与报告，底层仍兼容 `eyeguard.traverse/2`。性能基线治理把压测从“单次看阈值”推进到“与批准基线按容差比较”：`approve-perf` / MCP `approve_perf_baseline` 写入带来源运行、指标、隔离标记与容差的基线并归档旧版本，运行时分 p95/p99/错误率比较，缺基线、回退与环境不一致只降到需复核；`gate.risk_budget.max_cost_usd` 在成本可核对时超限阻断，所有已计价来源进入同一份成本汇总，未配置单价不估算；`vision.cache.max_entries` 给缓存目录加上限。全程声明能力、可靠性、限制与人工介入点。P3-K 引擎探针桥把探针接入统一成一份可验证的契约：Three.js / Phaser / PixiJS / Cocos 提供浏览器桥，Unity / Godot 支持页面或 HTTP 端点，Unreal 仅支持端点；`engines` 命令与 MCP 能列出各引擎的传输方式、推荐字段与限制，运行时会校验标记、契约版本与引擎类型，缺失标记只提示而契约或引擎不匹配会阻断，桥状态同时进入产物、控制台与 Markdown/HTML 报告。P3-L 跨运行差异报告现把 API 响应、CLI 执行与协议帧按同项目、同类型的上一次有效运行进行比较，以相同、变化、新增、移除、无参考与证据错误呈现；它不把上次运行当作批准基线，也不改变三态结论。最终规划中的 P0～P3-M、P4-2～P4-8 视觉时序检测与项目安全审查阶段已交付；本机可完成的真实免费视觉、Godot、Cocos、Unity 与 WSL2 隔离压测已验证。剩余外部阻塞是 Unreal 官方引擎与授权缓存、真实串口/CAN/调试目标/HIL 台架及其安全长稳流程；真实 Docker 安全容器、四类外置扫描器与完整 Git 历史扫描已在本机完成验证。这些结果不能消除未知漏洞、扫描器漏报/误报、业务逻辑缺陷、运行时与内核可信度、密钥保管及凭据轮换等固有边界。
