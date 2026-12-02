@@ -491,7 +491,7 @@ export function buildDesktopContext(
       && snapshot.process.pid > 0
       && snapshot.process.responding
       && !snapshot.window.offscreen,
-    logHasError: (): boolean => /(error|exception|fatal|panic|崩溃|异常)/i.test(logText),
+    logHasError: (): boolean => /(error|exception|fatal|panic|崩溃|异常|错误|失败)/i.test(logText),
     logLines: (): string[] => logText.split(/\r?\n/).filter((line) => line.trim() !== ''),
     fileExists: (relative: string): boolean => existsSync(
       path.isAbsolute(relative) ? relative : path.resolve(config.configDir, relative),

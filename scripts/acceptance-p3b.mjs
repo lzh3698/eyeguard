@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
+import { PACKAGE_VERSION } from './lib/package-version.mjs';
 const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const cli = path.join(root, 'dist', 'cli', 'index.js');
 const mockServer = path.join(root, 'scripts', 'mock-explorer-server.mjs');
@@ -365,7 +366,7 @@ async function scenarioBudgetDoesNotMarkFixed(happyRun) {
 
 async function scenarioCli(first) {
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', String(version.stdout).trim() === '0.24.0', String(version.stdout).trim());
+  record('CLI 版本', String(version.stdout).trim() === PACKAGE_VERSION, String(version.stdout).trim());
   const proc = runCli(['bugs', '--config', configPath], 60000);
   const text = `${proc.stdout ?? ''}\n${proc.stderr ?? ''}`;
   record('CLI bugs 退出码', proc.status === 0, String(proc.status));

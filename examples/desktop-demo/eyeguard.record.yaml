@@ -16,7 +16,7 @@ diff:
   ignore_regions: []
 
 desktop:
-  window_title: EyeGuard Desktop Demo
+  window_title: 火眼桌面验收演示
   process_name: powershell
   logs: [demo.log]
   timeout_ms: 10000
@@ -47,5 +47,5 @@ scenes:
         expr: "noCrash()"
         description: "进程存活且响应"
       - type: deterministic
-        expr: "logText.includes('saved') && !logHasError()"
+        expr: "logText.includes('已保存') && !logHasError()"
         description: "保存日志写入且无错误"

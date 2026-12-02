@@ -369,9 +369,9 @@ scenes:
         text: "无控制台 error"
       - type: deterministic
         text: "无资源 404"
-  - name: flicker-12hz
+  - name: flicker-6hz
     actions:
-      - goto: /?bug=flicker
+      - goto: /?bug=flicker&hz=6
       - wait_ms: 500
       - timeline: { duration_ms: 2500 }
       - screenshot: final
@@ -406,11 +406,11 @@ async function scenarioEndToEndAnchor() {
     return;
   }
   const result = JSON.parse(await readFile(path.join(tempDir, '.eyeguard', 'runs', created[0], 'result.json'), 'utf8'));
-  const flicker = (result.scenes ?? []).find((scene) => scene.name === 'flicker-12hz');
+  const flicker = (result.scenes ?? []).find((scene) => scene.name === 'flicker-6hz');
   const normal = (result.scenes ?? []).find((scene) => scene.name === 'normal');
   const flickerAnomalies = (flicker?.visualTimeline?.anomalies ?? []).filter((item) => item.kind === 'flicker');
   record('端到端闪烁检出', flickerAnomalies.length >= 1
-    && flickerAnomalies.every((item) => (item.frequencyHz ?? 0) >= 11 && (item.frequencyHz ?? 0) <= 13),
+    && flickerAnomalies.every((item) => (item.frequencyHz ?? 0) >= 5 && (item.frequencyHz ?? 0) <= 7),
   JSON.stringify(flickerAnomalies.map((item) => item.frequencyHz)));
   record('端到端正常页零误报', normal?.verdict === 'pass'
     && (normal?.visualTimeline?.anomalies ?? []).length === 0, String(normal?.verdict));

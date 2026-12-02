@@ -1,4 +1,5 @@
 import type { Page } from 'playwright';
+import { BLOCK_SAMPLER_SOURCE } from './block-sampler.js';
 
 export interface TimelineCaptureInput {
   page: Page;
@@ -26,6 +27,7 @@ function sleep(ms: number): Promise<void> {
 }
 
 async function installTimelineHook(page: Page): Promise<void> {
+  await page.evaluate(BLOCK_SAMPLER_SOURCE);
   await page.evaluate(() => {
     if (window.__eyeguardTimeline) return;
     const state: any = {
@@ -35,38 +37,17 @@ async function installTimelineHook(page: Page): Promise<void> {
       error: null,
       mode: 'raf',
       opts: null,
-      off: null,
-      octx: null,
+      sampler: null,
       originalRaf: null,
       queue: [],
     };
-
-    function sample(): number[] {
-      const canvas = document.querySelector(state.opts.selector) as HTMLCanvasElement | null;
-      if (!canvas || !canvas.width || !canvas.height) {
-        throw new Error(`未找到可见 canvas（selector=${state.opts.selector}）`);
-      }
-      const sx = Math.floor(canvas.width * state.opts.region.x);
-      const sy = Math.floor(canvas.height * state.opts.region.y);
-      const sw = Math.max(1, Math.floor(canvas.width * state.opts.region.w));
-      const sh = Math.max(1, Math.floor(canvas.height * state.opts.region.h));
-      state.octx.clearRect(0, 0, state.opts.cols, state.opts.rows);
-      state.octx.drawImage(canvas, sx, sy, sw, sh, 0, 0, state.opts.cols, state.opts.rows);
-      const img = state.octx.getImageData(0, 0, state.opts.cols, state.opts.rows);
-      const blocks: number[] = [];
-      for (let i = 0; i < img.data.length; i += 4) {
-        const y = (img.data[i] * 299 + img.data[i + 1] * 587 + img.data[i + 2] * 114) / 1000;
-        blocks.push(Math.round(y * 100) / 100);
-      }
-      return blocks;
-    }
 
     function rafLoop() {
       const startedAt = performance.now();
       function tick(t: number) {
         if (!state.running) return;
         try {
-          state.records.push({ t, blocks: sample() });
+          state.records.push({ t, blocks: state.sampler.sample() });
         } catch (error) {
           state.error = String(error);
           state.running = false;
@@ -97,10 +78,18 @@ async function installTimelineHook(page: Page): Promise<void> {
       state.records = [];
       state.error = null;
       state.finished = false;
-      state.off = document.createElement('canvas');
-      state.off.width = opts.cols;
-      state.off.height = opts.rows;
-      state.octx = state.off.getContext('2d', { willReadFrequently: true });
+      try {
+        state.sampler = window.__eyeguardBlockSampler({
+          cols: opts.cols,
+          rows: opts.rows,
+          region: opts.region,
+          selector: opts.selector,
+        });
+      } catch (error) {
+        state.error = String(error);
+        state.finished = true;
+        return;
+      }
       if (opts.mode === 'step') {
         state.originalRaf = window.requestAnimationFrame.bind(window);
         state.queue = [];
@@ -123,7 +112,7 @@ async function installTimelineHook(page: Page): Promise<void> {
             }
           }
           try {
-            state.records.push({ t: virtualTime, blocks: sample() });
+            state.records.push({ t: virtualTime, blocks: state.sampler.sample() });
           } catch (error) {
             state.error = String(error);
             break;

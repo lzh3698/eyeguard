@@ -111,7 +111,7 @@ function planDesktop(mode, prompt) {
   const clicked = (selector) => history.includes(`点击 ${selector}`);
   const finish = (stateLabel) => ({ action: { type: 'finish' }, state_label: stateLabel });
 
-  if (!windowTitle.includes('EyeGuard Desktop Explore Demo')) {
+  if (!windowTitle.includes('火眼桌面探索演示')) {
     return finish('未知窗口');
   }
 

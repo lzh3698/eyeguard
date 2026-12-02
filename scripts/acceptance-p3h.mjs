@@ -7,6 +7,7 @@ import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
+import { PACKAGE_VERSION } from './lib/package-version.mjs';
 const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const cli = path.join(root, 'dist', 'cli', 'index.js');
 const fixture = path.join(root, 'examples', 'joint-demo', 'eyeguard.yaml');
@@ -283,7 +284,7 @@ function countOf(text, token) {
 
 async function scenarioVersionAndMainRun() {
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', version.status === 0 && version.stdout.trim() === '0.24.0',
+  record('CLI 版本', version.status === 0 && version.stdout.trim() === PACKAGE_VERSION,
     version.stdout.trim());
 
   const run = await runJoint('联合主运行');

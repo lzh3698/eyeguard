@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
+import { PACKAGE_VERSION } from './lib/package-version.mjs';
 const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const cli = path.join(root, 'dist', 'cli', 'index.js');
 const mockServer = path.join(root, 'scripts', 'mock-explorer-server.mjs');
@@ -82,7 +83,7 @@ function exploreWindowCount() {
   const probe = spawnSync('powershell', [
     '-NoProfile',
     '-Command',
-    "$c=(Get-Process powershell -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -match 'EyeGuard Desktop Explore Demo' } | Measure-Object).Count; Write-Output $c",
+    "$c=(Get-Process powershell -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -match '火眼桌面探索演示' } | Measure-Object).Count; Write-Output $c",
   ], { encoding: 'utf8', timeout: 60000, windowsHide: true });
   return Number(String(probe.stdout ?? '').trim());
 }
@@ -90,7 +91,7 @@ function exploreWindowCount() {
 function buildConfig(options = {}) {
   const {
     project,
-    windowTitle = 'EyeGuard Desktop Explore Demo',
+    windowTitle = '火眼桌面探索演示',
     start = true,
     timeoutMs = 10000,
     recordVideo = false,
@@ -240,7 +241,7 @@ function recordBasics(label, run, expected) {
 
 async function scenarioRegistry(validConfig, badConfig) {
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', String(version.stdout).trim() === '0.24.0', String(version.stdout).trim());
+  record('CLI 版本', String(version.stdout).trim() === PACKAGE_VERSION, String(version.stdout).trim());
 
   const help = runCli(['explore', '--help'], 60000);
   const helpText = `${help.stdout ?? ''}\n${help.stderr ?? ''}`;
@@ -453,7 +454,7 @@ async function scenarioHappy(config) {
     && await fileSize(path.join(runDir, 'desktop-helper.ps1')) > 4000,
   `${await fileSize(path.join(runDir, 'desktop-helper.ps1'))} 字节`);
   const logText = await readFile(path.join(tempDir, 'explore-demo.log'), 'utf8').catch(() => '');
-  record('桌面应用日志写入', logText.includes('saved'), logText.trim().slice(-120));
+  record('桌面应用日志写入', logText.includes('已保存'), logText.trim().slice(-120));
 
   const md = await readFile(path.join(runDir, 'report.md'), 'utf8');
   record('桌面探索 Markdown', md.includes('## 自主探索')
@@ -476,7 +477,7 @@ async function scenarioError(config) {
   const logFinding = (explore?.findings ?? []).find((finding) => finding.type === 'log_error');
   record('日志错误发现', logFinding?.source === 'deterministic'
     && logFinding.severity === 'high'
-    && logFinding.description.includes('ERROR: save failed'), JSON.stringify(logFinding));
+    && logFinding.description.includes('错误：保存失败'), JSON.stringify(logFinding));
   record('日志错误步数', explore?.steps.length === 5
     && explore.steps[3].action === '点击 errorButton'
     && explore.steps[4].action === '结束探索',

@@ -3,6 +3,7 @@ import { access, cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { PACKAGE_VERSION } from './lib/package-version.mjs';
 const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const cli = path.join(root, 'dist', 'cli', 'index.js');
 const tempDir = path.join(root, '.tmp', 'acceptance-p3f');
@@ -156,7 +157,7 @@ diff:
   ignore_regions: []
 
 desktop:
-  window_title: EyeGuard Late Demo
+  window_title: 火眼晚启动演示
   process_name: powershell
   logs: [late.log]
   timeout_ms: ${timeout}
@@ -187,7 +188,7 @@ ${mode === 'window'
         expr: "noCrash()"
         description: "进程存活且响应"
       - type: deterministic
-        expr: "logText.includes('${mode === 'window' ? 'saved' : 'late-clicked'}')"
+        expr: "logText.includes('${mode === 'window' ? '已保存' : '晚加载控件点击'}')"
         description: "${mode === 'window' ? '保存日志写入' : '晚加载按钮点击生效'}"
 `;
 }
@@ -219,8 +220,8 @@ async function prepare() {
 
 async function scenarioDeclarations() {
   const version = runCli(['--version'], 30000);
-  record('CLI 版本为 0.24.0', version.status === 0
-    && String(version.stdout).trim() === '0.24.0', String(version.stdout).trim());
+  record('CLI 版本与 package.json 一致', version.status === 0
+    && String(version.stdout).trim() === PACKAGE_VERSION, String(version.stdout).trim());
 
   const adapters = runCli(['adapters'], 60000);
   const text = `${adapters.stdout ?? ''}\n${adapters.stderr ?? ''}`;
@@ -238,7 +239,7 @@ async function scenarioDeclarations() {
   const base = `project: p3f-invalid
 type: desktop
 desktop:
-  window_title: EyeGuard Late Demo
+  window_title: 火眼晚启动演示
 DESKTOP_EXTRA
 scenes:
   - name: sample
@@ -317,7 +318,7 @@ async function scenarioLateWindow(config) {
   if (await exists(evidence)) {
     const data = await readJson(evidence);
     record('桌面证据升级到 desktop/2', data.schema_version === 'eyeguard.desktop/2'
-      && data.window?.title === 'EyeGuard Late Demo'
+      && data.window?.title === '火眼晚启动演示'
       && Array.isArray(data.attempts)
       && data.attempts.length >= attempts.length, data.schema_version);
   } else {
@@ -340,7 +341,7 @@ async function scenarioLateWindow(config) {
   record('晚启动窗口截图证据', (scene?.screenshots ?? []).length >= 3
     && await fileSize(path.join(runDir, 'scenes', '晚启动窗口', 'saved.png')) > 3000,
   `${(scene?.screenshots ?? []).length} 张`);
-  record('晚启动窗口日志证据', String(scene?.desktop?.logs?.[0]?.text ?? '').includes('saved'));
+  record('晚启动窗口日志证据', String(scene?.desktop?.logs?.[0]?.text ?? '').includes('已保存'));
   return run;
 }
 
@@ -374,7 +375,7 @@ async function scenarioLateControl(config) {
     (attempt) => `${attempt.action}#${attempt.attempt}:${attempt.ok ? 'ok' : attempt.code}`,
   )));
   record('点击从未触发外层重试', attempts.every((attempt) => attempt.action !== 'click' || attempt.attempt === 1));
-  record('晚加载控件日志证据', String(scene?.desktop?.logs?.[0]?.text ?? '').includes('late-clicked'));
+  record('晚加载控件日志证据', String(scene?.desktop?.logs?.[0]?.text ?? '').includes('晚加载控件点击'));
 }
 
 async function scenarioNoRetry(config) {

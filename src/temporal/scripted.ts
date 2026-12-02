@@ -7,6 +7,7 @@ import type {
   TemporalAnomaly,
 } from '../types.js';
 import { truncate } from '../util.js';
+import { BLOCK_SAMPLER_SOURCE } from './block-sampler.js';
 import { readProbePath } from '../probe/series.js';
 import type { TimelineRecord } from './timeline.js';
 
@@ -24,34 +25,13 @@ const SCRIPTED_INIT_SOURCE = `(() => {
       if (index >= 0) queue.splice(index, 1);
     }
   };
-  const state = { opts: null, records: [], frame: 0 };
-  const sampleBlocks = (canvas, opts) => {
-    if (!canvas || !canvas.width || !canvas.height) {
-      throw new Error('未找到可见 canvas（selector=' + opts.selector + '）');
-    }
-    const off = document.createElement('canvas');
-    off.width = opts.cols;
-    off.height = opts.rows;
-    const octx = off.getContext('2d', { willReadFrequently: true });
-    if (!octx) throw new Error('无法创建采样画布');
-    const sx = Math.floor(canvas.width * opts.region.x);
-    const sy = Math.floor(canvas.height * opts.region.y);
-    const sw = Math.max(1, Math.floor(canvas.width * opts.region.w));
-    const sh = Math.max(1, Math.floor(canvas.height * opts.region.h));
-    octx.drawImage(canvas, sx, sy, sw, sh, 0, 0, opts.cols, opts.rows);
-    const img = octx.getImageData(0, 0, opts.cols, opts.rows);
-    const blocks = [];
-    for (let i = 0; i < img.data.length; i += 4) {
-      const y = (img.data[i] * 299 + img.data[i + 1] * 587 + img.data[i + 2] * 114) / 1000;
-      blocks.push(Math.round(y * 100) / 100);
-    }
-    return blocks;
-  };
+  const state = { opts: null, records: [], frame: 0, sampler: null };
   window.__eyeguardScriptedEnv = {
     start(opts) {
       state.opts = opts;
       state.records = [];
       state.frame = 0;
+      state.sampler = window.__eyeguardBlockSampler(opts);
     },
     advance(until) {
       const o = state.opts;
@@ -64,8 +44,7 @@ const SCRIPTED_INIT_SOURCE = `(() => {
         for (const entry of pending) {
           try { entry.cb(virtualTime); } catch {}
         }
-        const canvas = document.querySelector(o.selector);
-        state.records.push({ t: virtualTime, blocks: sampleBlocks(canvas, o) });
+        state.records.push({ t: virtualTime, blocks: state.sampler.sample() });
         state.frame += 1;
       }
       return state.frame;
@@ -110,7 +89,7 @@ export async function captureScriptedCheck(input: ScriptedCaptureInput): Promise
   await session.send('Page.enable');
   const added = await session.send(
     'Page.addScriptToEvaluateOnNewDocument',
-    { source: SCRIPTED_INIT_SOURCE },
+    { source: `${BLOCK_SAMPLER_SOURCE}\n${SCRIPTED_INIT_SOURCE}` },
   );
   const probes: ScriptedProbeReading[] = [];
   try {

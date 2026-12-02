@@ -4,6 +4,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { PACKAGE_VERSION } from './lib/package-version.mjs';
 const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const cli = path.join(root, 'dist', 'cli', 'index.js');
 const tempDir = path.join(root, '.tmp', 'acceptance-p3a');
@@ -282,7 +283,7 @@ scenes:
 
 async function scenarioRegistry() {
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', String(version.stdout).trim() === '0.24.0', String(version.stdout).trim());
+  record('CLI 版本', String(version.stdout).trim() === PACKAGE_VERSION, String(version.stdout).trim());
   const adapters = runCli(['adapters'], 60000);
   const text = `${adapters.stdout ?? ''}\n${adapters.stderr ?? ''}`;
   record('adapters 命令退出码', adapters.status === 0, String(adapters.status));

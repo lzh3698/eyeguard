@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
+import { PACKAGE_VERSION } from './lib/package-version.mjs';
 const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const cli = path.join(root, 'dist', 'cli', 'index.js');
 const tempDir = path.join(root, '.tmp', 'acceptance-p3e');
@@ -222,7 +223,7 @@ async function callJson(client, name, args = {}) {
 
 async function scenarioCli() {
   const version = runCli(['--version']);
-  record('CLI 版本为 0.24.0', version.status === 0 && String(version.stdout).trim() === '0.24.0',
+  record('CLI 版本与 package.json 一致', version.status === 0 && String(version.stdout).trim() === PACKAGE_VERSION,
     tail(version.stdout + version.stderr, 200));
 
   const help = runCli(['trend', '--help']);

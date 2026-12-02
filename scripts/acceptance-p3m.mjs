@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 import { stringify } from 'yaml';
+import { PACKAGE_VERSION } from './lib/package-version.mjs';
 
 const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const cli = path.join(root, 'dist', 'cli', 'index.js');
@@ -15,7 +16,6 @@ const externalPort = 5234;
 const coldPort = 5235;
 const externalBase = `http://127.0.0.1:${externalPort}`;
 const coldBase = `http://127.0.0.1:${coldPort}`;
-const packageJson = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
 const { runSoak, soakExitCode, parseSoakDuration, parseSoakInterval, parseSoakRunCount, loadSoakReport } =
   await import(pathToFileURL(path.join(root, 'dist', 'soak', 'run.js')).href);
 const { renderSoakHtml } = await import(pathToFileURL(path.join(root, 'dist', 'soak', 'report.js')).href);
@@ -251,8 +251,7 @@ async function scenarioCliAndValidation() {
     const reportHelp = await runCli(['soak-report', '--help'], 30000);
     const init = await runCli(['init', '--dir', path.join(tempDir, 'init')], 30000);
     assert.equal(version.status, 0);
-    assert.equal(version.stdout.trim(), packageJson.version);
-    assert.equal(packageJson.version, '0.24.0');
+    assert.equal(version.stdout.trim(), PACKAGE_VERSION);
     assert.match(help.output, /--runs/);
     assert.match(help.output, /--duration/);
     assert.match(help.output, /--stop-on/);

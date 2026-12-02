@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
+import { PACKAGE_VERSION } from './lib/package-version.mjs';
+import { EXPECTED_MCP_TOOLS } from './lib/mcp-tools.mjs';
 const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const cli = path.join(root, 'dist', 'cli', 'index.js');
 const tempDir = path.join(root, '.tmp', 'acceptance-adapters');
@@ -139,7 +141,7 @@ function recordBasics(label, run, expected) {
 
 async function scenarioRegistry() {
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', String(version.stdout).trim() === '0.24.0', String(version.stdout).trim());
+  record('CLI 版本', String(version.stdout).trim() === PACKAGE_VERSION, String(version.stdout).trim());
   const adapters = runCli(['adapters'], 60000);
   const text = `${adapters.stdout ?? ''}\n${adapters.stderr ?? ''}`;
   record('adapters 命令退出码', adapters.status === 0, String(adapters.status));
@@ -663,7 +665,7 @@ async function scenarioMcp() {
     ]);
     const tools = await client.listTools();
     const names = tools.tools.map((tool) => tool.name).sort();
-    record('MCP 工具清单', names.join(',') === 'approve_baseline,approve_perf_baseline,baseline_impact,get_report,get_strategy,get_trend,list_adapters,list_baselines,list_bug_history,list_causal_hypotheses,list_projects,run_check,run_explore,run_security_review',
+    record('MCP 工具清单', names.join(',') === EXPECTED_MCP_TOOLS.join(','),
       names.join(','));
 
     const adaptersResponse = await client.callTool({ name: 'list_adapters', arguments: {} });

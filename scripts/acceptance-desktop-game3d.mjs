@@ -4,6 +4,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { PACKAGE_VERSION } from './lib/package-version.mjs';
 const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const cli = path.join(root, 'dist', 'cli', 'index.js');
 const tempDir = path.join(root, '.tmp', 'acceptance-desktop-game3d');
@@ -178,7 +179,7 @@ async function prepare() {
 
 async function scenarioRegistry() {
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', String(version.stdout).trim() === '0.24.0', String(version.stdout).trim());
+  record('CLI 版本', String(version.stdout).trim() === PACKAGE_VERSION, String(version.stdout).trim());
   const adapters = runCli(['adapters'], 60000);
   const text = `${adapters.stdout ?? ''}\n${adapters.stderr ?? ''}`;
   record('adapters 命令退出码', adapters.status === 0, String(adapters.status));
@@ -341,7 +342,7 @@ async function scenarioDesktopPass(config) {
     && (scene?.actions ?? []).some((action) => action.action.startsWith('click 控件 saveButton'))
     && scene.actions.every((action) => action.ok),
   (scene?.actions ?? []).map((action) => action.action).join(' | '));
-  record('桌面窗口与进程', scene?.desktop?.window?.title === 'EyeGuard Desktop Demo'
+  record('桌面窗口与进程', scene?.desktop?.window?.title === '火眼桌面验收演示'
     && scene.desktop.window.bounds.width >= 500
     && scene.desktop.window.bounds.height >= 300
     && scene.desktop.process?.responding === true
@@ -353,7 +354,7 @@ async function scenarioDesktopPass(config) {
     && scene.desktop.controls.some((control) => control.name === 'saveButton' && control.type === 'Button'),
   `${(scene?.desktop?.controls ?? []).length} 个控件`);
   record('桌面日志采集', (scene?.desktop?.logs ?? []).length === 1
-    && String(scene.desktop.logs[0].text).includes('saved'),
+    && String(scene.desktop.logs[0].text).includes('已保存'),
   JSON.stringify(scene?.desktop?.logs?.map((log) => log.text?.trim())));
   record('桌面截图产物', (scene?.screenshots ?? []).length >= 3
     && await fileSize(path.join(runDir, 'scenes', '保存流程', 'current.png')) > 5000
@@ -365,7 +366,7 @@ async function scenarioDesktopPass(config) {
   if (await exists(evidence)) {
     const data = await readJson(evidence);
     record('桌面证据结构', data.schema_version === 'eyeguard.desktop/2'
-      && data.window?.title === 'EyeGuard Desktop Demo'
+      && data.window?.title === '火眼桌面验收演示'
       && Array.isArray(data.controls) && data.controls.length >= 5
       && Array.isArray(data.logs) && data.logs.length === 1, data.schema_version);
   }
@@ -376,10 +377,10 @@ async function scenarioDesktopPass(config) {
   record('桌面 Markdown 报告', md.includes('适配器：桌面应用适配器（desktop）· 判定可靠性：中高')
     && md.includes('### 桌面窗口与控件树')
     && md.includes('nameBox')
-    && md.includes('saved'));
+    && md.includes('保存日志写入且无错误'));
   const html = await readFile(path.join(runDir, 'report.html'), 'utf8');
   record('桌面 HTML 报告', html.includes('桌面应用适配器')
-    && html.includes('EyeGuard Desktop Demo')
+    && html.includes('火眼桌面验收演示')
     && html.includes('控件名称')
     && html.includes('nameBox'));
   record('桌面控制台摘要', output.includes('适配器：桌面应用适配器（desktop）')

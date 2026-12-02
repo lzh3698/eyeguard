@@ -16,7 +16,7 @@ diff:
   ignore_regions: []
 
 desktop:
-  window_title: EyeGuard Late Demo
+  window_title: 火眼晚启动演示
   process_name: powershell
   logs: [late.log]
   timeout_ms: 1500
@@ -43,7 +43,7 @@ scenes:
         expr: "controlExists('saveButton') && control('saveButton').enabled"
         description: "重试后保存按钮可用"
       - type: deterministic
-        expr: "logText.includes('saved') && !logHasError()"
+        expr: "logText.includes('已保存') && !logHasError()"
         description: "重试后保存日志写入"
       - type: deterministic
         expr: "noCrash()"

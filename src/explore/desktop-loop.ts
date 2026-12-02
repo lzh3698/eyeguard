@@ -46,7 +46,7 @@ export interface RunDesktopExplorerOptions {
   onProgress?: (message: string) => void;
 }
 
-const LOG_ERROR_PATTERN = /(error|exception|fatal|panic|崩溃|异常)/i;
+const LOG_ERROR_PATTERN = /(error|exception|fatal|panic|崩溃|异常|错误|失败)/i;
 
 const INTERACTIVE_TYPES = new Set([
   'button',

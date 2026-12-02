@@ -33,8 +33,7 @@ import {
 } from '../strategy/strategy.js';
 import type { Config, ExplorerBudgetConfig, RunResult, SecurityRunResult } from '../types.js';
 import { createRunDirectory, fileExists, resolveProjectPath, truncate } from '../util.js';
-
-const VERSION = '0.24.0';
+import { VERSION } from '../version.js';
 
 function toolText(payload: unknown): { content: Array<{ type: 'text'; text: string }> } {
   return { content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }] };

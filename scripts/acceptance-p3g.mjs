@@ -8,6 +8,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { recordStrategyProfile } from '../dist/strategy/strategy.js';
 
+import { PACKAGE_VERSION } from './lib/package-version.mjs';
 const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const cli = path.join(root, 'dist', 'cli', 'index.js');
 const siteServer = path.join(root, 'examples', 'explorer-site', 'server.mjs');
@@ -271,7 +272,7 @@ function assertNoRaw(label, text) {
 
 async function scenarioVersionAndSource() {
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', version.status === 0 && version.stdout.trim() === '0.24.0', version.stdout.trim());
+  record('CLI 版本', version.status === 0 && version.stdout.trim() === PACKAGE_VERSION, version.stdout.trim());
 
   const run = await runExplore('源项目', 'p3g-source', configs.source, 'form');
   if (!run?.result) return null;

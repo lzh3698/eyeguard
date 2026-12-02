@@ -46,8 +46,7 @@ import {
 } from '../strategy/strategy.js';
 import type { AdapterDiffReport, ExplorerBudgetConfig, GateProfile, RunResult, StrategyMigration } from '../types.js';
 import { createRunDirectory, ensureDir, fileExists, readJson } from '../util.js';
-
-const VERSION = '0.24.0';
+import { VERSION } from '../version.js';
 
 async function guard(action: () => Promise<void>): Promise<void> {
   try {

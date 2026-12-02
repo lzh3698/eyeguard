@@ -17,7 +17,7 @@ diff:
   ignore_regions: []
 
 desktop:
-  window_title: EyeGuard Desktop Explore Demo
+  window_title: 火眼桌面探索演示
   process_name: powershell
   logs: [explore-demo.log]
   timeout_ms: 10000

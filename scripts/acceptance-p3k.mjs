@@ -11,6 +11,7 @@ import { createPhaserProbe } from '../bridges/phaser/eyeguard-probe.js';
 import { createPixiProbe } from '../bridges/pixi/eyeguard-probe.js';
 import { createCocosProbe } from '../bridges/cocos/eyeguard-probe.js';
 
+import { EXPECTED_MCP_TOOLS } from './lib/mcp-tools.mjs';
 const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const cli = path.join(root, 'dist', 'cli', 'index.js');
 const mockServer = path.join(root, 'scripts', 'mock-engine-server.mjs');
@@ -757,7 +758,7 @@ async function scenarioMcp() {
     ]);
     const tools = await client.listTools();
     const names = tools.tools.map((tool) => tool.name).sort();
-    record('MCP 工具清单包含安全审查', names.join(',') === 'approve_baseline,approve_perf_baseline,baseline_impact,get_report,get_strategy,get_trend,list_adapters,list_baselines,list_bug_history,list_causal_hypotheses,list_projects,run_check,run_explore,run_security_review',
+    record('MCP 工具清单包含安全审查', names.join(',') === EXPECTED_MCP_TOOLS.join(','),
       names.join(','));
 
     const adaptersResponse = await client.callTool({ name: 'list_adapters', arguments: {} });

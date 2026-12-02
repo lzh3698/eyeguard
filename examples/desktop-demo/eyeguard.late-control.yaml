@@ -17,7 +17,7 @@ diff:
   ignore_regions: []
 
 desktop:
-  window_title: EyeGuard Late Demo
+  window_title: 火眼晚启动演示
   process_name: powershell
   logs: [late.log]
   timeout_ms: 8000
@@ -41,7 +41,7 @@ scenes:
         expr: "controlExists('lateButton') && control('lateButton').enabled"
         description: "晚加载按钮最终可见"
       - type: deterministic
-        expr: "logText.includes('late-clicked')"
+        expr: "logText.includes('晚加载控件点击')"
         description: "晚加载按钮点击生效"
       - type: deterministic
         expr: "noCrash()"

@@ -4,6 +4,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { PACKAGE_VERSION } from './lib/package-version.mjs';
 const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const cli = path.join(root, 'dist', 'cli', 'index.js');
 const mockServer = path.join(root, 'scripts', 'mock-explorer-server.mjs');
@@ -212,7 +213,7 @@ ${options.ffmpegPath ? `  ffmpeg_path: "${options.ffmpegPath.replace(/\\/g, '/')
         expr: "noCrash()"
         description: "进程存活且响应"
       - type: deterministic
-        expr: "logText.includes('saved') && !logHasError()"
+        expr: "logText.includes('已保存') && !logHasError()"
         description: "保存日志写入且无错误"
 `;
   return `project: ${project}
@@ -228,7 +229,7 @@ diff:
   pixelmatch_threshold: 0.1
   ignore_regions: []
 desktop:
-  window_title: EyeGuard Desktop Demo
+  window_title: 火眼桌面验收演示
   process_name: powershell
   logs: [demo.log]
   timeout_ms: 10000
@@ -258,7 +259,7 @@ diff:
   pixelmatch_threshold: 0.1
   ignore_regions: []
 desktop:
-  window_title: EyeGuard Desktop Explore Demo
+  window_title: 火眼桌面探索演示
   process_name: powershell
   logs: [explore-demo.log]
   timeout_ms: 10000
@@ -290,7 +291,7 @@ explorer:
 
 async function scenarioRegistry(scenePath, explorerPath) {
   const version = runCli(['--version'], 30000);
-  record('CLI 版本', String(version.stdout).trim() === '0.24.0', String(version.stdout).trim());
+  record('CLI 版本', String(version.stdout).trim() === PACKAGE_VERSION, String(version.stdout).trim());
 
   const adapters = runCli(['adapters'], 60000);
   const text = `${adapters.stdout ?? ''}\n${adapters.stderr ?? ''}`;
@@ -478,9 +479,9 @@ async function scenarioExplorerRecording(configPath) {
 async function scenarioCleanup() {
   record('mock 决策服务已停止', (await isPortOpen(mockPort)) === false);
   record('桌面录屏进程已退出', recorderProcessCount() === 0, String(recorderProcessCount()));
-  record('桌面演示窗口已关闭', windowCount('EyeGuard Desktop Demo') === 0
-    && windowCount('EyeGuard Desktop Explore Demo') === 0,
-  `${windowCount('EyeGuard Desktop Demo')}/${windowCount('EyeGuard Desktop Explore Demo')}`);
+  record('桌面演示窗口已关闭', windowCount('火眼桌面验收演示') === 0
+    && windowCount('火眼桌面探索演示') === 0,
+  `${windowCount('火眼桌面验收演示')}/${windowCount('火眼桌面探索演示')}`);
 }
 
 async function main() {

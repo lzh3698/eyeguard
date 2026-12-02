@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
+import { PACKAGE_VERSION } from './lib/package-version.mjs';
 const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const cli = path.join(root, 'dist', 'cli', 'index.js');
 const mockScript = path.join(root, 'scripts', 'mock-vlm-server.mjs');
@@ -694,7 +695,7 @@ async function main() {
 
   try {
     const version = runCli(['--version'], 30000);
-    record('CLI 版本', String(version.stdout).trim() === '0.24.0', String(version.stdout).trim());
+    record('CLI 版本', String(version.stdout).trim() === PACKAGE_VERSION, String(version.stdout).trim());
 
     const success = await scenarioSuccess();
     await scenarioInvalid();

@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { stringify } from 'yaml';
+import { EXPECTED_MCP_TOOLS } from './lib/mcp-tools.mjs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { createCliHelpers, executeCliCommand, hashWatchFiles } from '../dist/adapters/cli.js';
@@ -2197,7 +2198,7 @@ try {
       await client.connect(transport);
       const tools = await client.listTools();
       const names = tools.tools.map((tool) => tool.name).sort();
-      equal(names.join(','), 'approve_baseline,approve_perf_baseline,baseline_impact,get_report,get_strategy,get_trend,list_adapters,list_baselines,list_bug_history,list_causal_hypotheses,list_projects,run_check,run_explore,run_security_review');
+      equal(names.join(','), EXPECTED_MCP_TOOLS.join(','));
       const response = await client.callTool({ name: 'run_security_review', arguments: {} }, undefined, { timeout: 120000 });
       const payload = JSON.parse(response.content?.[0]?.text ?? '{}');
       equal(payload.status, 'checked');

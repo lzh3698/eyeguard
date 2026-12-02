@@ -5,6 +5,7 @@ import type {
   TemporalAnomaly,
 } from '../types.js';
 import { truncate } from '../util.js';
+import { BLOCK_SAMPLER_SOURCE } from './block-sampler.js';
 import type { TimelineRecord } from './timeline.js';
 
 const REPLAY_INIT_SOURCE = `(() => {
@@ -84,7 +85,7 @@ export async function captureReplayRuns(input: ReplayCaptureInput): Promise<Repl
   await session.send('Page.enable');
   const added = await session.send(
     'Page.addScriptToEvaluateOnNewDocument',
-    { source: REPLAY_INIT_SOURCE },
+    { source: `${BLOCK_SAMPLER_SOURCE}\n${REPLAY_INIT_SOURCE}` },
   );
   const runs: ReplayRunOutput[] = [];
   try {
@@ -96,37 +97,10 @@ export async function captureReplayRuns(input: ReplayCaptureInput): Promise<Repl
           (opts) => {
             const env = (window as unknown as { __eyeguardReplayEnv?: ReplayEnv }).__eyeguardReplayEnv;
             if (!env) throw new Error('重放环境未安装（页面可能未加载）');
-            const canvas = document.querySelector(opts.selector) as HTMLCanvasElement | null;
-            if (!canvas || !canvas.width || !canvas.height) {
-              env.resume();
-              throw new Error(`未找到可见 canvas（selector=${opts.selector}）`);
-            }
-            const off = document.createElement('canvas');
-            off.width = opts.cols;
-            off.height = opts.rows;
-            const octx = off.getContext('2d', { willReadFrequently: true });
-            if (!octx) {
-              env.resume();
-              throw new Error('无法创建采样画布');
-            }
-            const sx = Math.floor(canvas.width * opts.region.x);
-            const sy = Math.floor(canvas.height * opts.region.y);
-            const sw = Math.max(1, Math.floor(canvas.width * opts.region.w));
-            const sh = Math.max(1, Math.floor(canvas.height * opts.region.h));
-            const sample = (): number[] => {
-              octx.clearRect(0, 0, opts.cols, opts.rows);
-              octx.drawImage(canvas, sx, sy, sw, sh, 0, 0, opts.cols, opts.rows);
-              const img = octx.getImageData(0, 0, opts.cols, opts.rows);
-              const blocks: number[] = [];
-              for (let i = 0; i < img.data.length; i += 4) {
-                const y = (img.data[i]! * 299 + img.data[i + 1]! * 587 + img.data[i + 2]! * 114) / 1000;
-                blocks.push(Math.round(y * 100) / 100);
-              }
-              return blocks;
-            };
             const dt = 1000 / opts.fps;
             const records: Array<{ t: number; blocks: number[] }> = [];
             try {
+              const sampler = window.__eyeguardBlockSampler(opts);
               for (let frame = 0; frame < opts.frames; frame += 1) {
                 const pending = env.queue.splice(0);
                 const virtualTime = frame * dt;
@@ -137,7 +111,7 @@ export async function captureReplayRuns(input: ReplayCaptureInput): Promise<Repl
                     // 页面渲染回调异常不终止重放采样
                   }
                 }
-                records.push({ t: virtualTime, blocks: sample() });
+                records.push({ t: virtualTime, blocks: sampler.sample() });
               }
             } finally {
               env.resume();

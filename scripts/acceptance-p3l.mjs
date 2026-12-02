@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 import { stringify } from 'yaml';
+import { EXPECTED_MCP_TOOLS } from './lib/mcp-tools.mjs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
@@ -1042,7 +1043,7 @@ async function scenarioMcp(apiRuns) {
     await withTimeout(client.connect(transport), 30000, 'MCP 连接');
     const tools = await client.listTools();
     record('MCP 工具清单未扩张', tools.tools.map((tool) => tool.name).sort().join(',') ===
-      'approve_baseline,approve_perf_baseline,baseline_impact,get_report,get_strategy,get_trend,list_adapters,list_baselines,list_bug_history,list_causal_hypotheses,list_projects,run_check,run_explore,run_security_review',
+      EXPECTED_MCP_TOOLS.join(','),
     tools.tools.map((tool) => tool.name).sort().join(','));
 
     const response = await client.callTool({ name: 'get_report', arguments: { run_id: apiRuns.second.runId } });
