@@ -8,6 +8,9 @@
   const DRIFT_FIRST_MS = 1200;
   const DRIFT_STEP_MS = 800;
   const DRIFT_STEP_LIFT = 40;
+  const DRIFT_LOCAL_FIRST_MS = 500;
+  const DRIFT_LOCAL_RATE = 40;
+  const DRIFT_LOCAL_MAX = 96;
   const MOVER_WIDTH = 192;
   const MOVER_STEP = 64;
   const SCRIPT_SHADOW_FROM = 60;
@@ -24,6 +27,8 @@
     hud.textContent = '注入缺陷：渲染顺序竞争（每帧未播种随机亮度）';
   } else if (bug === 'drift') {
     hud.textContent = '合法动态：全局曝光分档过渡（场景过渡，不应告警）';
+  } else if (bug === 'drift_local') {
+    hud.textContent = '注入缺陷：台灯区域缓慢变亮（局部漂移，约 40/秒）';
   } else if (bug === 'mover') {
     hud.textContent = '合法动态：高亮方块水平快速扫过（运动，不应告警）';
   } else if (bug === 'script') {
@@ -135,6 +140,13 @@
       if (lift > 0) {
         ctx.fillStyle = `rgba(255,255,255,${Math.min(1, lift / 255)})`;
         ctx.fillRect(0, 0, W, H);
+      }
+    }
+    if (bug === 'drift_local') {
+      const lift = Math.min(DRIFT_LOCAL_MAX, Math.max(0, ((timestamp - DRIFT_LOCAL_FIRST_MS) / 1000) * DRIFT_LOCAL_RATE));
+      if (lift > 0) {
+        ctx.fillStyle = `rgba(255,255,255,${Math.min(1, lift / 255)})`;
+        ctx.fillRect(386, 202, 60, 62);
       }
     }
     if (bug === 'mover') drawMover();

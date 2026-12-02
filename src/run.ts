@@ -359,6 +359,9 @@ async function runScene(
               flickerMinCycles: timelineCfg.flickerMinCycles,
               jitterStd: timelineCfg.jitterStd,
               motionFilter: timelineCfg.motionFilter,
+              driftMinDelta: timelineCfg.driftMinDelta,
+              driftMinRsquared: timelineCfg.driftMinRsquared,
+              driftScope: timelineCfg.driftScope,
             });
         timelineRuns.push({
           mode,
@@ -776,7 +779,7 @@ async function runScene(
     );
     const suppressed = timelineRuns.reduce((sum, item) => sum + (item.suppressed ?? 0), 0);
     const summary = `${timelineRuns.length} 段时序采样共 ${frames} 帧（${dominant.mode} ${dominant.fps}fps）；${
-      anomalies.length === 0 ? '未发现闪烁/抖动/卡顿' : `发现 ${anomalies.length} 个时序异常（${kinds}）`
+      anomalies.length === 0 ? '未发现闪烁/抖动/卡顿/漂移' : `发现 ${anomalies.length} 个时序异常（${kinds}）`
     }${high > 0 ? `，其中高严重度 ${high} 个` : ''}${suppressed > 0 ? `；已过滤 ${suppressed} 项低频/运动候选` : ''}${
       errors.length > 0 ? `；${errors.length} 段采样失败` : ''}`;
     visualTimeline = {
@@ -806,6 +809,9 @@ async function runScene(
         flicker_min_cycles: config.temporal.timeline.flickerMinCycles,
         jitter_std: config.temporal.timeline.jitterStd,
         motion_filter: config.temporal.timeline.motionFilter,
+        drift_min_delta: config.temporal.timeline.driftMinDelta,
+        drift_min_r2: config.temporal.timeline.driftMinRsquared,
+        drift_scope: config.temporal.timeline.driftScope,
       },
       status: visualTimeline.status,
       summary,

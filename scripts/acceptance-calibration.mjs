@@ -3,7 +3,7 @@ import { access, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promise
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { detectTimeline } from '../dist/temporal/flicker.js';
+import { detectTimeline, detectTimelineDetailed } from '../dist/temporal/flicker.js';
 
 const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const cli = path.join(root, 'dist', 'cli', 'index.js');
@@ -18,6 +18,9 @@ const THRESHOLDS = {
   flickerMinAmplitude: 4,
   flickerMinCycles: 2,
   jitterStd: 4,
+  driftMinDelta: 10,
+  driftMinRsquared: 0.6,
+  driftScope: 'local',
 };
 
 const checks = [];
@@ -106,6 +109,8 @@ function buildRecords({ seed, fps, durationMs, noiseSigma, waveform, normal }) {
           value += (waveform.amplitudeP2P / 2) * Math.sin((2 * Math.PI * waveform.freqHz * t) / 1000 + waveform.phase);
         } else if (waveform.type === 'pulse' && frame === waveform.atFrame) {
           value += waveform.amplitudeP2P;
+        } else if (waveform.type === 'drift') {
+          value += waveform.ratePerSec * (t / 1000);
         }
       }
       value += gaussian(rng) * noiseSigma;
@@ -131,7 +136,7 @@ function buildStutterRecords({ seed, fps, durationMs, ratio, gapMs }) {
   return records;
 }
 
-function runDetector(records, fps) {
+function runDetector(records, fps, overrides = {}) {
   return detectTimeline({
     records,
     cols: COLS,
@@ -139,7 +144,26 @@ function runDetector(records, fps) {
     mode: 'raf',
     expectedFps: fps,
     ...THRESHOLDS,
+    ...overrides,
   });
+}
+
+function runDetectorDetailed(records, fps, overrides = {}) {
+  return detectTimelineDetailed({
+    records,
+    cols: COLS,
+    rows: ROWS,
+    mode: 'raf',
+    expectedFps: fps,
+    ...THRESHOLDS,
+    ...overrides,
+  });
+}
+
+function detectInjectedDrift(anomalies, injectedBlocks) {
+  return anomalies.some((item) => item.kind === 'drift'
+    && item.region
+    && injectedBlocks.has(item.region.row * COLS + item.region.col));
 }
 
 function detectInjected(anomalies, kind, injectedBlocks) {
@@ -248,7 +272,62 @@ function calibrationDataset() {
       falsePositive: anomalies.length > 0,
     });
   });
-  return { flickerCases, jitterCases, stutterCases, normalCases };
+
+  const driftPatterns = {
+    single: patterns.single,
+    block2x2: patterns.block2x2,
+    row: patterns.row,
+    all: new Set(Array.from({ length: COLS * ROWS }, (_, index) => index)),
+  };
+  const driftLocalCases = [];
+  const driftReferenceCases = [];
+  const driftGlobalCases = [];
+  let driftSeed = 5000;
+  const buildDrift = (blocks, ratePerSec, noiseSigma) => buildRecords({
+    seed: driftSeed,
+    fps: 60,
+    durationMs: 2000,
+    noiseSigma,
+    waveform: { type: 'drift', blocks, ratePerSec },
+  });
+  for (const patternName of ['single', 'block2x2', 'row']) {
+    for (const ratePerSec of [12, 20, 40]) {
+      for (const noiseSigma of [0, 2]) {
+        driftSeed += 17;
+        const blocks = driftPatterns[patternName];
+        const anomalies = runDetector(buildDrift(blocks, ratePerSec, noiseSigma), 60);
+        driftLocalCases.push({
+          pattern: patternName,
+          ratePerSec,
+          noiseSigma,
+          detected: detectInjectedDrift(anomalies, blocks),
+        });
+      }
+    }
+  }
+  for (const noiseSigma of [0, 2]) {
+    driftSeed += 17;
+    const blocks = driftPatterns.single;
+    const anomalies = runDetector(buildDrift(blocks, 8, noiseSigma), 60);
+    driftReferenceCases.push({ ratePerSec: 8, noiseSigma, detected: detectInjectedDrift(anomalies, blocks) });
+  }
+  for (const ratePerSec of [12, 20, 40]) {
+    for (const noiseSigma of [0, 2]) {
+      driftSeed += 17;
+      const blocks = driftPatterns.all;
+      const records = buildDrift(blocks, ratePerSec, noiseSigma);
+      const defaultRun = runDetectorDetailed(records, 60);
+      const scopeAllRun = runDetector(records, 60, { driftScope: 'all' });
+      driftGlobalCases.push({
+        ratePerSec,
+        noiseSigma,
+        defaultSuppressed: defaultRun.anomalies.filter((item) => item.kind === 'drift').length === 0
+          && defaultRun.suppressed >= 1,
+        scopeAllDetected: detectInjectedDrift(scopeAllRun, blocks),
+      });
+    }
+  }
+  return { flickerCases, jitterCases, stutterCases, normalCases, driftLocalCases, driftReferenceCases, driftGlobalCases };
 }
 
 function rate(list, field = 'detected') {
@@ -262,7 +341,10 @@ function formatRate(list) {
 }
 
 async function scenarioCalibration() {
-  const { flickerCases, jitterCases, stutterCases, normalCases } = calibrationDataset();
+  const {
+    flickerCases, jitterCases, stutterCases, normalCases,
+    driftLocalCases, driftReferenceCases, driftGlobalCases,
+  } = calibrationDataset();
   const flickerClaim = flickerCases.filter((item) => item.amplitudeP2P >= 6 && item.noiseSigma <= 2);
   const jitterClaim = jitterCases.filter((item) => item.noiseSigma <= 1);
   const jitterHighAmpNoise = jitterCases.filter((item) => item.amplitudeP2P >= 15);
@@ -272,11 +354,15 @@ async function scenarioCalibration() {
     thresholds: THRESHOLDS,
     grid: { cols: COLS, rows: ROWS },
     totals: {
-      samples: flickerCases.length + jitterCases.length + stutterCases.length + normalCases.length,
+      samples: flickerCases.length + jitterCases.length + stutterCases.length + normalCases.length
+        + driftLocalCases.length + driftReferenceCases.length + driftGlobalCases.length,
       flickerCases: flickerCases.length,
       jitterCases: jitterCases.length,
       stutterCases: stutterCases.length,
       normalCases: normalCases.length,
+      driftLocalCases: driftLocalCases.length,
+      driftReferenceCases: driftReferenceCases.length,
+      driftGlobalCases: driftGlobalCases.length,
     },
     rates: {
       flickerAmpGe6: rate(flickerClaim),
@@ -285,19 +371,26 @@ async function scenarioCalibration() {
       jitter: rate(jitterClaim),
       stutter: rate(stutterCases),
       normalFalsePositive: rate(normalCases, 'falsePositive'),
+      driftLocal: rate(driftLocalCases),
+      driftGlobalDefaultSuppressed: rate(driftGlobalCases, 'defaultSuppressed'),
+      driftGlobalScopeAll: rate(driftGlobalCases, 'scopeAllDetected'),
     },
     flickerCases,
     jitterCases,
     stutterCases,
     normalCases,
+    driftLocalCases,
+    driftReferenceCases,
+    driftGlobalCases,
   };
   await mkdir(tempDir, { recursive: true });
   await writeFile(path.join(tempDir, 'calibration.json'), JSON.stringify(summary, null, 2), 'utf8');
 
   const artifact = JSON.parse(await readFile(path.join(tempDir, 'calibration.json'), 'utf8'));
   record('校准产物落盘', artifact.schema_version === 'eyguard.calibration/1', String(artifact.schema_version));
-  record('合成样本口径', artifact.totals.samples === 105 + 9 + 3 + 11,
-    `用例 ${artifact.totals.samples}（flicker ${artifact.totals.flickerCases} / jitter ${artifact.totals.jitterCases} / stutter ${artifact.totals.stutterCases} / 正常 ${artifact.totals.normalCases}）`);
+  record('合成样本口径',
+    artifact.totals.samples === 105 + 9 + 3 + 11 + 18 + 2 + 6,
+    `用例 ${artifact.totals.samples}（flicker ${artifact.totals.flickerCases} / jitter ${artifact.totals.jitterCases} / stutter ${artifact.totals.stutterCases} / 正常 ${artifact.totals.normalCases} / 漂移局部 ${artifact.totals.driftLocalCases} / 漂移参考 ${artifact.totals.driftReferenceCases} / 漂移全局 ${artifact.totals.driftGlobalCases}）`);
 
   record('闪烁检出率（峰峰≥6 且 σ≤2）', rate(flickerClaim) >= 0.95, formatRate(flickerClaim));
   record('闪烁检出率（峰峰≥8）', rate(flickerCases.filter((item) => item.amplitudeP2P >= 8)) >= 0.95,
@@ -311,6 +404,15 @@ async function scenarioCalibration() {
     `${normalCases.filter((item) => item.falsePositive).length}/${normalCases.length}（${(rate(normalCases, 'falsePositive') * 100).toFixed(1)}%）`);
   record('正常样本覆盖', normalCases.length >= 10
     && normalCases.every((item) => item.noiseSigma <= 2), normalCases.map((item) => `${item.kind}/σ${item.noiseSigma}`).join(' '));
+  record('局部漂移检出率（≥12/秒）', rate(driftLocalCases) >= 0.9, formatRate(driftLocalCases));
+  record('漂移分速率参考', true, [8, 12, 20, 40].map((ratePerSec) => {
+    const cases = [...driftLocalCases, ...driftReferenceCases].filter((item) => item.ratePerSec === ratePerSec);
+    return `${ratePerSec}/秒: ${formatRate(cases)}`;
+  }).join('；'));
+  record('全局漂移默认抑制', rate(driftGlobalCases, 'defaultSuppressed') >= 0.95,
+    `${driftGlobalCases.filter((item) => item.defaultSuppressed).length}/${driftGlobalCases.length}`);
+  record('全局漂移 drift_scope=all 检出率', rate(driftGlobalCases, 'scopeAllDetected') >= 0.9,
+    formatRate(driftGlobalCases.map((item) => ({ detected: item.scopeAllDetected }))));
 }
 
 function anchorConfigYaml(project) {
@@ -411,7 +513,7 @@ async function scenarioEndToEndAnchor() {
   const flickerAnomalies = (flicker?.visualTimeline?.anomalies ?? []).filter((item) => item.kind === 'flicker');
   record('端到端闪烁检出', flickerAnomalies.length >= 1
     && flickerAnomalies.every((item) => (item.frequencyHz ?? 0) >= 5 && (item.frequencyHz ?? 0) <= 7),
-  JSON.stringify(flickerAnomalies.map((item) => item.frequencyHz)));
+  `${JSON.stringify(flickerAnomalies.map((item) => item.frequencyHz))} frames=${flicker?.visualTimeline?.frames} fps=${flicker?.visualTimeline?.fps} suppressed=${flicker?.visualTimeline?.suppressed}`);
   record('端到端正常页零误报', normal?.verdict === 'pass'
     && (normal?.visualTimeline?.anomalies ?? []).length === 0, String(normal?.verdict));
   record('端到端结论', proc.status === 1 && result.verdict === 'needs_review',

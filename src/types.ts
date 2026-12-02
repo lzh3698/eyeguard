@@ -317,6 +317,9 @@ export interface TimelineConfig {
   flickerMinCycles: number;
   jitterStd: number;
   motionFilter: boolean;
+  driftMinDelta: number;
+  driftMinRsquared: number;
+  driftScope: 'local' | 'all';
 }
 
 export type RecordingStatus = 'recorded' | 'error';
@@ -337,6 +340,7 @@ export type TemporalAnomalyKind =
   | 'flicker'
   | 'jitter'
   | 'stutter'
+  | 'drift'
   | 'param_jitter'
   | 'replay_mismatch'
   | 'script_missing'

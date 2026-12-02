@@ -185,6 +185,20 @@ scenes:
         text: "无控制台 error"
       - type: deterministic
         text: "无资源 404"
+  - name: drift-local
+    actions:
+      - goto: /?bug=drift_local
+      - wait_ms: 500
+      - timeline: { duration_ms: 2500 }
+      - screenshot: final
+    checks:
+      - type: deterministic
+        expr: "document.title.includes('视觉')"
+        description: "视觉演示页已渲染"
+      - type: deterministic
+        text: "无控制台 error"
+      - type: deterministic
+        text: "无资源 404"
 `;
 }
 
@@ -227,7 +241,7 @@ async function scenarioFullRun() {
 
   record('运行退出码', proc.status === 1, `实际 ${proc.status}；${tail(proc.stderr, 200)}`);
   record('总结论需复核', result.verdict === 'needs_review', String(result.verdict));
-  record('场景数 5', (result.scenes ?? []).length === 5, String((result.scenes ?? []).length));
+  record('场景数 6', (result.scenes ?? []).length === 6, String((result.scenes ?? []).length));
 
   const normal = sceneByName(result, 'normal');
   record('normal 通过', normal?.verdict === 'pass', String(normal?.verdict));
@@ -291,6 +305,20 @@ async function scenarioFullRun() {
     && stepAnomalies.every((item) => (item.frequencyHz ?? 0) >= 7 && (item.frequencyHz ?? 0) <= 9),
   JSON.stringify(stepAnomalies.map((item) => item.frequencyHz)));
 
+  const drift = sceneByName(result, 'drift-local');
+  const driftTimeline = drift?.visualTimeline;
+  const driftAnomalies = (driftTimeline?.anomalies ?? []).filter((item) => item.kind === 'drift');
+  record('drift 场景需复核', drift?.verdict === 'needs_review', String(drift?.verdict));
+  record('drift 抓到缓慢漂移', driftAnomalies.length >= 1, String(driftAnomalies.length));
+  record('drift 命中台灯区域 (6,3)', driftAnomalies.some((item) => item.region?.col === 6 && item.region?.row === 3),
+    JSON.stringify(driftAnomalies.map((item) => item.region)));
+  record('drift 幅度超过阈值', driftAnomalies.some((item) => (item.amplitude ?? 0) >= 20),
+    JSON.stringify(driftAnomalies.map((item) => item.amplitude)));
+  record('drift 描述含缓慢漂移', driftAnomalies.some((item) => String(item.description).includes('缓慢亮度漂移')),
+    tail(JSON.stringify(driftAnomalies.map((item) => item.description)), 200));
+  record('drift 结论原因', (drift?.reasons ?? []).some((reason) => reason.includes('视觉时序异常')),
+    tail((drift?.reasons ?? []).join('；'), 200));
+
   const noTimeline = sceneByName(result, 'no-timeline');
   record('no-timeline 无时序字段', noTimeline?.visualTimeline === undefined, JSON.stringify(noTimeline?.visualTimeline ?? null));
   record('no-timeline 通过', noTimeline?.verdict === 'pass', String(noTimeline?.verdict));
@@ -301,7 +329,7 @@ async function scenarioFullRun() {
   `verdict=${result.verdict} risk=${result.risk?.passed}`);
 
   const withTimeline = (result.scenes ?? []).filter((scene) => scene.visualTimeline);
-  record('时序场景计数', withTimeline.length === 4, String(withTimeline.length));
+  record('时序场景计数', withTimeline.length === 5, String(withTimeline.length));
   record('控制台时序摘要', output.includes('视觉时序：异常') && output.includes('最高只进需复核'),
     tail(output, 300));
 
@@ -312,7 +340,10 @@ async function scenarioFullRun() {
   record('timeline 产物网格与阈值', artifact.blocks?.cols === 10
     && artifact.blocks?.rows === 6
     && artifact.thresholds?.flicker_min_hz === 3
-    && artifact.thresholds?.jitter_std === 4, JSON.stringify(artifact.thresholds ?? null));
+    && artifact.thresholds?.jitter_std === 4
+    && artifact.thresholds?.drift_min_delta === 10
+    && artifact.thresholds?.drift_min_r2 === 0.6
+    && artifact.thresholds?.drift_scope === 'local', JSON.stringify(artifact.thresholds ?? null));
   record('timeline 产物运行段', Array.isArray(artifact.runs)
     && artifact.runs.length === 1
     && artifact.runs[0].mode === 'raf'
@@ -1104,6 +1135,21 @@ async function scenarioConfigErrors() {
       name: 'timeline-motion-filter',
       yaml: base.replace('    jitter_std: 4', '    jitter_std: 4\n    motion_filter: "abc"'),
       expect: 'temporal.timeline.motion_filter 必须是 true 或 false',
+    },
+    {
+      name: 'timeline-drift-min-delta',
+      yaml: base.replace('    jitter_std: 4', '    jitter_std: 4\n    drift_min_delta: 0'),
+      expect: 'temporal.timeline.drift_min_delta 必须是 0~255 之间的正数',
+    },
+    {
+      name: 'timeline-drift-min-r2',
+      yaml: base.replace('    jitter_std: 4', '    jitter_std: 4\n    drift_min_r2: 1.5'),
+      expect: 'temporal.timeline.drift_min_r2 必须在 0~1 之间',
+    },
+    {
+      name: 'timeline-drift-scope',
+      yaml: base.replace('    jitter_std: 4', '    jitter_std: 4\n    drift_scope: global'),
+      expect: 'temporal.timeline.drift_scope 只支持 local 或 all',
     },
   ];
   for (const item of cases) {

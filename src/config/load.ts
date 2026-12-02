@@ -340,6 +340,24 @@ function parseTemporalTimeline(value: unknown): TimelineConfig {
     motionFilter: obj.motion_filter === undefined
       ? true
       : asBool(obj.motion_filter, 'temporal.timeline.motion_filter'),
+    driftMinDelta: (() => {
+      if (obj.drift_min_delta === undefined) return 10;
+      const value = asNumber(obj.drift_min_delta, 'temporal.timeline.drift_min_delta');
+      if (value <= 0 || value > 255) {
+        throw new ConfigError('temporal.timeline.drift_min_delta 必须是 0~255 之间的正数');
+      }
+      return value;
+    })(),
+    driftMinRsquared: obj.drift_min_r2 === undefined
+      ? 0.6
+      : asFloatRange(obj.drift_min_r2, 'temporal.timeline.drift_min_r2', 0, 1),
+    driftScope: (() => {
+      const scope = optionalString(obj.drift_scope, 'temporal.timeline.drift_scope') ?? 'local';
+      if (scope !== 'local' && scope !== 'all') {
+        throw new ConfigError('temporal.timeline.drift_scope 只支持 local 或 all');
+      }
+      return scope;
+    })(),
   };
 }
 
@@ -2636,6 +2654,9 @@ temporal:
     flicker_min_cycles: 2     # 至少几个明暗循环才算闪烁
     jitter_std: 4             # 非周期亮度抖动的标准差下限
     motion_filter: true       # 过滤全局同向变化与运动传播候选（false 回退原行为）
+    drift_min_delta: 10       # 1 秒窗内累计亮度变化下限（≥此值判缓慢漂移，声明检出线 12/秒）
+    drift_min_r2: 0.6         # 漂移线性拟合 R² 下限（单调性门槛）
+    drift_scope: local        # local 只报局部漂移（全局慢变按场景过渡过滤）| all 全局也报
 
 security:                     # 默认关闭；扫描通过不代表没有漏洞
   enabled: false
