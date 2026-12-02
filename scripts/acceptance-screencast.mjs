@@ -122,7 +122,8 @@ scenes:
         text: "无控制台 error"
       - type: deterministic
         text: "无资源 404"
-  # CI 虚拟化 runner 的 screencast 实测约 24fps；6Hz 保证 ≥3.9 样本/周期，12Hz 会触碰 Nyquist
+  # CI 虚拟化 runner 的 screencast 实测约 24~29fps；6Hz 保证 ≥3.9 样本/周期，12Hz 会触碰 Nyquist
+  # 演示横幅为高对比度 ±60 亮度正弦，块均值在任意行切分下都应远超 flicker_min_amplitude
   - name: flicker-6hz
     actions:
       - goto: /?bug=flicker&hz=6
@@ -202,12 +203,13 @@ async function scenarioFullRun() {
   record('flicker 模式 screencast', flickerTimeline?.mode === 'screencast', String(flickerTimeline?.mode));
   record('flicker 有效帧率', (flickerTimeline?.fps ?? 0) >= 12, String(flickerTimeline?.fps));
   record('flicker 采样帧数', (flickerTimeline?.frames ?? 0) >= 30, String(flickerTimeline?.frames));
-  record('flicker 抓到周期性闪烁', flickerAnomalies.length >= 1, String(flickerAnomalies.length));
+  record('flicker 抓到周期性闪烁', flickerAnomalies.length >= 1,
+    `anomalies=${flickerAnomalies.length} frames=${flickerTimeline?.frames} fps=${flickerTimeline?.fps} suppressed=${flickerTimeline?.suppressed}`);
   record('flicker 频率约 6Hz', flickerAnomalies.length > 0
     && flickerAnomalies.every((item) => (item.frequencyHz ?? 0) >= 5 && (item.frequencyHz ?? 0) <= 7),
   JSON.stringify(flickerAnomalies.map((item) => item.frequencyHz)));
   record('flicker 幅度超过阈值', flickerAnomalies.length > 0
-    && flickerAnomalies.every((item) => (item.amplitude ?? 0) >= 8),
+    && flickerAnomalies.every((item) => (item.amplitude ?? 0) >= 20),
   JSON.stringify(flickerAnomalies.map((item) => item.amplitude)));
   record('flicker 高严重度', flickerAnomalies.some((item) => item.severity === 'high'),
     JSON.stringify(flickerAnomalies.map((item) => item.severity)));

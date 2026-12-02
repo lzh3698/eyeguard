@@ -65,10 +65,17 @@ try {
   const runDir = path.join(temp, '.eyeguard', 'security-runs', 'containers');
   const result = await runSecurityReview(config, { runDir });
   const external = result.scanners.filter((scanner) => scanner.id.startsWith('external:'));
-  assert.deepEqual(external.map((scanner) => scanner.id).sort(), ['external:gitleaks', 'external:osv', 'external:semgrep', 'external:trivy']);
+  assert.deepEqual(external.map((scanner) => scanner.id).sort(), ['external:gitleaks', 'external:osv', 'external:semgrep', 'external:trivy'], JSON.stringify({
+    status: result.status,
+    reasons: result.reasons,
+    sandbox: result.sandbox,
+    scanners: result.scanners.map((scanner) => `${scanner.id}:${scanner.status}${scanner.reason ? `(${scanner.reason})` : ''}`),
+  }));
   for (const scanner of external) {
     assert.equal(scanner.required, true, scanner.id);
-    const artifact = JSON.parse(await readFile(path.join(runDir, 'security', 'external', `${scanner.id.slice('external:'.length)}.json`), 'utf8'));
+    const artifact = await readFile(path.join(runDir, 'security', 'external', `${scanner.id.slice('external:'.length)}.json`), 'utf8')
+      .then((content) => JSON.parse(content))
+      .catch((error) => ({ error: `读取扫描产物失败：${error.message}` }));
     assert.ok(scanner.status === 'pass' || scanner.status === 'findings', `${scanner.id}: ${scanner.status} ${scanner.reason ?? ''}\n${JSON.stringify({
       exit_code: artifact.exit_code,
       finding_count: artifact.finding_count,

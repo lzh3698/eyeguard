@@ -8,7 +8,7 @@ import type {
 import { ensureDir, nowIso, writeJson } from '../util.js';
 import { inventoryProject, scannerResult, type ScannerOutcome } from './common.js';
 import { createSecurityRequestBudget, scanDast, scanFuzz } from './dynamic.js';
-import { runExternalScanners } from './external.js';
+import { runExternalScanners, type ExternalScanOutcome } from './external.js';
 import {
   applySecurityExceptions,
   evaluateSecurityGate,
@@ -194,11 +194,19 @@ async function executeSecurityReview(
     return scanLicenses(config, inventory, dependencyInventory.dependencies);
   });
 
-  const externalOutcomes = await runExternalScanners(config, {
-    runDir,
-    runtimeAvailable: runtime.available,
-    runtimeReason: runtime.reason,
-  });
+  const externalOutcomes: ExternalScanOutcome[] = [];
+  try {
+    externalOutcomes.push(...await runExternalScanners(config, {
+      runDir,
+      runtimeAvailable: runtime.available,
+      runtimeReason: runtime.reason,
+    }));
+  } catch (caught) {
+    // 调度层异常不能吞掉已完成的内置扫描结果，按 external 错误结果暴露真实原因
+    scanners.push(scannerResult('external', required.has('external'), Date.now(), [], {
+      error: `外部扫描器调度失败：${(caught as Error).message ?? String(caught)}`,
+    }));
+  }
   for (const outcome of externalOutcomes) {
     scanners.push(scannerResult(`external:${outcome.scanner.name}`, required.has('external') || outcome.scanner.required, Date.now() - outcome.durationMs, outcome.findings, {
       ...(outcome.error ? { error: outcome.error } : {}),
@@ -207,7 +215,7 @@ async function executeSecurityReview(
     }));
     findings.push(...outcome.findings);
   }
-  if (required.has('external') && externalOutcomes.length === 0) {
+  if (required.has('external') && externalOutcomes.length === 0 && !scanners.some((scanner) => scanner.id === 'external')) {
     scanners.push(scannerResult('external', true, Date.now(), [], { skipped: '未配置或未启用外部扫描器' }));
   }
 

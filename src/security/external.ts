@@ -648,97 +648,117 @@ async function readExternalReportFile(reportPath: string, outputDir: string): Pr
   return readFile(reportPath, 'utf8');
 }
 
+async function scanExternalScanner(
+  config: Config,
+  scanner: ExternalSecurityScannerConfig,
+  options: { runDir: string; runtimeAvailable: boolean; runtimeReason?: string },
+  startedAt: number,
+): Promise<ExternalScanOutcome | null> {
+  if (!scanner.enabled) {
+    if (!scanner.required) return null;
+    const artifactDir = path.join(options.runDir, 'security', 'external');
+    await ensureDir(artifactDir);
+    const error = `必需外部扫描器 ${scanner.name} 已禁用`;
+    await writeJson(path.join(artifactDir, `${safeSegment(scanner.name)}.json`), redactObject({ scanner: scanner.name, error, duration_ms: 0 }));
+    return { scanner, findings: [], durationMs: 0, error };
+  }
+  const artifactDir = path.join(options.runDir, 'security', 'external');
+  await ensureDir(artifactDir);
+  const scannerName = safeSegment(scanner.name);
+  const artifact = path.join(artifactDir, `${scannerName}.json`);
+  if (!options.runtimeAvailable) {
+    const error = `外部扫描器 ${scanner.name} 无法在沙箱运行：${options.runtimeReason ?? '运行时不可用'}`;
+    await writeJson(artifact, redactObject({ scanner: scanner.name, error, duration_ms: Date.now() - startedAt }));
+    return { scanner, findings: [], durationMs: Date.now() - startedAt, error };
+  }
+  const stagingRoot = config.security.sandbox.mode === 'host'
+    ? undefined
+    : await mkdtemp(path.join(os.tmpdir(), 'eyeguard-external-'));
+  if (stagingRoot) await chmod(stagingRoot, 0o755);
+  try {
+    const outputDir = stagingRoot
+      ? path.join(stagingRoot, scannerName)
+      : path.join(artifactDir, `${scannerName}-output`);
+    await rm(outputDir, { recursive: true, force: true });
+    await ensureDir(outputDir);
+    const reportFile = scanner.reportPath
+      ? path.join(outputDir, scanner.reportPath.slice('/output/'.length))
+      : undefined;
+    const execution = await runSandboxCommand(config, scanner.command, {
+      cwd: config.configDir,
+      outputDir,
+      env: scanner.env,
+      network: scanner.network,
+      image: scanner.image,
+      timeoutMs: scanner.timeoutMs,
+      maxOutputBytes: 4 * 1024 * 1024,
+    }).catch((error: Error) => ({
+      code: null, signal: null, stdout: '', stderr: '', timedOut: false, outputTruncated: false, error: error.message,
+    }));
+    let findings: SecurityFinding[] = [];
+    let error: string | undefined;
+    let reason: string | undefined;
+    if (execution.error) error = execution.error;
+    else if (execution.timedOut) error = `外部扫描器 ${scanner.name} 超时`;
+    else if (execution.outputTruncated) error = `外部扫描器 ${scanner.name} 输出超过上限并被截断，按不完整报告拒绝`;
+    else {
+      try {
+        const content = reportFile
+          ? await readExternalReportFile(reportFile, outputDir)
+          : execution.stdout;
+        findings = parseExternalReport(scanner.format, content);
+        if (!isExternalExitAcceptable(execution.code, content, scanner.format, findings.length)) {
+          error = `外部扫描器 ${scanner.name} 退出码 ${execution.code ?? 'null'}`;
+        } else {
+          reason = `${scanner.format} 报告已解析；发现 ${findings.length} 项。`;
+        }
+      } catch (parseError) {
+        error = `外部扫描器 ${scanner.name} 输出无法解析：${(parseError as Error).message}`;
+      }
+    }
+    await writeJson(artifact, redactObject({
+      scanner: scanner.name,
+      format: scanner.format,
+      image: scanner.image,
+      report_path: scanner.reportPath ?? null,
+      exit_code: execution.code,
+      signal: execution.signal,
+      timed_out: execution.timedOut,
+      output_truncated: execution.outputTruncated,
+      duration_ms: Date.now() - startedAt,
+      finding_count: findings.length,
+      error: error ?? null,
+      stdout: truncate(redactText(execution.stdout), 100 * 1024),
+      stderr: truncate(redactText(execution.stderr), 20 * 1024),
+      findings,
+    }));
+    return { scanner, findings, durationMs: Date.now() - startedAt, ...(error ? { error } : {}), ...(reason ? { reason } : {}) };
+  } finally {
+    if (stagingRoot) await rm(stagingRoot, { recursive: true, force: true });
+  }
+}
+
 export async function runExternalScanners(
   config: Config,
   options: { runDir: string; runtimeAvailable: boolean; runtimeReason?: string },
 ): Promise<ExternalScanOutcome[]> {
   const outcomes: ExternalScanOutcome[] = [];
   for (const scanner of config.security.externalScanners) {
-    if (!scanner.enabled) {
-      if (!scanner.required) continue;
-      const startedAt = Date.now();
-      const artifactDir = path.join(options.runDir, 'security', 'external');
-      await ensureDir(artifactDir);
-      const error = `必需外部扫描器 ${scanner.name} 已禁用`;
-      await writeJson(path.join(artifactDir, `${safeSegment(scanner.name)}.json`), redactObject({ scanner: scanner.name, error, duration_ms: 0 }));
-      outcomes.push({ scanner, findings: [], durationMs: 0, error });
-      continue;
-    }
     const startedAt = Date.now();
-    const artifactDir = path.join(options.runDir, 'security', 'external');
-    await ensureDir(artifactDir);
-    const scannerName = safeSegment(scanner.name);
-    const artifact = path.join(artifactDir, `${scannerName}.json`);
-    if (!options.runtimeAvailable) {
-      const error = `外部扫描器 ${scanner.name} 无法在沙箱运行：${options.runtimeReason ?? '运行时不可用'}`;
-      await writeJson(artifact, redactObject({ scanner: scanner.name, error, duration_ms: Date.now() - startedAt }));
-      outcomes.push({ scanner, findings: [], durationMs: Date.now() - startedAt, error });
-      continue;
-    }
-    const stagingRoot = config.security.sandbox.mode === 'host'
-      ? undefined
-      : await mkdtemp(path.join(os.tmpdir(), 'eyeguard-external-'));
-    if (stagingRoot) await chmod(stagingRoot, 0o755);
     try {
-      const outputDir = stagingRoot
-        ? path.join(stagingRoot, scannerName)
-        : path.join(artifactDir, `${scannerName}-output`);
-      await rm(outputDir, { recursive: true, force: true });
-      await ensureDir(outputDir);
-      const reportFile = scanner.reportPath
-        ? path.join(outputDir, scanner.reportPath.slice('/output/'.length))
-        : undefined;
-      const execution = await runSandboxCommand(config, scanner.command, {
-        cwd: config.configDir,
-        outputDir,
-        env: scanner.env,
-        network: scanner.network,
-        image: scanner.image,
-        timeoutMs: scanner.timeoutMs,
-        maxOutputBytes: 4 * 1024 * 1024,
-      }).catch((error: Error) => ({
-        code: null, signal: null, stdout: '', stderr: '', timedOut: false, outputTruncated: false, error: error.message,
-      }));
-      let findings: SecurityFinding[] = [];
-      let error: string | undefined;
-      let reason: string | undefined;
-      if (execution.error) error = execution.error;
-      else if (execution.timedOut) error = `外部扫描器 ${scanner.name} 超时`;
-      else if (execution.outputTruncated) error = `外部扫描器 ${scanner.name} 输出超过上限并被截断，按不完整报告拒绝`;
-      else {
-        try {
-          const content = reportFile
-            ? await readExternalReportFile(reportFile, outputDir)
-            : execution.stdout;
-          findings = parseExternalReport(scanner.format, content);
-          if (!isExternalExitAcceptable(execution.code, content, scanner.format, findings.length)) {
-            error = `外部扫描器 ${scanner.name} 退出码 ${execution.code ?? 'null'}`;
-          } else {
-            reason = `${scanner.format} 报告已解析；发现 ${findings.length} 项。`;
-          }
-        } catch (parseError) {
-          error = `外部扫描器 ${scanner.name} 输出无法解析：${(parseError as Error).message}`;
-        }
+      const outcome = await scanExternalScanner(config, scanner, options, startedAt);
+      if (outcome) outcomes.push(outcome);
+    } catch (caught) {
+      // 单个扫描器的准备/落盘异常不得吞掉其余扫描器结果，按错误结果保留证据
+      const error = `外部扫描器 ${scanner.name} 执行失败：${(caught as Error).message ?? String(caught)}`;
+      try {
+        const artifactDir = path.join(options.runDir, 'security', 'external');
+        await ensureDir(artifactDir);
+        await writeJson(path.join(artifactDir, `${safeSegment(scanner.name)}.json`), redactObject({ scanner: scanner.name, error, duration_ms: Date.now() - startedAt }));
+      } catch {
+        // 错误产物写入失败时放弃落盘，保留内存中的错误结果
       }
-      await writeJson(artifact, redactObject({
-        scanner: scanner.name,
-        format: scanner.format,
-        image: scanner.image,
-        report_path: scanner.reportPath ?? null,
-        exit_code: execution.code,
-        signal: execution.signal,
-        timed_out: execution.timedOut,
-        output_truncated: execution.outputTruncated,
-        duration_ms: Date.now() - startedAt,
-        finding_count: findings.length,
-        error: error ?? null,
-        stdout: truncate(redactText(execution.stdout), 100 * 1024),
-        stderr: truncate(redactText(execution.stderr), 20 * 1024),
-        findings,
-      }));
-      outcomes.push({ scanner, findings, durationMs: Date.now() - startedAt, ...(error ? { error } : {}), ...(reason ? { reason } : {}) });
-    } finally {
-      if (stagingRoot) await rm(stagingRoot, { recursive: true, force: true });
+      outcomes.push({ scanner, findings: [], durationMs: Date.now() - startedAt, error });
     }
   }
   return outcomes;
