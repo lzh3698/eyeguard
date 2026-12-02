@@ -18,8 +18,9 @@
 - 混沌轨迹精确重放与贪心最小化，产出可复现 Bug 单；
 - Critic 界面评审：设计规则查重叠/溢出/低对比度/过窄间距，两个视觉模型打布局与美观分，低分和评分冲突只进需复核；
 - 录屏与帧间检查：Web 页面与 Windows 桌面窗口的场景、探索过程都可录 WebM，自动抽关键帧；`frames` 动作连续采帧，抓闪白/闪黑、突变与纯色帧，最高只进需复核；
-- 视觉时序检测（P4-2/P4-3）：`timeline` 动作支持三种采样通道——`raf` 逐帧读画布、`mode: step` 虚拟时间（可到 240fps）、`mode: screencast` 走 CDP `Page.startScreencast` 合成器帧（Web 通用，含非游戏页面）；按 10×6（可配）块级网格检测 `flicker`（周期性微闪）/ `jitter`（非周期抖动，含单帧阴影）/ `stutter`（帧间隔卡顿）/ `drift`（缓慢漂移，P5-2），周期频率以零交叉 + 128 点 FFT 频谱峰值判定，异常最高只进需复核，证据写入 `scenes/<scene>/timeline.json`（schema `eyeguard.timeline/1`）；检测灵敏度已用合成标注样本校准（P4-4，P5-2 扩至 154 例），条款式量化声明见「视觉时序量化声明（P4-4）」；
+- 视觉时序检测（P4-2/P4-3）：`timeline` 动作支持三种采样通道——`raf` 逐帧读画布、`mode: step` 虚拟时间（可到 240fps）、`mode: screencast` 走 CDP `Page.startScreencast` 合成器帧（Web 通用，含非游戏页面）；按 10×6（可配）块级网格检测 `flicker`（周期性微闪）/ `color_flicker`（等亮度周期性色闪，P5-1，需 `channels: luma_chroma`）/ `jitter`（非周期抖动，含单帧阴影）/ `stutter`（帧间隔卡顿）/ `drift`（缓慢漂移，P5-2），周期频率以零交叉 + 128 点 FFT 频谱峰值判定，异常最高只进需复核，证据写入 `scenes/<scene>/timeline.json`（schema `eyeguard.timeline/1`）；检测灵敏度已用合成标注样本校准（P4-4，P5-1/P5-2 扩至 214 例），条款式量化声明见「视觉时序量化声明（P4-4）」；
 - 低频漂移检测（P5-2）：`timeline` 对每块亮度做 1 秒滑窗最小二乘线性回归，`|斜率|×窗跨度` ≥ `drift_min_delta`（默认 10，声明检出线 ≥12/秒）且 R² ≥ `drift_min_r2`（默认 0.6）判为 `drift`，被漂移命中的块不再重复报 jitter；默认 `drift_scope: local` 只报局部漂移，全局同向慢变（≥50% 块同窗同号越过一半阈值，典型如全局曝光渐变、场景过渡）计入 `suppressed` 不告警，`drift_scope: all` 解除抑制；严重度按 2×`drift_min_delta` 分档，描述含窗口秒数、方向与累计幅度，最高只进需复核；
+- 色度闪烁检测（P5-1）：`temporal.timeline.channels: luma_chroma` 时采样器在每块亮度之外追加 Cb/Cr 色度均值，对色度残差做协方差主轴投影（保留有符号振荡、避免频率翻倍）后复用零交叉 + 128 点 FFT 频率链路，仅周期性与幅度同时达标才报 `color_flicker`——等亮度红↔绿色闪（亮度不变）也能检出，非周期色度变化（移动彩色物体等）不产出色度候选；异常最高只进需复核，描述含频率、色差幅度与最强帧；
 - 探针数值序列断言（P4-5）：`probe_series` 动作在采样窗口内按绝对时间持续读取探针快照的点分路径数值字段（如 `lighting.intensity`、`shadows.opacity`），相邻采样变化超过 `max_delta` 记为 `param_jitter` 异常（实测最大变化达到 2× 阈值时升为高严重度），最高只进需复核、不占风险预算；字段缺失或非数值时如实标为路径不可用、不伪造数值；序列证据写入 `scenes/<scene>/probe-series.json`（schema `eyguard.probe-series/1`），桥契约以可选 `lighting.*` / `shadows.*` 字段扩展、不升桥版本；
 - 重放一致性检验（P4-6）：`replay_consistency` 动作把同一页面在固定种子与虚拟帧号下重放 2~4 遍并逐帧比对——CDP 在文档加载前接管 `requestAnimationFrame` 保证零真实帧先渲染、帧号确定性，URL 注入 `eyeguard_seed` 参数供页面播种；按 10×6（可配）块级亮度差统计，块差超过 `block_tolerance` 的块占比超过 `mismatch_ratio` 记为一帧 `replay_mismatch`（2× 阈值升为高严重度），最高只进需复核、不占风险预算；确定性渲染（含单帧阴影类确定性缺陷）重放零不一致，未播种随机数、渲染顺序与资源竞争类非确定性直接暴露；证据写入 `scenes/<scene>/replay.json`（schema `eyguard.replay/1`）；
 - 时序频率分离与运动过滤（P4-7）：`timeline` 检测器对 jitter 候选做两级过滤——全局同向变化（≥50% 块在同一帧出现同向 ≥`flicker_min_amplitude` 台阶，典型如场景过渡、全局曝光渐变）与运动传播（≥2 个相邻块在 ±0.25s 内出现同向事件且非同一帧，典型如移动光点/方块扫过）；被过滤候选计入 `suppressed` 并在摘要与产物中如实标注，全局慢变与移动物体不再误报 jitter，单块局部持续变化与周期性闪烁照常检出；`temporal.timeline.motion_filter`（默认 `true`）关闭后回退原行为；
@@ -725,6 +726,7 @@ temporal:                      # P2-D frames 动作默认值
     block_rows: 6              # 2~64；采样网格行数
     selector: canvas           # 被采样的画布元素
     region: { x: 0, y: 0, w: 1, h: 1 }  # 画布内 0~1 归一化区域
+    channels: luma             # luma 只采亮度 | luma_chroma 追加 Cb/Cr 色度（检测等亮度色闪，P5-1）
     flicker_min_hz: 3          # 周期性闪烁频率下限
     flicker_max_hz: 50         # 周期性闪烁频率上限
     flicker_min_amplitude: 4   # 块亮度峰峰值下限（0~255）
@@ -1339,9 +1341,9 @@ actions:
   - timeline: { duration_ms: 2500, mode: screencast }      # CDP 合成器帧，Web 通用（含非游戏页面）
 ```
 
-`timeline` 在场景运行器内按 10×6（可配）网格统计块亮度序列，检测 `flicker`（3~50Hz 周期性闪烁）、`jitter`（非周期亮度抖动，含单帧阴影）、`drift`（1 秒滑窗线性回归的缓慢漂移）与 `stutter`（仅 `raf` 模式，帧间隔卡顿）。`raf`/`step` 在页面内以 rAF 回调逐帧读取画布（兼容游戏 2D/3D canvas）；`screencast` 通过 CDP `Page.startScreencast` 抓取浏览器合成器输出（PNG，宽度上限 960，本机实测约 43~57fps，虚拟化 CI runner 实测约 24fps），在 Node 侧解码并做面积平均块采样，适用于任意 Web 页面且不要求页面配合，但只有页面内容变化时才出帧（静态页可能仅 1 帧）。周期性频率先由零交叉估计，再以 128 点 FFT（Hann 窗、抛物线插值）频谱峰值修正，丢帧导致的跨零低计会被频谱纠正。P4-7 起 jitter 候选再做两级频率分离过滤（`motion_filter`，默认开启）：① 全局同向变化——候选帧前后 ±0.4s 窗口的块均值台阶在 ≥50% 块上同向且幅度 ≥ `flicker_min_amplitude` 时判定为场景过渡/全局亮度渐变，不告警；② 运动传播——邻域（±2 块）内 ≥2 个块在 ±0.25s 内出现同向残差事件且帧号不同（物体在块间移动而非原地闪烁）时判定为运动，不告警。被过滤数量计入 `visualTimeline.suppressed` 与产物 `runs[].suppressed`，摘要追加「已过滤 N 项低频/运动候选」。P5-2 起再做缓慢漂移检测：每块做 1 秒滑窗（窗长按帧率取 1s、半窗步进）最小二乘线性回归，`|斜率|×窗跨度` ≥ `drift_min_delta`（默认 10，声明检出线 ≥12/秒）且 R² ≥ `drift_min_r2`（默认 0.6）判为 `drift`，被漂移命中的块不再重复报 jitter；`drift_scope: local`（默认）时全局同向慢变（≥50% 块同窗同号累计越过一半阈值）判为场景过渡/全局曝光渐变计入 `suppressed`，`drift_scope: all` 解除该抑制，严重度按 2×`drift_min_delta` 分档，描述含窗口秒数、方向、累计幅度与帧区间。结果写入 `SceneResult.visualTimeline` 与 `scenes/<scene>/timeline.json`（schema `eyeguard.timeline/1`），异常最高只进**需复核**；`step` 模式要求页面渲染由 `requestAnimationFrame` 驱动。演示站见 `examples/game-visual-site`（`?bug=flicker` 天花板 8Hz 微闪、`?bug=shadow` 第 90 帧单帧阴影、`?bug=drift_local` 台灯区域 40/秒缓慢变亮、`?bug=drift` 全局曝光分档过渡与 `?bug=mover` 高亮方块横扫——后两者为合法动态，应零告警且 `suppressed`>0）与 `examples/screencast-site`（通用网页 `?bug=flicker` 状态横幅高对比度闪烁 ±60 亮度，默认 12Hz，`&hz=` 可调频率，验收用 6Hz）。
+`timeline` 在场景运行器内按 10×6（可配）网格统计块亮度序列，检测 `flicker`（3~50Hz 周期性闪烁）、`jitter`（非周期亮度抖动，含单帧阴影）、`drift`（1 秒滑窗线性回归的缓慢漂移）与 `stutter`（仅 `raf` 模式，帧间隔卡顿）。`raf`/`step` 在页面内以 rAF 回调逐帧读取画布（兼容游戏 2D/3D canvas）；`screencast` 通过 CDP `Page.startScreencast` 抓取浏览器合成器输出（PNG，宽度上限 960，本机实测约 43~57fps，虚拟化 CI runner 实测约 20~29fps），在 Node 侧解码并做面积平均块采样，适用于任意 Web 页面且不要求页面配合，但只有页面内容变化时才出帧（静态页可能仅 1 帧）。周期性频率先由零交叉估计，再以 128 点 FFT（Hann 窗、抛物线插值）频谱峰值修正，丢帧导致的跨零低计会被频谱纠正；功率占比按补零系数 `FFT_SIZE/take` 归一化，低帧率（补零前样本数 <128）下周期判定不被样本数稀释。P4-7 起 jitter 候选再做两级频率分离过滤（`motion_filter`，默认开启）：① 全局同向变化——候选帧前后 ±0.4s 窗口的块均值台阶在 ≥50% 块上同向且幅度 ≥ `flicker_min_amplitude` 时判定为场景过渡/全局亮度渐变，不告警；② 运动传播——邻域（±2 块）内 ≥2 个块在 ±0.25s 内出现同向残差事件且帧号不同（物体在块间移动而非原地闪烁）时判定为运动，不告警。被过滤数量计入 `visualTimeline.suppressed` 与产物 `runs[].suppressed`，摘要追加「已过滤 N 项低频/运动候选」。P5-2 起再做缓慢漂移检测：每块做 1 秒滑窗（窗长按帧率取 1s、半窗步进）最小二乘线性回归，`|斜率|×窗跨度` ≥ `drift_min_delta`（默认 10，声明检出线 ≥12/秒）且 R² ≥ `drift_min_r2`（默认 0.6）判为 `drift`，被漂移命中的块不再重复报 jitter；`drift_scope: local`（默认）时全局同向慢变（≥50% 块同窗同号累计越过一半阈值）判为场景过渡/全局曝光渐变计入 `suppressed`，`drift_scope: all` 解除该抑制，严重度按 2×`drift_min_delta` 分档，描述含窗口秒数、方向、累计幅度与帧区间。P5-1 起 `channels: luma_chroma` 在亮度之外追加每块 Cb/Cr 采样：对色度残差做协方差主轴投影（等亮度色闪在 Cb/Cr 平面上是过原点的振荡，投影得到有符号序列，取绝对值会使频率翻倍），再复用同一零交叉 + FFT 判定链路，仅周期性达标的候选报 `color_flicker`，等亮度红↔绿互换（亮度不变）也能检出；非周期色度变化不产出色度候选，产物 `thresholds` 增加 `channels`。结果写入 `SceneResult.visualTimeline` 与 `scenes/<scene>/timeline.json`（schema `eyeguard.timeline/1`），异常最高只进**需复核**；`step` 模式要求页面渲染由 `requestAnimationFrame` 驱动。演示站见 `examples/game-visual-site`（`?bug=flicker` 天花板 8Hz 微闪、`?bug=shadow` 第 90 帧单帧阴影、`?bug=chroma` 台灯区域等亮度红↔绿色闪（8Hz）、`?bug=drift_local` 台灯区域 40/秒缓慢变亮、`?bug=drift` 全局曝光分档过渡与 `?bug=mover` 高亮方块横扫——后两者为合法动态，应零告警且 `suppressed`>0）与 `examples/screencast-site`（通用网页 `?bug=flicker` 状态横幅高对比度闪烁 ±60 亮度，默认 12Hz，`&hz=` 可调频率，验收用 4Hz；`?bug=chroma` 等亮度红↔绿色闪横幅，验收用 4Hz）。
 
-视觉时序量化声明（P4-4 校准，P5-2 扩展，2026-12-02 复测，执行 `node scripts/acceptance-calibration.mjs` 可复算；154 个固定种子合成标注样本，默认阈值 10×6 网格、幅度 4、3~50Hz、`jitter_std` 4、`drift_min_delta` 10、`drift_min_r2` 0.6、`drift_scope` local）：
+视觉时序量化声明（P4-4 校准，P5-1/P5-2 扩展，2026-12-02 复测，执行 `node scripts/acceptance-calibration.mjs` 可复算；214 个固定种子合成标注样本，默认阈值 10×6 网格、幅度 4、3~50Hz、`jitter_std` 4、`drift_min_delta` 10、`drift_min_r2` 0.6、`drift_scope` local、色度通道 `luma_chroma`（色差峰峰口径同 4））：
 
 | 条款 | 标注口径 | 实测 |
 | --- | --- | --- |
@@ -1355,10 +1357,15 @@ actions:
 | 漂移速率参考 | 8 / 12 / 20 / 40 灰度级/秒 | ≥12/秒 18/18（100%）；8/秒 0/2，**不作承诺** |
 | 全局慢变抑制（默认 `local`） | ≥50% 块同号慢变（全局曝光渐变、场景过渡） | 抑制**100%（6/6）**，计入 `suppressed` |
 | 全局漂移 `drift_scope: all` | 同全局慢变，解除抑制 | 检出率 **100%（6/6）** |
+| 周期性色度闪烁 color_flicker | 等亮度红↔绿 / 蓝↔黄正弦、色差峰峰 ≥6、3~20Hz、Cb/Cr 噪声 σ≤2、亮度恒定 | 检出率 **100%（54/54）** |
+| 色闪分幅度 | 色差峰峰 6 / 12 / 20 | 各 **18/18（100%）** |
+| 色闪与亮度正交 | 上述 54 例（亮度恒定）的 luma 通道 | 亮度闪烁误报 **0%（0/54）** |
+| 正常彩色画面误报（`luma_chroma`） | 线性色渐变±σ2 噪声 / 0.5Hz 云彩色变±噪声 / 暖色渐变 / 色噪声 σ2，2~3 秒 | 误报率 **0%（0/6）** |
 | 正常画面误报 | 静态 / 线性渐变 / 0.5Hz 慢变 / 白噪声 σ≤2，2 秒 60fps | 误报率 **0%（0/11）** |
-| 跨通道端到端锚点 | screencast 通道 6Hz 高对比横幅（±60 亮度）与正常页 | 6Hz 命中、正常页零误报 |
+| 跨通道端到端锚点 | screencast 通道 4Hz 高对比横幅（±60 亮度）与正常页 | 4Hz 命中、正常页零误报 |
+| 跨通道端到端色闪锚点 | game-visual `?bug=chroma` 8Hz 等亮度红↔绿块 与 screencast `?bug=chroma&hz=4` 等亮度横幅 | 8Hz 幅度 186.7、4Hz 幅度 143.3 均命中，亮度通道零误报 |
 
-该声明**只在这些条款内成立**，不覆盖：色度闪烁（只测亮度）、高于采样率一半（Nyquist）的频闪（screencast 通道实际约 21~28Hz）、亚像素或小于块中心间距的微瑕、低于 3Hz 或高于 50Hz 的周期变化、低于 `drift_min_delta`（默认 10，约 <12/秒）的缓慢变化、持续不足 1 秒窗的漂移与非线性渐变（drift 只在窗内最小二乘拟合 R²≥下限、相邻窗累计变化达阈值时判定）、审美与布局问题、显示器/PWM/GPU 层造成的闪烁。块内噪声 σ≥4 灰度级会经 `jitter_std` 通道触发抖动告警；P4-7 默认开启的 `motion_filter` 会过滤全局同向变化（≥50% 块同帧同向台阶，如场景过渡）与邻块同向错时事件（运动物体），被过滤数量在 `suppressed` 中如实计数——因此真实缺陷若在同一帧波及过半块、或与相邻块出现同向错时响应，存在被过滤的风险，需关闭 `motion_filter` 复核；P5-2 的 `drift` 默认同样对全局同向慢变（≥50% 块同窗同号越过一半阈值）做抑制并计入 `suppressed`，真实特性若疑似被误抑制可用 `drift_scope: all` 复核；以上数字在 P4-7 默认过滤开启、P5-2 漂移检测启用下于 2026-12-02 复测不变。修改 `temporal.timeline` 阈值或网格后原数字不再适用。端到端锚点自 2026-12-02 起按环境自适应：验收脚本改用 `?bug=flicker&hz=6`（虚拟化 CI runner 实测约 24fps 时仍满足 ≥3.9 样本/周期，12Hz 在低于 24fps 的通道上会触碰 Nyquist），本机高帧率环境下 12Hz 锚点依旧通过。
+该声明**只在这些条款内成立**，不覆盖：非周期色度变化（移动彩色物体、颜色渐变不报色闪）、低于色差峰峰 6 或超出 3~20Hz 校准口径的色闪、高于采样率一半（Nyquist）的频闪（screencast 通道实际约 21~28Hz）、亚像素或小于块中心间距的微瑕、低于 3Hz 或高于 50Hz 的周期变化、低于 `drift_min_delta`（默认 10，约 <12/秒）的缓慢变化、持续不足 1 秒窗的漂移与非线性渐变（drift 只在窗内最小二乘拟合 R²≥下限、相邻窗累计变化达阈值时判定）、审美与布局问题、显示器/PWM/GPU 层造成的闪烁。块内噪声 σ≥4 灰度级会经 `jitter_std` 通道触发抖动告警；P4-7 默认开启的 `motion_filter` 会过滤全局同向变化（≥50% 块同帧同向台阶，如场景过渡）与邻块同向错时事件（运动物体），被过滤数量在 `suppressed` 中如实计数——因此真实缺陷若在同一帧波及过半块、或与相邻块出现同向错时响应，存在被过滤的风险，需关闭 `motion_filter` 复核；P5-2 的 `drift` 默认同样对全局同向慢变（≥50% 块同窗同号越过一半阈值）做抑制并计入 `suppressed`，真实特性若疑似被误抑制可用 `drift_scope: all` 复核；以上数字在 P4-7 默认过滤开启、P5-1 色度通道启用、P5-2 漂移检测启用下于 2026-12-02 复测不变（luma 通道数字逐项未漂移）。修改 `temporal.timeline` 阈值或网格后原数字不再适用。端到端锚点自 2026-12-02 起按环境自适应：验收脚本改用 `?bug=flicker&hz=4`（虚拟化 CI runner 实测 20.3fps 时仍满足 ≥5 样本/周期，12Hz 在低于 24fps 的通道上会触碰 Nyquist），且周期判定中的 FFT 功率占比已按补零系数 `FFT_SIZE/take` 归一化，低帧率下不再随样本数稀释误判非周期（见「CI 修复」第二轮）；本机高帧率环境下 12Hz 锚点依旧通过。
 
 探针数值序列动作（P4-5）：
 
@@ -2498,7 +2505,7 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 - **版本号单一来源**：新增 `src/version.ts` 从 `package.json` 读取版本；此前 CLI `--version`、MCP 服务声明与 `package.json` 三处各自硬编码 `0.24.0`，现统一引用同一来源，验收脚本改按 `package.json` 动态断言版本号。
 - **MCP 工具清单单一来源**：新增 `scripts/lib/mcp-tools.mjs` 保存工具名清单（字典序），验收脚本不再各自硬编码完整清单，新增或改名工具只改一处。
 - **页内块采样器去重**：三个消费者（视觉时序 `timeline.ts`、重放一致性 `replay.ts`、剧本化断言 `scripted.ts`）原先各复制一份页内 canvas 灰度块采样实现，现合并为 `src/temporal/block-sampler.ts` 的 `BLOCK_SAMPLER_SOURCE` 统一注入，消除三份实现的漂移风险。
-- **录屏验收环境自适应**：GitHub Actions 上 `Page.startScreencast` 只有约 24fps，12Hz 闪烁低于奈奎斯特频率不可检出；验收目标调整为 6Hz（振幅不变），本机实测 57.6fps / 5.9Hz / 振幅 11.6 稳定检出，CI 低帧率环境同样可判。
+- **录屏验收环境自适应**：GitHub Actions 上 `Page.startScreencast` 只有约 20~29fps，12Hz 闪烁低于奈奎斯特频率不可检出；验收锚点调整为 4Hz（高对比 ±60 亮度横幅），并修复低帧率下补零 FFT 功率占比被样本数稀释、周期信号被判非周期的问题（`FFT_SIZE/take` 归一化 + 窄带过零间隔兜底，见「CI 修复」第二轮），本机 55.1fps 与 CI 20.3fps 环境均稳定检出。
 - **CI 工作流拆分**：容器化安全冒烟与 Git 历史密钥扫描从主验收工作流拆到 `.github/workflows/security.yml` 的独立 `security-smoke` job（ubuntu-latest），action 升到 checkout/setup-node v5；此前 Acceptance 因环境没有 Docker 而失败的步骤不再阻塞主链。
 - **桌面演示中文化 + 无感化**：`examples/desktop-demo/` 三个演示程序（验收/探索/晚启动）标题、按钮、状态与日志全部中文化；窗口改为**留在屏幕内但完全透明**（`Opacity=0`）+ `WS_EX_NOACTIVATE` 不抢焦点 + `ShowInTaskbar=$false`，验收截图走 `PrintWindow` 窗口句柄渲染，运行验收不再弹出可见窗口。注意不能用 `-32000` 屏幕外坐标：DPI 感知的 UI Automation 客户端会把窗口判为 `IsOffscreen`，导致 `window_not_found`，自主探索也会跳过全部控件。
 - **日志错误关键词补齐**：桌面适配器 `logHasError()` 与探索模块 `LOG_ERROR_PATTERN` 补上「错误 / 失败」，中文错误日志才能同时被确定性检查与自主探索识别（此前仅英文关键字，探索侧对中文错误日志漏报）。
@@ -2513,6 +2520,39 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 | 第四段（14 套） | desktop-game3d 88 · p2g 51 · p2h 66 · p2i 43 · p3a 64 · p3b 64 · p3c 102 · p3d 78 · p3e 49 · p3f 46 · p3g 71 · p3h 47 · p3i 64 · p3j 56 | 全绿（889/889） |
 
 修正记录：① 演示程序中文化后，探索模块的日志错误正则仍是纯英文，`错误：保存失败` 检测不到，p2h 首跑 60/66（日志错误发现退化为 2 条自主异常、结论从阻断降为需复核）；补齐「错误/失败」后重跑 66/66。② 桌面示例的 Markdown 报告断言查「已保存」，但报告只记录日志字符数、不嵌内容，此前恰好命中截图文件名 `saved`；改为断言报告检查表中的「保存日志写入且无错误」后 desktop-game3d 重跑 88/88。
+
+### P5-1（色度闪烁检测）
+
+执行 `node scripts/acceptance-calibration.mjs` **24/24 通过**、`node scripts/acceptance-game-visual.mjs` **168/168 通过**、`node scripts/acceptance-screencast.mjs` **44/44 通过**（校准合成样本扩至 214 例；game-visual 演示站端口 5222，均不依赖外部服务、真实模型或硬件，全程串行）。
+
+实现：`temporal.timeline` 新增 `channels: luma | luma_chroma`（默认 `luma`，原行为与产物数字逐项不变，校准内以亮度恒等锁 84/63/14/0/3 断言）。`luma_chroma` 时画布采样器与 CDP screencast 采样器在每块亮度之外追加 Cb/Cr 色度均值（YCbCr 标准系数，块内面积平均）；检测器对每块色度残差（与亮度同窗去趋势）做协方差主轴投影——等亮度色闪在 Cb/Cr 平面上是过原点的振荡，投影到主轴才能得到有符号一维序列（取绝对值会使频率翻倍）——再复用零交叉 + 128 点 FFT 频率链路；仅当周期性成立且色差峰峰 ≥ `flicker_min_amplitude` 时报 `color_flicker`，非周期色度变化（移动彩色物体等）不产出色度候选，避免新增误报面；严重度按 2× 阈值分档为 high，描述含频率、色差幅度与最强帧；产物 `thresholds` 增加 `channels`；配置校验拒绝 `luma` / `luma_chroma` 以外的取值。
+
+校准扩展（214 例 = flicker 105 / jitter 9 / stutter 3 / 正常 11 / 漂移局部 18 / 漂移参考 2 / 漂移全局 6 / 正常彩色 6 / 色闪 54；色闪为 2 方向 × 3 频率（3/8/20Hz）× 3 幅度（6/12/20）× 3 噪声（σ0/1/2））：
+
+| 分组 | 结果 |
+| --- | --- |
+| 周期性色度闪烁检出率（色差峰峰 ≥6 且 σ≤2） | **54/54（100%）** |
+| 色闪分幅度 | 6/12/20 各 **18/18（100%）**（含 σ2 噪声） |
+| 色闪分方向 | 红↔绿 27/27、蓝↔黄 27/27 |
+| 色闪与亮度正交 | 54 例亮度通道 luma flicker 误报 **0/54** |
+| 正常彩色画面误报（`luma_chroma`） | **0/6（0%）**（线性色渐变±噪声、0.5Hz 云彩色变±噪声、暖色渐变、色噪声 σ2） |
+| 原有亮度数字 | 逐项保持（84/84、63/63、14/21、0/11、6/6、3/3、漂移 18/18、抑制 6/6、scope=all 6/6） |
+
+game-visual 扩展（158 → 168，新增 10 项；场景数 6→7、时序场景计数 5→6）：
+
+| 分组 | 验收项数 | 覆盖内容 |
+| --- | --- | --- |
+| 色闪场景 | 10 | `color-flicker`（`?bug=chroma` 台灯区域等亮度红↔绿色闪 8Hz）需复核、检出 `color_flicker`、命中块 (6,3)、频率 7~9Hz（实测 8.0）、色差幅度 ≥40（实测 186.7）、高严重度、描述含「周期性色度闪烁」、该场景亮度通道零 `flicker`、结论原因、其它 6 个场景无色闪误报 |
+| 产物阈值 | 1（修改） | `timeline.json` 的 `thresholds` 断言增加 `channels=luma_chroma` |
+
+screencast 扩展（33 → 44，新增 11 项；场景数 2→3）：
+
+| 分组 | 验收项数 | 覆盖内容 |
+| --- | --- | --- |
+| 色闪场景 | 10 | `color-flicker-4hz`（`?bug=chroma&hz=4` 等亮度横幅）需复核、有效帧率 ≥12（实测 60.1）、检出 `color_flicker` 4 块、频率 3~5Hz（实测 4.0）、色差幅度 ≥40（实测 143.3）、高严重度、区域位于横幅行、亮度通道零误报、结论原因、其它场景无色闪误报 |
+| 配置拒绝 | 1 | `channels: hue` 退出码 2 且文案精确匹配 |
+
+修正记录：声明线最初拟定为色差峰峰 ≥12，实测色差峰峰 6（含 Cb/Cr 噪声 σ2）54/54 全检出，故按与亮度通道同口径的 ≥6 声明、不虚报更高门槛；初版主轴投影曾拟用幅度绝对值，推导发现会令频率翻倍，改为有符号投影后频率不再偏移。低帧率 CI 复核发现补零 FFT 功率占比随样本数稀释（≈0.65·take/128），take<128 时任何频率的周期信号占比都低于 0.3 被判非周期——占比按 `FFT_SIZE/take` 归一化（take=128 时恒等，校准数字逐项不变），并对 take<96 的 [0.3,0.45) 窄带加过零间隔变异系数 ≤0.45 兜底（正弦 ≤0.42、白噪声中位 0.58）。
 
 ### P5-2（低频漂移检测）
 
@@ -2547,6 +2587,12 @@ GitHub Actions `security` 工作流首跑两个 job 均失败，修复内容：
 - **acceptance / screencast 闪烁锚点 CI 零检出**：CI 虚拟化 runner 出帧约 28.6fps、72 帧（页面确在变化——静态页只出 1 帧），但演示横幅 ±7 亮度在 960 宽截图与块行切分下块均值被稀释到幅度阈值 4 以下，检测器无候选。演示横幅改为高对比度 ±60 亮度正弦（频率仍 6Hz），本机幅度实测 97.2；验收断言提升为幅度 ≥20，闪烁检出失败时附带 frames/fps/suppressed 诊断，校准 e2e 同样附带。
 - **security-smoke 外部扫描器结果为空**：容器冒烟断言 `external:*` 四扫描器存在，CI 实测 `[]`——`runSecurityReview` 捕获内部异常后整体替换为 governance-only 结果，真实错误被吞掉，本机又无 Docker 复现。修复分两层：`src/security/external.ts` 将每个扫描器的准备/执行/落盘异常隔离为单条 error 结果并尽力落盘证据产物；`src/security/runner.ts` 对 `runExternalScanners` 调度层兜底为 `external` 错误结果，不再丢弃已完成的内置扫描；验收脚本失败时输出 `status/reasons/sandbox/scanners` 明细并容错产物读取，下轮 CI 可定位真实异常。
 - 回归（串行）：calibration 18/18、screencast 33/33、game-visual 158/158、security 121/121 用例（694 条断言）。
+
+第二轮（2026-12-02，推送后 CI 复跑两 job 仍失败）：
+
+- **acceptance / screencast 低帧率闪烁锚点零检出**：CI 实测出帧仅 20.3fps / 51 帧，锚点场景 `anomalies=0、suppressed=10`。合成探针复现定位根因与频率无关——补零 FFT（take=51<128）的峰值 bin 功率占比恒为 ≈0.65·take/128≈0.26，任何频率的周期信号都低于 0.3 周期门，被归为 jitter 后遭运动过滤。修复：`spectralPeak` 功率占比按 `FFT_SIZE/take` 归一化（take=128 时恒等，校准数字逐项不变）；检测器对 take<96 的 [0.3,0.45) 占比窄带追加过零间隔变异系数 ≤0.45 兜底（正弦 ≤0.42、白噪声中位 0.58）；验收锚点定为 4Hz（20fps 下 ≥5 样本/周期）。20.3fps 合成探针 18/18 检出（含 ±0.5 采样抖动，噪声块零误报），本机 screencast 55.1fps 实测闪烁 4.1Hz / 幅度 96.5、色闪 4.0Hz / 色差 143.3。
+- **security-smoke trivy 清理 EACCES 覆盖扫描结果**：trivy 容器以 root 在宿主 bind mount 内写 `--cache-dir`，Linux runner 用户无删除权限，`finally` 中的 `rm` 抛 `EACCES`，把已成功的扫描结果改写为「外部扫描器 trivy 执行失败」。修复：`src/security/external.ts` 的暂存目录清理改为 best-effort——删除失败只留临时目录，不覆盖已完成扫描结果。
+- 回归（串行）：全量 31 套——30 套断言套件 **2065/2065 通过**（calibration 24/24、screencast 44/44、game-visual 168/168），安全专项 **121/121 用例（694 条断言）通过**，0 失败。本机无 Docker CLI，容器冒烟（security-smoke）由下轮 CI 实证清理修复。
 
 ### P2-G（3D 导航网格游历）
 
@@ -2744,9 +2790,9 @@ GLM 输出预算需按模型调整：`glm-4.5-flash` 的推理会消耗输出 to
 - **适配器可靠性是声明不是保证**：`high` / `medium` / `low` 用来提示哪类结论更可信，不能替代人工终审。
 - **录屏依赖 ffmpeg**：优先用 `record.ffmpeg_path`，否则查 PATH 与 Playwright 缓存；都找不到时只降级为需复核，不会自动下载。
 - **帧间检测是粗粒度筛查**：按 2 像素步长抽样，只判断相邻帧的整体变化、闪白/闪黑与纯色帧，不做逐像素动画差异、不测帧率、不分析音频。
-- **视觉时序检测是块级灰度采样**：`timeline` 把画布缩放到 N×M 网格（默认 10×6）后逐帧读取块中心亮度，只测亮度时序，不测颜色、几何或文字；Chromium 的缩放采样近似“块中心点采样”而非严格面积平均，小于块中心间距的细小缺陷可能漏检，需要调大 `block_cols`/`block_rows`（最高 64×64）或缩小 `region`。单帧缺陷必须落在采样窗口内；`raf` 模式受显示器 60Hz 上限约束（实测帧率解锁无效），`step` 模式以虚拟时间驱动 rAF 回调，要求页面渲染必须挂在 `requestAnimationFrame` 上，直接 `setTimeout` 或异步渲染的页面会失真。判定阈值（幅度 4、频率 3~50Hz）是启发式默认值，强噪声或 TAA 画面需要自行调参并配合人工复核。
-- **screencast 通道的能力边界**：`mode: screencast` 走 Chromium CDP 合成器帧（PNG、宽度上限 960、本机实测约 43~57fps、虚拟化 CI runner 约 24fps，PNG 解码与确认回执会拖低出帧率并产生不规则间隔）；页面无内容变化时不出帧，静态页可能只有 1 帧，此时不检测也不报错；采样受 Nyquist 限制只能可靠覆盖约帧率一半以内的频率（约 21~28Hz），更高频闪烁需用 `raf`/`step` 通道；块亮度为 Node 侧面积平均（比画布缩放的块中心采样更接近真实亮度）；`stutter` 只在 `raf` 模式判定，screencast 出帧由内容驱动，帧间隔不代表卡顿；端到端验收锚点用 `?bug=flicker&hz=6`（`&hz=` 可调）适配低帧率环境。
-- **视觉时序量化声明只覆盖合成标注口径**：P4-4 的检出率/误报率数字来自固定种子合成样本（正弦闪烁、单帧脉冲、帧间隔卡顿与四类正常画面），P5-2 扩至 154 例（增加局部/全局漂移与漂移速率参考），条款与不覆盖清单见「视觉时序量化声明（P4-4）」；不是对任意真实画面的保证。块内噪声 σ≥4 灰度级会触发 jitter、色度闪烁不在声明内，真实引擎画面请配合人工复核。P4-7 默认开启的 `motion_filter` 会用启发式规则过滤「全局同向台阶」（≥50% 块同帧同向）与「邻块同向错时事件」（±2 块内 ≥2 个邻居、±0.25s、不同帧）——移动物体与场景过渡因此零误报，但真实缺陷若覆盖过半画面或伴随邻块同向响应也可能被过滤，产物中的 `suppressed` 计数与摘要「已过滤 N 项」用于人工抽查，必要时关闭 `motion_filter` 复跑对比。P5-2 的 `drift` 默认只报局部漂移（≥12/秒声明线），全局同向慢变默认按场景过渡抑制并计入 `suppressed`，疑似误抑制时用 `drift_scope: all` 复核；持续不足一个 1 秒窗或低于 `drift_min_delta` 的变化不判漂移。
+- **视觉时序检测是块级灰度采样**：`timeline` 把画布缩放到 N×M 网格（默认 10×6）后逐帧读取块中心亮度，只测亮度时序（`channels: luma_chroma` 时追加 Cb/Cr 色度时序、只报周期性色闪），不测几何或文字；Chromium 的缩放采样近似“块中心点采样”而非严格面积平均，小于块中心间距的细小缺陷可能漏检，需要调大 `block_cols`/`block_rows`（最高 64×64）或缩小 `region`。单帧缺陷必须落在采样窗口内；`raf` 模式受显示器 60Hz 上限约束（实测帧率解锁无效），`step` 模式以虚拟时间驱动 rAF 回调，要求页面渲染必须挂在 `requestAnimationFrame` 上，直接 `setTimeout` 或异步渲染的页面会失真。判定阈值（幅度 4、频率 3~50Hz）是启发式默认值，强噪声或 TAA 画面需要自行调参并配合人工复核。
+- **screencast 通道的能力边界**：`mode: screencast` 走 Chromium CDP 合成器帧（PNG、宽度上限 960、本机实测约 43~57fps、虚拟化 CI runner 约 24fps，PNG 解码与确认回执会拖低出帧率并产生不规则间隔）；页面无内容变化时不出帧，静态页可能只有 1 帧，此时不检测也不报错；采样受 Nyquist 限制只能可靠覆盖约帧率一半以内的频率（约 21~28Hz），更高频闪烁需用 `raf`/`step` 通道；块亮度为 Node 侧面积平均（比画布缩放的块中心采样更接近真实亮度）；`stutter` 只在 `raf` 模式判定，screencast 出帧由内容驱动，帧间隔不代表卡顿；端到端验收锚点用 `?bug=flicker&hz=4`（`&hz=` 可调）适配低帧率环境。
+- **视觉时序量化声明只覆盖合成标注口径**：P4-4 的检出率/误报率数字来自固定种子合成样本（正弦闪烁、单帧脉冲、帧间隔卡顿与四类正常画面），P5-1/P5-2 扩至 214 例（增加色度闪烁、正常彩色画面与局部/全局漂移及漂移速率参考），条款与不覆盖清单见「视觉时序量化声明（P4-4）」；不是对任意真实画面的保证。块内噪声 σ≥4 灰度级会触发 jitter、非周期色度变化不在声明内，真实引擎画面请配合人工复核。P4-7 默认开启的 `motion_filter` 会用启发式规则过滤「全局同向台阶」（≥50% 块同帧同向）与「邻块同向错时事件」（±2 块内 ≥2 个邻居、±0.25s、不同帧）——移动物体与场景过渡因此零误报，但真实缺陷若覆盖过半画面或伴随邻块同向响应也可能被过滤，产物中的 `suppressed` 计数与摘要「已过滤 N 项」用于人工抽查，必要时关闭 `motion_filter` 复跑对比。P5-2 的 `drift` 默认只报局部漂移（≥12/秒声明线），全局同向慢变默认按场景过渡抑制并计入 `suppressed`，疑似误抑制时用 `drift_scope: all` 复核；持续不足一个 1 秒窗或低于 `drift_min_delta` 的变化不判漂移。
 - **Web 录屏只覆盖主页面**：探索中的组合/重放实验使用临时页面，不单独保留视频；需要证据时仍有逐步截图与 Bug 单截图。
 - **桌面录屏是可见窗口的帧采集**：250ms 一帧、最长 600 帧，只录窗口区域且不含音频；窗口移动、缩放、被遮挡、最小化或显示器休眠会造成裁切/黑帧，需要完整窗口证据时请保持窗口置顶可见；原始帧为 JPEG，关键帧因此是 `.jpg` 而不是浏览器录屏的 `.png`。
 - **帧间采样时机由场景控制**：`frames` 只采动作执行期间；页面加载前或场景结束后的瞬时异常需要调整等待与采样窗口。
