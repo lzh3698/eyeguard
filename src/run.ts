@@ -327,6 +327,7 @@ async function runScene(
               cols: timelineCfg.blockCols,
               rows: timelineCfg.blockRows,
               region: timelineCfg.region,
+              channels: timelineCfg.channels,
             })
           : await captureTimeline({
               page,
@@ -337,6 +338,7 @@ async function runScene(
               rows: timelineCfg.blockRows,
               region: timelineCfg.region,
               selector: timelineCfg.selector,
+              channels: timelineCfg.channels,
             });
         const spanMs = captured.records.length >= 2
           ? captured.records[captured.records.length - 1]!.t - captured.records[0]!.t
@@ -362,6 +364,7 @@ async function runScene(
               driftMinDelta: timelineCfg.driftMinDelta,
               driftMinRsquared: timelineCfg.driftMinRsquared,
               driftScope: timelineCfg.driftScope,
+              channels: timelineCfg.channels,
             });
         timelineRuns.push({
           mode,
@@ -778,8 +781,11 @@ async function runScene(
       timelineRuns[0]!,
     );
     const suppressed = timelineRuns.reduce((sum, item) => sum + (item.suppressed ?? 0), 0);
+    const quietText = config.temporal.timeline.channels === 'luma_chroma'
+      ? '未发现闪烁/色闪/抖动/卡顿/漂移'
+      : '未发现闪烁/抖动/卡顿/漂移';
     const summary = `${timelineRuns.length} 段时序采样共 ${frames} 帧（${dominant.mode} ${dominant.fps}fps）；${
-      anomalies.length === 0 ? '未发现闪烁/抖动/卡顿/漂移' : `发现 ${anomalies.length} 个时序异常（${kinds}）`
+      anomalies.length === 0 ? quietText : `发现 ${anomalies.length} 个时序异常（${kinds}）`
     }${high > 0 ? `，其中高严重度 ${high} 个` : ''}${suppressed > 0 ? `；已过滤 ${suppressed} 项低频/运动候选` : ''}${
       errors.length > 0 ? `；${errors.length} 段采样失败` : ''}`;
     visualTimeline = {
@@ -812,6 +818,7 @@ async function runScene(
         drift_min_delta: config.temporal.timeline.driftMinDelta,
         drift_min_r2: config.temporal.timeline.driftMinRsquared,
         drift_scope: config.temporal.timeline.driftScope,
+        channels: config.temporal.timeline.channels,
       },
       status: visualTimeline.status,
       summary,

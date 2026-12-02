@@ -1,6 +1,6 @@
 {
   "name": "eyeguard",
-  "version": "0.24.0",
+  "version": "0.25.0",
   "private": true,
   "description": "火眼 EyeGuard：统一门禁内核 + 多适配器验收 QA（Web/API/CLI/桌面/2D/3D 游戏/库/性能/嵌入式）",
   "type": "module",

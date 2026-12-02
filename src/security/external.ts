@@ -734,7 +734,11 @@ async function scanExternalScanner(
     }));
     return { scanner, findings, durationMs: Date.now() - startedAt, ...(error ? { error } : {}), ...(reason ? { reason } : {}) };
   } finally {
-    if (stagingRoot) await rm(stagingRoot, { recursive: true, force: true });
+    if (stagingRoot) {
+      // 容器内 root（如 trivy --cache-dir）写出的文件在 Linux 宿主机上可能无删除权限；
+      // 清理失败只能留下临时目录，不得覆盖已完成的扫描结果
+      await rm(stagingRoot, { recursive: true, force: true }).catch(() => {});
+    }
   }
 }
 

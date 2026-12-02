@@ -95,6 +95,7 @@ temporal:
     block_cols: 10
     block_rows: 6
     selector: canvas
+    channels: luma_chroma
     flicker_min_hz: 3
     flicker_max_hz: 50
     flicker_min_amplitude: 4
@@ -199,6 +200,20 @@ scenes:
         text: "无控制台 error"
       - type: deterministic
         text: "无资源 404"
+  - name: color-flicker
+    actions:
+      - goto: /?bug=chroma
+      - wait_ms: 500
+      - timeline: { duration_ms: 2000 }
+      - screenshot: final
+    checks:
+      - type: deterministic
+        expr: "document.title.includes('视觉')"
+        description: "视觉演示页已渲染"
+      - type: deterministic
+        text: "无控制台 error"
+      - type: deterministic
+        text: "无资源 404"
 `;
 }
 
@@ -241,7 +256,7 @@ async function scenarioFullRun() {
 
   record('运行退出码', proc.status === 1, `实际 ${proc.status}；${tail(proc.stderr, 200)}`);
   record('总结论需复核', result.verdict === 'needs_review', String(result.verdict));
-  record('场景数 6', (result.scenes ?? []).length === 6, String((result.scenes ?? []).length));
+  record('场景数 7', (result.scenes ?? []).length === 7, String((result.scenes ?? []).length));
 
   const normal = sceneByName(result, 'normal');
   record('normal 通过', normal?.verdict === 'pass', String(normal?.verdict));
@@ -319,6 +334,32 @@ async function scenarioFullRun() {
   record('drift 结论原因', (drift?.reasons ?? []).some((reason) => reason.includes('视觉时序异常')),
     tail((drift?.reasons ?? []).join('；'), 200));
 
+  const chroma = sceneByName(result, 'color-flicker');
+  const chromaTimeline = chroma?.visualTimeline;
+  const chromaAnomalies = (chromaTimeline?.anomalies ?? []).filter((item) => item.kind === 'color_flicker');
+  record('color-flicker 场景需复核', chroma?.verdict === 'needs_review', String(chroma?.verdict));
+  record('color-flicker 抓到色度闪烁', chromaAnomalies.length >= 1, String(chromaAnomalies.length));
+  record('color-flicker 命中台灯区域 (6,3）', chromaAnomalies.some((item) => item.region?.col === 6 && item.region?.row === 3),
+    JSON.stringify(chromaAnomalies.map((item) => item.region)));
+  record('color-flicker 频率约 8Hz', chromaAnomalies.length > 0
+    && chromaAnomalies.every((item) => (item.frequencyHz ?? 0) >= 7 && (item.frequencyHz ?? 0) <= 9),
+  JSON.stringify(chromaAnomalies.map((item) => item.frequencyHz)));
+  record('color-flicker 幅度超过阈值', chromaAnomalies.length > 0
+    && chromaAnomalies.every((item) => (item.amplitude ?? 0) >= 40),
+  JSON.stringify(chromaAnomalies.map((item) => item.amplitude)));
+  record('color-flicker 高严重度', chromaAnomalies.some((item) => item.severity === 'high'),
+    JSON.stringify(chromaAnomalies.map((item) => item.severity)));
+  record('color-flicker 描述含色度闪烁', chromaAnomalies.some((item) => String(item.description).includes('周期性色度闪烁')),
+    tail(JSON.stringify(chromaAnomalies.map((item) => item.description)), 200));
+  record('color-flicker 亮度通道不误报', ((chromaTimeline?.anomalies ?? []).filter((item) => item.kind === 'flicker')).length === 0,
+    JSON.stringify((chromaTimeline?.anomalies ?? []).map((item) => item.kind)));
+  record('color-flicker 结论原因', (chroma?.reasons ?? []).some((reason) => reason.includes('视觉时序异常')),
+    tail((chroma?.reasons ?? []).join('；'), 200));
+  const otherChromaHits = (result.scenes ?? []).filter((scene) => scene.name !== 'color-flicker')
+    .flatMap((scene) => (scene.visualTimeline?.anomalies ?? []).filter((item) => item.kind === 'color_flicker'));
+  record('其它场景无色闪误报', otherChromaHits.length === 0,
+    JSON.stringify(otherChromaHits.map((item) => item.region)));
+
   const noTimeline = sceneByName(result, 'no-timeline');
   record('no-timeline 无时序字段', noTimeline?.visualTimeline === undefined, JSON.stringify(noTimeline?.visualTimeline ?? null));
   record('no-timeline 通过', noTimeline?.verdict === 'pass', String(noTimeline?.verdict));
@@ -329,7 +370,7 @@ async function scenarioFullRun() {
   `verdict=${result.verdict} risk=${result.risk?.passed}`);
 
   const withTimeline = (result.scenes ?? []).filter((scene) => scene.visualTimeline);
-  record('时序场景计数', withTimeline.length === 5, String(withTimeline.length));
+  record('时序场景计数', withTimeline.length === 6, String(withTimeline.length));
   record('控制台时序摘要', output.includes('视觉时序：异常') && output.includes('最高只进需复核'),
     tail(output, 300));
 
@@ -343,7 +384,8 @@ async function scenarioFullRun() {
     && artifact.thresholds?.jitter_std === 4
     && artifact.thresholds?.drift_min_delta === 10
     && artifact.thresholds?.drift_min_r2 === 0.6
-    && artifact.thresholds?.drift_scope === 'local', JSON.stringify(artifact.thresholds ?? null));
+    && artifact.thresholds?.drift_scope === 'local'
+    && artifact.thresholds?.channels === 'luma_chroma', JSON.stringify(artifact.thresholds ?? null));
   record('timeline 产物运行段', Array.isArray(artifact.runs)
     && artifact.runs.length === 1
     && artifact.runs[0].mode === 'raf'

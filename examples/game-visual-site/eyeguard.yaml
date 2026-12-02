@@ -1,6 +1,6 @@
-# 火眼 EyeGuard 视觉缺陷演示（2D Canvas 伪 3D 房间，块级时序检测 flicker/jitter/drift）
+# 火眼 EyeGuard 视觉缺陷演示（2D Canvas 伪 3D 房间，块级时序检测 flicker/color_flicker/jitter/drift）
 # 运行：node dist/cli/index.js run game-visual-demo --config examples/game-visual-site/eyeguard.yaml
-# 注入缺陷：?bug=flicker（天花板 8Hz 微闪 ±6 亮度）、?bug=shadow（第 90 帧掠过单帧小阴影）、?bug=drift_local（台灯区域 40/秒缓慢变亮）
+# 注入缺陷：?bug=flicker（天花板 8Hz 微闪 ±6 亮度）、?bug=chroma（台灯区域等亮度红↔绿 8Hz 色闪）、?bug=shadow（第 90 帧掠过单帧小阴影）、?bug=drift_local（台灯区域 40/秒缓慢变亮）
 project: game-visual-demo
 type: game3d
 base_url: http://127.0.0.1:5222
@@ -38,6 +38,7 @@ temporal:
     block_cols: 10
     block_rows: 6
     selector: canvas
+    channels: luma_chroma
     flicker_min_hz: 3
     flicker_max_hz: 50
     flicker_min_amplitude: 4

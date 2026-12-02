@@ -2,15 +2,32 @@
   const params = new URLSearchParams(window.location.search);
   const banner = document.getElementById('status-banner');
   if (!banner) return;
-  if (params.get('bug') !== 'flicker') return;
+  const bug = params.get('bug');
+  if (bug !== 'flicker' && bug !== 'chroma') return;
 
-  const hzParam = Number(params.get('hz') ?? 12);
-  const hz = Number.isFinite(hzParam) && hzParam > 0 && hzParam <= 30 ? hzParam : 12;
-  // 高对比度正弦，保证在 960 宽截图、块均值与低帧率（CI 约 24~29fps）下仍远超检测阈值
-  const base = [128, 128, 128];
+  const fallbackHz = bug === 'chroma' ? 6 : 12;
+  const hzParam = Number(params.get('hz') ?? fallbackHz);
+  const hz = Number.isFinite(hzParam) && hzParam > 0 && hzParam <= 30 ? hzParam : fallbackHz;
+
+  if (bug === 'flicker') {
+    // 高对比度正弦，保证在 960 宽截图、块均值与低帧率（CI 实测约 20~29fps，验收用 4Hz）下仍远超检测阈值
+    const base = [128, 128, 128];
+    function tick(t) {
+      const offset = Math.round(60 * Math.sin((2 * Math.PI * hz * t) / 1000));
+      banner.style.background = `rgb(${base[0] + offset}, ${base[1] + offset}, ${base[2] + offset})`;
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+    return;
+  }
+
+  // 等亮度色闪：A(220,30,233) 与 B(30,170,11) 的 Y 都约 110，红↔绿换色相而不改亮度
+  const colorA = [220, 30, 233];
+  const colorB = [30, 170, 11];
   function tick(t) {
-    const offset = Math.round(60 * Math.sin((2 * Math.PI * hz * t) / 1000));
-    banner.style.background = `rgb(${base[0] + offset}, ${base[1] + offset}, ${base[2] + offset})`;
+    const mix = (1 + Math.sin((2 * Math.PI * hz * t) / 1000)) / 2;
+    const color = colorA.map((value, index) => Math.round(value + (colorB[index] - value) * mix));
+    banner.style.background = `rgb(${color[0]}, ${color[1]}, ${color[2]})`;
     requestAnimationFrame(tick);
   }
   requestAnimationFrame(tick);

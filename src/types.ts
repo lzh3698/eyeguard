@@ -311,6 +311,7 @@ export interface TimelineConfig {
   blockRows: number;
   region: { x: number; y: number; w: number; h: number };
   selector: string;
+  channels: 'luma' | 'luma_chroma';
   flickerMinHz: number;
   flickerMaxHz: number;
   flickerMinAmplitude: number;
@@ -338,6 +339,7 @@ export type TemporalAnomalyKind =
   | 'flash_black'
   | 'solid_frame'
   | 'flicker'
+  | 'color_flicker'
   | 'jitter'
   | 'stutter'
   | 'drift'

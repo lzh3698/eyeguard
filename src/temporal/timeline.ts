@@ -10,11 +10,18 @@ export interface TimelineCaptureInput {
   rows: number;
   region: { x: number; y: number; w: number; h: number };
   selector: string;
+  channels?: 'luma' | 'luma_chroma';
+}
+
+export interface TimelineChroma {
+  cb: number[];
+  cr: number[];
 }
 
 export interface TimelineRecord {
   t: number;
   blocks: number[];
+  chroma?: TimelineChroma;
 }
 
 export interface TimelineCaptureOutput {
@@ -42,12 +49,20 @@ async function installTimelineHook(page: Page): Promise<void> {
       queue: [],
     };
 
+    function snapshot(t: number) {
+      if (state.opts.channels === 'luma_chroma') {
+        const all = state.sampler.sampleAll();
+        return { t, blocks: all.blocks, chroma: { cb: all.cb, cr: all.cr } };
+      }
+      return { t, blocks: state.sampler.sample() };
+    }
+
     function rafLoop() {
       const startedAt = performance.now();
       function tick(t: number) {
         if (!state.running) return;
         try {
-          state.records.push({ t, blocks: state.sampler.sample() });
+          state.records.push(snapshot(t));
         } catch (error) {
           state.error = String(error);
           state.running = false;
@@ -72,6 +87,7 @@ async function installTimelineHook(page: Page): Promise<void> {
       rows: number;
       region: { x: number; y: number; w: number; h: number };
       selector: string;
+      channels?: 'luma' | 'luma_chroma';
     }) {
       state.opts = opts;
       state.mode = opts.mode;
@@ -112,7 +128,7 @@ async function installTimelineHook(page: Page): Promise<void> {
             }
           }
           try {
-            state.records.push({ t: virtualTime, blocks: state.sampler.sample() });
+            state.records.push(snapshot(virtualTime));
           } catch (error) {
             state.error = String(error);
             break;
@@ -161,6 +177,7 @@ export async function captureTimeline(input: TimelineCaptureInput): Promise<Time
       rows: input.rows,
       region: input.region,
       selector: input.selector,
+      channels: input.channels ?? 'luma',
     },
   );
   const deadline = Date.now() + input.durationMs + 20000;
@@ -188,6 +205,7 @@ declare global {
         rows: number;
         region: { x: number; y: number; w: number; h: number };
         selector: string;
+        channels?: 'luma' | 'luma_chroma';
       }) => Promise<void>;
       snapshot: () => {
         records: TimelineRecord[];

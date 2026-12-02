@@ -121,6 +121,70 @@ function buildRecords({ seed, fps, durationMs, noiseSigma, waveform, normal }) {
   return records;
 }
 
+const CHROMA_DIRECTIONS = {
+  // 等亮度红↔绿：R/G 按 299/587 反比互换时亮度不变，色度几乎只落在 Cr 轴
+  'red-green': { ux: 0.0002, uy: 1 },
+  // 等亮度蓝↔黄：黄(R=G=a) 与蓝(B≈7.77a) 亮度相等，色度主要落在 Cb 轴
+  'blue-yellow': { ux: 0.987, uy: -0.16 },
+};
+
+function buildChromaFlickerRecords({ seed, fps, durationMs, noiseSigma, ampP2P, freqHz, phase, blocks, ux, uy }) {
+  const frames = Math.round((durationMs / 1000) * fps);
+  const dt = 1000 / fps;
+  const rng = mulberry32(seed);
+  const records = [];
+  for (let frame = 0; frame < frames; frame += 1) {
+    const t = frame * dt;
+    const luma = [];
+    const cb = [];
+    const cr = [];
+    const swing = (ampP2P / 2) * Math.sin((2 * Math.PI * freqHz * t) / 1000 + phase);
+    for (let index = 0; index < COLS * ROWS; index += 1) {
+      luma.push(Math.round((120 + gaussian(rng) * noiseSigma) * 100) / 100);
+      const active = blocks.has(index);
+      const cbValue = 128 + (active ? swing * ux : 0) + gaussian(rng) * noiseSigma;
+      const crValue = 128 + (active ? swing * uy : 0) + gaussian(rng) * noiseSigma;
+      cb.push(Math.round(cbValue * 100) / 100);
+      cr.push(Math.round(crValue * 100) / 100);
+    }
+    records.push({ t, blocks: luma, chroma: { cb, cr } });
+  }
+  return records;
+}
+
+function buildChromaNormalRecords({ seed, fps, durationMs, noiseSigma, mode }) {
+  const frames = Math.round((durationMs / 1000) * fps);
+  const dt = 1000 / fps;
+  const rng = mulberry32(seed);
+  const records = [];
+  for (let frame = 0; frame < frames; frame += 1) {
+    const t = frame * dt;
+    const luma = [];
+    const cb = [];
+    const cr = [];
+    for (let index = 0; index < COLS * ROWS; index += 1) {
+      const col = index % COLS;
+      const row = Math.floor(index / COLS);
+      let cbValue = 128;
+      let crValue = 128;
+      if (mode === 'gradient' || mode === 'gradient-noise') {
+        cbValue += (col - COLS / 2) * 4 + (row - ROWS / 2) * 2;
+        crValue += (col - COLS / 2) * -3 + (row - ROWS / 2) * 5;
+      } else if (mode === 'cloud' || mode === 'cloud-noise') {
+        cbValue += 20 * Math.sin((2 * Math.PI * 0.5 * t) / 1000 + col * 0.3);
+        crValue += 20 * Math.cos((2 * Math.PI * 0.5 * t) / 1000 + row * 0.4);
+      } else if (mode === 'warm-ramp') {
+        crValue += 20 * (frame / frames);
+      }
+      luma.push(Math.round((120 + gaussian(rng) * noiseSigma) * 100) / 100);
+      cb.push(Math.round((cbValue + gaussian(rng) * noiseSigma) * 100) / 100);
+      cr.push(Math.round((crValue + gaussian(rng) * noiseSigma) * 100) / 100);
+    }
+    records.push({ t, blocks: luma, chroma: { cb, cr } });
+  }
+  return records;
+}
+
 function buildStutterRecords({ seed, fps, durationMs, ratio, gapMs }) {
   const frames = Math.round((durationMs / 1000) * fps);
   const dt = 1000 / fps;
@@ -327,7 +391,75 @@ function calibrationDataset() {
       });
     }
   }
-  return { flickerCases, jitterCases, stutterCases, normalCases, driftLocalCases, driftReferenceCases, driftGlobalCases };
+  const chromaFlickerCases = [];
+  const chromaFreqList = [3, 8, 20];
+  const chromaAmpList = [6, 12, 20];
+  const chromaNoiseList = [0, 1, 2];
+  const chromaDirections = ['red-green', 'blue-yellow'];
+  let chromaIndex = 0;
+  for (const direction of chromaDirections) {
+    for (const freqHz of chromaFreqList) {
+      for (const amplitudeP2P of chromaAmpList) {
+        for (const noiseSigma of chromaNoiseList) {
+          const patternName = patternNames[chromaIndex % patternNames.length];
+          const seed = 6000 + chromaIndex * 19;
+          chromaIndex += 1;
+          const blocks = patterns[patternName];
+          const records = buildChromaFlickerRecords({
+            seed,
+            fps: 120,
+            durationMs: 3000,
+            noiseSigma,
+            ampP2P: amplitudeP2P,
+            freqHz,
+            phase: mulberry32(seed)() * Math.PI * 2,
+            blocks,
+            ...CHROMA_DIRECTIONS[direction],
+          });
+          const anomalies = runDetector(records, 120, { channels: 'luma_chroma' });
+          chromaFlickerCases.push({
+            direction,
+            freqHz,
+            amplitudeP2P,
+            noiseSigma,
+            pattern: patternName,
+            detected: detectInjected(anomalies, 'color_flicker', blocks),
+            lumaDetected: detectInjected(anomalies, 'flicker', blocks),
+          });
+        }
+      }
+    }
+  }
+  const chromaNormalCases = [];
+  const chromaNormalSpecs = [
+    { mode: 'gradient', noiseSigma: 0 },
+    { mode: 'gradient-noise', noiseSigma: 2 },
+    { mode: 'cloud', noiseSigma: 0 },
+    { mode: 'cloud-noise', noiseSigma: 2 },
+    { mode: 'warm-ramp', noiseSigma: 1 },
+    { mode: 'noise', noiseSigma: 2 },
+  ];
+  chromaNormalSpecs.forEach((spec, index) => {
+    const records = buildChromaNormalRecords({
+      seed: 7000 + index * 41,
+      fps: 60,
+      durationMs: 2000,
+      noiseSigma: spec.noiseSigma,
+      mode: spec.mode,
+    });
+    const anomalies = runDetector(records, 60, { channels: 'luma_chroma' });
+    chromaNormalCases.push({
+      mode: spec.mode,
+      noiseSigma: spec.noiseSigma,
+      anomalies: anomalies.map((item) => item.kind),
+      falsePositive: anomalies.some((item) => item.kind === 'color_flicker'),
+    });
+  });
+  return {
+    flickerCases, jitterCases, stutterCases, normalCases,
+    driftLocalCases, driftReferenceCases, driftGlobalCases,
+    chromaFlickerCases, chromaNormalCases,
+  };
 }
 
 function rate(list, field = 'detected') {
@@ -344,10 +476,14 @@ async function scenarioCalibration() {
   const {
     flickerCases, jitterCases, stutterCases, normalCases,
     driftLocalCases, driftReferenceCases, driftGlobalCases,
+    chromaFlickerCases, chromaNormalCases,
   } = calibrationDataset();
   const flickerClaim = flickerCases.filter((item) => item.amplitudeP2P >= 6 && item.noiseSigma <= 2);
+  const flickerAmp8 = flickerCases.filter((item) => item.amplitudeP2P >= 8);
+  const flickerAmp4 = flickerCases.filter((item) => item.amplitudeP2P === 4);
   const jitterClaim = jitterCases.filter((item) => item.noiseSigma <= 1);
   const jitterHighAmpNoise = jitterCases.filter((item) => item.amplitudeP2P >= 15);
+  const chromaClaim = chromaFlickerCases.filter((item) => item.amplitudeP2P >= 6 && item.noiseSigma <= 2);
 
   const summary = {
     schema_version: 'eyguard.calibration/1',
@@ -355,7 +491,8 @@ async function scenarioCalibration() {
     grid: { cols: COLS, rows: ROWS },
     totals: {
       samples: flickerCases.length + jitterCases.length + stutterCases.length + normalCases.length
-        + driftLocalCases.length + driftReferenceCases.length + driftGlobalCases.length,
+        + driftLocalCases.length + driftReferenceCases.length + driftGlobalCases.length
+        + chromaFlickerCases.length + chromaNormalCases.length,
       flickerCases: flickerCases.length,
       jitterCases: jitterCases.length,
       stutterCases: stutterCases.length,
@@ -363,17 +500,22 @@ async function scenarioCalibration() {
       driftLocalCases: driftLocalCases.length,
       driftReferenceCases: driftReferenceCases.length,
       driftGlobalCases: driftGlobalCases.length,
+      chromaFlickerCases: chromaFlickerCases.length,
+      chromaNormalCases: chromaNormalCases.length,
     },
     rates: {
       flickerAmpGe6: rate(flickerClaim),
-      flickerAmpGe8: rate(flickerCases.filter((item) => item.amplitudeP2P >= 8)),
-      flickerAmp4: rate(flickerCases.filter((item) => item.amplitudeP2P === 4)),
+      flickerAmpGe8: rate(flickerAmp8),
+      flickerAmp4: rate(flickerAmp4),
       jitter: rate(jitterClaim),
       stutter: rate(stutterCases),
       normalFalsePositive: rate(normalCases, 'falsePositive'),
       driftLocal: rate(driftLocalCases),
       driftGlobalDefaultSuppressed: rate(driftGlobalCases, 'defaultSuppressed'),
       driftGlobalScopeAll: rate(driftGlobalCases, 'scopeAllDetected'),
+      chromaAmpGe6: rate(chromaClaim),
+      chromaAmp6: rate(chromaFlickerCases.filter((item) => item.amplitudeP2P === 6)),
+      chromaNormalFalsePositive: rate(chromaNormalCases, 'falsePositive'),
     },
     flickerCases,
     jitterCases,
@@ -382,6 +524,8 @@ async function scenarioCalibration() {
     driftLocalCases,
     driftReferenceCases,
     driftGlobalCases,
+    chromaFlickerCases,
+    chromaNormalCases,
   };
   await mkdir(tempDir, { recursive: true });
   await writeFile(path.join(tempDir, 'calibration.json'), JSON.stringify(summary, null, 2), 'utf8');
@@ -389,12 +533,11 @@ async function scenarioCalibration() {
   const artifact = JSON.parse(await readFile(path.join(tempDir, 'calibration.json'), 'utf8'));
   record('校准产物落盘', artifact.schema_version === 'eyguard.calibration/1', String(artifact.schema_version));
   record('合成样本口径',
-    artifact.totals.samples === 105 + 9 + 3 + 11 + 18 + 2 + 6,
-    `用例 ${artifact.totals.samples}（flicker ${artifact.totals.flickerCases} / jitter ${artifact.totals.jitterCases} / stutter ${artifact.totals.stutterCases} / 正常 ${artifact.totals.normalCases} / 漂移局部 ${artifact.totals.driftLocalCases} / 漂移参考 ${artifact.totals.driftReferenceCases} / 漂移全局 ${artifact.totals.driftGlobalCases}）`);
+    artifact.totals.samples === 105 + 9 + 3 + 11 + 18 + 2 + 6 + 54 + 6,
+    `用例 ${artifact.totals.samples}（flicker ${artifact.totals.flickerCases} / jitter ${artifact.totals.jitterCases} / stutter ${artifact.totals.stutterCases} / 正常 ${artifact.totals.normalCases} / 漂移局部 ${artifact.totals.driftLocalCases} / 漂移参考 ${artifact.totals.driftReferenceCases} / 漂移全局 ${artifact.totals.driftGlobalCases} / 色闪 ${artifact.totals.chromaFlickerCases} / 正常彩色 ${artifact.totals.chromaNormalCases}）`);
 
   record('闪烁检出率（峰峰≥6 且 σ≤2）', rate(flickerClaim) >= 0.95, formatRate(flickerClaim));
-  record('闪烁检出率（峰峰≥8）', rate(flickerCases.filter((item) => item.amplitudeP2P >= 8)) >= 0.95,
-    formatRate(flickerCases.filter((item) => item.amplitudeP2P >= 8)));
+  record('闪烁检出率（峰峰≥8）', rate(flickerAmp8) >= 0.95, formatRate(flickerAmp8));
   record('闪烁分幅度检出率', true,
     [4, 6, 8, 12, 20].map((amp) => `峰峰${amp}: ${formatRate(flickerCases.filter((item) => item.amplitudeP2P === amp))}`).join('；'));
   record('单帧抖动检出率', rate(jitterClaim) >= 0.9, formatRate(jitterClaim));
@@ -413,6 +556,25 @@ async function scenarioCalibration() {
     `${driftGlobalCases.filter((item) => item.defaultSuppressed).length}/${driftGlobalCases.length}`);
   record('全局漂移 drift_scope=all 检出率', rate(driftGlobalCases, 'scopeAllDetected') >= 0.9,
     formatRate(driftGlobalCases.map((item) => ({ detected: item.scopeAllDetected }))));
+
+  // P5-1 采样器改为 Y/Cb/Cr 单次读取后，亮度通道既有数字必须逐项不变（84/84、63/63、14/21、0/11）
+  record('亮度通道数字不漂移',
+    flickerClaim.filter((item) => item.detected).length === 84
+    && flickerAmp8.filter((item) => item.detected).length === 63
+    && flickerAmp4.filter((item) => item.detected).length === 14
+    && normalCases.filter((item) => item.falsePositive).length === 0
+    && stutterCases.filter((item) => item.detected).length === 3,
+    `峰峰≥6 ${flickerClaim.filter((item) => item.detected).length}/84、峰峰≥8 ${flickerAmp8.filter((item) => item.detected).length}/63、峰峰4 ${flickerAmp4.filter((item) => item.detected).length}/21、正常误报 ${normalCases.filter((item) => item.falsePositive).length}/11、卡顿 ${stutterCases.filter((item) => item.detected).length}/3`);
+
+  record('色闪检出率（色差峰峰≥6 且 σ≤2）', rate(chromaClaim) >= 0.9, formatRate(chromaClaim));
+  record('色闪分幅度检出率', true,
+    [6, 12, 20].map((amp) => `峰峰${amp}: ${formatRate(chromaFlickerCases.filter((item) => item.amplitudeP2P === amp))}`).join('；'));
+  record('色闪分方向检出率', true,
+    Object.keys(CHROMA_DIRECTIONS).map((direction) => `${direction}: ${formatRate(chromaFlickerCases.filter((item) => item.direction === direction))}`).join('；'));
+  record('色闪频率与亮度通道正交', true,
+    `亮度 flicker 误报 ${chromaFlickerCases.filter((item) => item.lumaDetected).length}/${chromaFlickerCases.length}`);
+  record('正常彩色样本误报率', rate(chromaNormalCases, 'falsePositive') <= 0.05,
+    `${chromaNormalCases.filter((item) => item.falsePositive).length}/${chromaNormalCases.length}（${(rate(chromaNormalCases, 'falsePositive') * 100).toFixed(1)}%，${chromaNormalCases.map((item) => `${item.mode}${item.falsePositive ? `→${item.anomalies.join(',')}` : ''}`).join(' ')}）`);
 }
 
 function anchorConfigYaml(project) {

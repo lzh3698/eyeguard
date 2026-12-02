@@ -328,6 +328,13 @@ function parseTemporalTimeline(value: unknown): TimelineConfig {
     blockRows: obj.block_rows === undefined ? 6 : asInt(obj.block_rows, 'temporal.timeline.block_rows', 2, 64),
     region,
     selector: optionalString(obj.selector, 'temporal.timeline.selector') ?? 'canvas',
+    channels: (() => {
+      const channels = optionalString(obj.channels, 'temporal.timeline.channels') ?? 'luma';
+      if (channels !== 'luma' && channels !== 'luma_chroma') {
+        throw new ConfigError('temporal.timeline.channels 只支持 luma 或 luma_chroma');
+      }
+      return channels;
+    })(),
     flickerMinHz: fmin,
     flickerMaxHz: fmax,
     flickerMinAmplitude: obj.flicker_min_amplitude === undefined
@@ -2648,6 +2655,7 @@ temporal:
     block_rows: 6             # 采样网格行数（2~64）
     selector: canvas          # 被采样的画布元素
     region: { x: 0, y: 0, w: 1, h: 1 }  # 画布内归一化区域
+    channels: luma            # luma 只采亮度 | luma_chroma 追加 Cb/Cr 色度（检测等亮度色闪）
     flicker_min_hz: 3         # 闪烁频率下限
     flicker_max_hz: 50        # 闪烁频率上限
     flicker_min_amplitude: 4  # 块亮度峰峰值下限（0~255）

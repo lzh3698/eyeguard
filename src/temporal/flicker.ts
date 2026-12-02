@@ -2,7 +2,7 @@ import type { IssueSeverity, TemporalAnomaly } from '../types.js';
 import { resampleUniform, spectralPeak } from './fft.js';
 
 export interface TimelineDetectInput {
-  records: Array<{ t: number; blocks: number[] }>;
+  records: Array<{ t: number; blocks: number[]; chroma?: { cb: number[]; cr: number[] } }>;
   cols: number;
   rows: number;
   mode: 'raf' | 'step' | 'screencast';
@@ -16,6 +16,7 @@ export interface TimelineDetectInput {
   driftMinDelta?: number;
   driftMinRsquared?: number;
   driftScope?: 'local' | 'all';
+  channels?: 'luma' | 'luma_chroma';
 }
 
 export interface TimelineDetectOutput {
@@ -24,7 +25,7 @@ export interface TimelineDetectOutput {
 }
 
 interface Candidate {
-  kind: 'flicker' | 'jitter';
+  kind: 'flicker' | 'color_flicker' | 'jitter';
   col: number;
   row: number;
   amplitude: number;
@@ -34,6 +35,19 @@ interface Candidate {
   peakIndex: number;
   peakSign: 1 | -1;
   severity: IssueSeverity;
+}
+
+interface SeriesAnalysis {
+  residual: number[];
+  amplitude: number;
+  std: number;
+  crossings: number;
+  frequencyHz: number;
+  peakIndex: number;
+  peakValue: number;
+  peakAbs: number;
+  robustSigma: number;
+  periodic: boolean;
 }
 
 function detrend(values: number[], window: number): number[] {
@@ -269,6 +283,93 @@ function suppressMotionCandidates(
   return { kept, suppressed };
 }
 
+function analyzeSeries(
+  values: number[],
+  records: TimelineDetectInput['records'],
+  input: TimelineDetectInput,
+  durationSec: number,
+  sampleRate: number,
+  window: number,
+): SeriesAnalysis {
+  const residual = detrend(values, window);
+  let min = Number.POSITIVE_INFINITY;
+  let max = Number.NEGATIVE_INFINITY;
+  let sum = 0;
+  let squareSum = 0;
+  for (const value of residual) {
+    if (value < min) min = value;
+    if (value > max) max = value;
+    sum += value;
+    squareSum += value * value;
+  }
+  const amplitude = max - min;
+  const mean = sum / residual.length;
+  const std = Math.sqrt(Math.max(0, squareSum / residual.length - mean * mean));
+
+  let crossings = 0;
+  let previousSign = 0;
+  let lastCrossingIndex = -1;
+  const crossingIntervals: number[] = [];
+  for (let frameIndex = 0; frameIndex < residual.length; frameIndex += 1) {
+    const shifted = residual[frameIndex]! - mean;
+    const sign = shifted > 0 ? 1 : shifted < 0 ? -1 : 0;
+    if (sign !== 0) {
+      if (previousSign !== 0 && sign !== previousSign) {
+        crossings += 1;
+        if (lastCrossingIndex >= 0) crossingIntervals.push(frameIndex - lastCrossingIndex);
+        lastCrossingIndex = frameIndex;
+      }
+      previousSign = sign;
+    }
+  }
+  let crossingCv: number | null = null;
+  if (crossingIntervals.length >= 3) {
+    const meanInterval = crossingIntervals.reduce((sum, value) => sum + value, 0) / crossingIntervals.length;
+    if (meanInterval > 0) {
+      const variance = crossingIntervals.reduce((sum, value) => sum + (value - meanInterval) ** 2, 0)
+        / crossingIntervals.length;
+      crossingCv = Math.sqrt(variance) / meanInterval;
+    }
+  }
+  let frequencyHz = crossings / 2 / durationSec;
+  const uniform = resampleUniform(
+    residual.map((value, frameIndex) => ({ t: records[frameIndex]!.t, value })),
+    sampleRate,
+    128,
+  );
+  const peak = uniform.length >= 16
+    ? spectralPeak(uniform, sampleRate, input.flickerMinHz, input.flickerMaxHz)
+    : null;
+  let periodic: boolean;
+  if (peak) {
+    // 低帧率录屏（take<96）下归一化占比抽样方差大：白噪声尾部可达 0.3~0.43，
+    // 真实周期信号（正弦/方波）≥0.48。提高门限，并用过零间隔变异系数兜住窄带
+    //（正弦 ≤0.42，白噪声中位 0.58）；take≥96 时门限仍为 0.3，行为不变
+    const ratioGate = uniform.length >= 96 ? 0.3 : 0.45;
+    periodic = (
+      peak.powerRatio >= ratioGate
+      || (peak.powerRatio >= 0.3 && crossingCv !== null && crossingCv <= 0.45)
+    ) && crossings >= 2;
+    if (periodic) frequencyHz = peak.frequencyHz;
+  } else {
+    periodic = crossings >= input.flickerMinCycles * 2
+      && frequencyHz >= input.flickerMinHz
+      && frequencyHz <= input.flickerMaxHz;
+  }
+  const centeredAbsolute = residual.map((value) => Math.abs(value - mean)).sort((a, b) => a - b);
+  const peakAbs = centeredAbsolute[centeredAbsolute.length - 1] ?? 0;
+  const robustSigma = 1.4826 * (centeredAbsolute[Math.floor(centeredAbsolute.length / 2)] ?? 0);
+  let peakIndex = 0;
+  let peakValue = 0;
+  residual.forEach((value, frameIndex) => {
+    if (Math.abs(value) > Math.abs(peakValue)) {
+      peakValue = value;
+      peakIndex = frameIndex;
+    }
+  });
+  return { residual, amplitude, std, crossings, frequencyHz, peakIndex, peakValue, peakAbs, robustSigma, periodic };
+}
+
 export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDetectOutput {
   const anomalies: TemporalAnomaly[] = [];
   const count = input.records.length;
@@ -301,100 +402,99 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
 
   for (let index = 0; index < totalBlocks; index += 1) {
     const values = input.records.map((record) => record.blocks[index] ?? 0);
-    const residual = detrend(values, window);
+    const stats = analyzeSeries(values, input.records, input, durationSec, sampleRate, window);
     blockSeries.push(values);
-    blockResiduals.push(residual);
-    let min = Number.POSITIVE_INFINITY;
-    let max = Number.NEGATIVE_INFINITY;
-    let sum = 0;
-    let squareSum = 0;
-    for (const value of residual) {
-      if (value < min) min = value;
-      if (value > max) max = value;
-      sum += value;
-      squareSum += value * value;
-    }
-    const amplitude = max - min;
-    const mean = sum / residual.length;
-    const std = Math.sqrt(Math.max(0, squareSum / residual.length - mean * mean));
-    if (amplitude < input.flickerMinAmplitude && std < input.jitterStd) continue;
-
-    let crossings = 0;
-    let previousSign = 0;
-    for (const value of residual) {
-      const shifted = value - mean;
-      const sign = shifted > 0 ? 1 : shifted < 0 ? -1 : 0;
-      if (sign !== 0) {
-        if (previousSign !== 0 && sign !== previousSign) crossings += 1;
-        previousSign = sign;
-      }
-    }
-    let frequencyHz = crossings / 2 / durationSec;
-    const uniform = resampleUniform(
-      residual.map((value, frameIndex) => ({ t: input.records[frameIndex]!.t, value })),
-      sampleRate,
-      128,
-    );
-    const peak = uniform.length >= 16
-      ? spectralPeak(uniform, sampleRate, input.flickerMinHz, input.flickerMaxHz)
-      : null;
-    let periodic: boolean;
-    if (peak) {
-      periodic = peak.powerRatio >= 0.3 && crossings >= 2;
-      if (periodic) frequencyHz = peak.frequencyHz;
-    } else {
-      periodic = crossings >= input.flickerMinCycles * 2
-        && frequencyHz >= input.flickerMinHz
-        && frequencyHz <= input.flickerMaxHz;
-    }
-    const centeredAbsolute = residual.map((value) => Math.abs(value - mean)).sort((a, b) => a - b);
-    const peakAbs = centeredAbsolute[centeredAbsolute.length - 1] ?? 0;
-    const robustSigma = 1.4826 * (centeredAbsolute[Math.floor(centeredAbsolute.length / 2)] ?? 0);
-    let peakIndex = 0;
-    let peakValue = 0;
-    residual.forEach((value, frameIndex) => {
-      if (Math.abs(value) > Math.abs(peakValue)) {
-        peakValue = value;
-        peakIndex = frameIndex;
-      }
-    });
+    blockResiduals.push(stats.residual);
+    if (stats.amplitude < input.flickerMinAmplitude && stats.std < input.jitterStd) continue;
 
     const col = index % input.cols;
     const row = Math.floor(index / input.cols);
-    const peakSign: 1 | -1 = peakValue >= 0 ? 1 : -1;
-    if (periodic) {
+    const peakSign: 1 | -1 = stats.peakValue >= 0 ? 1 : -1;
+    if (stats.periodic) {
       candidates.push({
         kind: 'flicker',
         col,
         row,
-        amplitude,
-        std,
-        frequencyHz,
-        crossings,
-        peakIndex,
+        amplitude: stats.amplitude,
+        std: stats.std,
+        frequencyHz: stats.frequencyHz,
+        crossings: stats.crossings,
+        peakIndex: stats.peakIndex,
         peakSign,
-        severity: amplitude >= input.flickerMinAmplitude * 2 ? 'high' : 'medium',
+        severity: stats.amplitude >= input.flickerMinAmplitude * 2 ? 'high' : 'medium',
       });
     } else if (
-      (peakAbs >= input.flickerMinAmplitude && peakAbs >= 4 * robustSigma + 2)
-      || std >= input.jitterStd
+      (stats.peakAbs >= input.flickerMinAmplitude && stats.peakAbs >= 4 * stats.robustSigma + 2)
+      || stats.std >= input.jitterStd
     ) {
       candidates.push({
         kind: 'jitter',
         col,
         row,
-        amplitude,
-        std,
-        frequencyHz,
-        crossings,
-        peakIndex,
+        amplitude: stats.amplitude,
+        std: stats.std,
+        frequencyHz: stats.frequencyHz,
+        crossings: stats.crossings,
+        peakIndex: stats.peakIndex,
         peakSign,
-        severity: amplitude >= input.flickerMinAmplitude * 3 ? 'high' : 'medium',
+        severity: stats.amplitude >= input.flickerMinAmplitude * 3 ? 'high' : 'medium',
+      });
+    }
+  }
+
+  const chromaFlickers: Candidate[] = [];
+  if (input.channels === 'luma_chroma') {
+    for (let index = 0; index < totalBlocks; index += 1) {
+      const cbValues: number[] = [];
+      const crValues: number[] = [];
+      let complete = true;
+      for (const record of input.records) {
+        const cb = record.chroma?.cb[index];
+        const cr = record.chroma?.cr[index];
+        if (cb === undefined || cr === undefined) {
+          complete = false;
+          break;
+        }
+        cbValues.push(cb);
+        crValues.push(cr);
+      }
+      if (!complete) continue;
+      const cbResidual = detrend(cbValues, window);
+      const crResidual = detrend(crValues, window);
+      let covCb = 0;
+      let covCr = 0;
+      let covCbCr = 0;
+      for (let i = 0; i < cbResidual.length; i += 1) {
+        covCb += cbResidual[i]! ** 2;
+        covCr += crResidual[i]! ** 2;
+        covCbCr += cbResidual[i]! * crResidual[i]!;
+      }
+      if (Math.max(covCb, covCr) < 1e-6) continue;
+      // 主方向投影：等亮度色闪在 Cb/Cr 平面上是过原点的振荡，投影到协方差主轴才能得到有符号周期序列
+      const theta = 0.5 * Math.atan2(2 * covCbCr, covCb - covCr);
+      const ux = Math.cos(theta);
+      const uy = Math.sin(theta);
+      const projected = cbValues.map((value, i) => value * ux + crValues[i]! * uy);
+      const stats = analyzeSeries(projected, input.records, input, durationSec, sampleRate, window);
+      // 只报周期性色度闪烁：非周期色度变化（移动彩色物体等）不产出色度 jitter，避免新增误报面
+      if (stats.amplitude < input.flickerMinAmplitude || !stats.periodic) continue;
+      chromaFlickers.push({
+        kind: 'color_flicker',
+        col: index % input.cols,
+        row: Math.floor(index / input.cols),
+        amplitude: stats.amplitude,
+        std: stats.std,
+        frequencyHz: stats.frequencyHz,
+        crossings: stats.crossings,
+        peakIndex: stats.peakIndex,
+        peakSign: stats.peakValue >= 0 ? 1 : -1,
+        severity: stats.amplitude >= input.flickerMinAmplitude * 2 ? 'high' : 'medium',
       });
     }
   }
 
   const flickers = candidates.filter((item) => item.kind === 'flicker').sort((a, b) => b.amplitude - a.amplitude);
+  chromaFlickers.sort((a, b) => b.amplitude - a.amplitude);
   const drift = detectDriftCandidates(input, blockSeries);
   const driftBlocks = new Set(drift.kept.map((item) => item.row * input.cols + item.col));
   const jitterCandidates = candidates
@@ -403,7 +503,7 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
   const motionFiltered = input.motionFilter === false
     ? { kept: jitterCandidates, suppressed: 0 }
     : suppressMotionCandidates(input, jitterCandidates, blockSeries, blockResiduals, count);
-  for (const [kind, list] of [['flicker', flickers], ['jitter', motionFiltered.kept]] as const) {
+  for (const [kind, list] of [['flicker', flickers], ['color_flicker', chromaFlickers], ['jitter', motionFiltered.kept]] as const) {
     const used = new Set<string>();
     let emitted = 0;
     for (const candidate of list) {
@@ -426,6 +526,16 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
           frequencyHz: Number(candidate.frequencyHz.toFixed(1)),
           amplitude: Number(candidate.amplitude.toFixed(1)),
           description: `区域 (${candidate.col},${candidate.row}) 检测到周期性闪烁：约 ${candidate.frequencyHz.toFixed(1)}Hz，亮度幅度 ${candidate.amplitude.toFixed(1)}（第 ${candidate.peakIndex + 1} 帧最强）`,
+        });
+      } else if (kind === 'color_flicker') {
+        anomalies.push({
+          kind: 'color_flicker',
+          severity: candidate.severity,
+          frameIndex: candidate.peakIndex + 1,
+          region,
+          frequencyHz: Number(candidate.frequencyHz.toFixed(1)),
+          amplitude: Number(candidate.amplitude.toFixed(1)),
+          description: `区域 (${candidate.col},${candidate.row}) 检测到周期性色度闪烁：约 ${candidate.frequencyHz.toFixed(1)}Hz，色差幅度 ${candidate.amplitude.toFixed(1)}（第 ${candidate.peakIndex + 1} 帧最强）`,
         });
       } else {
         anomalies.push({

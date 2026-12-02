@@ -120,9 +120,12 @@ export function spectralPeak(
   }
   const frequencyHz = Math.max(0, (bestBin + freqOffset) * binHz);
   const amplitude = (4 * Math.sqrt(bestPower)) / take;
+  // 补零 FFT 的峰值 bin 功率随 take² 增长、离散总能量随 take·FFT_SIZE 增长，
+  // 原始占比≈0.65·take/128；不归一化时低帧率录屏（take<128）会把真实周期信号误判为非周期。
+  // 乘以 FFT_SIZE/take 后占比与点数无关，take=128 时为恒等变换
   return {
     frequencyHz,
     amplitude,
-    powerRatio: bestPower / total,
+    powerRatio: (bestPower / total) * (FFT_SIZE / take),
   };
 }

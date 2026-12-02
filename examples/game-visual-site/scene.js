@@ -13,6 +13,10 @@
   const DRIFT_LOCAL_MAX = 96;
   const MOVER_WIDTH = 192;
   const MOVER_STEP = 64;
+  const CHROMA_FREQ_HZ = 8;
+  // 等亮度双色：A(220,30,233) 与 B(30,170,11) 的 Y 都约 110，红↔绿互换而不改亮度
+  const CHROMA_COLOR_A = [220, 30, 233];
+  const CHROMA_COLOR_B = [30, 170, 11];
   const SCRIPT_SHADOW_FROM = 60;
   const SCRIPT_SHADOW_TO = 120;
 
@@ -29,6 +33,8 @@
     hud.textContent = '合法动态：全局曝光分档过渡（场景过渡，不应告警）';
   } else if (bug === 'drift_local') {
     hud.textContent = '注入缺陷：台灯区域缓慢变亮（局部漂移，约 40/秒）';
+  } else if (bug === 'chroma') {
+    hud.textContent = '注入缺陷：台灯区域等亮度红↔绿色闪（8Hz，亮度不变）';
   } else if (bug === 'mover') {
     hud.textContent = '合法动态：高亮方块水平快速扫过（运动，不应告警）';
   } else if (bug === 'script') {
@@ -148,6 +154,12 @@
         ctx.fillStyle = `rgba(255,255,255,${Math.min(1, lift / 255)})`;
         ctx.fillRect(386, 202, 60, 62);
       }
+    }
+    if (bug === 'chroma') {
+      const mix = (1 + Math.sin((2 * Math.PI * CHROMA_FREQ_HZ * timestamp) / 1000)) / 2;
+      const color = CHROMA_COLOR_A.map((value, index) => Math.round(value + (CHROMA_COLOR_B[index] - value) * mix));
+      ctx.fillStyle = `rgb(${color[0]},${color[1]},${color[2]})`;
+      ctx.fillRect(386, 202, 60, 62);
     }
     if (bug === 'mover') drawMover();
     if (bug === 'shadow' && frameIndex === SHADOW_FRAME) drawShadow();
