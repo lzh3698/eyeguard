@@ -2599,6 +2599,10 @@ GitHub Actions `security` 工作流首跑两个 job 均失败，修复内容：
 - **CI 短拼写临时目录使三处路径包含比较误判越界**：CI runner 的临时目录使用 8.3 短名拼写（如 `RUNNER~1`）；`fs/promises.realpath`（native 实现）会把路径展开为真实长拼写，而 `fs.realpathSync`（JS 实现）保留输入拼写。三处「realpath 后的目标与原始拼写根做字符串包含比较或 `path.relative`」的代码在 CI 上分别表现为：监听文件哈希键带出绝对路径前缀（`inside.txt` 缺失）、安全例外文件被误判「解析后越出项目配置目录」、MCP 额外可信根内的配置解析不到（拿不到「禁止宿主机执行」文案）。修复：`resolveProjectPath` 改为两侧都取规范路径再比较（目标不存在时保留原始拼写越界判定，越界输入不会被静默跳过）；`hashWatchFiles` 的相对路径基准改用规范根；`loadSecurityExceptions` 的根同步取规范拼写。
 - 复现与验证：用 subst 盘符模拟「输入拼写 ≠ 规范拼写」，本机修复前 security 专项 117/121（3 个 CI 同类用例原样复现，另有 1 个同根因的启动服务用例），修复后 subst 形态 **121/121（694 条断言）**；正常 TEMP 全量串行回归 30 套 **2065/2065**、安全专项 121/121（694 条断言）、0 失败。
 
+第四轮（2026-12-03，同上 commit 的 acceptance 复跑：仅 calibration 端到端闪烁锚点 2 项失败）：
+
+- **calibration 锚点 6Hz 在 CI 突发出帧下零检出**：第二轮只把 screencast 套件的锚点降到 4Hz，calibration 仍用 6Hz。本轮 CI screencast 均值 17.1fps，单场景有效帧率低至 14.5fps，帧间隔偶发 150~175ms（跨度超过 6Hz 的整个 167ms 周期）——线性插值重建不出中间波形，FFT 功率占比 0.289 跌破 0.3 的窄带兜底门，全部块被归为 jitter 后遭运动过滤（0 条 flicker、`suppressed=10`，与套件输出一致）。合成探针复现：等间隔理想采样下 17.1fps 可稳定检出，加入含长停顿的宽抖动后 6Hz 仅 8/12、3Hz 12/12；CDP 突发形态下 3~6Hz 均通过。修复：calibration 锚点改为 `flicker-3hz`（检测器支持的最低频，周期 333ms，CI 最差帧率下仍 ≥4 样本/周期），断言频带 5~7Hz 改为 2~4Hz；同步更新演示站点频率注释。
+
 ### P2-G（3D 导航网格游历）
 
 执行 `node scripts/acceptance-p2g.mjs`，结果 **51/51 通过**（3D 导航网格演示站点端口 5206 与 `.tmp` 临时副本，不产生模型费用，全程串行）：

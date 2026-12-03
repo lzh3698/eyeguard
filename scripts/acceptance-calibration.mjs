@@ -633,9 +633,14 @@ scenes:
         text: "无控制台 error"
       - type: deterministic
         text: "无资源 404"
-  - name: flicker-6hz
+  # CI 虚拟化 runner 的 screencast 出帧带突发与长停顿（实测均帧率 17.1fps、
+  # 单场景有效帧率可低至 14.5fps，帧间隔偶发 >170ms）。6Hz 周期 167ms，长停顿跨过
+  # 一整个周期后线性插值失效，FFT 功率占比跌破 0.3 被误分 jitter 并遭运动过滤
+  #（CI 症状：0 条 flicker、suppressed=10）。3Hz 为检测器支持的最低频，周期 333ms，
+  # 在上述帧率下 ≥4 样本/周期，抖动仿真 28/28 稳定检出，作为端到端锚点
+  - name: flicker-3hz
     actions:
-      - goto: /?bug=flicker&hz=6
+      - goto: /?bug=flicker&hz=3
       - wait_ms: 500
       - timeline: { duration_ms: 2500 }
       - screenshot: final
@@ -670,11 +675,11 @@ async function scenarioEndToEndAnchor() {
     return;
   }
   const result = JSON.parse(await readFile(path.join(tempDir, '.eyeguard', 'runs', created[0], 'result.json'), 'utf8'));
-  const flicker = (result.scenes ?? []).find((scene) => scene.name === 'flicker-6hz');
+  const flicker = (result.scenes ?? []).find((scene) => scene.name === 'flicker-3hz');
   const normal = (result.scenes ?? []).find((scene) => scene.name === 'normal');
   const flickerAnomalies = (flicker?.visualTimeline?.anomalies ?? []).filter((item) => item.kind === 'flicker');
   record('端到端闪烁检出', flickerAnomalies.length >= 1
-    && flickerAnomalies.every((item) => (item.frequencyHz ?? 0) >= 5 && (item.frequencyHz ?? 0) <= 7),
+    && flickerAnomalies.every((item) => (item.frequencyHz ?? 0) >= 2 && (item.frequencyHz ?? 0) <= 4),
   `${JSON.stringify(flickerAnomalies.map((item) => item.frequencyHz))} frames=${flicker?.visualTimeline?.frames} fps=${flicker?.visualTimeline?.fps} suppressed=${flicker?.visualTimeline?.suppressed}`);
   record('端到端正常页零误报', normal?.verdict === 'pass'
     && (normal?.visualTimeline?.anomalies ?? []).length === 0, String(normal?.verdict));

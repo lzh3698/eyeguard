@@ -10,7 +10,8 @@
   const hz = Number.isFinite(hzParam) && hzParam > 0 && hzParam <= 30 ? hzParam : fallbackHz;
 
   if (bug === 'flicker') {
-    // 高对比度正弦，保证在 960 宽截图、块均值与低帧率（CI 实测约 20~29fps，验收用 4Hz）下仍远超检测阈值
+    // 高对比度正弦，保证在 960 宽截图、块均值与低帧率（CI 实测 17~29fps 且出帧带长停顿，
+    // 验收锚点用 3~4Hz）下仍远超检测阈值；频率越高越贴近 Nyquist，长停顿会造成插值失效
     const base = [128, 128, 128];
     function tick(t) {
       const offset = Math.round(60 * Math.sin((2 * Math.PI * hz * t) / 1000));

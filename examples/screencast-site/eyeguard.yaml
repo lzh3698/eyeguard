@@ -1,6 +1,6 @@
 # 火眼 EyeGuard CDP screencast 演示（通用网页，合成器帧块级时序检测）
 # 运行：node dist/cli/index.js run screencast-demo --config examples/screencast-site/eyeguard.yaml
-# 注入缺陷：?bug=flicker（状态横幅高对比度闪烁 ±60 亮度，默认 12Hz，可用 &hz=6 调整频率）
+# 注入缺陷：?bug=flicker（状态横幅高对比度闪烁 ±60 亮度，默认 12Hz，可用 &hz=3 调整频率）
 #           ?bug=chroma（状态横幅等亮度红↔绿色闪，默认 6Hz；需 temporal.timeline.channels: luma_chroma）
 project: screencast-demo
 type: web
