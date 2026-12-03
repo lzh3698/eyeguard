@@ -2217,7 +2217,14 @@ try {
     const link = path.join(cleanDir, 'mcp-outside-link');
     await mkdir(outsideDir, { recursive: true });
     const raw = await readFile(path.join(cleanDir, 'eyeguard.yaml'), 'utf8');
-    await writeFile(outsideConfig, raw.replace('  redact_evidence: true\n', '  redact_evidence: true\n  sandbox:\n    mode: host\n    allow_host_execution: true\n'), 'utf8');
+    // CI Windows 检出为 CRLF，注入必须兼容 \r\n；未命中时直接失败，避免沙箱块静默丢失让用例跑空
+    const hardened = raw.replace(
+      /^(\s*)redact_evidence: true\r?\n/m,
+      '$1redact_evidence: true\n$1sandbox:\n$1  mode: host\n$1  allow_host_execution: true\n',
+    );
+    if (hardened === raw) throw new Error('未能向外部可信根配置注入 sandbox 宿主机配置');
+    await writeFile(outsideConfig, hardened, 'utf8');
+    equal((await loadConfig(outsideConfig)).security.sandbox.mode, 'host');
     const linkType = process.platform === 'win32' ? 'junction' : 'dir';
     await symlink(outsideDir, link, linkType);
     const connect = async (extraRoots = []) => {

@@ -2603,6 +2603,11 @@ GitHub Actions `security` 工作流首跑两个 job 均失败，修复内容：
 
 - **calibration 锚点 6Hz 在 CI 突发出帧下零检出**：第二轮只把 screencast 套件的锚点降到 4Hz，calibration 仍用 6Hz。本轮 CI screencast 均值 17.1fps，单场景有效帧率低至 14.5fps，帧间隔偶发 150~175ms（跨度超过 6Hz 的整个 167ms 周期）——线性插值重建不出中间波形，FFT 功率占比 0.289 跌破 0.3 的窄带兜底门，全部块被归为 jitter 后遭运动过滤（0 条 flicker、`suppressed=10`，与套件输出一致）。合成探针复现：等间隔理想采样下 17.1fps 可稳定检出，加入含长停顿的宽抖动后 6Hz 仅 8/12、3Hz 12/12；CDP 突发形态下 3~6Hz 均通过。修复：calibration 锚点改为 `flicker-3hz`（检测器支持的最低频，周期 333ms，CI 最差帧率下仍 ≥4 样本/周期），断言频带 5~7Hz 改为 2~4Hz；同步更新演示站点频率注释。
 
+第五轮（2026-12-03，calibration 修复生效 24/24 后，链式执行推进到安全专项：120/121，仅「MCP 拒绝可信根外配置与 junction，并拒绝额外根内的宿主安全执行」在 `equal(host.isError, true)` 处 actual 为 undefined）：
+
+- **CI Windows 检出把夹具转成 CRLF，MCP 宿主机守卫用例的配置注入静默失效**：该用例读取 `examples/security-demo/clean/eyeguard.yaml` 的文本后用 `raw.replace('  redact_evidence: true\n', ...)` 注入 `sandbox.mode: host` 再写入额外可信根目录。CI runner 的系统级 `core.autocrlf=true` 使检出文件为 CRLF，搜索串 `true\n` 不再命中（实际是 `true\r\n`），替换静默不生效——外部配置缺少 sandbox 块，`assertMcpSecurityExecution` 对默认值（docker + 固定 digest 镜像 + 非 root）全部放行，`run_security_review` 照常执行并成功返回，504 错误断言拿到 undefined。上一轮同一用例在 2248 行失败（isError=true 但文案不是「禁止宿主机执行」）是短拼写根目录解析失败的另一个问题，已由第三轮规范路径修复解决，本轮暴露的是其后的第二个缺陷。修复：注入改为 CRLF 容忍的多行正则 `/^(\s*)redact_evidence: true\r?\n/m`，未命中时直接抛错避免用例跑空，并回读 `loadConfig(outsideConfig)` 断言 `sandbox.mode=host` 确认注入生效；同轮排查其余读取夹具的 replace 均为单行或多行正则（CRLF 安全），仅此一处受影响。
+- 复现与验证：本机构造 CRLF 副本模拟 CI 检出——旧写法 `old replace hit: false`，额外可信根内的 `run_security_review` 直接执行成功（与 CI 症状一致）；新正则在 CRLF 下命中，守卫返回 `isError=true`、文案「MCP 安全审查禁止宿主机执行」。LF 正常夹具下安全专项 **121/121 用例、695 条断言**通过。
+
 ### P2-G（3D 导航网格游历）
 
 执行 `node scripts/acceptance-p2g.mjs`，结果 **51/51 通过**（3D 导航网格演示站点端口 5206 与 `.tmp` 临时副本，不产生模型费用，全程串行）：
