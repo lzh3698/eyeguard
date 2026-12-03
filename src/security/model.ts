@@ -99,7 +99,9 @@ export async function loadSecurityExceptions(config: Config, configDir: string):
   if (!isPathInside(configDir, file)) throw new Error('安全例外路径越出项目配置目录');
   if (!(await fileExists(file))) return [];
   const resolvedFile = await realpath(file);
-  if (!isPathInside(configDir, resolvedFile)) throw new Error('安全例外路径解析后越出项目配置目录');
+  // 与 resolvedFile 一样先取规范拼写再比较，避免短拼写 TEMP 下把合法例外文件误判为越界
+  const resolvedRoot = await realpath(path.resolve(configDir));
+  if (!isPathInside(resolvedRoot, resolvedFile)) throw new Error('安全例外路径解析后越出项目配置目录');
   const info = await lstat(resolvedFile);
   if (!info.isFile()) throw new Error('安全例外路径不是普通文件');
   if (info.size > 1024 * 1024) throw new Error('安全例外文件超过 1MB 上限');

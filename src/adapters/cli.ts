@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
-import { lstat, readdir } from 'node:fs/promises';
+import { lstat, readdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import type { CliExecAction, CliExecRecord, Config } from '../types.js';
@@ -79,6 +79,9 @@ async function hashEntry(
 export async function hashWatchFiles(config: Config): Promise<Map<string, string>> {
   const result = new Map<string, string>();
   const budget: HashBudget = { count: 0 };
+  if (config.cli.watchFiles.length === 0) return result;
+  // rel 基准须与 resolveProjectPath 返回的规范拼写一致，否则短拼写 TEMP 下键会带出路径前缀
+  const canonicalRoot = await realpath(config.configDir);
   for (const entry of config.cli.watchFiles) {
     const abs = path.resolve(config.configDir, entry);
     if (!isPathInside(config.configDir, abs)) throw new Error(`CLI 监听文件越出项目目录：${entry}`);
@@ -89,7 +92,7 @@ export async function hashWatchFiles(config: Config): Promise<Map<string, string
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
       throw error;
     }
-    const rel = toPosix(path.relative(config.configDir, resolved)) || '.';
+    const rel = toPosix(path.relative(canonicalRoot, resolved)) || '.';
     await hashEntry(resolved, rel, result, budget);
   }
   return result;

@@ -135,8 +135,19 @@ export function isPathInside(root: string, target: string): boolean {
 
 export async function resolveProjectPath(projectDir: string, input: string, label = '项目路径'): Promise<string> {
   const target = path.resolve(projectDir, input);
-  if (!isPathInside(projectDir, target)) throw new Error(`${label}越出项目目录：${input}`);
-  const [resolvedRoot, resolvedTarget] = await Promise.all([realpath(projectDir), realpath(target)]);
+  let resolvedTarget: string;
+  try {
+    resolvedTarget = await realpath(target);
+  } catch (error) {
+    // 目标不存在时无法做规范路径比较；原始拼写越界仍按越界处理，避免越界输入被静默跳过
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT' && !isPathInside(projectDir, target)) {
+      throw new Error(`${label}越出项目目录：${input}`);
+    }
+    throw error;
+  }
+  // 两侧都取规范路径再比较：fs/promises.realpath 会展开 8.3 短名与 subst 盘符，
+  // 若只比较原始字符串，短拼写 TEMP（如 CI runner）下的合法路径会被误判越界
+  const resolvedRoot = await realpath(projectDir);
   if (!isPathInside(resolvedRoot, resolvedTarget)) throw new Error(`${label}解析后越出项目目录：${input}`);
   return resolvedTarget;
 }
