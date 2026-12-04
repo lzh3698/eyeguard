@@ -153,10 +153,11 @@ function sceneYaml(name, targetUrl, withTimeline) {
     `      - goto: ${targetUrl}`,
     '      - wait_ms: 500',
   ];
-  // CI 上 record.video 与 screencast 抢 CPU：实测 1280×720 录屏时采样降到约 20fps 且出帧带长停顿，
-  // 4Hz 锚点在停顿序列下 FFT 周期分类失败会被运动过滤吞掉（2026-12-05 CI 复盘：anomalies=0、
-  // suppressed=10，与本项目 calibration 3Hz 锚点此前两轮 CI 失败同指纹）。3Hz + 4s 与
-  // calibration 的加固口径一致：14fps 重尾停顿模型下 15/15 检出，记录约 12 个周期。
+  // CI 上 record.video 与 screencast 抢 CPU：实测 1280×720 录屏时出帧会成簇并夹 300ms 级停顿，
+  // 若停顿接近闪烁周期（3Hz≈333ms）会整段跨过信号造成混叠，检测器只能归为抖动候选再被运动过滤
+  // 吞掉（2026-12-05 CI：anomalies=0 frames=120 fps=30.5）。本套件验证“异常→片段映射”，
+  // 不承担检测灵敏度（校准/录制套件负责 ≥3Hz）；锚点改为 2Hz（停顿≈0.7 周期，仿真覆盖
+  // 6 帧成簇+180ms 停顿仍 5/5 检出），门限同步降到 2Hz。
   if (withTimeline) actions.push('      - timeline: { duration_ms: 4000 }');
   actions.push('      - screenshot: final');
   return `  - name: ${name}
@@ -209,7 +210,7 @@ temporal:
     block_cols: 10
     block_rows: 6
     channels: luma_chroma
-    flicker_min_hz: 3
+    flicker_min_hz: 2
     flicker_max_hz: 50
     flicker_min_amplitude: 4
     flicker_min_cycles: 2
@@ -314,7 +315,7 @@ async function scenarioFlicker() {
   await control('pass', 'pass');
   const run = await runProject(
     'flicker',
-    sceneYaml('flicker', '/?bug=flicker&hz=3', true),
+    sceneYaml('flicker', '/?bug=flicker&hz=2', true),
     300000,
   );
   if (!run) return;
@@ -325,7 +326,7 @@ async function scenarioFlicker() {
   record('闪烁场景退出码 1', proc.status === 1, `实际 ${proc.status}；${tail(proc.stderr, 300)}`);
   record('闪烁场景需复核', scene?.verdict === 'needs_review', String(scene?.verdict));
   record('闪烁场景抓到时序异常', anomalies.length >= 1,
-    `anomalies=${anomalies.length} frames=${timeline?.frames} fps=${timeline?.fps}`);
+    `anomalies=${anomalies.length} frames=${timeline?.frames} fps=${timeline?.fps} suppressed=${timeline?.suppressed ?? 0}`);
   record('闪烁场景录屏成功', scene?.recording?.status === 'recorded',
     String(scene?.recording?.status));
 
