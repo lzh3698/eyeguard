@@ -72,6 +72,7 @@ import { captureScreencast } from './temporal/screencast.js';
 import { captureReplayRuns, compareReplayRuns, type ReplayRunOutput } from './temporal/replay.js';
 import { captureScriptedCheck, evaluateScriptedExpectations } from './temporal/scripted.js';
 import { detectTimelineDetailed } from './temporal/flicker.js';
+import type { TimelineAdaptiveInfo } from './temporal/flicker.js';
 import { captureProbe } from './probe/capture.js';
 import { sampleProbeSeries } from './probe/series.js';
 import { engineBridgeLabel } from './probe/engines.js';
@@ -238,6 +239,7 @@ async function runScene(
     durationMs: number;
     anomalies: TemporalAnomaly[];
     suppressed?: number;
+    adaptive?: TimelineAdaptiveInfo;
     reason?: string;
   }> = [];
   const probes: ProbeCapture[] = [];
@@ -348,7 +350,16 @@ async function runScene(
           : Math.round((captured.records.length / (durationMs / 1000)) * 10) / 10;
         const runFps = mode === 'screencast' ? effectiveFps : fps;
         const detected = captured.error
-          ? { anomalies: [], suppressed: 0 }
+          ? {
+              anomalies: [],
+              suppressed: 0,
+              adaptive: {
+                enabled: timelineCfg.adaptiveThreshold,
+                noiseFloor: 0,
+                effectiveMinAmplitude: timelineCfg.flickerMinAmplitude,
+                effectiveJitterStd: timelineCfg.jitterStd,
+              },
+            }
           : detectTimelineDetailed({
               records: captured.records,
               cols: timelineCfg.blockCols,
@@ -361,6 +372,7 @@ async function runScene(
               flickerMinCycles: timelineCfg.flickerMinCycles,
               jitterStd: timelineCfg.jitterStd,
               motionFilter: timelineCfg.motionFilter,
+              adaptiveThreshold: timelineCfg.adaptiveThreshold,
               driftMinDelta: timelineCfg.driftMinDelta,
               driftMinRsquared: timelineCfg.driftMinRsquared,
               driftScope: timelineCfg.driftScope,
@@ -373,6 +385,7 @@ async function runScene(
           durationMs: mode === 'screencast' && spanMs > 0 ? Math.round(spanMs) : durationMs,
           anomalies: detected.anomalies,
           suppressed: detected.suppressed,
+          adaptive: detected.adaptive,
           reason: captured.error,
         });
         actionTraces.push({
@@ -815,6 +828,7 @@ async function runScene(
         flicker_min_cycles: config.temporal.timeline.flickerMinCycles,
         jitter_std: config.temporal.timeline.jitterStd,
         motion_filter: config.temporal.timeline.motionFilter,
+        adaptive_threshold: config.temporal.timeline.adaptiveThreshold,
         drift_min_delta: config.temporal.timeline.driftMinDelta,
         drift_min_r2: config.temporal.timeline.driftMinRsquared,
         drift_scope: config.temporal.timeline.driftScope,

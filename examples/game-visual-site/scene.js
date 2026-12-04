@@ -11,7 +11,7 @@
   const DRIFT_LOCAL_FIRST_MS = 500;
   const DRIFT_LOCAL_RATE = 40;
   const DRIFT_LOCAL_MAX = 96;
-  const MOVER_WIDTH = 192;
+  const MOVER_WIDTH = 96;
   const MOVER_STEP = 64;
   const CHROMA_FREQ_HZ = 8;
   // 等亮度双色：A(220,30,233) 与 B(30,170,11) 的 Y 都约 110，红↔绿互换而不改亮度

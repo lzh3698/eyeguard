@@ -318,6 +318,7 @@ export interface TimelineConfig {
   flickerMinCycles: number;
   jitterStd: number;
   motionFilter: boolean;
+  adaptiveThreshold: boolean;
   driftMinDelta: number;
   driftMinRsquared: number;
   driftScope: 'local' | 'all';

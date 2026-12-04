@@ -17,11 +17,20 @@ export interface TimelineDetectInput {
   driftMinRsquared?: number;
   driftScope?: 'local' | 'all';
   channels?: 'luma' | 'luma_chroma';
+  adaptiveThreshold?: boolean;
+}
+
+export interface TimelineAdaptiveInfo {
+  enabled: boolean;
+  noiseFloor: number;
+  effectiveMinAmplitude: number;
+  effectiveJitterStd: number;
 }
 
 export interface TimelineDetectOutput {
   anomalies: TemporalAnomaly[];
   suppressed: number;
+  adaptive: TimelineAdaptiveInfo;
 }
 
 interface Candidate {
@@ -82,6 +91,7 @@ interface DriftCandidate {
 const DRIFT_WINDOW_MS = 1000;
 const DRIFT_MIN_POINTS = 8;
 const DRIFT_MIN_R2 = 0.6;
+const ADAPTIVE_NOISE_FLOOR_K = 3;
 
 function linearFit(points: Array<{ t: number; v: number }>): { slope: number; rsquared: number } | null {
   const n = points.length;
@@ -372,8 +382,14 @@ function analyzeSeries(
 
 export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDetectOutput {
   const anomalies: TemporalAnomaly[] = [];
+  const adaptiveInfo: TimelineAdaptiveInfo = {
+    enabled: input.adaptiveThreshold === true,
+    noiseFloor: 0,
+    effectiveMinAmplitude: input.flickerMinAmplitude,
+    effectiveJitterStd: input.jitterStd,
+  };
   const count = input.records.length;
-  if (count < 6) return { anomalies, suppressed: 0 };
+  if (count < 6) return { anomalies, suppressed: 0, adaptive: adaptiveInfo };
 
   const expectedIntervalMs = 1000 / Math.max(1, input.expectedFps);
   const gaps: number[] = [];
@@ -391,7 +407,7 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
   }
 
   const durationSec = (input.records[count - 1]!.t - input.records[0]!.t) / 1000;
-  if (durationSec <= 0) return { anomalies, suppressed: 0 };
+  if (durationSec <= 0) return { anomalies, suppressed: 0, adaptive: adaptiveInfo };
   const window = Math.max(5, Math.round(input.expectedFps / 2));
   const effectiveFps = (count - 1) / durationSec;
   const sampleRate = Math.min(128, Math.max(8, effectiveFps));
@@ -399,13 +415,33 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
   const candidates: Candidate[] = [];
   const blockSeries: number[][] = [];
   const blockResiduals: number[][] = [];
+  const blockStats: SeriesAnalysis[] = [];
 
   for (let index = 0; index < totalBlocks; index += 1) {
     const values = input.records.map((record) => record.blocks[index] ?? 0);
     const stats = analyzeSeries(values, input.records, input, durationSec, sampleRate, window);
     blockSeries.push(values);
     blockResiduals.push(stats.residual);
-    if (stats.amplitude < input.flickerMinAmplitude && stats.std < input.jitterStd) continue;
+    blockStats.push(stats);
+  }
+
+  // 噪声自适应：逐块残差 MAD 估 σ，跨块中位数得噪声底，有效门限 = max(用户门限, k·噪声底)，
+  // 只升不降，默认关闭时与固定门限完全一致；色度门限沿用亮度噪声底
+  let effectiveMinAmplitude = input.flickerMinAmplitude;
+  let effectiveJitterStd = input.jitterStd;
+  if (adaptiveInfo.enabled) {
+    const sigmas = blockStats.map((stats) => stats.robustSigma).sort((a, b) => a - b);
+    const noiseFloor = sigmas[Math.floor(sigmas.length / 2)] ?? 0;
+    effectiveMinAmplitude = Math.max(input.flickerMinAmplitude, ADAPTIVE_NOISE_FLOOR_K * noiseFloor);
+    effectiveJitterStd = Math.max(input.jitterStd, ADAPTIVE_NOISE_FLOOR_K * noiseFloor);
+    adaptiveInfo.noiseFloor = Number(noiseFloor.toFixed(3));
+    adaptiveInfo.effectiveMinAmplitude = Number(effectiveMinAmplitude.toFixed(3));
+    adaptiveInfo.effectiveJitterStd = Number(effectiveJitterStd.toFixed(3));
+  }
+
+  for (let index = 0; index < totalBlocks; index += 1) {
+    const stats = blockStats[index]!;
+    if (stats.amplitude < effectiveMinAmplitude && stats.std < effectiveJitterStd) continue;
 
     const col = index % input.cols;
     const row = Math.floor(index / input.cols);
@@ -421,11 +457,11 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
         crossings: stats.crossings,
         peakIndex: stats.peakIndex,
         peakSign,
-        severity: stats.amplitude >= input.flickerMinAmplitude * 2 ? 'high' : 'medium',
+        severity: stats.amplitude >= effectiveMinAmplitude * 2 ? 'high' : 'medium',
       });
     } else if (
-      (stats.peakAbs >= input.flickerMinAmplitude && stats.peakAbs >= 4 * stats.robustSigma + 2)
-      || stats.std >= input.jitterStd
+      (stats.peakAbs >= effectiveMinAmplitude && stats.peakAbs >= 4 * stats.robustSigma + 2)
+      || stats.std >= effectiveJitterStd
     ) {
       candidates.push({
         kind: 'jitter',
@@ -437,7 +473,7 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
         crossings: stats.crossings,
         peakIndex: stats.peakIndex,
         peakSign,
-        severity: stats.amplitude >= input.flickerMinAmplitude * 3 ? 'high' : 'medium',
+        severity: stats.amplitude >= effectiveMinAmplitude * 3 ? 'high' : 'medium',
       });
     }
   }
@@ -477,7 +513,7 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
       const projected = cbValues.map((value, i) => value * ux + crValues[i]! * uy);
       const stats = analyzeSeries(projected, input.records, input, durationSec, sampleRate, window);
       // 只报周期性色度闪烁：非周期色度变化（移动彩色物体等）不产出色度 jitter，避免新增误报面
-      if (stats.amplitude < input.flickerMinAmplitude || !stats.periodic) continue;
+      if (stats.amplitude < effectiveMinAmplitude || !stats.periodic) continue;
       chromaFlickers.push({
         kind: 'color_flicker',
         col: index % input.cols,
@@ -488,7 +524,7 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
         crossings: stats.crossings,
         peakIndex: stats.peakIndex,
         peakSign: stats.peakValue >= 0 ? 1 : -1,
-        severity: stats.amplitude >= input.flickerMinAmplitude * 2 ? 'high' : 'medium',
+        severity: stats.amplitude >= effectiveMinAmplitude * 2 ? 'high' : 'medium',
       });
     }
   }
@@ -576,5 +612,5 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
       });
     }
   }
-  return { anomalies, suppressed: motionFiltered.suppressed + drift.suppressed };
+  return { anomalies, suppressed: motionFiltered.suppressed + drift.suppressed, adaptive: adaptiveInfo };
 }

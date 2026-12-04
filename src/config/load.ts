@@ -347,6 +347,9 @@ function parseTemporalTimeline(value: unknown): TimelineConfig {
     motionFilter: obj.motion_filter === undefined
       ? true
       : asBool(obj.motion_filter, 'temporal.timeline.motion_filter'),
+    adaptiveThreshold: obj.adaptive_threshold === undefined
+      ? false
+      : asBool(obj.adaptive_threshold, 'temporal.timeline.adaptive_threshold'),
     driftMinDelta: (() => {
       if (obj.drift_min_delta === undefined) return 10;
       const value = asNumber(obj.drift_min_delta, 'temporal.timeline.drift_min_delta');
@@ -2662,6 +2665,7 @@ temporal:
     flicker_min_cycles: 2     # 至少几个明暗循环才算闪烁
     jitter_std: 4             # 非周期亮度抖动的标准差下限
     motion_filter: true       # 过滤全局同向变化与运动传播候选（false 回退原行为）
+    adaptive_threshold: false # 噪声自适应门限：按运行内噪声底抬高有效幅度/抖动门限（k=3，只看升不看降）
     drift_min_delta: 10       # 1 秒窗内累计亮度变化下限（≥此值判缓慢漂移，声明检出线 12/秒）
     drift_min_r2: 0.6         # 漂移线性拟合 R² 下限（单调性门槛）
     drift_scope: local        # local 只报局部漂移（全局慢变按场景过渡过滤）| all 全局也报

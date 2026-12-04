@@ -270,6 +270,10 @@ function calibrationDataset() {
           noiseSigma,
           pattern: patternName,
           detected: detectInjected(anomalies, 'flicker', blocks),
+          // P5-6 参考：峰峰4 边界样本在自适应门限下的检出（声明线维持"不承诺"的判据）
+          adaptiveDetected: amplitudeP2P === 4
+            ? detectInjected(runDetector(records, 120, { adaptiveThreshold: true }), 'flicker', blocks)
+            : undefined,
         });
       }
     }
@@ -455,10 +459,84 @@ function calibrationDataset() {
       falsePositive: anomalies.some((item) => item.kind === 'color_flicker'),
     });
   });
+  // P5-6 自适应阈值对照组（自适应开启）：噪声零误报 / 既有检出不损失 / 强噪声抖动抑制
+  const adaptiveNoiseCases = [];
+  const adaptiveNoiseSpecs = [
+    { kind: 'static', noiseSigma: 2 },
+    { kind: 'static', noiseSigma: 3 },
+    { kind: 'ramp', noiseSigma: 2 },
+    { kind: 'ramp', noiseSigma: 3 },
+    { kind: 'slow', noiseSigma: 2 },
+    { kind: 'slow', noiseSigma: 3 },
+  ];
+  adaptiveNoiseSpecs.forEach((spec, index) => {
+    for (let trial = 0; trial < 2; trial += 1) {
+      const records = buildRecords({
+        seed: 8000 + index * 37 + trial * 101,
+        fps: 60,
+        durationMs: 2000,
+        noiseSigma: spec.noiseSigma,
+        waveform: null,
+        normal: spec.kind,
+      });
+      const fixedRun = runDetectorDetailed(records, 60);
+      const adaptiveRun = runDetectorDetailed(records, 60, { adaptiveThreshold: true });
+      adaptiveNoiseCases.push({
+        kind: spec.kind,
+        noiseSigma: spec.noiseSigma,
+        trial,
+        fixedFalsePositive: fixedRun.anomalies.length > 0,
+        adaptiveFalsePositive: adaptiveRun.anomalies.length > 0,
+        fixed: fixedRun.adaptive,
+        adaptive: adaptiveRun.adaptive,
+      });
+    }
+  });
+  const adaptiveSignalCases = [];
+  for (let index = 0; index < 6; index += 1) {
+    const amplitudeP2P = [6, 8, 12][index % 3];
+    const noiseSigma = [2, 3][Math.floor(index / 3)];
+    const patternName = patternNames[index % patternNames.length];
+    const freqHz = [3, 8, 20][(index + 1) % 3];
+    const seed = 8100 + index * 29;
+    const blocks = patterns[patternName];
+    const records = buildRecords({
+      seed,
+      fps: 120,
+      durationMs: 3000,
+      noiseSigma,
+      waveform: { type: 'flicker', blocks, amplitudeP2P, freqHz, phase: mulberry32(seed)() * Math.PI * 2 },
+    });
+    adaptiveSignalCases.push({
+      amplitudeP2P,
+      noiseSigma,
+      freqHz,
+      pattern: patternName,
+      fixedDetected: detectInjected(runDetector(records, 120), 'flicker', blocks),
+      adaptiveDetected: detectInjected(runDetector(records, 120, { adaptiveThreshold: true }), 'flicker', blocks),
+    });
+  }
+  const adaptiveSuppressionCases = [];
+  for (const noiseSigma of [4, 5, 6]) {
+    const records = buildRecords({
+      seed: 8300 + noiseSigma * 37,
+      fps: 60,
+      durationMs: 2000,
+      noiseSigma,
+      waveform: null,
+      normal: 'static',
+    });
+    adaptiveSuppressionCases.push({
+      noiseSigma,
+      fixedAlerts: runDetector(records, 60, { motionFilter: false }).length,
+      adaptiveAlerts: runDetector(records, 60, { motionFilter: false, adaptiveThreshold: true }).length,
+    });
+  }
   return {
     flickerCases, jitterCases, stutterCases, normalCases,
     driftLocalCases, driftReferenceCases, driftGlobalCases,
     chromaFlickerCases, chromaNormalCases,
+    adaptiveNoiseCases, adaptiveSignalCases, adaptiveSuppressionCases,
   };
 }
 
@@ -477,6 +555,7 @@ async function scenarioCalibration() {
     flickerCases, jitterCases, stutterCases, normalCases,
     driftLocalCases, driftReferenceCases, driftGlobalCases,
     chromaFlickerCases, chromaNormalCases,
+    adaptiveNoiseCases, adaptiveSignalCases, adaptiveSuppressionCases,
   } = calibrationDataset();
   const flickerClaim = flickerCases.filter((item) => item.amplitudeP2P >= 6 && item.noiseSigma <= 2);
   const flickerAmp8 = flickerCases.filter((item) => item.amplitudeP2P >= 8);
@@ -492,7 +571,8 @@ async function scenarioCalibration() {
     totals: {
       samples: flickerCases.length + jitterCases.length + stutterCases.length + normalCases.length
         + driftLocalCases.length + driftReferenceCases.length + driftGlobalCases.length
-        + chromaFlickerCases.length + chromaNormalCases.length,
+        + chromaFlickerCases.length + chromaNormalCases.length
+        + adaptiveNoiseCases.length + adaptiveSignalCases.length + adaptiveSuppressionCases.length,
       flickerCases: flickerCases.length,
       jitterCases: jitterCases.length,
       stutterCases: stutterCases.length,
@@ -502,6 +582,9 @@ async function scenarioCalibration() {
       driftGlobalCases: driftGlobalCases.length,
       chromaFlickerCases: chromaFlickerCases.length,
       chromaNormalCases: chromaNormalCases.length,
+      adaptiveNoiseCases: adaptiveNoiseCases.length,
+      adaptiveSignalCases: adaptiveSignalCases.length,
+      adaptiveSuppressionCases: adaptiveSuppressionCases.length,
     },
     rates: {
       flickerAmpGe6: rate(flickerClaim),
@@ -516,6 +599,8 @@ async function scenarioCalibration() {
       chromaAmpGe6: rate(chromaClaim),
       chromaAmp6: rate(chromaFlickerCases.filter((item) => item.amplitudeP2P === 6)),
       chromaNormalFalsePositive: rate(chromaNormalCases, 'falsePositive'),
+      adaptiveNoiseFalsePositive: rate(adaptiveNoiseCases, 'adaptiveFalsePositive'),
+      adaptiveSignalRetention: rate(adaptiveSignalCases, 'adaptiveDetected'),
     },
     flickerCases,
     jitterCases,
@@ -526,6 +611,9 @@ async function scenarioCalibration() {
     driftGlobalCases,
     chromaFlickerCases,
     chromaNormalCases,
+    adaptiveNoiseCases,
+    adaptiveSignalCases,
+    adaptiveSuppressionCases,
   };
   await mkdir(tempDir, { recursive: true });
   await writeFile(path.join(tempDir, 'calibration.json'), JSON.stringify(summary, null, 2), 'utf8');
@@ -533,8 +621,8 @@ async function scenarioCalibration() {
   const artifact = JSON.parse(await readFile(path.join(tempDir, 'calibration.json'), 'utf8'));
   record('校准产物落盘', artifact.schema_version === 'eyguard.calibration/1', String(artifact.schema_version));
   record('合成样本口径',
-    artifact.totals.samples === 105 + 9 + 3 + 11 + 18 + 2 + 6 + 54 + 6,
-    `用例 ${artifact.totals.samples}（flicker ${artifact.totals.flickerCases} / jitter ${artifact.totals.jitterCases} / stutter ${artifact.totals.stutterCases} / 正常 ${artifact.totals.normalCases} / 漂移局部 ${artifact.totals.driftLocalCases} / 漂移参考 ${artifact.totals.driftReferenceCases} / 漂移全局 ${artifact.totals.driftGlobalCases} / 色闪 ${artifact.totals.chromaFlickerCases} / 正常彩色 ${artifact.totals.chromaNormalCases}）`);
+    artifact.totals.samples === 105 + 9 + 3 + 11 + 18 + 2 + 6 + 54 + 6 + 12 + 6 + 3,
+    `用例 ${artifact.totals.samples}（flicker ${artifact.totals.flickerCases} / jitter ${artifact.totals.jitterCases} / stutter ${artifact.totals.stutterCases} / 正常 ${artifact.totals.normalCases} / 漂移局部 ${artifact.totals.driftLocalCases} / 漂移参考 ${artifact.totals.driftReferenceCases} / 漂移全局 ${artifact.totals.driftGlobalCases} / 色闪 ${artifact.totals.chromaFlickerCases} / 正常彩色 ${artifact.totals.chromaNormalCases} / 自适应噪声 ${artifact.totals.adaptiveNoiseCases} / 自适应信号 ${artifact.totals.adaptiveSignalCases} / 自适应抑制 ${artifact.totals.adaptiveSuppressionCases}）`);
 
   record('闪烁检出率（峰峰≥6 且 σ≤2）', rate(flickerClaim) >= 0.95, formatRate(flickerClaim));
   record('闪烁检出率（峰峰≥8）', rate(flickerAmp8) >= 0.95, formatRate(flickerAmp8));
@@ -565,6 +653,34 @@ async function scenarioCalibration() {
     && normalCases.filter((item) => item.falsePositive).length === 0
     && stutterCases.filter((item) => item.detected).length === 3,
     `峰峰≥6 ${flickerClaim.filter((item) => item.detected).length}/84、峰峰≥8 ${flickerAmp8.filter((item) => item.detected).length}/63、峰峰4 ${flickerAmp4.filter((item) => item.detected).length}/21、正常误报 ${normalCases.filter((item) => item.falsePositive).length}/11、卡顿 ${stutterCases.filter((item) => item.detected).length}/3`);
+
+  // P5-6 自适应阈值：噪声零误报、既有检出不损失、强噪声抖动抑制，effective 门限可解释
+  const adaptiveNoiseFp = adaptiveNoiseCases.filter((item) => item.adaptiveFalsePositive).length;
+  record('自适应阈值噪声零误报（σ2/σ3）', adaptiveNoiseFp === 0,
+    `${adaptiveNoiseFp}/${adaptiveNoiseCases.length}（固定门限 ${adaptiveNoiseCases.filter((item) => item.fixedFalsePositive).length}/${adaptiveNoiseCases.length}）`);
+  const adaptiveSignalLost = adaptiveSignalCases.filter((item) => item.fixedDetected && !item.adaptiveDetected);
+  record('自适应阈值不损失既有检出（峰峰≥6 于 σ2/σ3）', adaptiveSignalLost.length === 0,
+    adaptiveSignalCases.map((item) => `峰${item.amplitudeP2P}/σ${item.noiseSigma}/${item.pattern}:${item.adaptiveDetected ? '检出' : '未检出'}`).join(' '));
+  record('自适应阈值强噪声抖动抑制（motion_filter=false）',
+    adaptiveSuppressionCases.every((item) => item.fixedAlerts > 0 && item.adaptiveAlerts < item.fixedAlerts),
+    adaptiveSuppressionCases.map((item) => `σ${item.noiseSigma}: ${item.fixedAlerts}→${item.adaptiveAlerts}`).join('；'));
+  const adaptiveNoiseSample = adaptiveNoiseCases.find((item) => item.noiseSigma === 3);
+  record('自适应 effective 门限生效与可解释',
+    Boolean(adaptiveNoiseSample)
+    && adaptiveNoiseSample.adaptive.enabled === true
+    && adaptiveNoiseSample.adaptive.noiseFloor >= 2.2
+    && adaptiveNoiseSample.adaptive.noiseFloor <= 3.8
+    && adaptiveNoiseSample.adaptive.effectiveMinAmplitude >= 6.6
+    && adaptiveNoiseSample.adaptive.effectiveMinAmplitude <= 11.4
+    && adaptiveNoiseSample.adaptive.effectiveJitterStd === adaptiveNoiseSample.adaptive.effectiveMinAmplitude
+    && adaptiveNoiseSample.fixed.enabled === false
+    && adaptiveNoiseSample.fixed.effectiveMinAmplitude === THRESHOLDS.flickerMinAmplitude
+    && adaptiveNoiseSample.fixed.effectiveJitterStd === THRESHOLDS.jitterStd,
+    adaptiveNoiseSample
+      ? `σ3 noiseFloor=${adaptiveNoiseSample.adaptive.noiseFloor}、有效幅度/抖动 ${adaptiveNoiseSample.adaptive.effectiveMinAmplitude}/${adaptiveNoiseSample.adaptive.effectiveJitterStd}；关闭时 ${adaptiveNoiseSample.fixed.effectiveMinAmplitude}/${adaptiveNoiseSample.fixed.effectiveJitterStd}`
+      : '缺少 σ3 噪声样本');
+  record('峰峰4 自适应参考（声明线维持不承诺）', true,
+    `自适应关闭 ${flickerAmp4.filter((item) => item.detected).length}/21；开启 ${flickerAmp4.filter((item) => item.adaptiveDetected).length}/21`);
 
   record('色闪检出率（色差峰峰≥6 且 σ≤2）', rate(chromaClaim) >= 0.9, formatRate(chromaClaim));
   record('色闪分幅度检出率', true,
@@ -683,6 +799,17 @@ async function scenarioEndToEndAnchor() {
   `${JSON.stringify(flickerAnomalies.map((item) => item.frequencyHz))} frames=${flicker?.visualTimeline?.frames} fps=${flicker?.visualTimeline?.fps} suppressed=${flicker?.visualTimeline?.suppressed}`);
   record('端到端正常页零误报', normal?.verdict === 'pass'
     && (normal?.visualTimeline?.anomalies ?? []).length === 0, String(normal?.verdict));
+  const timelineArtifact = JSON.parse(await readFile(
+    path.join(tempDir, '.eyeguard', 'runs', created[0], 'scenes', 'flicker-3hz', 'timeline.json'),
+    'utf8',
+  ));
+  const adaptiveRun = (timelineArtifact.runs ?? [])[0];
+  record('端到端 timeline 产物记录自适应门限',
+    timelineArtifact.thresholds?.adaptive_threshold === false
+    && adaptiveRun?.adaptive?.enabled === false
+    && adaptiveRun?.adaptive?.effectiveMinAmplitude === 4
+    && adaptiveRun?.adaptive?.effectiveJitterStd === 4,
+    JSON.stringify({ adaptive_threshold: timelineArtifact.thresholds?.adaptive_threshold, run: adaptiveRun?.adaptive ?? null }));
   record('端到端结论', proc.status === 1 && result.verdict === 'needs_review',
     `status=${proc.status} verdict=${result.verdict}`);
 }
