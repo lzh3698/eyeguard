@@ -737,6 +737,146 @@ async function scenarioMotionFilter() {
   record('运动过滤无时序告警', out.includes('视觉时序：异常 0 项'), tail(out, 200));
 }
 
+function subBlockConfigYaml(project) {
+  return `project: ${project}
+type: game3d
+base_url: http://127.0.0.1:${sitePort}
+start_command: node ../../examples/game-visual-site/server.mjs
+ready_wait_ms: 20000
+browser: msedge
+headless: true
+viewport:
+  width: 1280
+  height: 720
+baseline:
+  dir: .eyeguard/baselines
+  require_approval: false
+  drift_alert_runs: 3
+diff:
+  pixel_threshold: 0.001
+  pixelmatch_threshold: 0.1
+  ignore_regions: []
+capture:
+  console_errors: true
+  network_failures: true
+  ignore_network_patterns: []
+  full_page: false
+  stabilize: true
+  timeout_ms: 30000
+temporal:
+  timeline:
+    mode: raf
+    fps: 60
+    duration_ms: 2000
+    block_cols: 10
+    block_rows: 6
+    selector: canvas
+    flicker_min_hz: 3
+    flicker_max_hz: 50
+    flicker_min_amplitude: 4
+    flicker_min_cycles: 2
+    jitter_std: 4
+    motion_filter: true
+    sub_block: true
+    sub_block_min_amplitude: 8
+engine:
+  kind: custom
+  probe_timeout_ms: 2000
+game:
+  dimension: 3d
+  probe_checks: []
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+vision:
+  enabled: false
+  providers: []
+critic:
+  enabled: false
+scenes:
+  - name: sb-normal
+    actions:
+      - goto: /
+      - wait_ms: 500
+      - timeline: { duration_ms: 2000 }
+      - screenshot: final
+    checks:
+      - type: deterministic
+        expr: "document.title.includes('视觉')"
+        description: "视觉演示页已渲染"
+      - type: deterministic
+        text: "无控制台 error"
+  - name: sb-mover
+    actions:
+      - goto: /?bug=mover
+      - wait_ms: 500
+      - timeline: { duration_ms: 2500 }
+      - screenshot: final
+    checks:
+      - type: deterministic
+        expr: "document.title.includes('视觉')"
+        description: "视觉演示页已渲染"
+      - type: deterministic
+        text: "无控制台 error"
+  - name: sb-subflicker
+    actions:
+      - goto: /?bug=subflicker
+      - wait_ms: 500
+      - timeline: { duration_ms: 2500 }
+      - screenshot: final
+    checks:
+      - type: deterministic
+        expr: "document.title.includes('视觉')"
+        description: "视觉演示页已渲染"
+      - type: deterministic
+        text: "无控制台 error"
+`;
+}
+
+async function scenarioSubBlock() {
+  const run = await runProject(
+    'game-visual-sub-block',
+    'acceptance-game-visual-sub-block',
+    subBlockConfigYaml('acceptance-game-visual-sub-block'),
+  );
+  if (!run) return;
+  const { result, runDir, proc } = run;
+
+  record('亚块运行退出码', proc.status === 1, `实际 ${proc.status}；${tail(proc.stderr, 200)}`);
+  record('亚块总结论需复核', result.verdict === 'needs_review', String(result.verdict));
+  record('亚块场景数 3', (result.scenes ?? []).length === 3, String((result.scenes ?? []).length));
+
+  const normal = sceneByName(result, 'sb-normal');
+  record('sb-normal 通过零误报', normal?.verdict === 'pass'
+    && (normal?.visualTimeline?.anomalies ?? []).length === 0, String(normal?.verdict));
+
+  const mover = sceneByName(result, 'sb-mover');
+  record('sb-mover 通过零误报', mover?.verdict === 'pass'
+    && (mover?.visualTimeline?.anomalies ?? []).length === 0, String(mover?.verdict));
+  record('sb-mover 过滤候选计数', (mover?.visualTimeline?.suppressed ?? 0) >= 1,
+    String(mover?.visualTimeline?.suppressed));
+
+  const sub = sceneByName(result, 'sb-subflicker');
+  const anomalies = sub?.visualTimeline?.anomalies ?? [];
+  const subFlickers = anomalies.filter((item) => item.kind === 'flicker'
+    && String(item.description ?? '').includes('子块极值'));
+  const meanFlickers = anomalies.filter((item) => item.kind === 'flicker'
+    && !String(item.description ?? '').includes('子块极值'));
+  record('sb-subflicker 子块极值检出', subFlickers.length >= 1
+    && subFlickers.some((item) => item.region?.col === 8 && item.region?.row === 4),
+  JSON.stringify(subFlickers.map((item) => ({ region: item.region, frequencyHz: item.frequencyHz, amplitude: item.amplitude }))));
+  record('sb-subflicker 块均值通道保持静默', meanFlickers.length === 0,
+    JSON.stringify(meanFlickers.map((item) => item.description)));
+
+  const artifact = JSON.parse(
+    await readFile(path.join(runDir, sub?.visualTimeline?.artifact ?? 'missing'), 'utf8'),
+  );
+  record('亚块产物记录门限', artifact.thresholds?.sub_block === true
+    && artifact.thresholds?.sub_block_min_amplitude === 8,
+  JSON.stringify({ sub_block: artifact.thresholds?.sub_block, sub_block_min_amplitude: artifact.thresholds?.sub_block_min_amplitude }));
+}
+
 function scriptedConfigYaml(project) {
   return `project: ${project}
 type: game3d
@@ -1193,6 +1333,16 @@ async function scenarioConfigErrors() {
       yaml: base.replace('    jitter_std: 4', '    jitter_std: 4\n    drift_scope: global'),
       expect: 'temporal.timeline.drift_scope 只支持 local 或 all',
     },
+    {
+      name: 'timeline-sub-block',
+      yaml: base.replace('    jitter_std: 4', '    jitter_std: 4\n    sub_block: "abc"'),
+      expect: 'temporal.timeline.sub_block 必须是 true 或 false',
+    },
+    {
+      name: 'timeline-sub-block-amplitude',
+      yaml: base.replace('    jitter_std: 4', '    jitter_std: 4\n    sub_block_min_amplitude: 0'),
+      expect: 'temporal.timeline.sub_block_min_amplitude 必须是 0~255 之间的正数',
+    },
   ];
   for (const item of cases) {
     const file = path.join(tempDir, `invalid-${item.name}.yaml`);
@@ -1217,6 +1367,7 @@ async function main() {
   await scenarioFullRun();
   await scenarioReplayRun();
   await scenarioMotionFilter();
+  await scenarioSubBlock();
   await scenarioScriptedRun();
   await scenarioConfigErrors();
   await scenarioReplayConfigErrors();

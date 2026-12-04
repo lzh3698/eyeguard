@@ -13,6 +13,14 @@
   const DRIFT_LOCAL_MAX = 96;
   const MOVER_WIDTH = 96;
   const MOVER_STEP = 64;
+  const SUBFLICKER_X = 516;
+  const SUBFLICKER_Y = 271;
+  const SUBFLICKER_SIZE = 24;
+  // 3Hz 而非更高频：CI 实测 raf 通道最差约 23fps、screencast 可低至 14fps，
+  // 3Hz 在 14fps 下仍有约 4.8 样本/周期，7Hz 在该帧率只剩约 2 样本/周期会混叠
+  const SUBFLICKER_FREQ_HZ = 3;
+  // 小块只覆盖块内一个子格（约 54%），峰值增亮约 24：块均值摆动约 3.2（<4 门限静默），子块极值约 13（≥8）
+  const SUBFLICKER_ALPHA = 0.124;
   const CHROMA_FREQ_HZ = 8;
   // 等亮度双色：A(220,30,233) 与 B(30,170,11) 的 Y 都约 110，红↔绿互换而不改亮度
   const CHROMA_COLOR_A = [220, 30, 233];
@@ -37,6 +45,8 @@
     hud.textContent = '注入缺陷：台灯区域等亮度红↔绿色闪（8Hz，亮度不变）';
   } else if (bug === 'mover') {
     hud.textContent = '合法动态：高亮方块水平快速扫过（运动，不应告警）';
+  } else if (bug === 'subflicker') {
+    hud.textContent = '注入缺陷：小块 3Hz 微闪（块均值稳定，子块极值可测）';
   } else if (bug === 'script') {
     hud.textContent = '剧本模式：第 60–120 帧渲染阴影（剧本断言取证）';
   } else {
@@ -162,6 +172,11 @@
       ctx.fillRect(386, 202, 60, 62);
     }
     if (bug === 'mover') drawMover();
+    if (bug === 'subflicker') {
+      const mix = (1 + Math.sin((2 * Math.PI * SUBFLICKER_FREQ_HZ * timestamp) / 1000)) / 2;
+      ctx.fillStyle = `rgba(255,255,255,${(SUBFLICKER_ALPHA * mix).toFixed(4)})`;
+      ctx.fillRect(SUBFLICKER_X, SUBFLICKER_Y, SUBFLICKER_SIZE, SUBFLICKER_SIZE);
+    }
     if (bug === 'shadow' && frameIndex === SHADOW_FRAME) drawShadow();
     if (bug === 'script' && frameIndex >= SCRIPT_SHADOW_FROM && frameIndex <= SCRIPT_SHADOW_TO) drawShadow();
     window.requestAnimationFrame(render);

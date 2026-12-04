@@ -319,6 +319,8 @@ export interface TimelineConfig {
   jitterStd: number;
   motionFilter: boolean;
   adaptiveThreshold: boolean;
+  subBlock: boolean;
+  subBlockMinAmplitude: number;
   driftMinDelta: number;
   driftMinRsquared: number;
   driftScope: 'local' | 'all';

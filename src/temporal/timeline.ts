@@ -11,6 +11,7 @@ export interface TimelineCaptureInput {
   region: { x: number; y: number; w: number; h: number };
   selector: string;
   channels?: 'luma' | 'luma_chroma';
+  subBlocks?: number;
 }
 
 export interface TimelineChroma {
@@ -18,10 +19,16 @@ export interface TimelineChroma {
   cr: number[];
 }
 
+export interface TimelineSub {
+  min: number[];
+  max: number[];
+}
+
 export interface TimelineRecord {
   t: number;
   blocks: number[];
   chroma?: TimelineChroma;
+  sub?: TimelineSub;
 }
 
 export interface TimelineCaptureOutput {
@@ -50,9 +57,14 @@ async function installTimelineHook(page: Page): Promise<void> {
     };
 
     function snapshot(t: number) {
-      if (state.opts.channels === 'luma_chroma') {
+      const wantChroma = state.opts.channels === 'luma_chroma';
+      const wantSub = (state.opts.subBlocks || 1) > 1;
+      if (wantChroma || wantSub) {
         const all = state.sampler.sampleAll();
-        return { t, blocks: all.blocks, chroma: { cb: all.cb, cr: all.cr } };
+        const record: any = { t, blocks: all.blocks };
+        if (wantChroma) record.chroma = { cb: all.cb, cr: all.cr };
+        if (wantSub && all.subMin && all.subMax) record.sub = { min: all.subMin, max: all.subMax };
+        return record;
       }
       return { t, blocks: state.sampler.sample() };
     }
@@ -88,6 +100,7 @@ async function installTimelineHook(page: Page): Promise<void> {
       region: { x: number; y: number; w: number; h: number };
       selector: string;
       channels?: 'luma' | 'luma_chroma';
+      subBlocks?: number;
     }) {
       state.opts = opts;
       state.mode = opts.mode;
@@ -100,6 +113,7 @@ async function installTimelineHook(page: Page): Promise<void> {
           rows: opts.rows,
           region: opts.region,
           selector: opts.selector,
+          subBlocks: opts.subBlocks || 1,
         });
       } catch (error) {
         state.error = String(error);
@@ -178,6 +192,7 @@ export async function captureTimeline(input: TimelineCaptureInput): Promise<Time
       region: input.region,
       selector: input.selector,
       channels: input.channels ?? 'luma',
+      subBlocks: input.subBlocks ?? 1,
     },
   );
   const deadline = Date.now() + input.durationMs + 20000;
@@ -206,6 +221,7 @@ declare global {
         region: { x: number; y: number; w: number; h: number };
         selector: string;
         channels?: 'luma' | 'luma_chroma';
+        subBlocks?: number;
       }) => Promise<void>;
       snapshot: () => {
         records: TimelineRecord[];

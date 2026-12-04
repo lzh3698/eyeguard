@@ -341,6 +341,7 @@ async function runScene(
               region: timelineCfg.region,
               selector: timelineCfg.selector,
               channels: timelineCfg.channels,
+              subBlocks: timelineCfg.subBlock ? 2 : 1,
             });
         const spanMs = captured.records.length >= 2
           ? captured.records[captured.records.length - 1]!.t - captured.records[0]!.t
@@ -373,6 +374,8 @@ async function runScene(
               jitterStd: timelineCfg.jitterStd,
               motionFilter: timelineCfg.motionFilter,
               adaptiveThreshold: timelineCfg.adaptiveThreshold,
+              subBlock: mode !== 'screencast' && timelineCfg.subBlock,
+              subBlockMinAmplitude: timelineCfg.subBlockMinAmplitude,
               driftMinDelta: timelineCfg.driftMinDelta,
               driftMinRsquared: timelineCfg.driftMinRsquared,
               driftScope: timelineCfg.driftScope,
@@ -829,6 +832,8 @@ async function runScene(
         jitter_std: config.temporal.timeline.jitterStd,
         motion_filter: config.temporal.timeline.motionFilter,
         adaptive_threshold: config.temporal.timeline.adaptiveThreshold,
+        sub_block: config.temporal.timeline.subBlock,
+        sub_block_min_amplitude: config.temporal.timeline.subBlockMinAmplitude,
         drift_min_delta: config.temporal.timeline.driftMinDelta,
         drift_min_r2: config.temporal.timeline.driftMinRsquared,
         drift_scope: config.temporal.timeline.driftScope,

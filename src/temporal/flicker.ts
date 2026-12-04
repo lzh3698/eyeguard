@@ -2,7 +2,12 @@ import type { IssueSeverity, TemporalAnomaly } from '../types.js';
 import { resampleUniform, spectralPeak } from './fft.js';
 
 export interface TimelineDetectInput {
-  records: Array<{ t: number; blocks: number[]; chroma?: { cb: number[]; cr: number[] } }>;
+  records: Array<{
+    t: number;
+    blocks: number[];
+    chroma?: { cb: number[]; cr: number[] };
+    sub?: { min: number[]; max: number[] };
+  }>;
   cols: number;
   rows: number;
   mode: 'raf' | 'step' | 'screencast';
@@ -18,6 +23,8 @@ export interface TimelineDetectInput {
   driftScope?: 'local' | 'all';
   channels?: 'luma' | 'luma_chroma';
   adaptiveThreshold?: boolean;
+  subBlock?: boolean;
+  subBlockMinAmplitude?: number;
 }
 
 export interface TimelineAdaptiveInfo {
@@ -44,6 +51,7 @@ interface Candidate {
   peakIndex: number;
   peakSign: 1 | -1;
   severity: IssueSeverity;
+  sub?: boolean;
 }
 
 interface SeriesAnalysis {
@@ -533,6 +541,62 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
   chromaFlickers.sort((a, b) => b.amplitude - a.amplitude);
   const drift = detectDriftCandidates(input, blockSeries);
   const driftBlocks = new Set(drift.kept.map((item) => item.row * input.cols + item.col));
+
+  // 亚块灵敏度（P5-3）：块均值稳定但块内局部闪时，块均值序列不出门限。
+  // 逐块取块内 2×2 子格亮度的 min/max 时序，分别做同一套周期分析，
+  // 取更强一侧；门限独立（默认 8），漂移块与块均值已告警的块不重复报。
+  const subFlickers: Candidate[] = [];
+  if (input.subBlock === true) {
+    const subThreshold = Math.max(1, input.subBlockMinAmplitude ?? 8);
+    for (let index = 0; index < totalBlocks; index += 1) {
+      if (driftBlocks.has(index)) continue;
+      const meanStats = blockStats[index]!;
+      if (meanStats.amplitude >= effectiveMinAmplitude || meanStats.std >= effectiveJitterStd) continue;
+      const minValues: number[] = [];
+      const maxValues: number[] = [];
+      let complete = true;
+      for (const record of input.records) {
+        const sub = record.sub;
+        if (!sub || sub.min[index] === undefined || sub.max[index] === undefined) {
+          complete = false;
+          break;
+        }
+        minValues.push(sub.min[index]!);
+        maxValues.push(sub.max[index]!);
+      }
+      if (!complete) continue;
+      const maxStats = analyzeSeries(maxValues, input.records, input, durationSec, sampleRate, window);
+      const minStats = analyzeSeries(minValues, input.records, input, durationSec, sampleRate, window);
+      const stats = maxStats.amplitude >= minStats.amplitude ? maxStats : minStats;
+      if (!stats.periodic || stats.amplitude < subThreshold) continue;
+      subFlickers.push({
+        kind: 'flicker',
+        sub: true,
+        col: index % input.cols,
+        row: Math.floor(index / input.cols),
+        amplitude: stats.amplitude,
+        std: stats.std,
+        frequencyHz: stats.frequencyHz,
+        crossings: stats.crossings,
+        peakIndex: stats.peakIndex,
+        peakSign: stats.peakValue >= 0 ? 1 : -1,
+        severity: stats.amplitude >= subThreshold * 2 ? 'high' : 'medium',
+      });
+    }
+    subFlickers.sort((a, b) => b.amplitude - a.amplitude);
+    for (const candidate of subFlickers) flickers.push(candidate);
+    flickers.sort((a, b) => b.amplitude - a.amplitude);
+  }
+  const subMotionFiltered = input.motionFilter !== false && subFlickers.length > 0
+    ? suppressMotionCandidates(input, subFlickers, blockSeries, blockResiduals, count)
+    : { kept: subFlickers, suppressed: 0 };
+  if (subMotionFiltered.suppressed > 0) {
+    const keptSet = new Set(subMotionFiltered.kept);
+    for (let i = flickers.length - 1; i >= 0; i -= 1) {
+      if (flickers[i]!.sub === true && !keptSet.has(flickers[i]!)) flickers.splice(i, 1);
+    }
+  }
+
   const jitterCandidates = candidates
     .filter((item) => item.kind === 'jitter' && !driftBlocks.has(item.row * input.cols + item.col))
     .sort((a, b) => b.amplitude - a.amplitude);
@@ -554,6 +618,7 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
       emitted += 1;
       const region = { col: candidate.col, row: candidate.row };
       if (kind === 'flicker') {
+        const prefix = candidate.sub === true ? '块内局部（子块极值）' : '';
         anomalies.push({
           kind: 'flicker',
           severity: candidate.severity,
@@ -561,7 +626,7 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
           region,
           frequencyHz: Number(candidate.frequencyHz.toFixed(1)),
           amplitude: Number(candidate.amplitude.toFixed(1)),
-          description: `区域 (${candidate.col},${candidate.row}) 检测到周期性闪烁：约 ${candidate.frequencyHz.toFixed(1)}Hz，亮度幅度 ${candidate.amplitude.toFixed(1)}（第 ${candidate.peakIndex + 1} 帧最强）`,
+          description: `区域 (${candidate.col},${candidate.row}) ${prefix}检测到周期性闪烁：约 ${candidate.frequencyHz.toFixed(1)}Hz，亮度幅度 ${candidate.amplitude.toFixed(1)}（第 ${candidate.peakIndex + 1} 帧最强）`,
         });
       } else if (kind === 'color_flicker') {
         anomalies.push({
@@ -612,5 +677,9 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
       });
     }
   }
-  return { anomalies, suppressed: motionFiltered.suppressed + drift.suppressed, adaptive: adaptiveInfo };
+  return {
+    anomalies,
+    suppressed: motionFiltered.suppressed + subMotionFiltered.suppressed + drift.suppressed,
+    adaptive: adaptiveInfo,
+  };
 }

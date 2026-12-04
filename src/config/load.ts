@@ -350,6 +350,17 @@ function parseTemporalTimeline(value: unknown): TimelineConfig {
     adaptiveThreshold: obj.adaptive_threshold === undefined
       ? false
       : asBool(obj.adaptive_threshold, 'temporal.timeline.adaptive_threshold'),
+    subBlock: obj.sub_block === undefined
+      ? false
+      : asBool(obj.sub_block, 'temporal.timeline.sub_block'),
+    subBlockMinAmplitude: (() => {
+      if (obj.sub_block_min_amplitude === undefined) return 8;
+      const value = asNumber(obj.sub_block_min_amplitude, 'temporal.timeline.sub_block_min_amplitude');
+      if (value <= 0 || value > 255) {
+        throw new ConfigError('temporal.timeline.sub_block_min_amplitude 必须是 0~255 之间的正数');
+      }
+      return value;
+    })(),
     driftMinDelta: (() => {
       if (obj.drift_min_delta === undefined) return 10;
       const value = asNumber(obj.drift_min_delta, 'temporal.timeline.drift_min_delta');
@@ -2666,6 +2677,8 @@ temporal:
     jitter_std: 4             # 非周期亮度抖动的标准差下限
     motion_filter: true       # 过滤全局同向变化与运动传播候选（false 回退原行为）
     adaptive_threshold: false # 噪声自适应门限：按运行内噪声底抬高有效幅度/抖动门限（k=3，只看升不看降）
+    sub_block: false          # 亚块灵敏度：追加 2× 子网格块内 min/max，抓块均值稳定的局部闪烁（仅 raf/step）
+    sub_block_min_amplitude: 8 # 子块极值时序峰峰值下限（0~255，独立于块门限）
     drift_min_delta: 10       # 1 秒窗内累计亮度变化下限（≥此值判缓慢漂移，声明检出线 12/秒）
     drift_min_r2: 0.6         # 漂移线性拟合 R² 下限（单调性门槛）
     drift_scope: local        # local 只报局部漂移（全局慢变按场景过渡过滤）| all 全局也报
