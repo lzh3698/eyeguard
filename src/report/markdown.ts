@@ -11,6 +11,7 @@ import { escapeHtml, formatPercent, truncate, verdictLabel } from '../util.js';
 import { SEAM_LABELS, systemLabel } from '../causal/evidence.js';
 import { engineBridgeLabel } from '../probe/engines.js';
 import { adapterDiffKindLabel, adapterDiffStatusLabel } from '../diff/adapter.js';
+import { EVIDENCE_SOURCE_LABELS } from '../record/video-evidence.js';
 
 const CHECK_STATUS_LABEL: Record<CheckStatus, string> = {
   pass: '通过',
@@ -941,6 +942,26 @@ function renderRecordingAndTemporal(scene: SceneResult): string {
       lines.push(`  - [${anomaly.severity}] ${anomaly.description}`);
     }
     if (timeline.artifact) lines.push(`- 时序数据：\`${timeline.artifact}\``);
+  }
+  if (scene.videoEvidence && (scene.videoEvidence.clips.length > 0 || scene.videoEvidence.warning)) {
+    const evidence = scene.videoEvidence;
+    lines.push(`- 视频证据：${evidence.clips.length} 个片段${evidence.warning ? `（${evidence.warning}）` : ''}`);
+    for (const clip of evidence.clips) {
+      const mapping = clip.anomalies
+        .map((item) => `${item.kind}/${item.severity} 第 ${item.frameIndex} 帧（${(item.atMs / 1000).toFixed(2)}s）`)
+        .join('、');
+      lines.push(
+        `  - ${clip.id}：\`${clip.video}\`（${EVIDENCE_SOURCE_LABELS[clip.source]} ${clip.timelineRun} 第 ${clip.frameIndex} 帧，视频 ${(clip.startMs / 1000).toFixed(1)}s 起，时长 ${(clip.durationMs / 1000).toFixed(1)}s）对齐异常：${mapping}`,
+      );
+    }
+    if (evidence.sheetFrames.length > 0) {
+      lines.push(
+        `  - 多帧拼图：\`${evidence.contactSheet ?? '-'}\`（${evidence.sheetFrames
+          .map((frame) => `第 ${frame.tile} 格=${EVIDENCE_SOURCE_LABELS[frame.source]} ${frame.timelineRun} 第 ${frame.frameIndex} 帧 @${(frame.atMs / 1000).toFixed(2)}s`)
+          .join('；')}）`,
+      );
+    }
+    if (evidence.artifact) lines.push(`- 视频证据数据：\`${evidence.artifact}\``);
   }
   if (scene.probeSeries) {
     const series = scene.probeSeries;

@@ -324,6 +324,32 @@ function summarizeRun(result: RunResult, runDir: string): Record<string, unknown
       explore_video: result.explore?.recording?.status === 'recorded' && result.explore.recording.video
         ? path.join(runDir, result.explore.recording.video)
         : null,
+      video_evidence: result.scenes
+        .filter((scene) => (
+          (scene.videoEvidence?.clips.length ?? 0) > 0 || scene.videoEvidence?.contactSheet
+        ))
+        .map((scene) => ({
+          scene: scene.name,
+          source: scene.videoEvidence!.source
+            ? path.join(runDir, scene.videoEvidence!.source)
+            : null,
+          clips: scene.videoEvidence!.clips.map((clip) => ({
+            id: clip.id,
+            video: path.join(runDir, clip.video),
+            start_ms: clip.startMs,
+            duration_ms: clip.durationMs,
+            source: clip.source,
+            timeline_run: clip.timelineRun,
+            frame_index: clip.frameIndex,
+            anomalies: clip.anomalies,
+          })),
+          contact_sheet: scene.videoEvidence!.contactSheet
+            ? path.join(runDir, scene.videoEvidence!.contactSheet)
+            : null,
+          artifact: scene.videoEvidence!.artifact
+            ? path.join(runDir, scene.videoEvidence!.artifact)
+            : null,
+        })),
     },
     probes: {
       checks: result.summary.probeChecks,

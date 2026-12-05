@@ -12,7 +12,7 @@ export interface CallProviderInput {
   provider: VisionProviderConfig;
   systemPrompt: string;
   userPrompt: string;
-  imageDataUrl: string;
+  imageDataUrls: string[];
   expectedIds: string[];
 }
 
@@ -25,7 +25,7 @@ export async function callVisionProvider(input: CallProviderInput): Promise<Visi
       role: 'user',
       content: [
         { type: 'text', text: input.userPrompt },
-        { type: 'image_url', image_url: { url: input.imageDataUrl } },
+        ...input.imageDataUrls.map((url) => ({ type: 'image_url' as const, image_url: { url } })),
       ],
     },
   ];

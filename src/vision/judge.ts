@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type {
@@ -24,6 +25,7 @@ export interface VisionJudgeInput {
   currentAbs: string | null;
   diff: DiffResult;
   sceneDir: string;
+  evidenceSheet?: { image: Buffer; legend: string };
 }
 
 export interface VisionJudgeOutput {
@@ -268,11 +270,21 @@ export async function judgeSceneVision(input: VisionJudgeInput): Promise<VisionJ
   }
 
   const checkInputs = checks.map((check) => ({ id: check.id, text: check.description }));
-  const userPrompt = buildVisionUserPrompt(input.sceneName, checkInputs);
+  const evidence = input.evidenceSheet;
+  const imageDataUrls = [imageDataUrl];
+  const extraImageHashes: string[] = [];
+  let evidencePrompt: { legend: string; imageCount: number } | undefined;
+  if (evidence) {
+    const sheetHash = createHash('sha256').update(evidence.image).digest('hex');
+    extraImageHashes.push(sheetHash);
+    imageDataUrls.push(`data:image/png;base64,${evidence.image.toString('base64')}`);
+    evidencePrompt = { legend: evidence.legend, imageCount: imageDataUrls.length };
+  }
+  const userPrompt = buildVisionUserPrompt(input.sceneName, checkInputs, evidencePrompt);
   const expectedIds = checkInputs.map((check) => check.id);
 
   const outputs = await Promise.all(config.vision.providers.map(async (provider) => {
-    const key = visionCacheKey(provider, imageHash, VISION_SYSTEM_PROMPT, userPrompt);
+    const key = visionCacheKey(provider, imageHash, VISION_SYSTEM_PROMPT, userPrompt, extraImageHashes);
     const cached = await readVisionCache(config, key);
     if (cached) {
       return {
@@ -290,7 +302,7 @@ export async function judgeSceneVision(input: VisionJudgeInput): Promise<VisionJ
       provider,
       systemPrompt: VISION_SYSTEM_PROMPT,
       userPrompt,
-      imageDataUrl,
+      imageDataUrls,
       expectedIds,
     });
     if (output.status === 'ok' && output.checks) {

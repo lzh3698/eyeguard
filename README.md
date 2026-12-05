@@ -2104,7 +2104,7 @@ security:
 
 **能力声明：扫描通过不代表项目没有漏洞，也不能保证发现未知漏洞。** SAST、有限 DAST、内置依赖基线和规则式容器/IaC 检查不能替代人工渗透测试、完整供应链审计和业务逻辑审查。
 
-专项验收 `scripts/acceptance-security.mjs` 当前结果 **121/121 个不重复用例、694 条断言通过**，覆盖 release 预设与联合通道覆盖、digest/root/host 拒绝、MCP 可信配置根与宿主执行拒绝、扫描完成元数据与退出码、HMAC 例外、128 位运行 ID 与符号链接目录、Python/Cargo/Pipfile/Poetry 清单失败闭合、依赖声明与锁文件一致性、版本精度与 npm 预发行范围、OSV 严重度校验、指纹/门禁、脱敏与敏感值变更指纹、沙箱参数与输出目录重叠拒绝、库报告 `/output` 边界、clean/vulnerable 夹具、六种外部报告、外置报告文件与符号链接越界、CVSS v2/v3/v4、动态正反例、CLI/MCP 与三类报告。真实 Docker 容器 smoke 已在本机执行并通过：Trivy 4 项、OSV 4 项、Semgrep 1 项、Gitleaks 1 项，合计 15 项预期发现、0 个扫描错误；真实仓库 Git 全历史 Gitleaks 扫描通过且为 0 项发现。`.github/workflows/security.yml` 在 Windows GitHub Actions 的同一 job 内串行执行依赖安装、Playwright、构建、31 套全量验收、真实容器 smoke 与完整 Git 历史的真实仓库密钥扫描；容器 smoke 必须实际命中预期漏洞/密钥，空报告或零发现不能通过，真仓历史扫描要求 Docker/Podman 可用且零发现。`examples/security-demo/vulnerable` 和验收脚本中的密钥都是故意构造的假夹具，不要把它们当生产代码，也不要直接扫描整个仓库后把夹具发现误报成产品漏洞。
+专项验收 `scripts/acceptance-security.mjs` 当前结果 **121/121 个不重复用例、694 条断言通过**，覆盖 release 预设与联合通道覆盖、digest/root/host 拒绝、MCP 可信配置根与宿主执行拒绝、扫描完成元数据与退出码、HMAC 例外、128 位运行 ID 与符号链接目录、Python/Cargo/Pipfile/Poetry 清单失败闭合、依赖声明与锁文件一致性、版本精度与 npm 预发行范围、OSV 严重度校验、指纹/门禁、脱敏与敏感值变更指纹、沙箱参数与输出目录重叠拒绝、库报告 `/output` 边界、clean/vulnerable 夹具、六种外部报告、外置报告文件与符号链接越界、CVSS v2/v3/v4、动态正反例、CLI/MCP 与三类报告。真实 Docker 容器 smoke 已在本机执行并通过：Trivy 4 项、OSV 4 项、Semgrep 1 项、Gitleaks 1 项，合计 15 项预期发现、0 个扫描错误；真实仓库 Git 全历史 Gitleaks 扫描通过且为 0 项发现。`.github/workflows/security.yml` 在 Windows GitHub Actions 的同一 job 内串行执行依赖安装、Playwright、构建、32 套全量验收、真实容器 smoke 与完整 Git 历史的真实仓库密钥扫描；容器 smoke 必须实际命中预期漏洞/密钥，空报告或零发现不能通过，真仓历史扫描要求 Docker/Podman 可用且零发现。`examples/security-demo/vulnerable` 和验收脚本中的密钥都是故意构造的假夹具，不要把它们当生产代码，也不要直接扫描整个仓库后把夹具发现误报成产品漏洞。
 
 ## 12. 验收记录（2026-11-22 ～ 2026-12-02）
 
@@ -2672,7 +2672,7 @@ game-visual 扩展（149 → 158，新增 9 项；场景数 5→6、时序场景
 
 修正记录：首跑 **34/45**——flicker 场景恰逢整机 CPU 100%（用户应用与 Edge 后台进程并发），有效帧率 8.9fps、23 帧、`anomalies=0`，同轮 color-flicker 场景 59.5fps 正常；确认非代码（同二进制、同场景，负载回落后复跑 **45/45**，flicker 59.5fps）。
 
-回归（2026-12-05）：受影响套件已在本机最终产物（`dist` 重建后）串行复验——calibration **36/36**、game-visual **179/179**、screencast **45/45**，0 失败。全量 31 套串行链改由 GitHub Actions `security` 工作流承担：acceptance job 在 windows-latest 随每次 push 串行执行整链，security-smoke job 在 ubuntu-latest 执行容器安全冒烟与 Git 历史密钥扫描；本机不再重复跑全量。
+回归（2026-12-05）：受影响套件已在本机最终产物（`dist` 重建后）串行复验——calibration **36/36**、game-visual **179/179**、screencast **45/45**，0 失败。全量 31 套串行链改由 GitHub Actions `security` 工作流承担（P5-8 起链上 32 套）：acceptance job 在 windows-latest 随每次 push 串行执行整链，security-smoke job 在 ubuntu-latest 执行容器安全冒烟与 Git 历史密钥扫描；本机不再重复跑全量。
 
 ### P5-5（帧间粗筛升级：默认 8 帧/150ms + 4×4 分区局部突变）
 
@@ -2697,6 +2697,35 @@ game-visual 扩展（149 → 158，新增 9 项；场景数 5→6、时序场景
 - 验收（acceptance-p2i **50/50**）：新增「录屏间隔越界被拒绝（16~2000）」「场景/探索录屏间隔为配置值（66/50）」「录屏持续出帧」「视频时长与实测一致」；场景走默认值、探索显式配 50ms 覆盖解析路径；场景 142 帧 / 13.8fps、探索 162 帧 / 17.7fps。
 
 回归（2026-12-05）：本机最终产物串行复验 acceptance-p2i **50/50**、acceptance-p0 **17/17**，0 失败。其中 p2i 首跑 49/50：唯一失败项「有效帧率 ≥8」撞上整机 100% 负载下桌面助手 62 秒慢动作场景，5.2fps 但录制链路正常、同轮探索 15.9fps；断言已按设计改为非退化检查 ≥2fps，帧率准确性由 interval_ms、duration_ms 与视频时长断言覆盖，复跑全绿。p0 首跑 11/17（基线流程相关断言连锁失败，复跑 17/17）。其余套件由 CI 全量链承担。
+
+### P5-8（视频进入视觉审查）
+
+实现：
+
+- 时序异常 → 视频证据：web 场景录屏成功后，按 timeline（全部）、replay（仅单次重放动作）、scripted 异常帧号换算视频时间（`startOffsetMs + (frameIndex-1)/fps*1000`，`timeline.json` 的 runs 新增 `startOffsetMs`），ffmpeg `-ss/-t` 重编码裁出 ±2s 片段（VP9 crf 45），每场景最多 3 段、2s 窗口内相邻异常合并；产物 `scenes/<scene>/evidence/clip-NN.webm` 与 `clips.json`（`eyguard.video-evidence/1`，含源录屏、片段、帧号映射与拼图帧）。
+- 多帧拼图：异常帧按时间均匀取 ≤6 帧（同段同帧去重），pngjs 合成 320×180 格、3 列、4px 间隔的 `contact-sheet.png`；格号→来源段/帧号/视频时间/异常种类的图注写入提示词。
+- 视觉侧：第 1 张仍为当前最终截图，第 2 张为拼图；系统提示明确「检查项针对最终界面状态时以第 1 张为准」，双模型交叉投票、unknown 与冲突规则不变；缓存键加入拼图哈希，避免不同拼图复用旧结论。
+- 报告与产物：Markdown/HTML 的「录屏与帧间检查」小节新增视频证据列表（片段路径、来源段/帧号、时间窗、异常对齐）与拼图图注；`result.json` 增加 `videoEvidence`，`artifacts.videoClips / videoContactSheets / videoEvidenceJson` 入索引，MCP `eyeguard_run` 的 recording 载荷新增 `video_evidence`（绝对路径）。
+- 兼容处理：Playwright 自带精简 ffmpeg 没有 `image2pipe` muxer（实测报 `Requested output format 'image2pipe' is not known`），抽帧改为先落 PNG 文件再读入；片段裁剪不受影响。抽帧失败时保留片段并写 warning，不阻断场景结论。
+
+验收（mock 双 provider，`acceptance-video-evidence` **46/46**）：
+
+- 安静页：无时序异常 → 不生成证据，视觉只发 1 张图，提示词不含拼图说明。
+- 4Hz 闪烁页：timeline 4 项 anomaly / 146 帧 / 58.7fps；生成 1 段 0~2.806s 片段（ffprobe 2.84s）与 1 格拼图（时序段 1 第 13 帧 @0.81s），异常 806ms 落在片段窗口内；mock `/last` 断言收到 2 张图，提示词含「图像证据：共 2 张」「第 1 张为当前最终截图」「异常时刻多帧拼图」与「第 1 格=时序段 1 第 13 帧」；Markdown/HTML 含片段路径与帧号映射，产物索引齐全。
+
+真实免费档联调（2026-12-05，智谱开放平台，`ZHIPU_API_KEY`）：
+
+- glm-4.6v-flash：HTTP 429（code 1305「该模型当前访问量过大」），重试 3 次仍失败；glm-4.1v-thinking-flash：调用成功但返回 unknown（置信度 0，无法确认主按钮），可用模型仅 1 个，按既有规则判 unknown。
+- 同轮证据链正常：4 项时序异常 / 147 帧 / 59.5fps，片段 0~2.782s（第 12 帧 @0.782s），拼图 1 格；`allow_unknown: true` 下场景需复核、退出码 1，未把视觉未知误报为通过。本次真实联调因 429 未得到双模型交叉结论，不声称真实模型已认可拼图结论。
+
+边界：
+
+- VLM 不参与时序判定，闪烁/抖动结论仍由确定性检测器给出；拼图只作过程证据，最终界面判断以第 1 张截图为准。
+- 片段有损裁剪，不作为像素差异证据；单场景最多 3 段，超出窗口的异常只保留在 timeline 结果中。
+- replay 证据只覆盖单次重放动作（多次重放的帧号到视频时间映射不可靠，暂不裁剪）；explorer 自动探索的 bug 工单没有 timeline/replay/scripted 异常，本轮未接入片段。
+- 单次视觉调用最多 2 张图（截图 + ≤6 帧拼图），不做整段视频的连续理解。
+
+回归（2026-12-05，本机最终产物串行）：p1 **21/21**、p2d **128/128**、p2i **50/50**、screencast **45/45**、adapters **129/129**、p3j **56/56**，新套件 **46/46**，0 失败。
 
 ### CI 修复（2026-12-02，security 工作流首跑）
 
@@ -3097,6 +3126,7 @@ scripts/
   acceptance-p3l.mjs   API/CLI/协议帧跨运行差异、脱敏、截断、证据与门禁隔离验收
   acceptance-p3m.mjs   长时浸泡编排、生命周期、停止/中断、汇总、报告路径与进程回收验收
   acceptance-security.mjs  安全配置、模型、沙箱、静态/供应链/动态、CLI/MCP 与报告专项验收
+  acceptance-video-evidence.mjs  时序异常片段、多帧拼图与视觉证据映射验收
   acceptance-security-containers.mjs  Docker/Podman 真实容器内 OSV/Trivy/Semgrep/Gitleaks smoke
   acceptance-free-vision-real.mjs  免费视觉模型实时清单、429 复测与双 provider 门禁
   acceptance-godot-real.mjs       官方 Godot 真实工程导出与探针联调

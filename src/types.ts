@@ -392,6 +392,45 @@ export interface TimelineResult {
   reason?: string;
 }
 
+export interface VideoClipAnomaly {
+  kind: TemporalAnomalyKind;
+  severity: IssueSeverity;
+  frameIndex: number;
+  atMs: number;
+}
+
+export type VideoEvidenceSource = 'timeline' | 'replay' | 'scripted';
+
+export interface VideoClip {
+  id: string;
+  video: string;
+  startMs: number;
+  durationMs: number;
+  source: VideoEvidenceSource;
+  timelineRun: number;
+  frameIndex: number;
+  fps: number;
+  anomalies: VideoClipAnomaly[];
+}
+
+export interface VideoEvidenceSheetFrame {
+  tile: number;
+  source: VideoEvidenceSource;
+  timelineRun: number;
+  frameIndex: number;
+  atMs: number;
+  kinds: string[];
+}
+
+export interface VideoEvidenceResult {
+  clips: VideoClip[];
+  source?: string;
+  contactSheet?: string;
+  sheetFrames: VideoEvidenceSheetFrame[];
+  artifact?: string;
+  warning?: string;
+}
+
 export interface ProbeSeriesWatch {
   path: string;
   maxDelta: number;
@@ -2087,6 +2126,7 @@ export interface SceneResult {
   currentImage?: string;
   error?: string;
   recording?: RecordingResult;
+  videoEvidence?: VideoEvidenceResult;
   temporal?: TemporalResult;
   visualTimeline?: TimelineResult;
   probeSeries?: ProbeSeriesResult;
@@ -2263,6 +2303,9 @@ export interface RunArtifacts {
   securitySarif?: string;
   sbomJson?: string;
   videos?: string[];
+  videoClips?: string[];
+  videoContactSheets?: string[];
+  videoEvidenceJson?: string[];
   probes?: string[];
   traversals?: string[];
   requests?: string[];

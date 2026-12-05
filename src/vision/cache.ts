@@ -21,6 +21,7 @@ export function visionCacheKey(
   imageHash: string,
   systemPrompt: string,
   userPrompt: string,
+  extraImageHashes: string[] = [],
 ): string {
   const hash = createHash('sha256');
   hash.update(provider.name);
@@ -32,6 +33,10 @@ export function visionCacheKey(
   hash.update(systemPrompt);
   hash.update('\0');
   hash.update(userPrompt);
+  for (const extra of extraImageHashes) {
+    hash.update('\0');
+    hash.update(extra);
+  }
   return hash.digest('hex');
 }
 

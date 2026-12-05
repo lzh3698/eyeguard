@@ -7,7 +7,25 @@ const state = {
   requests: { a: 0, b: 0 },
   retried: { a: false, b: false },
   rateLimited: { a: false, b: false },
+  last: null,
 };
+
+function summarizeRequest(body) {
+  let images = 0;
+  const texts = [];
+  for (const message of body?.messages ?? []) {
+    if (message.role === 'system') continue;
+    if (typeof message.content === 'string') {
+      texts.push(message.content);
+      continue;
+    }
+    for (const part of message.content ?? []) {
+      if (part?.type === 'image_url') images += 1;
+      else if (typeof part?.text === 'string') texts.push(part.text);
+    }
+  }
+  return { images, prompt: texts.join('\n') };
+}
 
 function resetCounters() {
   state.requests = { a: 0, b: 0 };
@@ -174,6 +192,12 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (req.method === 'GET' && url.pathname === '/last') {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ ok: true, last: state.last }));
+    return;
+  }
+
   if (req.method === 'POST' && url.pathname === '/control') {
     let raw = '';
     req.on('data', (chunk) => { raw += chunk; });
@@ -206,6 +230,14 @@ const server = http.createServer((req, res) => {
       } catch {
         // 忽略解析失败，按默认检查项返回
       }
+      const summary = summarizeRequest(body);
+      state.last = {
+        at: new Date().toISOString(),
+        channel,
+        images: summary.images,
+        prompt: summary.prompt,
+        critic: isCriticRequest(body),
+      };
       const ids = checkIdsFrom(body);
       let mode = state[channel];
       if (mode === 'error') {

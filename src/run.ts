@@ -64,6 +64,8 @@ import { checkDesignRules } from './critic/rules.js';
 import { judgeSceneCritic } from './critic/judge.js';
 import { resolveFfmpeg } from './record/ffmpeg.js';
 import { finalizePageVideo } from './record/video.js';
+import { buildVideoEvidence } from './record/video-evidence.js';
+import type { VideoEvidenceResult } from './types.js';
 import { startDesktopRecorder, type DesktopRecorder } from './record/desktop.js';
 import { sampleFrames } from './temporal/sample.js';
 import { analyzeFrames } from './temporal/detector.js';
@@ -235,6 +237,7 @@ async function runScene(
   const timelineRuns: Array<{
     mode: 'raf' | 'step' | 'screencast';
     fps: number;
+    startOffsetMs: number;
     frames: number;
     durationMs: number;
     anomalies: TemporalAnomaly[];
@@ -242,6 +245,20 @@ async function runScene(
     adaptive?: TimelineAdaptiveInfo;
     reason?: string;
   }> = [];
+  const replayEvidenceRuns: Array<{
+    run: number;
+    fps: number;
+    startOffsetMs: number;
+    anomalies: TemporalAnomaly[];
+  }> = [];
+  const scriptedEvidenceRuns: Array<{
+    run: number;
+    fps: number;
+    startOffsetMs: number;
+    anomalies: TemporalAnomaly[];
+  }> = [];
+  let replayEvidenceCount = 0;
+  let scriptedEvidenceCount = 0;
   const probes: ProbeCapture[] = [];
   const probeSeriesRuns: ProbeSeriesRun[] = [];
   const replayRuns: ReplayRunOutput[] = [];
@@ -385,6 +402,7 @@ async function runScene(
         timelineRuns.push({
           mode,
           fps: runFps,
+          startOffsetMs: actionStart - start,
           frames: captured.records.length,
           durationMs: mode === 'screencast' && spanMs > 0 ? Math.round(spanMs) : durationMs,
           anomalies: detected.anomalies,
@@ -558,6 +576,15 @@ async function runScene(
         });
         replayComparisons.push(...compared.comparisons);
         replayAnomalies.push(...compared.anomalies);
+        if (action.runs === 1 && compared.anomalies.length > 0) {
+          replayEvidenceCount += 1;
+          replayEvidenceRuns.push({
+            run: replayEvidenceCount,
+            fps: action.fps,
+            startOffsetMs: actionStart - start,
+            anomalies: compared.anomalies,
+          });
+        }
         replayErrors.push(...compared.errors);
         actionTraces.push({
           index: index + 1,
@@ -619,6 +646,15 @@ async function runScene(
         });
         scriptedResults.push(...evaluated.results);
         scriptedAnomalies.push(...evaluated.anomalies);
+        if (evaluated.anomalies.length > 0) {
+          scriptedEvidenceCount += 1;
+          scriptedEvidenceRuns.push({
+            run: scriptedEvidenceCount,
+            fps: action.fps,
+            startOffsetMs: actionStart - start,
+            anomalies: evaluated.anomalies,
+          });
+        }
         scriptedErrors.push(...evaluated.errors);
         if (captured.error) scriptedErrors.push(`剧本采样失败：${captured.error}`);
         actionTraces.push({
@@ -1018,6 +1054,52 @@ async function runScene(
     }
   }
 
+  let videoEvidence: VideoEvidenceResult | undefined;
+  let evidenceSheet: { image: Buffer; legend: string } | undefined;
+  if (
+    config.record.video
+    && video.enabled
+    && video.ffmpegPath
+    && recording?.status === 'recorded'
+    && recording.video
+    && (
+      timelineRuns.some((run) => run.anomalies.length > 0)
+      || replayEvidenceRuns.length > 0
+      || scriptedEvidenceRuns.length > 0
+    )
+  ) {
+    try {
+      const evidence = await buildVideoEvidence({
+        ffmpegPath: video.ffmpegPath,
+        videoAbs: path.join(sceneDir, 'video.webm'),
+        sourceRelative: recording.video,
+        runDir,
+        sceneDirAbs: sceneDir,
+        sceneDurationMs,
+        runs: [
+          ...timelineRuns.map((run, index) => ({
+            run: index + 1,
+            source: 'timeline' as const,
+            fps: run.fps,
+            startOffsetMs: run.startOffsetMs,
+            anomalies: run.anomalies,
+          })),
+          ...replayEvidenceRuns.map((run) => ({ ...run, source: 'replay' as const })),
+          ...scriptedEvidenceRuns.map((run) => ({ ...run, source: 'scripted' as const })),
+        ],
+      });
+      const { sheet, ...rest } = evidence;
+      videoEvidence = rest;
+      evidenceSheet = sheet ? { image: sheet.buffer, legend: sheet.legend } : undefined;
+    } catch (error) {
+      videoEvidence = {
+        clips: [],
+        sheetFrames: [],
+        warning: `视频证据生成失败：${truncate((error as Error).message, 400)}`,
+      };
+    }
+  }
+
   const { baseline, diff } = await evaluateBaselineAndDiff(
     config,
     scene.name,
@@ -1038,6 +1120,7 @@ async function runScene(
         currentAbs,
         diff,
         sceneDir,
+        ...(evidenceSheet ? { evidenceSheet } : {}),
       });
       sceneVision = outcome.vision;
       for (const result of outcome.results) checkMap.set(result.id, result);
@@ -1130,6 +1213,7 @@ async function runScene(
       currentImage: currentAbs ? relativeTo(runDir, currentAbs) : undefined,
       error: sceneError,
       recording,
+      ...(videoEvidence ? { videoEvidence } : {}),
       temporal,
       ...(visualTimeline ? { visualTimeline } : {}),
       ...(probeSeries ? { probeSeries } : {}),
@@ -2509,6 +2593,17 @@ export async function runProject(
             ...sceneResults.flatMap((scene) => (scene.recording?.video ? [scene.recording.video] : [])),
             ...(explore?.recording?.video ? [explore.recording.video] : []),
           ],
+        }
+        : {}),
+      ...(sceneResults.some((scene) => (scene.videoEvidence?.clips.length ?? 0) > 0)
+        ? {
+          videoClips: sceneResults.flatMap((scene) => (scene.videoEvidence?.clips ?? []).map((clip) => clip.video)),
+          videoContactSheets: sceneResults.flatMap((scene) => (
+            scene.videoEvidence?.contactSheet ? [scene.videoEvidence.contactSheet] : []
+          )),
+          videoEvidenceJson: sceneResults.flatMap((scene) => (
+            scene.videoEvidence?.artifact ? [scene.videoEvidence.artifact] : []
+          )),
         }
         : {}),
       ...(sceneResults.some((scene) => scene.probes?.some((probe) => probe.artifact))

@@ -13,6 +13,7 @@ import { escapeHtml, formatPercent, truncate, verdictLabel } from '../util.js';
 import { SEAM_LABELS, systemLabel } from '../causal/evidence.js';
 import { engineBridgeLabel } from '../probe/engines.js';
 import { adapterDiffKindLabel, adapterDiffStatusLabel } from '../diff/adapter.js';
+import { EVIDENCE_SOURCE_LABELS } from '../record/video-evidence.js';
 
 const STATUS_LABEL: Record<CheckStatus, string> = {
   pass: '通过',
@@ -476,6 +477,31 @@ function renderRecordingAndTemporal(scene: SceneResult): string {
     }
     if (timeline.artifact) {
       parts.push(`<p class="muted">时序数据：<a href="${escapeHtml(timeline.artifact)}">timeline.json</a></p>`);
+    }
+  }
+  if (scene.videoEvidence && (scene.videoEvidence.clips.length > 0 || scene.videoEvidence.warning)) {
+    const evidence = scene.videoEvidence;
+    const clipRows = evidence.clips.map((clip) => `
+      <tr>
+        <td>${escapeHtml(clip.id)}</td>
+        <td><a href="${escapeHtml(clip.video)}">${escapeHtml(clip.video)}</a></td>
+        <td>${EVIDENCE_SOURCE_LABELS[clip.source]} ${clip.timelineRun} 第 ${clip.frameIndex} 帧</td>
+        <td>${(clip.startMs / 1000).toFixed(1)}s 起 · ${(clip.durationMs / 1000).toFixed(1)}s</td>
+        <td>${escapeHtml(clip.anomalies.map((item) => `${item.kind}/${item.severity} 第 ${item.frameIndex} 帧（${(item.atMs / 1000).toFixed(2)}s）`).join('、'))}</td>
+      </tr>`).join('');
+    parts.push(`
+    <div class="facts">
+      <div><span class="label">视频证据</span><span>${evidence.clips.length} 个片段${evidence.warning ? ` <span class="muted">${escapeHtml(evidence.warning)}</span>` : ''}</span></div>
+      <div><span class="label">拼图帧</span><span>${evidence.sheetFrames.length} 格</span></div>
+    </div>`);
+    if (clipRows) {
+      parts.push(`<table class="checks"><thead><tr><th>片段</th><th>视频</th><th>对齐帧</th><th>时间窗</th><th>异常</th></tr></thead><tbody>${clipRows}</tbody></table>`);
+    }
+    if (evidence.contactSheet && evidence.sheetFrames.length > 0) {
+      parts.push(`<figure class="video-evidence-sheet"><a href="${escapeHtml(evidence.contactSheet)}" target="_blank"><img src="${escapeHtml(evidence.contactSheet)}" alt="异常时刻多帧拼图"></a><figcaption>多帧拼图：${escapeHtml(evidence.sheetFrames.map((frame) => `第 ${frame.tile} 格=${EVIDENCE_SOURCE_LABELS[frame.source]} ${frame.timelineRun} 第 ${frame.frameIndex} 帧 @${(frame.atMs / 1000).toFixed(2)}s`).join('；'))}</figcaption></figure>`);
+    }
+    if (evidence.artifact) {
+      parts.push(`<p class="muted">视频证据数据：<a href="${escapeHtml(evidence.artifact)}">clips.json</a></p>`);
     }
   }
   if (scene.probeSeries) {
