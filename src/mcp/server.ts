@@ -755,7 +755,7 @@ export async function startMcpServer(options: { configPath: string; allowedConfi
     'run_check',
     {
       title: '运行预设场景检查',
-      description: '运行 EyeGuard 预设场景，返回三态结论、阻断原因、问题摘要、探针与游历计数（2D 网格 / 3D 导航网格）和报告路径。不返回完整日志。',
+      description: '运行 EyeGuard 预设场景，返回三态结论、阻断原因、问题摘要、探针与游历计数（2D 网格 / 3D 导航网格）和报告路径。不返回完整日志。frames 动作是低误报粗筛：只抓整屏突变、4x4 分区局部突变、闪白闪黑与纯色帧；精确闪烁/抖动/漂移检测请用 timeline 时序动作。',
       inputSchema: {
         project: z.string().optional().describe('项目名或可信配置目录内的 eyeguard.yaml 路径；省略则使用 MCP 启动时的配置'),
         scene: z.string().optional().describe('只运行指定场景'),

@@ -339,6 +339,7 @@ export interface RecordingResult {
 
 export type TemporalAnomalyKind =
   | 'sudden_change'
+  | 'local_change'
   | 'flash_white'
   | 'flash_black'
   | 'solid_frame'

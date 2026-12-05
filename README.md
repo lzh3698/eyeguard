@@ -17,7 +17,7 @@
 - 混沌探索：输入变异、混沌模式、接缝探测、LLM 破坏性假设，默认关闭、独立预算、发现最高只进入需复核；
 - 混沌轨迹精确重放与贪心最小化，产出可复现 Bug 单；
 - Critic 界面评审：设计规则查重叠/溢出/低对比度/过窄间距，两个视觉模型打布局与美观分，低分和评分冲突只进需复核；
-- 录屏与帧间检查：Web 页面与 Windows 桌面窗口的场景、探索过程都可录 WebM，自动抽关键帧；`frames` 动作连续采帧，抓闪白/闪黑、突变与纯色帧，最高只进需复核；
+- 录屏与帧间检查：Web 页面与 Windows 桌面窗口的场景、探索过程都可录 WebM，自动抽关键帧；`frames` 动作连续采帧（默认 8 帧 / 150ms，P5-5），抓闪白/闪黑、整屏突变、4×4 分区局部突变与纯色帧，最高只进需复核；更细的周期性闪烁/抖动/漂移请用 `timeline` 时序动作；
 - 视觉时序检测（P4-2/P4-3）：`timeline` 动作支持三种采样通道——`raf` 逐帧读画布、`mode: step` 虚拟时间（可到 240fps）、`mode: screencast` 走 CDP `Page.startScreencast` 合成器帧（Web 通用，含非游戏页面）；按 10×6（可配）块级网格检测 `flicker`（周期性微闪）/ `color_flicker`（等亮度周期性色闪，P5-1，需 `channels: luma_chroma`）/ `jitter`（非周期抖动，含单帧阴影）/ `stutter`（帧间隔卡顿）/ `drift`（缓慢漂移，P5-2），周期频率以零交叉 + 128 点 FFT 频谱峰值判定，异常最高只进需复核，证据写入 `scenes/<scene>/timeline.json`（schema `eyeguard.timeline/1`）；检测灵敏度已用合成标注样本校准（P4-4，P5-1/P5-2/P5-3/P5-6 扩至 262 例），条款式量化声明见「视觉时序量化声明（P4-4）」；
 - 低频漂移检测（P5-2）：`timeline` 对每块亮度做 1 秒滑窗最小二乘线性回归，`|斜率|×窗跨度` ≥ `drift_min_delta`（默认 10，声明检出线 ≥12/秒）且 R² ≥ `drift_min_r2`（默认 0.6）判为 `drift`，被漂移命中的块不再重复报 jitter；默认 `drift_scope: local` 只报局部漂移，全局同向慢变（≥50% 块同窗同号越过一半阈值，典型如全局曝光渐变、场景过渡）计入 `suppressed` 不告警，`drift_scope: all` 解除抑制；严重度按 2×`drift_min_delta` 分档，描述含窗口秒数、方向与累计幅度，最高只进需复核；
 - 色度闪烁检测（P5-1）：`temporal.timeline.channels: luma_chroma` 时采样器在每块亮度之外追加 Cb/Cr 色度均值，对色度残差做协方差主轴投影（保留有符号振荡、避免频率翻倍）后复用零交叉 + 128 点 FFT 频率链路，仅周期性与幅度同时达标才报 `color_flicker`——等亮度红↔绿色闪（亮度不变）也能检出，非周期色度变化（移动彩色物体等）不产出色度候选；异常最高只进需复核，描述含频率、色差幅度与最强帧；
@@ -717,9 +717,9 @@ record:                        # P2-D / P2-I 录屏；默认关闭
   # ffmpeg_path: C:/ffmpeg/bin/ffmpeg.exe  # 省略时依次查 PATH、Playwright 缓存
 
 temporal:                      # P2-D frames 动作默认值
-  frame_count: 4               # 2~10 帧
-  interval_ms: 250             # 50~5000ms
-  change_threshold: 0.45       # 0.01~1；相邻帧变化像素占比超过此值记为突变
+  frame_count: 8               # 2~10 帧（P5-5 起默认 8）
+  interval_ms: 150             # 50~5000ms（P5-5 起默认 150，默认覆盖约 1 秒）
+  change_threshold: 0.45       # 0.01~1；相邻帧整屏变化像素占比超过此值记为突变；低于此值但 4×4 单区 ≥50% 记局部突变
   timeline:                    # P4-2/P4-3 timeline 动作默认值（块级微闪/抖动/卡顿检测）
     mode: raf                  # raf（跟随显示器帧率）| step（虚拟时间驱动，可到 240fps）| screencast（CDP 合成器帧）
     fps: 60                    # 24~240；step 模式按此帧率生成虚拟帧
@@ -1505,11 +1505,12 @@ Critic 是独立于 `vision` 检查项的界面评审层，只看当前场景的
 
 桌面录屏（P2-I）走另一条通道：开启 `record.video` 或 `explorer.record_video` 后，后台 PowerShell 以 250ms 间隔抓取窗口的 JPEG 帧，优先用 `PrintWindow` 直接渲染窗口自身内容，被其他窗口遮挡时不会把别家画面录进去；渲染失败或整帧单色时回退屏幕抓取。录制结束把整段帧流通过 ffmpeg `image2pipe` 合成 VP9 WebM，再从原始帧复制关键帧（`.jpg`）。产物为 `scenes/<scene>/video.webm`、`scenes/<scene>/keyframes/`、`scenes/<scene>/record-meta.json`，探索录屏在 `explore/recording/`；原始帧目录与信号文件在成功后删除。桌面录屏约 4 fps、最长 600 帧，按初始窗口尺寸采集；回退屏幕抓取时，窗口移动、缩放、被遮挡或最小化仍可能造成裁切/缺失；达到帧数上限会保留视频并给出截断警告。录屏失败（找不到 ffmpeg、启动失败、未产生画面）只把结论降为需复核，场景检查继续执行。
 
-帧间检查由 `frames` 动作触发，逐帧比较像素：
+帧间检查由 `frames` 动作触发，逐帧比较像素（2px 步长抽样，单像素任一分量差 >24 才计为变化像素；默认 8 帧 / 150ms，P5-5）：
 
 | 异常 | 判定 | 严重度 |
 | --- | --- | --- |
-| `sudden_change` | 相邻帧变化像素占比 ≥ `change_threshold` | 占比 ≥85% 为 high，否则 medium |
+| `sudden_change` | 相邻帧整屏变化像素占比 ≥ `change_threshold` | 占比 ≥85% 为 high，否则 medium |
+| `local_change` | 整屏未达阈值，但 4×4 分区中任一区变化像素 ≥50%（P5-5，报最强分区） | medium |
 | `flash_white` | 当前帧白色像素 ≥85%，上一帧 <50% | high |
 | `flash_black` | 当前帧黑色像素 ≥90%，上一帧 <50% | high |
 | `solid_frame` | 当前帧单一颜色占比 ≥98%，上一帧 <90% | medium |
@@ -1520,7 +1521,7 @@ Critic 是独立于 `vision` 检查项的界面评审层，只看当前场景的
 - ffmpeg 查找顺序：`record.ffmpeg_path` → 系统 PATH → Playwright 缓存；显式路径无效时不会偷偷回退，便于排查环境。
 - 每段录屏的原始临时文件在录制结束后清理：浏览器只保留 `scenes/<scene>/video.webm`、`scenes/<scene>/keyframes/` 与 `explore/video.webm`；桌面只保留 `video.webm`、`keyframes/`、`record-meta.json`（探索在 `explore/recording/`）。
 - 每次采样的帧与异常写入 `scenes/<scene>/temporal.json`（schema `eyeguard.temporal/1`）。
-- 检测器按 2 像素步长抽样比较，追求低误报与可解释性，不用于精确动画帧率或颜色测量。
+- 检测器按 2 像素步长抽样比较，追求低误报与可解释性，不用于精确动画帧率或颜色测量；周期/瞬态细粒度异常（微闪、抖动、漂移、卡顿）请用 `timeline` 时序动作（`raf`/`step`/`screencast` 通道）。`local_change` 只报整屏未达阈值时最强分区；整屏达阈值时只报 `sudden_change`，不重复报局部。
 
 ---
 
@@ -2664,6 +2665,17 @@ game-visual 扩展（149 → 158，新增 9 项；场景数 5→6、时序场景
 修正记录：首跑 **34/45**——flicker 场景恰逢整机 CPU 100%（用户应用与 Edge 后台进程并发），有效帧率 8.9fps、23 帧、`anomalies=0`，同轮 color-flicker 场景 59.5fps 正常；确认非代码（同二进制、同场景，负载回落后复跑 **45/45**，flicker 59.5fps）。
 
 回归（2026-12-05）：受影响套件已在本机最终产物（`dist` 重建后）串行复验——calibration **36/36**、game-visual **179/179**、screencast **45/45**，0 失败。全量 31 套串行链改由 GitHub Actions `security` 工作流承担：acceptance job 在 windows-latest 随每次 push 串行执行整链，security-smoke job 在 ubuntu-latest 执行容器安全冒烟与 Git 历史密钥扫描；本机不再重复跑全量。
+
+### P5-5（帧间粗筛升级：默认 8 帧/150ms + 4×4 分区局部突变）
+
+`frames` 粗筛升级（先测量后定档；本机 Windows / msedge headless / 1280×720）：
+
+- 默认采样从 4 帧/250ms 升到 **8 帧/150ms**：同页 3 轮交替实测（含截图、落盘与检测），4×250 中位 **951ms**，8×150 中位 **1375ms**（**+44.6%**，≤50% 门限内）；8×200 中位 1706ms（+79.4%，淘汰）；6×150 中位 1016ms（+6.8%，帧数收益不足未采用）。
+- 新增 4×4 分区突变统计：整屏变化占比未达 `change_threshold`（默认 0.45）时，若任一分区（按面积均分）内变化像素占比 ≥50%，报 `local_change`（medium，附最强分区坐标；第 N 帧局部突变描述含分区占比、整屏占比与整屏阈值）；整屏达阈值仍报 `sudden_change`（≥85% high），两者不重复报。单像素判定不变（任一分量差 >24 才计变化像素，2px 步长抽样）。
+- 夹具与验收（`acceptance-p2d` 扩至 **128 项**）：`temporal-defaults`（无 temporal 配置块时默认解析为 8 帧/150ms、静态页零异常）、`temporal-dim`（`?bug=dim` 整屏 30/255 单次抬升 → `sudden_change` 100% high）、`temporal-local`（`?bug=local` 左上 40%×25%＝10% 面积、80/255 单次抬升 → 仅 `local_change` 分区 (0,0) 100%、整屏 10% 不报整屏突变）。原有 `temporal-static`（4 帧显式配置零异常）与 flash 场景不变。
+- 文档与 MCP：README 两处链路边界（粗筛 vs 时序）已标注；MCP `eyeguard_run` 工具描述补充「frames 动作是低误报粗筛：只抓整屏突变、4×4 分区局部突变、闪白闪黑与纯色帧；精确闪烁/抖动/漂移检测请用 timeline 时序动作」。
+
+回归（2026-12-05）：本机最终产物串行复验 acceptance-p2d **128/128**、acceptance-p0 **17/17**，0 失败；其余套件由 CI 全量链承担。
 
 ### CI 修复（2026-12-02，security 工作流首跑）
 

@@ -80,16 +80,23 @@ function demoConfigYaml(options = {}) {
     pagePath = '/',
     initialWait = 500,
     frames = null,
+    framesBare = false,
     postWait = 100,
     recordVideo = false,
     keyframes = 3,
     ffmpegPath = null,
-    frameCount = 4,
-    intervalMs = 250,
+    withTemporal = true,
+    frameCount = 8,
+    intervalMs = 150,
     threshold = 0.45,
   } = options;
   const framesBlock = frames
     ? `      - frames:\n          count: ${frames.count}\n          interval_ms: ${frames.intervalMs}\n`
+    : framesBare
+      ? '      - frames: {}\n'
+      : '';
+  const temporalBlock = withTemporal
+    ? `temporal:\n  frame_count: ${frameCount}\n  interval_ms: ${intervalMs}\n  change_threshold: ${threshold}\n`
     : '';
   const ffmpegBlock = ffmpegPath ? `  ffmpeg_path: ${ffmpegPath}\n` : '';
   return `project: ${project}
@@ -120,11 +127,7 @@ capture:
 record:
   video: ${recordVideo}
   keyframes: ${keyframes}
-${ffmpegBlock}temporal:
-  frame_count: ${frameCount}
-  interval_ms: ${intervalMs}
-  change_threshold: ${threshold}
-gate:
+${ffmpegBlock}${temporalBlock}gate:
   allow_unknown: false
   require_all_checks_compiled: true
   coverage: {}
@@ -492,6 +495,84 @@ async function scenarioTemporalStatic() {
     && md.includes('未发现帧间异常'));
 }
 
+async function scenarioTemporalDefaults() {
+  const run = await runScene('temporal-defaults', {
+    project: 'p2d-defaults',
+    pagePath: '/temporal.html?flash_start=999999',
+    initialWait: 500,
+    framesBare: true,
+    withTemporal: false,
+    postWait: 100,
+  });
+  if (!recordBasics('temporal-defaults', run, { exit: 0, verdict: 'pass' })) return;
+  const scene = sceneOf(run);
+  const temporal = scene.temporal;
+  const frames = temporal?.samples?.[0]?.frames ?? [];
+  const span = frames.length >= 2 ? frames[frames.length - 1].timestampMs - frames[0].timestampMs : 0;
+  record('temporal-defaults 默认帧数 8', temporal?.frames === 8, String(temporal?.frames));
+  record('temporal-defaults 默认间隔约 150ms', frames.length === 8 && span >= 900 && span <= 3000,
+    `frames=${frames.length} span=${span}`);
+  record('temporal-defaults 静态页零异常', (temporal?.anomalies ?? []).length === 0,
+    String(temporal?.anomalies?.length));
+  record('temporal-defaults 结论通过', scene.verdict === 'pass', scene.verdict);
+}
+
+async function scenarioTemporalDim() {
+  const run = await runScene('temporal-dim', {
+    project: 'p2d-dim',
+    pagePath: '/temporal.html?bug=dim&flash_start=1500',
+    initialWait: 600,
+    framesBare: true,
+    withTemporal: false,
+    postWait: 100,
+  });
+  if (!recordBasics('temporal-dim', run, { exit: 1, verdict: 'needs_review' })) return;
+  const { result } = run;
+  const scene = sceneOf(run);
+  const temporal = scene.temporal;
+  const anomalies = temporal?.anomalies ?? [];
+  const changes = anomalies.filter((item) => item.kind === 'sudden_change');
+  record('temporal-dim 抓到整屏突变', changes.length >= 1, anomalies.map((item) => item.kind).join(','));
+  record('temporal-dim 变化比例接近整屏', changes.some((item) => (item.ratio ?? 0) >= 0.9),
+    JSON.stringify(changes.map((item) => item.ratio)));
+  record('temporal-dim 高严重度', changes.some((item) => item.severity === 'high'),
+    JSON.stringify(changes.map((item) => item.severity)));
+  record('temporal-dim 默认帧数 8', temporal?.frames === 8, String(temporal?.frames));
+  record('temporal-dim 只进需复核', result.verdict === 'needs_review' && scene.verdict !== 'blocked');
+  record('temporal-dim 摘要计数', result.summary.temporalAnomalies === anomalies.length
+    && result.summary.temporalHighAnomalies >= 1, `${result.summary.temporalAnomalies}/${result.summary.temporalHighAnomalies}`);
+}
+
+async function scenarioTemporalLocal() {
+  const run = await runScene('temporal-local', {
+    project: 'p2d-local',
+    pagePath: '/temporal.html?bug=local&flash_start=1500',
+    initialWait: 600,
+    framesBare: true,
+    withTemporal: false,
+    postWait: 100,
+  });
+  if (!recordBasics('temporal-local', run, { exit: 1, verdict: 'needs_review' })) return;
+  const { result } = run;
+  const scene = sceneOf(run);
+  const temporal = scene.temporal;
+  const anomalies = temporal?.anomalies ?? [];
+  const locals = anomalies.filter((item) => item.kind === 'local_change');
+  record('temporal-local 抓到局部突变', locals.length >= 1, anomalies.map((item) => item.kind).join(','));
+  record('temporal-local 命中左上分区', locals.some((item) => item.region?.col === 0 && item.region?.row === 0),
+    JSON.stringify(locals.map((item) => item.region)));
+  record('temporal-local 分区变化占比高', locals.some((item) => (item.ratio ?? 0) >= 0.9),
+    JSON.stringify(locals.map((item) => item.ratio)));
+  record('temporal-local 中严重度', locals.every((item) => item.severity === 'medium'),
+    JSON.stringify(locals.map((item) => item.severity)));
+  record('temporal-local 不误报整屏突变', !anomalies.some((item) => item.kind === 'sudden_change'),
+    anomalies.map((item) => item.kind).join(','));
+  record('temporal-local 默认帧数 8', temporal?.frames === 8, String(temporal?.frames));
+  record('temporal-local 只进需复核', result.verdict === 'needs_review' && scene.verdict !== 'blocked');
+  record('temporal-local 无高严重度', result.summary.temporalHighAnomalies === 0,
+    String(result.summary.temporalHighAnomalies));
+}
+
 async function scenarioFfmpegMissing() {
   const run = await runScene('ffmpeg-missing', {
     project: 'p2d-noffmpeg',
@@ -527,12 +608,12 @@ async function scenarioConfigErrors() {
     },
     {
       name: 'frame-count-range',
-      yaml: base.replace('  frame_count: 4', '  frame_count: 1'),
+      yaml: base.replace('  frame_count: 8', '  frame_count: 1'),
       expect: 'temporal.frame_count 必须是 2~10 之间的整数',
     },
     {
       name: 'interval-range',
-      yaml: base.replace('  interval_ms: 250', '  interval_ms: 10'),
+      yaml: base.replace('  interval_ms: 150', '  interval_ms: 10'),
       expect: 'temporal.interval_ms 必须是 50~5000 之间的整数',
     },
     {
@@ -613,6 +694,7 @@ async function scenarioMcp() {
     recordVideo: true,
     keyframes: 2,
     frameCount: 5,
+    intervalMs: 250,
   }));
   const before = new Set(await listRunDirs());
   const transport = new StdioClientTransport({
@@ -723,6 +805,9 @@ async function main() {
     await scenarioSceneVideo();
     await scenarioTemporalFlash();
     await scenarioTemporalStatic();
+    await scenarioTemporalDefaults();
+    await scenarioTemporalDim();
+    await scenarioTemporalLocal();
     await scenarioFfmpegMissing();
     await scenarioConfigErrors();
     await scenarioExplorerVideo();

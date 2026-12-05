@@ -56,10 +56,32 @@
       flash.style.background = '#ffffff';
       setTimeout(() => { flash.style.background = 'transparent'; }, durationMs);
     };
-    setTimeout(() => {
-      pulse();
-      if (repeatMs > 0) setInterval(pulse, repeatMs);
-    }, startMs);
+    const bug = params.get('bug');
+    if (bug === 'dim' || bug === 'local') {
+      // P5-5 帧间粗筛夹具：dim 整屏 30/255 单次抬升；local 左上 40%x25%（10% 面积）单次 80/255 抬升
+      const layer = document.createElement('div');
+      layer.style.position = 'fixed';
+      layer.style.zIndex = '10';
+      layer.style.background = 'rgb(100,100,100)';
+      if (bug === 'dim') {
+        layer.style.inset = '0';
+      } else {
+        layer.style.left = '0';
+        layer.style.top = '0';
+        layer.style.width = '40%';
+        layer.style.height = '25%';
+      }
+      document.body.appendChild(layer);
+      const delta = Number(params.get('delta') ?? (bug === 'dim' ? 30 : 80));
+      setTimeout(() => {
+        layer.style.background = `rgb(${100 + delta},${100 + delta},${100 + delta})`;
+      }, startMs);
+    } else {
+      setTimeout(() => {
+        pulse();
+        if (repeatMs > 0) setInterval(pulse, repeatMs);
+      }, startMs);
+    }
   </script>
 </body>
 </html>

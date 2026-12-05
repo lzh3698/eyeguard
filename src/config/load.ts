@@ -281,8 +281,8 @@ function parseTemporal(value: unknown): TemporalConfig {
     throw new ConfigError('temporal.change_threshold 必须是 0.01~1 的比例');
   }
   return {
-    frameCount: obj.frame_count === undefined ? 4 : asInt(obj.frame_count, 'temporal.frame_count', 2, 10),
-    intervalMs: obj.interval_ms === undefined ? 250 : asInt(obj.interval_ms, 'temporal.interval_ms', 50, 5000),
+    frameCount: obj.frame_count === undefined ? 8 : asInt(obj.frame_count, 'temporal.frame_count', 2, 10),
+    intervalMs: obj.interval_ms === undefined ? 150 : asInt(obj.interval_ms, 'temporal.interval_ms', 50, 5000),
     changeThreshold,
     timeline: parseTemporalTimeline(obj.timeline),
   };
@@ -2661,9 +2661,9 @@ record:
   # ffmpeg_path: C:\\ffmpeg\\bin\\ffmpeg.exe
 
 temporal:
-  frame_count: 4              # frames 动作默认采样帧数（2~10）
-  interval_ms: 250            # frames 动作默认采样间隔
-  change_threshold: 0.45      # 相邻帧变化像素占比超过此值记为突变
+  frame_count: 8              # frames 动作默认采样帧数（2~10；P5-5 起 4→8）
+  interval_ms: 150            # frames 动作默认采样间隔（P5-5 起 250→150，默认覆盖约 1 秒）
+  change_threshold: 0.45      # 相邻帧整屏变化像素占比超过此值记为突变；低于此值但 4x4 单区 >=50% 记局部突变
   timeline:                   # timeline 动作的块级时序检测参数（微闪/抖动/卡顿）
     mode: raf                 # raf | step | screencast（screencast 走 CDP 合成器帧）
     fps: 60                   # 24~240
