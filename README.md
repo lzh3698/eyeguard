@@ -2060,7 +2060,7 @@ security:
     max_queries: 200          # 1~1000
 ```
 
-`osv` 模式在内置基线之上追加实时结果：依赖按每批 50 个发 `POST /v1/querybatch`，命中的漏洞 ID 再逐个 `GET /v1/vulns/{id}` 取摘要、CVE 别名、严重度与修复版本；与内置基线同包同 CVE 的条目不重复计数（保留内置条目），版本无法解析的依赖保留内置基线结果。严重度取 `database_specific.severity`（缺失按 `medium`），修复版本取受影响区间中大于当前版本的最近 `fixed`。`endpoint` 允许 `https` 任意主机；`http` 只允许 `127.0.0.1` / `localhost` / `::1`，且不允许内嵌账号密码。全部查询失败时该扫描器记为 `error` 并保留内置基线（`fail_closed` 下阻断），部分失败在扫描器 `error` 中列出原因；扫描器 `toolVersion` 标记为 `osv-live (<endpoint>)`。验收只用本地 mock OSV 服务，未在 CI 请求公网 OSV。
+`osv` 模式在内置基线之上追加实时结果：依赖按每批 50 个发 `POST /v1/querybatch`，命中的漏洞 ID 再逐个 `GET /v1/vulns/{id}` 取摘要、CVE 别名、严重度与修复版本；与内置基线同包同 CVE 的条目不重复计数（保留内置条目），版本无法解析的依赖保留内置基线结果。严重度取 `database_specific.severity`（缺失按 `medium`），修复版本取受影响区间中大于当前版本的最近 `fixed`。`endpoint` 允许 `https` 任意主机；`http` 只允许 `127.0.0.1` / `localhost` / `::1`，且不允许内嵌账号密码。全部查询失败时该扫描器记为 `error` 并保留内置基线（`fail_closed` 下阻断），部分失败在扫描器 `error` 中列出原因；扫描器 `toolVersion` 标记为 `osv-live (<endpoint>)`。验收与 CI 只用本地 mock OSV 服务，避免依赖公网数据与网络稳定性；2026-12-05 另做了一次真实公网验证：`https://api.osv.dev` 查询 lodash 4.17.20 返回 4 个 GHSA，内置扫描器输出内置基线 1 条 + 实时新增 3 条（同 CVE 的 GHSA-35jh-r3h4-6jhm 已按内置条目去重），无扫描错误，修复版本分别映射到 4.17.21 / 4.17.23 / 4.18.0。
 
 动态测试必须同时满足：http/https、URL 无内嵌账号密码、`authorization.enabled: true`、填写 `reference`、主机在 `allowed_hosts` 中；非本机地址还要 `allow_production: true`。请求受全局数量、速率、超时、同源、拒绝重定向和 128 KiB 响应上限约束。DAST 客户端仍运行在宿主 Node 进程中，不是容器 worker；容器沙箱用于启动命令和外部扫描器，不能把 DAST 客户端描述成容器内执行。把 DAST 挪进容器当前不做：容器内访问被测目标的 loopback 依赖 `--network host`（Linux runner 可用、Windows Docker Desktop 不可移植），身份头与授权配置需要受限传入通道而现有沙箱命令通道不支持 stdin，本机也没有可实测的 Windows 容器运行时；在缺少真实运行证据时不发布容器 DAST 路径。
 
