@@ -126,6 +126,7 @@ scenes:
   # CI 虚拟化 runner 的 screencast 实测约 20~29fps；4Hz 保证 ≥5 样本/周期（20fps），
   # 6Hz 在 20.3fps 实测仅 3.4 样本/周期，FFT 功率占比不足会被误分 jitter 并遭运动过滤，12Hz 更会触碰 Nyquist
   # 演示横幅为高对比度 ±60 亮度正弦，块均值在任意行切分下都应远超 flicker_min_amplitude
+  # P5-4 起解码移入 worker 线程，有效帧率≈合成器上限；帧率档位 ≥16fps 为回归锚点（解码解耦前本地中位约 43~57fps）
   - name: flicker-4hz
     actions:
       - goto: /?bug=flicker&hz=4
@@ -217,8 +218,8 @@ async function scenarioFullRun() {
   const flickerAnomalies = (flickerTimeline?.anomalies ?? []).filter((item) => item.kind === 'flicker');
   record('flicker 场景需复核', flicker?.verdict === 'needs_review', String(flicker?.verdict));
   record('flicker 模式 screencast', flickerTimeline?.mode === 'screencast', String(flickerTimeline?.mode));
-  record('flicker 有效帧率', (flickerTimeline?.fps ?? 0) >= 12, String(flickerTimeline?.fps));
-  record('flicker 采样帧数', (flickerTimeline?.frames ?? 0) >= 30, String(flickerTimeline?.frames));
+  record('flicker 有效帧率', (flickerTimeline?.fps ?? 0) >= 16, String(flickerTimeline?.fps));
+  record('flicker 采样帧数', (flickerTimeline?.frames ?? 0) >= 35, String(flickerTimeline?.frames));
   record('flicker 抓到周期性闪烁', flickerAnomalies.length >= 1,
     `anomalies=${flickerAnomalies.length} frames=${flickerTimeline?.frames} fps=${flickerTimeline?.fps} suppressed=${flickerTimeline?.suppressed}`);
   record('flicker 频率约 4Hz', flickerAnomalies.length > 0
@@ -277,6 +278,7 @@ async function scenarioFullRun() {
     && artifact.blocks?.rows === 6
     && artifact.thresholds?.flicker_min_hz === 3
     && artifact.thresholds?.jitter_std === 4
+    && artifact.thresholds?.screencast_max_width === 960
     && artifact.thresholds?.channels === 'luma_chroma', JSON.stringify(artifact.thresholds ?? null));
   record('timeline 产物运行段', Array.isArray(artifact.runs)
     && artifact.runs.length === 1
@@ -289,7 +291,7 @@ async function scenarioFullRun() {
   record('timeline 产物异常落盘', (flickerArtifact.runs?.[0]?.anomalies ?? []).some((item) => item.kind === 'flicker'),
     String(flickerArtifact.runs?.[0]?.anomalies?.length));
   record('timeline 产物运行段帧率', flickerArtifact.runs?.[0]?.mode === 'screencast'
-    && (flickerArtifact.runs?.[0]?.fps ?? 0) >= 12,
+    && (flickerArtifact.runs?.[0]?.fps ?? 0) >= 16,
   JSON.stringify(flickerArtifact.runs?.map((item) => `${item.mode}/${item.fps}`)));
 
   const md = await readFile(path.join(runDir, 'report.md'), 'utf8');
@@ -316,6 +318,11 @@ async function scenarioConfigErrors() {
       name: 'timeline-channels',
       yaml: base.replace('    channels: luma_chroma', '    channels: hue'),
       expect: 'temporal.timeline.channels 只支持 luma 或 luma_chroma',
+    },
+    {
+      name: 'timeline-max-width',
+      yaml: base.replace('    channels: luma_chroma', '    channels: luma_chroma\n    max_width: 300'),
+      expect: 'temporal.timeline.max_width 必须是 320~1920 之间的整数',
     },
   ];
   for (const item of cases) {

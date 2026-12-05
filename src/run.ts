@@ -330,6 +330,7 @@ async function runScene(
               rows: timelineCfg.blockRows,
               region: timelineCfg.region,
               channels: timelineCfg.channels,
+              maxWidth: timelineCfg.maxWidth,
             })
           : await captureTimeline({
               page,
@@ -834,6 +835,7 @@ async function runScene(
         adaptive_threshold: config.temporal.timeline.adaptiveThreshold,
         sub_block: config.temporal.timeline.subBlock,
         sub_block_min_amplitude: config.temporal.timeline.subBlockMinAmplitude,
+        screencast_max_width: config.temporal.timeline.maxWidth,
         drift_min_delta: config.temporal.timeline.driftMinDelta,
         drift_min_r2: config.temporal.timeline.driftMinRsquared,
         drift_scope: config.temporal.timeline.driftScope,

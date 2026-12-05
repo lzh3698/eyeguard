@@ -312,6 +312,7 @@ export interface TimelineConfig {
   region: { x: number; y: number; w: number; h: number };
   selector: string;
   channels: 'luma' | 'luma_chroma';
+  maxWidth: number;
   flickerMinHz: number;
   flickerMaxHz: number;
   flickerMinAmplitude: number;

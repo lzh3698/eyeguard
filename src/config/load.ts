@@ -335,6 +335,9 @@ function parseTemporalTimeline(value: unknown): TimelineConfig {
       }
       return channels;
     })(),
+    maxWidth: obj.max_width === undefined
+      ? 960
+      : asInt(obj.max_width, 'temporal.timeline.max_width', 320, 1920),
     flickerMinHz: fmin,
     flickerMaxHz: fmax,
     flickerMinAmplitude: obj.flicker_min_amplitude === undefined
@@ -2670,6 +2673,7 @@ temporal:
     selector: canvas          # 被采样的画布元素
     region: { x: 0, y: 0, w: 1, h: 1 }  # 画布内归一化区域
     channels: luma            # luma 只采亮度 | luma_chroma 追加 Cb/Cr 色度（检测等亮度色闪）
+    max_width: 960            # screencast 截帧宽度上限（320~1920，按视口宽取小；越大解码成本越高）
     flicker_min_hz: 3         # 闪烁频率下限
     flicker_max_hz: 50        # 闪烁频率上限
     flicker_min_amplitude: 4  # 块亮度峰峰值下限（0~255）
