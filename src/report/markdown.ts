@@ -966,6 +966,21 @@ function renderRecordingAndTemporal(scene: SceneResult): string {
     }
     if (evidence.artifact) lines.push(`- 视频证据数据：\`${evidence.artifact}\``);
   }
+  if (scene.temporalVlmAdvisory) {
+    const advisory = scene.temporalVlmAdvisory;
+    lines.push(`- 时序模型观察：${advisory.status}${advisory.reason ? `（${advisory.reason}）` : ''}；${advisory.note}`);
+    for (const provider of advisory.providers) {
+      if (provider.status === 'ok') {
+        lines.push(`  - ${provider.provider}/${provider.model}：${provider.summary ?? '（无观察结论）'}`);
+        for (const issue of provider.issues ?? []) {
+          lines.push(`    - [${issue.severity}] ${issue.description}${issue.evidenceRegion ? `（${issue.evidenceRegion}）` : ''}`);
+        }
+      } else {
+        lines.push(`  - ${provider.provider}/${provider.model}：调用失败（${provider.error ?? '未知错误'}）`);
+      }
+    }
+    if (advisory.artifact) lines.push(`- 时序观察数据：\`${advisory.artifact}\``);
+  }
   if (scene.probeSeries) {
     const series = scene.probeSeries;
     lines.push(`- 探针序列：${series.summary}${series.reason ? `（${series.reason}）` : ''}`);

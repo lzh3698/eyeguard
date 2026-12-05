@@ -315,6 +315,7 @@ export interface TemporalConfig {
   frameCount: number;
   intervalMs: number;
   changeThreshold: number;
+  vlmAdvisory: boolean;
   timeline: TimelineConfig;
 }
 
@@ -438,6 +439,25 @@ export interface VideoEvidenceResult {
   sheetFrames: VideoEvidenceSheetFrame[];
   artifact?: string;
   warning?: string;
+}
+
+export interface TemporalVlmAdvisoryProvider {
+  provider: string;
+  model: string;
+  status: 'ok' | 'error';
+  summary?: string;
+  issues?: VisionIssue[];
+  error?: string;
+  cached?: boolean;
+  durationMs?: number;
+}
+
+export interface TemporalVlmAdvisory {
+  status: 'evaluated' | 'all_failed' | 'skipped';
+  note: string;
+  reason?: string;
+  providers: TemporalVlmAdvisoryProvider[];
+  artifact?: string;
 }
 
 export interface ProbeSeriesWatch {
@@ -2154,6 +2174,7 @@ export interface SceneResult {
   error?: string;
   recording?: RecordingResult;
   videoEvidence?: VideoEvidenceResult;
+  temporalVlmAdvisory?: TemporalVlmAdvisory;
   temporal?: TemporalResult;
   visualTimeline?: TimelineResult;
   probeSeries?: ProbeSeriesResult;

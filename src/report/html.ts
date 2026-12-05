@@ -504,6 +504,23 @@ function renderRecordingAndTemporal(scene: SceneResult): string {
       parts.push(`<p class="muted">视频证据数据：<a href="${escapeHtml(evidence.artifact)}">clips.json</a></p>`);
     }
   }
+  if (scene.temporalVlmAdvisory) {
+    const advisory = scene.temporalVlmAdvisory;
+    const providerRows = advisory.providers.map((provider) => (provider.status === 'ok'
+      ? `<li><strong>${escapeHtml(provider.provider)}/${escapeHtml(provider.model)}</strong>：${escapeHtml(provider.summary ?? '（无观察结论）')}${(provider.issues ?? []).length > 0
+        ? `<ul>${(provider.issues ?? []).map((issue) => `<li><span class="tag warn">${issue.severity}</span>${escapeHtml(issue.description)}</li>`).join('')}</ul>`
+        : ''}</li>`
+      : `<li><strong>${escapeHtml(provider.provider)}/${escapeHtml(provider.model)}</strong>：调用失败（${escapeHtml(provider.error ?? '未知错误')}）</li>`)).join('');
+    parts.push(`
+    <div class="facts">
+      <div><span class="label">时序模型观察</span><span>${escapeHtml(advisory.status)}${advisory.reason ? ` · ${escapeHtml(advisory.reason)}` : ''}</span></div>
+      <div><span class="label">定位</span><span>${escapeHtml(advisory.note)}</span></div>
+    </div>`);
+    if (providerRows) parts.push(`<ul class="reasons temporal-vlm-advisory">${providerRows}</ul>`);
+    if (advisory.artifact) {
+      parts.push(`<p class="muted">时序观察数据：<a href="${escapeHtml(advisory.artifact)}">temporal-vlm-advisory.json</a></p>`);
+    }
+  }
   if (scene.probeSeries) {
     const series = scene.probeSeries;
     parts.push(`

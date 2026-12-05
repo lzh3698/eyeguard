@@ -8,6 +8,7 @@ import type {
 import { ensureDir, nowIso, writeJson } from '../util.js';
 import { inventoryProject, scannerResult, type ScannerOutcome } from './common.js';
 import { createSecurityRequestBudget, scanDast, scanFuzz } from './dynamic.js';
+import { scanDynamicInContainer } from './dynamic-container.js';
 import { runExternalScanners, type ExternalScanOutcome } from './external.js';
 import {
   applySecurityExceptions,
@@ -150,6 +151,7 @@ async function executeSecurityReview(
     id: string,
     isRequired: boolean,
     action: () => Promise<ScannerOutcome> | ScannerOutcome,
+    toolVersion?: string,
   ): Promise<ExecutedScanner> => {
     const scannerStarted = Date.now();
     options.onProgress?.(`安全扫描：${id}`);
@@ -165,9 +167,9 @@ async function executeSecurityReview(
     const result = scannerResult(id, isRequired, scannerStarted, outcome.findings, {
       ...(error ?? inventoryError ? { error: error ?? inventoryError } : {}),
       reason: outcome.reason,
-      toolVersion: id === 'dependencies'
+      toolVersion: toolVersion ?? (id === 'dependencies'
         ? (dependencyDatabase.mode === 'osv' ? `osv-live (${dependencyDatabase.endpoint})` : 'eyeguard-builtin')
-        : id === 'sbom' || id === 'licenses' ? 'eyeguard-builtin' : undefined,
+        : id === 'sbom' || id === 'licenses' ? 'eyeguard-builtin' : undefined),
     });
     scanners.push(result);
     findings.push(...outcome.findings);
@@ -224,15 +226,40 @@ async function executeSecurityReview(
 
   const target = options.target ?? (config.type === 'api' ? config.api.baseUrl ?? config.baseUrl : config.baseUrl);
   const budget = createSecurityRequestBudget();
+  const containerDynamic = config.security.sandbox.mode !== 'host';
+  const dynamicToolVersion = containerDynamic ? `dast-container (${config.security.sandbox.image})` : undefined;
+  const requireHostDynamic = (): void => {
+    if (!config.security.sandbox.allowHostExecution) {
+      throw new Error('DAST 宿主机执行未显式授权（security.sandbox.allow_host_execution）；请配置 docker/podman 或显式允许');
+    }
+  };
   if (!config.security.dast.enabled) {
     scanners.push(scannerResult('dast', required.has('dast'), Date.now(), [], { skipped: 'DAST 未启用；动态测试需要显式授权' }));
+  } else if (containerDynamic) {
+    await execute('dast', required.has('dast'), () => scanDynamicInContainer(config, target, 'dast', budget, {
+      runDir,
+      runtimeAvailable: runtime.available,
+      runtimeReason: runtime.reason,
+    }), dynamicToolVersion);
   } else {
-    await execute('dast', required.has('dast'), () => scanDast(config, target, budget));
+    await execute('dast', required.has('dast'), () => {
+      requireHostDynamic();
+      return scanDast(config, target, budget);
+    });
   }
   if (!config.security.dast.fuzz.enabled) {
     scanners.push(scannerResult('fuzz', required.has('fuzz'), Date.now(), [], { skipped: '有界模糊测试未启用' }));
+  } else if (containerDynamic) {
+    await execute('fuzz', required.has('fuzz'), () => scanDynamicInContainer(config, target, 'fuzz', budget, {
+      runDir,
+      runtimeAvailable: runtime.available,
+      runtimeReason: runtime.reason,
+    }), dynamicToolVersion);
   } else {
-    await execute('fuzz', required.has('fuzz'), () => scanFuzz(config, target, budget));
+    await execute('fuzz', required.has('fuzz'), () => {
+      requireHostDynamic();
+      return scanFuzz(config, target, budget);
+    });
   }
 
   let exceptionsError: string | undefined;

@@ -81,7 +81,7 @@ export async function prepareSandboxOutputDir(outputDir: string): Promise<void> 
 export function buildSandboxInvocation(
   config: Config,
   command: string | string[],
-  options: { cwd: string; env?: Record<string, string>; outputDir?: string; network?: SecuritySandboxConfig['network']; ports?: number[]; containerName?: string; image?: string },
+  options: { cwd: string; env?: Record<string, string>; outputDir?: string; network?: SecuritySandboxConfig['network']; ports?: number[]; containerName?: string; image?: string; extraHosts?: string[] },
 ): SandboxInvocation {
   const sandbox = config.security.sandbox;
   const extra = options.env ?? {};
@@ -109,6 +109,12 @@ export function buildSandboxInvocation(
   }
   args.push('--volume', `${containerPath(workspace)}:/workspace:ro`);
   args.push('--tmpfs', '/tmp:rw,noexec,nosuid,size=512m');
+  for (const entry of options.extraHosts ?? []) {
+    if (!/^[A-Za-z0-9.-]+:(?:[A-Za-z0-9.-]+|host-gateway)$/.test(entry)) {
+      throw new Error(`沙箱附加主机映射格式非法：${entry}`);
+    }
+    args.push('--add-host', entry);
+  }
   if (options.outputDir) {
     const resolvedOutput = path.resolve(options.outputDir);
     const workspaceFromOutput = path.relative(resolvedOutput, workspace);
@@ -181,7 +187,7 @@ export async function stopSandbox(invocation: SandboxInvocation): Promise<void> 
 export async function runSandboxCommand(
   config: Config,
   command: string | string[],
-  options: { cwd: string; env?: Record<string, string>; outputDir?: string; network?: SecuritySandboxConfig['network']; timeoutMs?: number; maxOutputBytes?: number; image?: string },
+  options: { cwd: string; env?: Record<string, string>; outputDir?: string; network?: SecuritySandboxConfig['network']; timeoutMs?: number; maxOutputBytes?: number; image?: string; extraHosts?: string[] },
 ): Promise<SandboxRunResult> {
   if (options.outputDir && config.security.sandbox.mode !== 'host') {
     await prepareSandboxOutputDir(options.outputDir);

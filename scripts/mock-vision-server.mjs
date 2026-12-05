@@ -40,9 +40,32 @@ function checkIdsFrom(body) {
     const text = Array.isArray(message.content)
       ? message.content.map((part) => (typeof part === 'string' ? part : part?.text ?? '')).join('\n')
       : String(message.content ?? '');
-    for (const match of text.matchAll(/^- (c\d+):/gm)) ids.push(match[1]);
+    for (const match of text.matchAll(/^- ([A-Za-z0-9_-]+):/gm)) ids.push(match[1]);
   }
   return ids.length > 0 ? [...new Set(ids)] : ['c1'];
+}
+
+function isTemporalAdvisoryRequest(body) {
+  return extractSystemText(body).includes('时序观察员');
+}
+
+function temporalAdvisoryContent() {
+  return JSON.stringify({
+    checks: [{
+      check_id: 'temporal-advisory',
+      verdict: 'unknown',
+      confidence: 0.6,
+      issues: [{
+        type: 'animation_artifact',
+        severity: 'medium',
+        description: '拼图第 2~4 格横幅区域出现周期性明暗变化',
+        evidence_region: 'banner',
+        suggestion: '人工复核该区域闪烁是否在真实设备上可见',
+      }],
+      summary: '拼图显示横幅区域存在周期性明暗变化（仅观察）',
+    }],
+    summary: 'mock temporal advisory',
+  });
 }
 
 function contentFor(mode, ids) {
@@ -159,7 +182,7 @@ function criticContent(mode) {
   });
 }
 
-function completion(mode, ids, critic) {
+function completion(mode, ids, critic, temporal) {
   return {
     id: 'mock-completion',
     object: 'chat.completion',
@@ -169,7 +192,7 @@ function completion(mode, ids, critic) {
       index: 0,
       message: {
         role: 'assistant',
-        content: critic ? criticContent(mode) : contentFor(mode, ids),
+        content: temporal ? temporalAdvisoryContent() : (critic ? criticContent(mode) : contentFor(mode, ids)),
       },
       finish_reason: 'stop',
     }],
@@ -231,12 +254,14 @@ const server = http.createServer((req, res) => {
         // 忽略解析失败，按默认检查项返回
       }
       const summary = summarizeRequest(body);
+      const temporal = isTemporalAdvisoryRequest(body);
       state.last = {
         at: new Date().toISOString(),
         channel,
         images: summary.images,
         prompt: summary.prompt,
         critic: isCriticRequest(body),
+        temporal,
       };
       const ids = checkIdsFrom(body);
       let mode = state[channel];
@@ -266,7 +291,7 @@ const server = http.createServer((req, res) => {
         }
       }
       res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify(completion(mode, ids, isCriticRequest(body))));
+      res.end(JSON.stringify(completion(mode, ids, isCriticRequest(body), temporal)));
     });
     return;
   }

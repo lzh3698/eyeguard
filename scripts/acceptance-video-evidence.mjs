@@ -204,6 +204,7 @@ record:
   video: true
   keyframes: 2
 temporal:
+  vlm_advisory: true
   timeline:
     mode: screencast
     duration_ms: 2500
@@ -301,6 +302,9 @@ async function scenarioQuiet() {
     String(scene?.recording?.status));
   record('安静场景无视频证据', scene?.videoEvidence === undefined,
     JSON.stringify(scene?.videoEvidence ?? null));
+  record('安静场景时序模型观察跳过', scene?.temporalVlmAdvisory?.status === 'skipped'
+    && String(scene?.temporalVlmAdvisory?.reason ?? '').includes('未生成视频证据拼图'),
+  JSON.stringify(scene?.temporalVlmAdvisory ?? null));
   record('安静场景无补丁产物索引', result.artifacts?.videoClips === undefined,
     JSON.stringify(result.artifacts?.videoClips ?? null));
   const last = await lastRequest();
@@ -407,6 +411,29 @@ async function scenarioFlicker() {
   record('提示词含拼图帧号映射', typeof last?.prompt === 'string'
     && /第 1 格=时序段 \d+ 第 \d+ 帧/.test(last.prompt), tail(last?.prompt, 300));
 
+  const advisory = scene?.temporalVlmAdvisory;
+  record('时序模型观察已评估', advisory?.status === 'evaluated', JSON.stringify(advisory ?? null));
+  record('时序观察双模型均返回', (advisory?.providers ?? []).filter((item) => item.status === 'ok').length === 2,
+    JSON.stringify(advisory?.providers ?? null));
+  record('时序观察带摘要与问题', (advisory?.providers ?? []).every((item) => item.status === 'ok'
+    && typeof item.summary === 'string' && item.summary.length > 0
+    && Array.isArray(item.issues) && item.issues.length > 0),
+  JSON.stringify(advisory?.providers ?? null));
+  record('时序观察不改判定与投票', scene?.verdict === 'needs_review'
+    && (scene?.vision?.votes ?? []).length > 0
+    && scene.vision.votes.every((vote) => vote.verdict === 'pass'),
+  `verdict=${scene?.verdict} votes=${JSON.stringify((scene?.vision?.votes ?? []).map((vote) => vote.verdict))}`);
+  const advisoryArtifact = JSON.parse(await readFile(
+    path.join(runDir, advisory?.artifact ?? 'missing'),
+    'utf8',
+  ));
+  record('时序观察产物 schema', advisoryArtifact.schema_version === 'eyguard.temporal-vlm-advisory/1',
+    String(advisoryArtifact.schema_version));
+  record('时序观察产物声明不改判定', typeof advisoryArtifact.note === 'string'
+    && advisoryArtifact.note.includes('不参与通过/失败判定')
+    && advisoryArtifact.providers?.length === 2,
+  JSON.stringify({ note: advisoryArtifact.note, providers: advisoryArtifact.providers?.length }));
+
   record('产物索引含片段', (result.artifacts?.videoClips ?? []).includes(clip.video),
     JSON.stringify(result.artifacts?.videoClips ?? null));
   record('产物索引含拼图', (result.artifacts?.videoContactSheets ?? []).includes(evidence.contactSheet ?? ''),
@@ -422,6 +449,11 @@ async function scenarioFlicker() {
   record('HTML 含片段与拼图', html.includes(clip.video)
     && html.includes('contact-sheet.png')
     && html.includes('video-evidence-sheet'), '');
+  record('Markdown 含时序模型观察声明', md.includes('时序模型观察')
+    && md.includes('不参与通过/失败判定')
+    && md.includes('横幅区域存在周期性明暗变化'), tail(md.split('\n').filter((line) => line.includes('时序模型观察')).join('\n'), 300));
+  record('HTML 含时序模型观察', html.includes('temporal-vlm-advisory')
+    && html.includes('横幅区域存在周期性明暗变化'), '');
   record('控制台摘要未把时序异常算作通过', output.includes('视觉时序：异常'),
     tail(output, 300));
 }

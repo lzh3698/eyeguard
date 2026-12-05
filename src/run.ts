@@ -35,6 +35,7 @@ import type {
   TemporalAnomaly,
   TemporalResult,
   TemporalSample,
+  TemporalVlmAdvisory,
   TimelineResult,
   TraversalResult,
   Verdict,
@@ -75,6 +76,8 @@ import { captureReplayRuns, compareReplayRuns, type ReplayRunOutput } from './te
 import { captureScriptedCheck, evaluateScriptedExpectations } from './temporal/scripted.js';
 import { detectTimelineDetailed } from './temporal/flicker.js';
 import type { TimelineAdaptiveInfo } from './temporal/flicker.js';
+import { buildTemporalVlmAdvisory, TEMPORAL_ADVISORY_NOTE } from './temporal/vlm-advisory.js';
+import type { TemporalAdvisoryAnomaly } from './temporal/vlm-advisory.js';
 import { captureProbe } from './probe/capture.js';
 import { sampleProbeSeries } from './probe/series.js';
 import { engineBridgeLabel } from './probe/engines.js';
@@ -1107,6 +1110,46 @@ async function runScene(
     }
   }
 
+  let temporalVlmAdvisory: TemporalVlmAdvisory | undefined;
+  if (config.temporal.vlmAdvisory) {
+    if (!evidenceSheet) {
+      temporalVlmAdvisory = {
+        status: 'skipped',
+        note: TEMPORAL_ADVISORY_NOTE,
+        reason: '本次运行未生成视频证据拼图，无法做时序模型观察',
+        providers: [],
+      };
+    } else {
+      const advisoryAnomalies: TemporalAdvisoryAnomaly[] = timelineRuns.flatMap((run, index) => (
+        run.anomalies.map((anomaly) => ({
+          run: index + 1,
+          kind: anomaly.kind,
+          severity: anomaly.severity,
+          frameIndex: anomaly.frameIndex,
+          atMs: Math.round(((anomaly.frameIndex - 1) / Math.max(1, run.fps)) * 1000),
+          description: anomaly.description,
+        }))
+      ));
+      try {
+        temporalVlmAdvisory = await buildTemporalVlmAdvisory({
+          config,
+          sceneName: scene.name,
+          sceneDir,
+          sheet: evidenceSheet,
+          anomalies: advisoryAnomalies,
+          relative: (absolute) => relativeTo(runDir, absolute),
+        });
+      } catch (error) {
+        temporalVlmAdvisory = {
+          status: 'skipped',
+          note: TEMPORAL_ADVISORY_NOTE,
+          reason: `时序模型观察生成失败：${truncate((error as Error).message, 400)}`,
+          providers: [],
+        };
+      }
+    }
+  }
+
   const { baseline, diff } = await evaluateBaselineAndDiff(
     config,
     scene.name,
@@ -1221,6 +1264,7 @@ async function runScene(
       error: sceneError,
       recording,
       ...(videoEvidence ? { videoEvidence } : {}),
+      ...(temporalVlmAdvisory ? { temporalVlmAdvisory } : {}),
       temporal,
       ...(visualTimeline ? { visualTimeline } : {}),
       ...(probeSeries ? { probeSeries } : {}),

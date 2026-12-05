@@ -724,6 +724,7 @@ temporal:                      # P2-D frames 动作默认值
   frame_count: 8               # 2~10 帧（P5-5 起默认 8）
   interval_ms: 150             # 50~5000ms（P5-5 起默认 150，默认覆盖约 1 秒）
   change_threshold: 0.45       # 0.01~1；相邻帧整屏变化像素占比超过此值记为突变；低于此值但 4×4 单区 ≥50% 记局部突变
+  vlm_advisory: false          # 把时序异常拼图交给视觉模型做观察建议（仅参考，不改判定/投票/退出码）
   timeline:                    # P4-2/P4-3 timeline 动作默认值（块级微闪/抖动/卡顿检测）
     mode: raf                  # raf（跟随显示器帧率）| step（虚拟时间驱动，可到 240fps）| screencast（CDP 合成器帧）
     fps: 60                    # 24~240；step 模式按此帧率生成虚拟帧
@@ -2046,7 +2047,7 @@ security:
 | `container` | privileged、root、latest、管道 shell、过宽权限等 | 只检查可读取的 Dockerfile/Containerfile |
 | `iac` | 公网入口、public ACL、关闭加密、host network、高权限 capability、CI 过宽权限 | 只覆盖已实现的 Terraform/CI 规则 |
 | `external` | SARIF、Semgrep、Trivy、OSV、Gitleaks、text 报告解析；release 自动运行固定 digest 的 OSV、Trivy、Semgrep、Gitleaks 镜像 | 需要 Docker/Podman 与相应网络访问；报告必须带完成元数据，扫描执行失败或格式错误不放行；真实容器 smoke 与真仓 Git 历史扫描已在本机通过，但扫描通过不代表没有漏洞 |
-| `dast` | 安全头、CORS、Cookie、TRACE、匿名受保护路径、双身份 IDOR、SQL/XSS/命令/路径 canary、SSRF 回调、上传 | 有授权边界的有限测试，不是完整渗透测试 |
+| `dast` | 安全头、CORS、Cookie、TRACE、匿名受保护路径、双身份 IDOR、SQL/XSS/命令/路径 canary、SSRF 回调、上传；默认在容器 worker 内执行（docker/podman），宿主执行需显式 `sandbox.allow_host_execution: true` | 有授权边界的有限测试，不是完整渗透测试；容器模式只能访问监听非回环地址的目标 |
 | `fuzz` | 有界请求预算、超时、限速、500 与堆栈泄露检测 | 只覆盖配置的 seed 与 canary，不保证发现业务逻辑漏洞 |
 
 依赖漏洞数据源（`security.dependency_database`）：
@@ -2062,11 +2063,11 @@ security:
 
 `osv` 模式在内置基线之上追加实时结果：依赖按每批 50 个发 `POST /v1/querybatch`，命中的漏洞 ID 再逐个 `GET /v1/vulns/{id}` 取摘要、CVE 别名、严重度与修复版本；与内置基线同包同 CVE 的条目不重复计数（保留内置条目），版本无法解析的依赖保留内置基线结果。严重度取 `database_specific.severity`（缺失按 `medium`），修复版本取受影响区间中大于当前版本的最近 `fixed`。`endpoint` 允许 `https` 任意主机；`http` 只允许 `127.0.0.1` / `localhost` / `::1`，且不允许内嵌账号密码。全部查询失败时该扫描器记为 `error` 并保留内置基线（`fail_closed` 下阻断），部分失败在扫描器 `error` 中列出原因；扫描器 `toolVersion` 标记为 `osv-live (<endpoint>)`。验收与 CI 只用本地 mock OSV 服务，避免依赖公网数据与网络稳定性；2026-12-05 另做了一次真实公网验证：`https://api.osv.dev` 查询 lodash 4.17.20 返回 4 个 GHSA，内置扫描器输出内置基线 1 条 + 实时新增 3 条（同 CVE 的 GHSA-35jh-r3h4-6jhm 已按内置条目去重），无扫描错误，修复版本分别映射到 4.17.21 / 4.17.23 / 4.18.0。
 
-动态测试必须同时满足：http/https、URL 无内嵌账号密码、`authorization.enabled: true`、填写 `reference`、主机在 `allowed_hosts` 中；非本机地址还要 `allow_production: true`。请求受全局数量、速率、超时、同源、拒绝重定向和 128 KiB 响应上限约束。DAST 客户端仍运行在宿主 Node 进程中，不是容器 worker；容器沙箱用于启动命令和外部扫描器，不能把 DAST 客户端描述成容器内执行。把 DAST 挪进容器当前不做：容器内访问被测目标的 loopback 依赖 `--network host`（Linux runner 可用、Windows Docker Desktop 不可移植），身份头与授权配置需要受限传入通道而现有沙箱命令通道不支持 stdin，本机也没有可实测的 Windows 容器运行时；在缺少真实运行证据时不发布容器 DAST 路径。
+动态测试必须同时满足：http/https、URL 无内嵌账号密码、`authorization.enabled: true`、填写 `reference`、主机在 `allowed_hosts` 中；非本机地址还要 `allow_production: true`。请求受全局数量、速率、超时、同源、拒绝重定向和 128 KiB 响应上限约束。DAST/fuzz 默认在容器 worker 内执行：`security.sandbox.mode` 为 docker/podman 时，runner 把 `dist/security` worker 与 `job.json`（目标、授权、身份头、预算起点）暂存到 `/output`，用固定 digest 的 `node:24-alpine` 在 `--network bridge` 执行，结束后删除暂存目录；宿主证据目录只保留脱敏后的 `security/dast/<kind>.json`（镜像、connect_target、请求数、退出码、耗时、stderr 摘要）。loopback 目标改写为 `host.docker.internal`（docker，追加 `host-gateway` 映射）或 `host.containers.internal`（podman），SSRF 回调同样改写，`allowed_hosts` 同时保留原主机与别名；因此容器只能访问宿主上监听非回环地址的服务，严格绑定 `127.0.0.1` 的端口在 Linux host-gateway 下不可达，Docker Desktop 则会代理 loopback。沙箱命令通道不传 stdin，凭据只经 `/output` job 文件受限传入。只有显式配置 `sandbox.mode: host` 且 `allow_host_execution: true` 时才回退宿主进程执行，否则失败闭合。真实运行证据：CI ubuntu `security-smoke` 与 2026-12-05 本机 WSL2 Docker 29.10.1 复跑均通过，容器 DAST 产出 6 项发现、`connect_target` 为 `http://host.docker.internal:<port>/`，同时四类外置扫描器 10 项发现、0 扫描错误（本地需给 Trivy 换可达的漏洞库镜像源）。
 
 外置报告先校验完成语义，再解析发现：SARIF 必须含非空 `runs`、每项 `results` 与 `invocations`，所有 `executionSuccessful` 为 true 且无 error 通知；Semgrep 必须含 `results` 和空 `errors`；Trivy 必须含 `Results`；OSV 必须含 `results`；Gitleaks 必须是发现数组或含 `findings` 数组。退出码 0 才无条件接受；退出码 1 仅在 SARIF/OSV/Gitleaks/Semgrep/text 有非空输出且确有发现时接受，Trivy 的退出码 1、空报告、零发现、其它非零退出码与 signal 均失败闭合。
 
-安全容器只读挂载 `/workspace`，`/tmp` 使用 512 MiB tmpfs，外置扫描器通过独立 `/output` 写报告。库报告必须由测试命令写入 `EYEGUARD_LIBRARY_REPORT_PATH`（`/output/...`），宿主输出目录与场景证据分开；外部扫描器的 `/output` 也与宿主证据文件分开，避免容器产物覆盖证据。POSIX 下输出目录允许非 root 容器用户创建子目录，报告读取会拒绝真实路径越界、符号链接与非普通文件。安全沙箱使用 `network: none` 启动 HTTP 服务时会明确失败，必须显式配置 `network: bridge` 后重试，不再静默放宽网络策略。release 与 MCP 安全审查还强制 digest 固定镜像、非 root 数字 UID、禁止 host 网络；release 禁止宿主执行，MCP 对任何来源配置都禁止宿主安全执行。运行产物目录逐级拒绝符号链接/junction，运行 ID 使用 128 位随机后缀并以排他 `mkdir` 分配，避免同秒并发覆盖。真实 Docker 容器 smoke 已在本机验证只读工作区、非 root 用户、四类外置扫描器、报告完成语义与预期漏洞命中；参数契约与真实容器联调均已通过，但仍受容器运行时、内核、镜像与扫描器自身可信度约束。
+安全容器只读挂载 `/workspace`，`/tmp` 使用 512 MiB tmpfs，外置扫描器通过独立 `/output` 写报告。库报告必须由测试命令写入 `EYEGUARD_LIBRARY_REPORT_PATH`（`/output/...`），宿主输出目录与场景证据分开；外部扫描器的 `/output` 也与宿主证据文件分开，避免容器产物覆盖证据。POSIX 下输出目录允许非 root 容器用户创建子目录，报告读取会拒绝真实路径越界、符号链接与非普通文件。安全沙箱使用 `network: none` 启动 HTTP 服务时会明确失败，必须显式配置 `network: bridge` 后重试，不再静默放宽网络策略。release 与 MCP 安全审查还强制 digest 固定镜像、非 root 数字 UID、禁止 host 网络；release 禁止宿主执行，MCP 对任何来源配置都禁止宿主安全执行。运行产物目录逐级拒绝符号链接/junction，运行 ID 使用 128 位随机后缀并以排他 `mkdir` 分配，避免同秒并发覆盖。真实 Docker 容器 smoke 已在本机验证只读工作区、非 root 用户、四类外置扫描器、容器 DAST worker、报告完成语义与预期漏洞命中；参数契约与真实容器联调均已通过，但仍受容器运行时、内核、镜像与扫描器自身可信度约束。
 
 ```yaml
 security:
@@ -2719,12 +2720,14 @@ game-visual 扩展（149 → 158，新增 9 项；场景数 5→6、时序场景
 - 多帧拼图：异常帧按时间均匀取 ≤6 帧（同段同帧去重），pngjs 合成 320×180 格、3 列、4px 间隔的 `contact-sheet.png`；格号→来源段/帧号/视频时间/异常种类的图注写入提示词。
 - 探索工单 → 视频证据：web 自动探索记录每步开始时间与录屏总时长，bug 以来源步骤的结束时刻为视频锚点，按 ±2s、最多 3 段合并裁剪到 `explore/evidence/clip-NN.webm`，并写 `explore/evidence/clips.json`（`eyguard.explore-evidence/1`，含锚点与 bug 编号）；bug JSON、Markdown/HTML 工单与 MCP `bugs_detail` 回填 `video_time_ms / video_clip`。
 - 视觉侧：第 1 张仍为当前最终截图，第 2 张为拼图；系统提示明确「检查项针对最终界面状态时以第 1 张为准」，双模型交叉投票、unknown 与冲突规则不变；缓存键加入拼图哈希，避免不同拼图复用旧结论。
+- VLM 时序观察（`temporal.vlm_advisory`，默认关闭）：开启且本次生成了视频证据拼图时，把拼图与确定性异常清单发给已配置的视觉模型，要求只输出 `verdict=unknown` 的观察摘要与问题描述（不输出 pass/fail）；结果写入场景 `temporalVlmAdvisory` 与 `scenes/<scene>/temporal-vlm-advisory.json`（`eyguard.temporal-vlm-advisory/1`），报告标注「仅作人工复核参考，不参与通过/失败判定、投票或退出码」。该调用发生在视觉检查之前，不改变检查项、投票、结论与退出码；模型调用失败只记录错误，不影响场景结果。
 - 报告与产物：Markdown/HTML 的「录屏与帧间检查」小节新增视频证据列表（片段路径、来源段/帧号、时间窗、异常对齐）与拼图图注；场景 `result.json` 增加 `videoEvidence`，探索结果另带 `videoEvidence`；`artifacts.videoClips` 合并场景与探索片段，`artifacts.videoContactSheets` 仅在场景拼图存在时入索引，`artifacts.videoEvidenceJson` 指向两份索引（存在时），MCP `eyeguard_run` 的 recording 载荷新增 `video_evidence`（绝对路径）。
 - 兼容处理：Playwright 自带精简 ffmpeg 没有 `image2pipe` muxer（实测报 `Requested output format 'image2pipe' is not known`），抽帧改为先落 PNG 文件再读入；片段裁剪不受影响。抽帧失败时保留片段并写 warning，不阻断场景结论。
 
-验收（mock 双 provider，`acceptance-video-evidence` **46/46**）：
+验收（mock 双 provider，`acceptance-video-evidence` **55/55**）：
 
-- 安静页：无时序异常 → 不生成证据，视觉只发 1 张图，提示词不含拼图说明。
+- 安静页：无时序异常 → 不生成证据，视觉只发 1 张图，提示词不含拼图说明；`vlm_advisory` 打开但无拼图时返回 skipped 并说明原因。
+- VLM 时序观察：闪烁页双模型均返回 `unknown` 观察摘要与问题描述，场景 verdict 仍为 `needs_review`、视觉检查投票仍为 pass，产物 schema 与 Markdown/HTML 的「不参与通过/失败判定」声明齐全。
 - 2Hz 闪烁页（CI 加固后的锚点；4Hz→3Hz 仍被录屏并发的成簇出帧与停顿混叠，见下方 2026-12-05 第二轮）：timeline 4 项 anomaly / 237 帧 / 59.8fps；生成 1 段 2.117~4.905s 片段（2788ms）与 1 格拼图（时序段 1 第 214 帧 @4.117s），异常 4.117s 落在片段窗口内；mock `/last` 断言收到 2 张图，提示词含「图像证据：共 2 张」「第 1 张为当前最终截图」「异常时刻多帧拼图」与「第 1 格=时序段 1 第 214 帧」；Markdown/HTML 含片段路径与帧号映射，产物索引齐全。
 
 重放与探索证据补充验收（2026-12-05）：
@@ -2739,13 +2742,13 @@ game-visual 扩展（149 → 158，新增 9 项；场景数 5→6、时序场景
 
 边界：
 
-- VLM 时序判定是明确的非目标：闪烁/抖动/漂移结论只由确定性检测器给出，视觉模型不参与判定；拼图只作过程证据，最终界面判断以第 1 张截图为准。
+- VLM 时序判定只做观察建议（`temporal.vlm_advisory`，默认关闭）：闪烁/抖动/漂移结论仍只由确定性检测器给出，视觉模型的输出固定 `unknown`，不参与判定、投票或退出码；拼图只作过程证据，最终界面判断以第 1 张截图为准。模型对拼图的理解受帧数、压缩与模型能力限制，观察摘要可能漏看或误读。
 - 片段有损裁剪，不作为像素差异证据；单场景最多 3 段，超出窗口的异常只保留在 timeline 结果中。
 - replay 证据按每次运行的实际墙钟时间映射，只覆盖对应那一次运行的帧，不跨运行拼接；运行失败或没有采到帧的轮次不生成片段。
 - explorer 片段只覆盖 web 自动探索；桌面探索当前不生成 bug 工单，因此没有可裁剪的锚点。锚点取来源步骤结束时刻，不承诺定位到确切故障帧。
 - 单次视觉调用最多 2 张图（截图 + ≤6 帧拼图），不做整段视频的连续理解。
 
-回归（2026-12-05，本机最终产物串行）：p1 **21/21**、p2d **128/128**、p2i **50/50**、screencast **45/45**、adapters **129/129**、p3j **56/56**，新套件 **46/46**，0 失败。追加回归（同日后续改动后）：p2d **140/140**、replay-evidence **16/16**、security **124/124（727 条断言）**，0 失败。
+回归（2026-12-05，本机最终产物串行）：p1 **21/21**、p2d **128/128**、p2i **50/50**、screencast **45/45**、adapters **129/129**、p3j **56/56**，新套件 **46/46**，0 失败。追加回归（同日后续改动后）：p2d **140/140**、replay-evidence **16/16**、security **124/124（727 条断言）**，0 失败。DAST 容器化与 VLM 时序观察落地后再次串行复验：security **126/126（753 条断言）**、video-evidence **55/55**、replay-evidence **16/16**、p0 **17/17**，0 失败；WSL2 实 Docker smoke 通过（容器 DAST 6 项发现、`connect_target=http://host.docker.internal:<port>/`，四类外置扫描器 10 项发现、0 扫描错误）。
 
 ### CI 修复（2026-12-02，security 工作流首跑）
 

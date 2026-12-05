@@ -20,6 +20,7 @@ import { renderMarkdown } from '../dist/report/markdown.js';
 import { renderConsoleSummary } from '../dist/report/summary.js';
 import { startProjectServer } from '../dist/runner/start-command.js';
 import { createSecurityRequestBudget, createSecurityClient, scanDast, scanFuzz } from '../dist/security/dynamic.js';
+import { buildContainerDastJob, rewriteTargetForContainer } from '../dist/security/dynamic-container.js';
 import { isExternalExitAcceptable, parseCvssScore, parseExternalReport, runExternalScanners } from '../dist/security/external.js';
 import { scannerResult, inventoryProject, isSourceFile } from '../dist/security/common.js';
 import {
@@ -2182,6 +2183,61 @@ try {
     ok(fuzz.findings.some((item) => item.ruleId === 'fuzz.server-error'));
     ok(fuzz.findings.some((item) => item.ruleId === 'fuzz.stack-trace-disclosure'));
     equal(stats.fuzz, 20);
+  });
+
+  await test('容器 DAST 改写回环目标与 SSRF 回调并保留授权主机', () => {
+    const docker = rewriteTargetForContainer('http://127.0.0.1:8080/search?q=1', 'docker');
+    equal(docker.connectTarget, 'http://host.docker.internal:8080/search?q=1');
+    deepEqual(docker.extraHosts, ['host.docker.internal:host-gateway']);
+    const remote = rewriteTargetForContainer('https://example.test/app', 'docker');
+    equal(remote.connectTarget, 'https://example.test/app');
+    equal(remote.aliasHost, null);
+    const podman = rewriteTargetForContainer('http://localhost:9000/', 'podman');
+    equal(podman.connectTarget, 'http://host.containers.internal:9000/');
+    deepEqual(podman.extraHosts, []);
+    const { job } = buildContainerDastJob(dynamicConfig, `${target}search?q=seed`, 'dast', createSecurityRequestBudget());
+    ok(job.connectTarget.startsWith('http://host.docker.internal:'));
+    equal(job.target, `${target}search?q=seed`);
+    ok(job.authorization.allowedHosts.includes('host.docker.internal'));
+    equal(job.authorization.allowProduction, true);
+    ok(job.dast.ssrfCallbackUrl.startsWith('http://host.docker.internal:'));
+    equal(job.dast.objects[0].path, '/objects/{id}');
+    equal(job.dast.identities[1].headers['x-identity'], 'other');
+  });
+
+  await test('容器 DAST worker 在宿主直跑时与内联扫描结果一致', async () => {
+    const workerRoot = path.join(temp, 'dast-worker');
+    await mkdir(path.join(workerRoot, 'security'), { recursive: true });
+    for (const name of await readdir(path.join(root, 'dist', 'security'))) {
+      if (name.endsWith('.js')) {
+        await cp(path.join(root, 'dist', 'security', name), path.join(workerRoot, 'security', name));
+      }
+    }
+    await cp(path.join(root, 'dist', 'util.js'), path.join(workerRoot, 'util.js'));
+    await writeFile(path.join(workerRoot, 'package.json'), '{"type":"module"}\n', 'utf8');
+    const hostConfig = {
+      ...dynamicConfig,
+      security: { ...dynamicConfig.security, sandbox: { ...dynamicConfig.security.sandbox, mode: 'host', allowHostExecution: true } },
+    };
+    const { job } = buildContainerDastJob(hostConfig, `${target}search?q=seed`, 'dast', createSecurityRequestBudget());
+    const jobPath = path.join(workerRoot, 'job.json');
+    const resultPath = path.join(workerRoot, 'result.json');
+    await writeFile(jobPath, `${JSON.stringify(job)}\n`, 'utf8');
+    await execFileAsync(process.execPath, [path.join(workerRoot, 'security', 'dynamic-worker.js'), jobPath, resultPath], { timeout: 120000 });
+    const result = JSON.parse(await readFile(resultPath, 'utf8'));
+    equal(result.ok, true, JSON.stringify(result));
+    ok(result.requests > 0);
+    for (const id of ['dast.header.csp-missing', 'dast.cors.origin-reflection', 'dast.authz.idor-read',
+      'dast.injection.sql-error', 'dast.xss.reflection', 'dast.injection.command', 'dast.path-traversal',
+      'dast.upload.unrestricted', 'dast.ssrf.callback-dispatched']) {
+      ok(result.findings.some((item) => item.ruleId === id), id);
+    }
+    const denied = { ...job, target: `${target}`, authorization: { ...job.authorization, allowedHosts: ['missing.test'] } };
+    await writeFile(jobPath, `${JSON.stringify(denied)}\n`, 'utf8');
+    await execFileAsync(process.execPath, [path.join(workerRoot, 'security', 'dynamic-worker.js'), jobPath, resultPath], { timeout: 120000 });
+    const refused = JSON.parse(await readFile(resultPath, 'utf8'));
+    equal(refused.ok, false);
+    ok(/allowed_hosts/.test(refused.error), refused.error);
   });
 
   await test('动态客户端拒绝重定向与跨源路径', async () => {
