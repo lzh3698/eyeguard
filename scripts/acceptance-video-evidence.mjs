@@ -153,7 +153,11 @@ function sceneYaml(name, targetUrl, withTimeline) {
     `      - goto: ${targetUrl}`,
     '      - wait_ms: 500',
   ];
-  if (withTimeline) actions.push('      - timeline: { duration_ms: 2500 }');
+  // CI 上 record.video 与 screencast 抢 CPU：实测 1280×720 录屏时采样降到约 20fps 且出帧带长停顿，
+  // 4Hz 锚点在停顿序列下 FFT 周期分类失败会被运动过滤吞掉（2026-12-05 CI 复盘：anomalies=0、
+  // suppressed=10，与本项目 calibration 3Hz 锚点此前两轮 CI 失败同指纹）。3Hz + 4s 与
+  // calibration 的加固口径一致：14fps 重尾停顿模型下 15/15 检出，记录约 12 个周期。
+  if (withTimeline) actions.push('      - timeline: { duration_ms: 4000 }');
   actions.push('      - screenshot: final');
   return `  - name: ${name}
     actions:
@@ -310,7 +314,7 @@ async function scenarioFlicker() {
   await control('pass', 'pass');
   const run = await runProject(
     'flicker',
-    sceneYaml('flicker', '/?bug=flicker&hz=4', true),
+    sceneYaml('flicker', '/?bug=flicker&hz=3', true),
     300000,
   );
   if (!run) return;
