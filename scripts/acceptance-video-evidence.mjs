@@ -156,8 +156,9 @@ function sceneYaml(name, targetUrl, withTimeline) {
   // CI 上 record.video 与 screencast 抢 CPU：实测 1280×720 录屏时出帧会成簇并夹 300ms 级停顿，
   // 若停顿接近闪烁周期（3Hz≈333ms）会整段跨过信号造成混叠，检测器只能归为抖动候选再被运动过滤
   // 吞掉（2026-12-05 CI：anomalies=0 frames=120 fps=30.5）。本套件验证“异常→片段映射”，
-  // 不承担检测灵敏度（校准/录制套件负责 ≥3Hz）；锚点改为 2Hz（停顿≈0.7 周期，仿真覆盖
-  // 6 帧成簇+180ms 停顿仍 5/5 检出），门限同步降到 2Hz。
+  // 不承担检测灵敏度（校准/录制套件负责 ≥3Hz）；锚点定为 1.2Hz：CI screencast 实测可低至
+  // 14.5fps 且出帧带长停顿，1.2Hz 在 500ms 停顿重采样下仍可判周期（2026-12-05 仿真
+  // uniform/stall9/burst16/stall15 四形态 × 20 种子全部检出），门限同步降到 1Hz。
   if (withTimeline) actions.push('      - timeline: { duration_ms: 4000 }');
   actions.push('      - screenshot: final');
   return `  - name: ${name}
@@ -211,7 +212,7 @@ temporal:
     block_cols: 10
     block_rows: 6
     channels: luma_chroma
-    flicker_min_hz: 2
+    flicker_min_hz: 1
     flicker_max_hz: 50
     flicker_min_amplitude: 4
     flicker_min_cycles: 2
@@ -317,9 +318,11 @@ async function scenarioQuiet() {
 
 async function scenarioFlicker() {
   await control('pass', 'pass');
+  // 1.2Hz 锚点：CI screencast 实测可低至 14.5fps 且出帧带长停顿，
+  // 2Hz 在停顿重采样下周期占比会跌破门限并退化为 jitter 候选；1.2Hz 半周期 > 500ms 停顿仍可判周期
   const run = await runProject(
     'flicker',
-    sceneYaml('flicker', '/?bug=flicker&hz=2', true),
+    sceneYaml('flicker', '/?bug=flicker&hz=1.2', true),
     300000,
   );
   if (!run) return;

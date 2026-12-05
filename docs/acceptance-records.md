@@ -880,3 +880,11 @@ GLM 输出预算需按模型调整：`glm-4.5-flash` 的推理会消耗输出 to
 受影响套件本机串行复验：`acceptance-calibration` **36/36**（单帧抖动参考 6/6；冻结数字 84/84、63/63、14/21、0/11、3/3 未漂移）、`acceptance-game-visual` **179/179**（mf-drift 全局分档过渡场景修复后零告警）、`acceptance-screencast` **56/56**、`acceptance-video-evidence` **55/55**、`acceptance-replay-evidence` **16/16**。全量 33 套由 GitHub Actions 承担。
 
 ---
+
+### screencast 非均匀采样鲁棒性与 1.2Hz 视频证据锚点（2026-12-05）
+
+CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失败：闪烁场景 timeline 只有 `anomalies=0 frames=58 fps=14.5 suppressed=10`，退出码 0。同批 `47501570859`（`359966d9`）通过时该场景为 `fps=26.7`。用本次失败同形态的成簇+长停顿采样复现，**旧版双轨判据代码输出完全一致**（同为 0 检出、10 项被运动过滤）：这是 screencast 在 CI 低帧率下暴露的既有弱点，不是双轨判据引入的回归。根因链：成簇出帧 → 帧数去趋势窗被长停顿压得短于半周期（如 112ms vs 2Hz 的 500ms）→ 信号被当趋势扣掉 → FFT 占比跌破周期门限 → 候选退化为 jitter → 被邻块运动巧合规则吞掉。
+
+修复（`src/temporal/flicker.ts`）：① 帧间隔 p95 > 中位间隔×1.8+4ms 判为非均匀采样，去趋势改按与均匀采样等跨度的时间窗取均值（`detrendTime`），不再按帧数截窗；② 频谱占比被摊薄时用过零规则性兜底判周期（峰占比 ≥0.15、过零变异系数 ≤0.35、过零数 ≥2×`flicker_min_cycles`）；③ 漂移同步改按墙钟时间切 1 秒窗，窗内实际覆盖 <0.8s 或点数 <8 时不判漂移且不退回帧数窗（帧数窗正是成簇采样误报来源）；④ 同一块已有周期性闪烁候选时不再并报漂移（欠采样周期的一段单调沿会被线性拟合误判）。锚点调整：`acceptance-video-evidence` 闪烁场景由 `hz=2` 改为 `hz=1.2`、`flicker_min_hz: 1`，因为 14.5fps + 500ms 级停顿下 2Hz 的半周期仅 250ms，停顿重采样无法恢复周期；1.2Hz 半周期 417ms 可跨过停顿。改动文件：`src/temporal/flicker.ts`、`scripts/acceptance-video-evidence.mjs`、`examples/screencast-site/scene.js`（仅注释）、`README.md`。
+
+真实检测器验证（`.tmp/ci-anchor-verify.mjs`，1.2Hz、58 帧、四形态 × 20 固定种子）：uniform / stall9-300-600 / burst16+500 / stall15-150-250 四形态**均 20/20 检出 flicker**；修复漂移窗与并报去重后异常种类仅剩 `flicker`（burst 形态 `suppressed` 合计 40 为被去重的漂移候选），2Hz 在同形态下仍大量失败（当时未采纳）。受影响套件本机串行复验：`acceptance-calibration` **36/36**（冻结数字 84/84、63/63、14/21、0/11、3/3 未漂移）、`acceptance-game-visual` **179/179**、`acceptance-screencast` **56/56**、`acceptance-video-evidence` **55/55**、`acceptance-replay-evidence` **16/16**。边界：14.5fps 下 2Hz 闪烁仍不承诺稳定检出；非均匀漂移窗在覆盖不足时直接弃判，低到 8 点/秒以下的出帧率不做漂移检测。CI 最终结论以修复推送后的流水线为准。

@@ -83,6 +83,25 @@ function detrend(values: number[], window: number): number[] {
   return out;
 }
 
+// screencast 出帧由内容驱动，长停顿会把“帧数窗”压成比半个闪烁周期还短，
+// 去趋势时把信号自身当趋势扣掉；非均匀采样时改按时间窗取均值，保证窗跨时长与均匀采样一致
+function detrendTime(values: number[], records: TimelineDetectInput['records'], halfMs: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < values.length; i += 1) {
+    const t = records[i]!.t;
+    let sum = 0;
+    let count = 0;
+    for (let j = 0; j < values.length; j += 1) {
+      if (Math.abs(records[j]!.t - t) <= halfMs + 1e-6) {
+        sum += values[j]!;
+        count += 1;
+      }
+    }
+    out.push(values[i]! - sum / count);
+  }
+  return out;
+}
+
 export function detectTimeline(input: TimelineDetectInput): TemporalAnomaly[] {
   return detectTimelineDetailed(input).anomalies;
 }
@@ -143,13 +162,38 @@ function detectDriftCandidates(
   const minDelta = input.driftMinDelta ?? 10;
   const minR2 = input.driftMinRsquared ?? DRIFT_MIN_R2;
   const scope = input.driftScope ?? 'local';
-  const windowFrames = Math.min(count, Math.max(DRIFT_MIN_POINTS, Math.round(input.expectedFps)));
-  const stepFrames = Math.max(1, Math.round(windowFrames / 2));
   const windows: Array<{ start: number; end: number }> = [];
-  for (let start = 0; start + windowFrames <= count; start += stepFrames) {
-    windows.push({ start, end: start + windowFrames });
+  const driftGaps: number[] = [];
+  for (let i = 1; i < count; i += 1) driftGaps.push(input.records[i]!.t - input.records[i - 1]!.t);
+  const sortedDriftGaps = [...driftGaps].sort((a, b) => a - b);
+  const medianDriftGap = sortedDriftGaps[Math.floor(sortedDriftGaps.length / 2)] ?? 0;
+  const p95DriftGap = sortedDriftGaps[Math.min(sortedDriftGaps.length - 1, Math.floor(sortedDriftGaps.length * 0.95))] ?? 0;
+  const irregularDrift = medianDriftGap > 0 && p95DriftGap > medianDriftGap * 1.8 + 4;
+  if (irregularDrift) {
+    // screencast 成簇出帧时，帧数窗会跨过远超 1 秒的墙钟时间，或把几个密集帧拟合成陡斜率，
+    // 周期信号的一段上升沿就被当成缓慢漂移；按“1 秒窗”本义改用时间切窗
+    const firstT = input.records[0]!.t;
+    const lastT = input.records[count - 1]!.t;
+    for (let anchor = firstT; anchor + 1000 <= lastT + 1e-6; anchor += 500) {
+      let start = 0;
+      while (start < count && input.records[start]!.t < anchor - 1e-6) start += 1;
+      let end = start;
+      while (end < count && input.records[end]!.t <= anchor + 1000 + 1e-6) end += 1;
+      // 只有半个周期长的单调段（1.2Hz 半波即 417ms）拟合成线也像漂移，
+      // 要求窗内实际时间覆盖 ≥0.8s，不足一分钟级别的证据不当“1 秒累计变化”
+      const span = end > start ? input.records[end - 1]!.t - input.records[start]!.t : 0;
+      if (end - start >= DRIFT_MIN_POINTS && span >= 800) windows.push({ start, end });
+    }
+  } else {
+    const windowFrames = Math.min(count, Math.max(DRIFT_MIN_POINTS, Math.round(input.expectedFps)));
+    const stepFrames = Math.max(1, Math.round(windowFrames / 2));
+    for (let start = 0; start + windowFrames <= count; start += stepFrames) {
+      windows.push({ start, end: start + windowFrames });
+    }
+    if (windows.length === 0 && count >= DRIFT_MIN_POINTS) windows.push({ start: 0, end: count });
   }
-  if (windows.length === 0 && count >= DRIFT_MIN_POINTS) windows.push({ start: 0, end: count });
+  // 非均匀采样下时间窗凑不满（覆盖 <0.8s 或点数不足）时不退回帧数窗：
+  // 帧数窗正是成簇采样误报的来源，证据不足宁可不判漂移
   if (windows.length === 0) return { kept: [], suppressed: 0 };
 
   const cums: number[][] = [];
@@ -337,8 +381,12 @@ function analyzeSeries(
   durationSec: number,
   sampleRate: number,
   window: number,
+  irregular: boolean,
 ): SeriesAnalysis {
-  const residual = detrend(values, window);
+  const half = Math.max(1, Math.floor(window / 2));
+  const residual = irregular
+    ? detrendTime(values, records, half * (1000 / Math.max(1, input.expectedFps)))
+    : detrend(values, window);
   let min = Number.POSITIVE_INFINITY;
   let max = Number.NEGATIVE_INFINITY;
   let sum = 0;
@@ -396,6 +444,9 @@ function analyzeSeries(
     periodic = (
       peak.powerRatio >= ratioGate
       || (peak.powerRatio >= 0.3 && crossingCv !== null && crossingCv <= 0.45)
+      // 非均匀采样把能量摊到邻频、占比被稀释，但过零间隔仍规则时以频谱峰恢复周期判定
+      || (peak.powerRatio >= 0.15 && crossingCv !== null && crossingCv <= 0.35
+        && crossings >= input.flickerMinCycles * 2)
     ) && crossings >= 2;
     if (periodic) frequencyHz = peak.frequencyHz;
   } else {
@@ -433,6 +484,9 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
   for (let i = 1; i < count; i += 1) gaps.push(input.records[i]!.t - input.records[i - 1]!.t);
   const sortedGaps = [...gaps].sort((a, b) => a - b);
   const p95 = sortedGaps[Math.min(sortedGaps.length - 1, Math.floor(sortedGaps.length * 0.95))]!;
+  const medianGap = sortedGaps[Math.floor(sortedGaps.length / 2)] ?? 0;
+  // screencast 长停顿：p95 间隔远大于中位间隔时去趋势改用时间窗（见 detrendTime）
+  const irregularSampling = medianGap > 0 && p95 > medianGap * 1.8 + 4;
   if (input.mode === 'raf' && p95 > expectedIntervalMs * 1.8 + 4) {
     anomalies.push({
       kind: 'stutter',
@@ -456,7 +510,7 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
 
   for (let index = 0; index < totalBlocks; index += 1) {
     const values = input.records.map((record) => record.blocks[index] ?? 0);
-    const stats = analyzeSeries(values, input.records, input, durationSec, sampleRate, window);
+    const stats = analyzeSeries(values, input.records, input, durationSec, sampleRate, window, irregularSampling);
     blockSeries.push(values);
     blockResiduals.push(stats.residual);
     blockStats.push(stats);
@@ -550,7 +604,7 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
       const ux = Math.cos(theta);
       const uy = Math.sin(theta);
       const projected = cbValues.map((value, i) => value * ux + crValues[i]! * uy);
-      const stats = analyzeSeries(projected, input.records, input, durationSec, sampleRate, window);
+      const stats = analyzeSeries(projected, input.records, input, durationSec, sampleRate, window, irregularSampling);
       // 只报周期性色度闪烁：非周期色度变化（移动彩色物体等）不产出色度 jitter，避免新增误报面
       if (stats.amplitude < effectiveMinAmplitude || !stats.periodic) continue;
       chromaFlickers.push({
@@ -571,7 +625,17 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
 
   const flickers = candidates.filter((item) => item.kind === 'flicker').sort((a, b) => b.amplitude - a.amplitude);
   chromaFlickers.sort((a, b) => b.amplitude - a.amplitude);
-  const drift = detectDriftCandidates(input, blockSeries);
+  const driftRaw = detectDriftCandidates(input, blockSeries);
+  // 同一块已有周期性证据（FFT 峰 + 规则过零）时，不足一周期的线性拟合多半是
+  // 欠采样周期的单调段（成簇出帧只采到上升沿），不再并列报漂移
+  const periodicBlocks = new Set(
+    [...flickers, ...chromaFlickers].map((item) => item.row * input.cols + item.col),
+  );
+  const driftKept = driftRaw.kept.filter((item) => !periodicBlocks.has(item.row * input.cols + item.col));
+  const drift = {
+    kept: driftKept,
+    suppressed: driftRaw.suppressed + (driftRaw.kept.length - driftKept.length),
+  };
   const driftBlocks = new Set(drift.kept.map((item) => item.row * input.cols + item.col));
 
   // 亚块灵敏度（P5-3）：块均值稳定但块内局部闪时，块均值序列不出门限。
@@ -597,8 +661,8 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
         maxValues.push(sub.max[index]!);
       }
       if (!complete) continue;
-      const maxStats = analyzeSeries(maxValues, input.records, input, durationSec, sampleRate, window);
-      const minStats = analyzeSeries(minValues, input.records, input, durationSec, sampleRate, window);
+      const maxStats = analyzeSeries(maxValues, input.records, input, durationSec, sampleRate, window, irregularSampling);
+      const minStats = analyzeSeries(minValues, input.records, input, durationSec, sampleRate, window, irregularSampling);
       const stats = maxStats.amplitude >= minStats.amplitude ? maxStats : minStats;
       if (!stats.periodic || stats.amplitude < subThreshold) continue;
       subFlickers.push({

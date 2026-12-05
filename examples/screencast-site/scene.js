@@ -27,8 +27,9 @@
   }
 
   if (bug === 'flicker') {
-    // 高对比度正弦，保证在 960 宽截图、块均值与低帧率（CI 实测 17~29fps 且出帧带长停顿，
-    // 验收锚点用 3~4Hz）下仍远超检测阈值；频率越高越贴近 Nyquist，长停顿会造成插值失效
+    // 高对比度正弦，保证在 960 宽截图、块均值与低帧率下仍远超检测阈值。
+    // acceptance-screencast 用 4Hz（本地约 60fps）；acceptance-video-evidence 用 1.2Hz——
+    // CI screencast 实测可低至 14.5fps 且出帧带长停顿，高频正弦在停顿重采样下会失去周期占比
     const base = [128, 128, 128];
     function tick(t) {
       const offset = Math.round(60 * Math.sin((2 * Math.PI * hz * t) / 1000));
