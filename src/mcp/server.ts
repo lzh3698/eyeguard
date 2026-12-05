@@ -479,6 +479,8 @@ function summarizeRun(result: RunResult, runDir: string): Record<string, unknown
             minimized_steps: bug.minimizedSteps,
             artifact: path.join(runDir, bug.artifact),
             screenshot: bug.screenshot ? path.join(runDir, bug.screenshot) : null,
+            video_clip: bug.videoClip ? path.join(runDir, bug.videoClip) : null,
+            video_time_ms: bug.videoTimeMs ?? null,
           })),
           chaos: result.explore.chaos
             ? {

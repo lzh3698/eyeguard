@@ -140,6 +140,7 @@ async function executeSecurityReview(
   const findings: SecurityFinding[] = [];
   let sbom: Record<string, unknown> | undefined;
   const runtime = sandboxRuntimeAvailable(config.security.sandbox);
+  const dependencyDatabase = config.security.dependencyDatabase;
   const inventory = await inventoryProject(config.configDir);
   const inventoryError = inventory.errors.length > 0 || inventory.truncated
     ? `项目扫描不完整：${inventory.errors.slice(0, 3).join('；') || '达到文件/字节预算上限'}`
@@ -164,7 +165,9 @@ async function executeSecurityReview(
     const result = scannerResult(id, isRequired, scannerStarted, outcome.findings, {
       ...(error ?? inventoryError ? { error: error ?? inventoryError } : {}),
       reason: outcome.reason,
-      toolVersion: id === 'dependencies' || id === 'sbom' || id === 'licenses' ? 'eyeguard-builtin' : undefined,
+      toolVersion: id === 'dependencies'
+        ? (dependencyDatabase.mode === 'osv' ? `osv-live (${dependencyDatabase.endpoint})` : 'eyeguard-builtin')
+        : id === 'sbom' || id === 'licenses' ? 'eyeguard-builtin' : undefined,
     });
     scanners.push(result);
     findings.push(...outcome.findings);
@@ -177,10 +180,10 @@ async function executeSecurityReview(
   await execute('iac', required.has('iac'), () => scanIac(inventory));
 
   const dependencyInventory = inventoryDependencies(config.project, inventory);
-  await execute('dependencies', required.has('dependencies'), () => {
+  await execute('dependencies', required.has('dependencies'), async () => {
     if (!dependencyInventory.supported) throw new Error(dependencyInventory.reason ?? '没有受支持的依赖清单');
     if (dependencyInventory.errors.length > 0) throw new Error(dependencyInventory.errors.join('；'));
-    return scanDependencies(dependencyInventory);
+    return await scanDependencies(dependencyInventory, dependencyDatabase);
   });
   await execute('sbom', required.has('sbom'), () => {
     if (!dependencyInventory.supported) throw new Error(dependencyInventory.reason ?? '无法生成完整 SBOM');

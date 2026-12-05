@@ -684,6 +684,53 @@ async function scenarioExplorerVideo() {
     && html.includes('explore/video.webm'));
 }
 
+async function scenarioExplorerBugVideo() {
+  await control('dead');
+  const config = await writeConfig(
+    'explore-bug-video.yaml',
+    explorerConfigYaml().replace('verify_repro: true', 'verify_repro: false'),
+  );
+  const run = await runExplore('explore-bug-video', config);
+  if (!run) return;
+  const { result, runDir, proc } = run;
+  record('explore-bug-video 退出码', proc.status === 1, `实际 ${proc.status}`);
+  const explore = result.explore;
+  const bug = explore?.bugs?.[0];
+  record('explore-bug-video 生成工单', Boolean(bug) && (explore?.bugs?.length ?? 0) >= 1,
+    String(explore?.bugs?.length));
+  record('explore-bug-video 工单带时间锚点', typeof bug?.videoTimeMs === 'number'
+    && bug.videoTimeMs >= 0, String(bug?.videoTimeMs));
+  record('explore-bug-video 工单带片段', typeof bug?.videoClip === 'string'
+    && bug.videoClip.includes('explore/evidence/'), String(bug?.videoClip));
+  const clipAbs = path.join(runDir, bug?.videoClip ?? 'missing');
+  record('explore-bug-video 片段 WebM 落盘', await exists(clipAbs)
+    && (await fileSize(clipAbs)) > 1000 && await isWebm(clipAbs), `${await fileSize(clipAbs)} 字节`);
+  const evidence = explore?.videoEvidence;
+  record('explore-bug-video 证据汇总', (evidence?.clips ?? []).length >= 1
+    && evidence.clips.every((clip) => clip.bugIds.includes(bug?.id)), JSON.stringify(evidence?.clips ?? []));
+  let clipsJson = null;
+  try {
+    clipsJson = JSON.parse(await readFile(path.join(runDir, evidence?.artifact ?? 'missing'), 'utf8'));
+  } catch {
+    clipsJson = null;
+  }
+  record('explore-bug-video 证据 JSON schema', clipsJson?.schema_version === 'eyguard.explore-evidence/1',
+    String(clipsJson?.schema_version));
+  record('explore-bug-video 证据 JSON 锚点', (clipsJson?.anchors ?? []).some((item) => item.bug_id === bug?.id),
+    JSON.stringify(clipsJson?.anchors ?? []));
+  const bugJson = JSON.parse(await readFile(path.join(runDir, bug?.artifact ?? 'missing'), 'utf8'));
+  record('explore-bug-video 工单 JSON 带片段', bugJson.evidence?.video_clip === bug?.videoClip
+    && bugJson.evidence?.video_time_ms === bug?.videoTimeMs,
+  JSON.stringify(bugJson.evidence ?? null));
+  record('explore-bug-video 产物登记', (result.artifacts?.videoClips ?? []).includes(bug?.videoClip)
+    && (result.artifacts?.videoEvidenceJson ?? []).includes(evidence?.artifact),
+  JSON.stringify({ clips: result.artifacts?.videoClips, json: result.artifacts?.videoEvidenceJson }));
+  const md = await readFile(path.join(runDir, 'report.md'), 'utf8');
+  const html = await readFile(path.join(runDir, 'report.html'), 'utf8');
+  record('explore-bug-video Markdown 片段', md.includes('[片段]') && md.includes(bug?.videoClip ?? 'missing'));
+  record('explore-bug-video HTML 片段', html.includes('视频片段') && html.includes(bug?.videoClip ?? 'missing'));
+}
+
 async function scenarioMcp() {
   const config = await writeConfig('mcp.yaml', demoConfigYaml({
     project: 'p2d-mcp',
@@ -811,6 +858,7 @@ async function main() {
     await scenarioFfmpegMissing();
     await scenarioConfigErrors();
     await scenarioExplorerVideo();
+    await scenarioExplorerBugVideo();
     await scenarioMcp();
     await stopMock();
     await scenarioCleanup();

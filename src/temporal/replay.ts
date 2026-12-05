@@ -59,6 +59,8 @@ export interface ReplayCaptureInput {
 export interface ReplayRunOutput {
   index: number;
   url: string;
+  startedAt: number;
+  finishedAt: number;
   frames: number;
   records: TimelineRecord[];
   error?: string;
@@ -90,6 +92,7 @@ export async function captureReplayRuns(input: ReplayCaptureInput): Promise<Repl
   const runs: ReplayRunOutput[] = [];
   try {
     for (let index = 1; index <= input.runs; index += 1) {
+      const startedAt = Date.now();
       try {
         await input.page.goto(url, { waitUntil: 'load', timeout: input.timeoutMs });
         await input.page.waitForSelector(input.selector, { state: 'attached', timeout: input.timeoutMs });
@@ -127,11 +130,13 @@ export async function captureReplayRuns(input: ReplayCaptureInput): Promise<Repl
             selector: input.selector,
           },
         );
-        runs.push({ index, url, frames: records.length, records });
+        runs.push({ index, url, startedAt, finishedAt: Date.now(), frames: records.length, records });
       } catch (error) {
         runs.push({
           index,
           url,
+          startedAt,
+          finishedAt: Date.now(),
           frames: 0,
           records: [],
           error: truncate((error as Error).message ?? String(error), 600),
@@ -236,6 +241,7 @@ export function compareReplayRuns(input: ReplayCompareInput): ReplayCompareOutpu
       if (anomalies.length >= MAX_ANOMALIES) break;
       anomalies.push({
         kind: 'replay_mismatch',
+        runIndex: run.index,
         severity: mismatch.ratio >= input.mismatchRatio * 2 ? 'high' : 'medium',
         description: `第 ${mismatch.frame} 帧与第 1 次重放不一致：${mismatch.diffBlocks}/${totalBlocks} 个块亮度差超过 ${input.blockTolerance}（占 ${round(mismatch.ratio * 100, 1)}%，最大块差 ${mismatch.maxBlockDiff}）`,
         frameIndex: mismatch.frame,

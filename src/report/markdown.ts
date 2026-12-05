@@ -756,8 +756,11 @@ function renderExplore(result: RunResult): string {
         : bug.historyStatus === 'new'
           ? '新增'
           : '-';
+      const evidence = bug.videoClip
+        ? `\`${bug.artifact}\` · [片段](${bug.videoClip})`
+        : `\`${bug.artifact}\``;
       lines.push(
-        `| ${bug.id} | ${markdownCell(bug.title)} | ${bug.severity} | ${bug.reproducible ? '是' : '否'}（${VERIFICATION_LABEL[bug.verification] ?? bug.verification}，${bug.attempts} 次） | ${markdownCell(history)} | ${minimized} | \`${bug.artifact}\` |`,
+        `| ${bug.id} | ${markdownCell(bug.title)} | ${bug.severity} | ${bug.reproducible ? '是' : '否'}（${VERIFICATION_LABEL[bug.verification] ?? bug.verification}，${bug.attempts} 次） | ${markdownCell(history)} | ${minimized} | ${evidence} |`,
       );
     }
   }

@@ -3,6 +3,7 @@ import path from 'node:path';
 import type {
   Config,
   ExploreBug,
+  ExploreEvidenceResult,
   ExplorerAction,
   ExplorerFinding,
   ExplorerStep,
@@ -15,6 +16,7 @@ import { describeExplorerAction, executeExplorerAction } from './actions.js';
 import { evaluateInvariants } from './invariants.js';
 import { prepareExplorerPage, screenshotBuffer, settle } from './page.js';
 import { bufferHash, snapshotPage } from './snapshot.js';
+import { buildExploreVideoEvidence } from './video-evidence.js';
 
 export type FindingSignal =
   | 'dead_button'
@@ -49,7 +51,17 @@ export interface BuildBugsInput {
   runId: string;
   steps: ExplorerStep[];
   findings: InternalFinding[];
+  video?: {
+    ffmpegPath: string;
+    videoAbs: string;
+    durationMs: number;
+  };
   onProgress?: (message: string) => void;
+}
+
+export interface BuildBugsOutput {
+  bugs: ExploreBug[];
+  videoEvidence?: ExploreEvidenceResult;
 }
 
 interface ReproBudget {
@@ -332,13 +344,15 @@ function stepDescription(step: ExplorerStep | undefined, action: ExplorerAction)
   return step ? `${step.action}` : describeExplorerAction(action);
 }
 
-export async function buildBugs(input: BuildBugsInput): Promise<ExploreBug[]> {
+export async function buildBugs(input: BuildBugsInput): Promise<BuildBugsOutput> {
   const bugDir = path.join(input.runDir, 'bugs');
   await ensureDir(bugDir);
   const clusters = clusterFindings(input.findings);
   const executedSteps = input.steps.filter((step) => step.actionJson.kind !== 'finish');
   const budget: ReproBudget = { remaining: REPLAY_BUDGET };
   const bugs: ExploreBug[] = [];
+  const findingsByBug = new Map<string, ExplorerFinding>();
+  const videoAnchors: Array<{ bugId: string; atMs: number }> = [];
   let verifiedCount = 0;
 
   for (const [index, cluster] of clusters.entries()) {
@@ -493,7 +507,16 @@ export async function buildBugs(input: BuildBugsInput): Promise<ExploreBug[]> {
       createdAt: nowIso(),
       fingerprint: bugFingerprint(input.config.project, input.config.type, finding),
     };
+    if (input.video && sourceStep?.startedAtMs !== undefined) {
+      const anchor = Math.min(
+        input.video.durationMs,
+        Math.max(0, sourceStep.startedAtMs + sourceStep.durationMs),
+      );
+      bug.videoTimeMs = anchor;
+      videoAnchors.push({ bugId: bug.id, atMs: anchor });
+    }
     bugs.push(bug);
+    findingsByBug.set(bug.id, finding);
     await writeJson(path.join(bugDir, `${id}.json`), {
       schema_version: 'eyeguard.bug/2',
       id: bug.id,
@@ -513,10 +536,66 @@ export async function buildBugs(input: BuildBugsInput): Promise<ExploreBug[]> {
         run_id: input.runId,
         screenshot: bug.screenshot ?? null,
         finding_id: finding.id,
+        video_time_ms: bug.videoTimeMs ?? null,
+        video_clip: null,
       },
       created_at: bug.createdAt,
     });
   }
 
-  return bugs;
+  let videoEvidence: ExploreEvidenceResult | undefined;
+  if (input.video && videoAnchors.length > 0) {
+    try {
+      videoEvidence = await buildExploreVideoEvidence({
+        ffmpegPath: input.video.ffmpegPath,
+        videoAbs: input.video.videoAbs,
+        videoDurationMs: input.video.durationMs,
+        runDir: input.runDir,
+        exploreDirAbs: path.join(input.runDir, 'explore'),
+        anchors: videoAnchors,
+      });
+      for (const clip of videoEvidence.clips) {
+        for (const bug of bugs) {
+          if (clip.bugIds.includes(bug.id)) bug.videoClip = clip.video;
+        }
+      }
+      for (const bug of bugs) {
+        if (!bug.videoClip) continue;
+        const finding = findingsByBug.get(bug.id);
+        if (!finding) continue;
+        await writeJson(path.join(bugDir, `${bug.id}.json`), {
+          schema_version: 'eyguard.bug/2',
+          id: bug.id,
+          fingerprint: bug.fingerprint,
+          title: bug.title,
+          severity: bug.severity,
+          source: bug.source,
+          type: bug.type,
+          description: bug.description,
+          state: bug.stateLabel,
+          reproducible: bug.reproducible,
+          verification: bug.verification,
+          attempts: bug.attempts,
+          original_steps: bug.originalSteps,
+          minimized_steps: bug.minimizedSteps ?? [],
+          evidence: {
+            run_id: input.runId,
+            screenshot: bug.screenshot ?? null,
+            finding_id: finding.id,
+            video_time_ms: bug.videoTimeMs ?? null,
+            video_clip: bug.videoClip,
+          },
+          created_at: bug.createdAt,
+        });
+      }
+    } catch (error) {
+      videoEvidence = {
+        clips: [],
+        artifact: 'explore/evidence/clips.json',
+        warning: `探索视频证据生成失败：${truncate((error as Error).message, 400)}`,
+      };
+    }
+  }
+
+  return { bugs, ...(videoEvidence ? { videoEvidence } : {}) };
 }

@@ -16,6 +16,7 @@ export interface TimelineEvidenceRun {
   source: VideoEvidenceSource;
   fps: number;
   startOffsetMs: number;
+  durationMs?: number;
   anomalies: TemporalAnomaly[];
 }
 
@@ -138,6 +139,8 @@ async function extractClip(
   if (!info || info.size <= 0) return { ok: false, error: '片段文件为空' };
   return { ok: true };
 }
+
+export { extractClip as extractVideoClip };
 
 async function extractFramePng(
   ffmpegPath: string,
@@ -294,10 +297,11 @@ export async function buildVideoEvidence(input: BuildVideoEvidenceInput): Promis
   for (const run of input.runs) {
     if (!(run.fps > 0) || !Number.isFinite(run.startOffsetMs)) continue;
     for (const anomaly of run.anomalies) {
-      const atMs = Math.max(
-        0,
-        Math.round(run.startOffsetMs + ((anomaly.frameIndex - 1) / run.fps) * 1000),
-      );
+      const frameOffsetMs = ((anomaly.frameIndex - 1) / run.fps) * 1000;
+      const clampedOffsetMs = run.durationMs === undefined
+        ? frameOffsetMs
+        : Math.min(frameOffsetMs, Math.max(0, run.durationMs));
+      const atMs = Math.max(0, Math.round(run.startOffsetMs + clampedOffsetMs));
       entries.push({
         run: run.run,
         source: run.source,

@@ -249,6 +249,7 @@ async function runScene(
     run: number;
     fps: number;
     startOffsetMs: number;
+    durationMs: number;
     anomalies: TemporalAnomaly[];
   }> = [];
   const scriptedEvidenceRuns: Array<{
@@ -576,14 +577,20 @@ async function runScene(
         });
         replayComparisons.push(...compared.comparisons);
         replayAnomalies.push(...compared.anomalies);
-        if (action.runs === 1 && compared.anomalies.length > 0) {
-          replayEvidenceCount += 1;
-          replayEvidenceRuns.push({
-            run: replayEvidenceCount,
-            fps: action.fps,
-            startOffsetMs: actionStart - start,
-            anomalies: compared.anomalies,
-          });
+        if (compared.anomalies.length > 0) {
+          for (const run of offsetRuns) {
+            if (run.error || run.records.length === 0) continue;
+            const runAnomalies = compared.anomalies.filter((item) => item.runIndex === run.index);
+            if (runAnomalies.length === 0) continue;
+            replayEvidenceCount += 1;
+            replayEvidenceRuns.push({
+              run: replayEvidenceCount,
+              fps: action.fps,
+              startOffsetMs: run.startedAt - start,
+              durationMs: run.finishedAt - run.startedAt,
+              anomalies: runAnomalies,
+            });
+          }
         }
         replayErrors.push(...compared.errors);
         actionTraces.push({
@@ -2596,14 +2603,25 @@ export async function runProject(
         }
         : {}),
       ...(sceneResults.some((scene) => (scene.videoEvidence?.clips.length ?? 0) > 0)
+        || (explore?.videoEvidence?.clips.length ?? 0) > 0
         ? {
-          videoClips: sceneResults.flatMap((scene) => (scene.videoEvidence?.clips ?? []).map((clip) => clip.video)),
-          videoContactSheets: sceneResults.flatMap((scene) => (
-            scene.videoEvidence?.contactSheet ? [scene.videoEvidence.contactSheet] : []
-          )),
-          videoEvidenceJson: sceneResults.flatMap((scene) => (
-            scene.videoEvidence?.artifact ? [scene.videoEvidence.artifact] : []
-          )),
+          videoClips: [
+            ...sceneResults.flatMap((scene) => (scene.videoEvidence?.clips ?? []).map((clip) => clip.video)),
+            ...(explore?.videoEvidence?.clips ?? []).map((clip) => clip.video),
+          ],
+          ...(sceneResults.some((scene) => scene.videoEvidence?.contactSheet)
+            ? {
+              videoContactSheets: sceneResults.flatMap((scene) => (
+                scene.videoEvidence?.contactSheet ? [scene.videoEvidence.contactSheet] : []
+              )),
+            }
+            : {}),
+          videoEvidenceJson: [
+            ...sceneResults.flatMap((scene) => (
+              scene.videoEvidence?.artifact ? [scene.videoEvidence.artifact] : []
+            )),
+            ...(explore?.videoEvidence?.artifact ? [explore.videoEvidence.artifact] : []),
+          ],
         }
         : {}),
       ...(sceneResults.some((scene) => scene.probes?.some((probe) => probe.artifact))

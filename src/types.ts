@@ -177,6 +177,13 @@ export interface SecurityDastConfig {
   fuzz: SecurityFuzzConfig;
 }
 
+export interface SecurityDependencyDatabaseConfig {
+  mode: 'builtin' | 'osv';
+  endpoint: string;
+  timeoutMs: number;
+  maxQueries: number;
+}
+
 export interface SecurityConfig {
   enabled: boolean;
   mode: SecurityMode;
@@ -186,6 +193,7 @@ export interface SecurityConfig {
   requiredScanners: SecurityScannerId[];
   exceptionsPath: string;
   sandbox: SecuritySandboxConfig;
+  dependencyDatabase: SecurityDependencyDatabaseConfig;
   authorization: SecurityAuthorizationConfig;
   redactEvidence: boolean;
   licensePolicy: SecurityLicensePolicy;
@@ -372,6 +380,7 @@ export interface TemporalAnomaly {
   severity: IssueSeverity;
   description: string;
   frameIndex: number;
+  runIndex?: number;
   ratio?: number;
   region?: { col: number; row: number };
   frequencyHz?: number;
@@ -1184,6 +1193,7 @@ export interface ExplorerStep {
   expectation?: string;
   ok: boolean;
   durationMs: number;
+  startedAtMs?: number;
   url: string;
   screenshot?: string;
   beforeScreenshot?: string;
@@ -1244,6 +1254,8 @@ export interface ExploreBug {
   artifact: string;
   createdAt: string;
   fingerprint: string;
+  videoTimeMs?: number;
+  videoClip?: string;
   historyStatus?: 'new' | 'recurring';
   historyFirstSeenRun?: string;
   historyOccurrences?: number;
@@ -1436,6 +1448,20 @@ export interface ChaosResult {
   findings: number;
 }
 
+export interface ExploreEvidenceClip {
+  id: string;
+  video: string;
+  startMs: number;
+  durationMs: number;
+  bugIds: string[];
+}
+
+export interface ExploreEvidenceResult {
+  clips: ExploreEvidenceClip[];
+  artifact: string;
+  warning?: string;
+}
+
 export interface ExploreResult {
   enabled: boolean;
   adapter: 'web' | 'desktop';
@@ -1458,6 +1484,7 @@ export interface ExploreResult {
   plannerCostUsd?: number;
   chaos?: ChaosResult;
   recording?: RecordingResult;
+  videoEvidence?: ExploreEvidenceResult;
   strategy?: StrategyMigration;
   coverage: CoverageReport;
   verdict: Verdict;

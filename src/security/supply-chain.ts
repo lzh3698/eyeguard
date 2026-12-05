@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
-import type { Config, SecurityFinding, SecuritySeverity } from '../types.js';
+import type {
+  Config,
+  SecurityDependencyDatabaseConfig,
+  SecurityFinding,
+  SecuritySeverity,
+} from '../types.js';
 import { finding, type ScannerOutcome, type SourceInventory } from './common.js';
 
 export interface Dependency {
@@ -1417,7 +1422,7 @@ export function versionLessThan(left: string, right: string): boolean | null {
   return false;
 }
 
-export function scanDependencies(inventory: DependencyInventory): ScannerOutcome {
+function scanDependenciesBuiltin(inventory: DependencyInventory): ScannerOutcome {
   const findings: SecurityFinding[] = [];
   const errors: string[] = [];
   for (const dependency of inventory.dependencies) {
@@ -1445,6 +1450,221 @@ export function scanDependencies(inventory: DependencyInventory): ScannerOutcome
     data: { dependencies: inventory.dependencies },
     reason: '内置已知漏洞基线不是完整漏洞数据库；完整供应链审计需外接 OSV/Trivy 等实时来源。',
   };
+}
+
+const OSV_ECOSYSTEMS: Record<Dependency['ecosystem'], string> = {
+  npm: 'npm',
+  pypi: 'PyPI',
+  cargo: 'crates.io',
+  go: 'Go',
+  nuget: 'NuGet',
+  composer: 'Packagist',
+  gem: 'RubyGems',
+  maven: 'Maven',
+};
+
+interface OsvVulnerability {
+  id?: string;
+  summary?: string;
+  aliases?: string[];
+  database_specific?: { severity?: string };
+  affected?: Array<{
+    package?: { ecosystem?: string; name?: string };
+    ranges?: Array<{ events?: Array<{ fixed?: string }> }>;
+  }>;
+}
+
+function osvSeverity(vulnerability: OsvVulnerability): SecuritySeverity {
+  const raw = (vulnerability.database_specific?.severity ?? '').toLowerCase();
+  if (raw.includes('critical')) return 'critical';
+  if (raw.includes('high')) return 'high';
+  if (raw.includes('moderate') || raw.includes('medium')) return 'medium';
+  if (raw.includes('low')) return 'low';
+  return 'medium';
+}
+
+function osvFixedVersion(vulnerability: OsvVulnerability, dependency: Dependency): string | undefined {
+  const fixes = new Set<string>();
+  const ecosystem = OSV_ECOSYSTEMS[dependency.ecosystem];
+  for (const affected of vulnerability.affected ?? []) {
+    if (affected.package?.name?.toLowerCase() !== dependency.name.toLowerCase()) continue;
+    if (affected.package?.ecosystem && affected.package.ecosystem !== ecosystem) continue;
+    for (const range of affected.ranges ?? []) {
+      for (const event of range.events ?? []) {
+        if (event.fixed) fixes.add(event.fixed);
+      }
+    }
+  }
+  const newer = [...fixes]
+    .filter((version) => versionLessThan(dependency.version, version) === true)
+    .sort((left, right) => (versionLessThan(left, right) === true ? -1 : 1));
+  return newer[0] ?? [...fixes][0];
+}
+
+async function fetchOsvJson(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+  label: string,
+): Promise<unknown> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, { ...init, signal: controller.signal });
+    if (!response.ok) throw new Error(`${label} 返回 HTTP ${response.status}`);
+    return await response.json();
+  } catch (error) {
+    const aborted = (error as Error).name === 'AbortError';
+    throw new Error(aborted ? `${label} 超时 ${timeoutMs}ms` : `${label} 失败：${(error as Error).message}`);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function scanDependenciesOsv(
+  inventory: DependencyInventory,
+  database: SecurityDependencyDatabaseConfig,
+): Promise<ScannerOutcome> {
+  const findings: SecurityFinding[] = [];
+  const errors: string[] = [];
+  const queryable = inventory.dependencies
+    .filter((dependency) => versionLessThan(dependency.version, dependency.version) !== null)
+    .slice(0, database.maxQueries);
+  const skipped = inventory.dependencies.length - queryable.length;
+  const builtin = scanDependenciesBuiltin(inventory);
+  findings.push(...builtin.findings);
+  if (queryable.length === 0) {
+    return {
+      findings,
+      reason: `依赖版本均无法用于 OSV 实时查询（${skipped} 个跳过），已退回内置漏洞基线。`,
+    };
+  }
+
+  const idsByPurl = new Map<string, Set<string>>();
+  const dependencyByPurl = new Map(queryable.map((dependency) => [dependency.purl, dependency]));
+  let failedBatches = 0;
+  let totalBatches = 0;
+  for (let start = 0; start < queryable.length; start += 50) {
+    totalBatches += 1;
+    const chunk = queryable.slice(start, start + 50);
+    const body = {
+      queries: chunk.map((dependency) => ({
+        package: {
+          name: normalizeDependencyName(dependency.ecosystem, dependency.name),
+          ecosystem: OSV_ECOSYSTEMS[dependency.ecosystem],
+        },
+        version: dependency.version,
+      })),
+    };
+    try {
+      const payload = await fetchOsvJson(
+        `${database.endpoint}/v1/querybatch`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        },
+        database.timeoutMs,
+        'OSV querybatch',
+      ) as { results?: Array<{ vulns?: Array<{ id?: string }> }> };
+      const results = Array.isArray(payload?.results) ? payload.results : [];
+      for (let index = 0; index < chunk.length; index += 1) {
+        const dependency = chunk[index]!;
+        const ids = new Set<string>();
+        for (const vulnerability of results[index]?.vulns ?? []) {
+          if (vulnerability?.id) ids.add(vulnerability.id);
+        }
+        if (ids.size > 0) idsByPurl.set(dependency.purl, ids);
+      }
+    } catch (error) {
+      failedBatches += 1;
+      errors.push((error as Error).message);
+    }
+  }
+
+  if (totalBatches > 0 && failedBatches === totalBatches) {
+    return {
+      findings,
+      error: errors.slice(0, 3).join('；'),
+      data: { database: 'osv', endpoint: database.endpoint, queried: queryable.length, skipped, failedBatches },
+      reason: 'OSV 实时漏洞库全部查询失败，已退回内置漏洞基线结果。',
+    };
+  }
+
+  const uniqueIds = [...new Set([...idsByPurl.values()].flatMap((ids) => [...ids]))];
+  if (uniqueIds.length > database.maxQueries) {
+    errors.push(`OSV 漏洞详情数量 ${uniqueIds.length} 超过 max_queries ${database.maxQueries}，超出部分未取详情。`);
+  }
+  const details = new Map<string, OsvVulnerability>();
+  for (const id of uniqueIds.slice(0, database.maxQueries)) {
+    try {
+      const detail = await fetchOsvJson(
+        `${database.endpoint}/v1/vulns/${encodeURIComponent(id)}`,
+        {},
+        database.timeoutMs,
+        `OSV ${id}`,
+      ) as OsvVulnerability;
+      details.set(id, detail);
+    } catch (error) {
+      errors.push((error as Error).message);
+      details.set(id, { id });
+    }
+  }
+
+  const builtinCves = new Set(builtin.findings.flatMap((item) => (
+    (item.cve ?? []).map((cve) => `${item.package ?? ''}|${cve.toUpperCase()}`)
+  )));
+  for (const [purl, ids] of idsByPurl) {
+    const dependency = dependencyByPurl.get(purl);
+    if (!dependency) continue;
+    for (const id of ids) {
+      const vulnerability = details.get(id) ?? { id };
+      const cves = [...new Set([id, ...(vulnerability.aliases ?? [])])]
+        .filter((alias) => /^CVE-/i.test(alias))
+        .map((alias) => alias.toUpperCase());
+      if (cves.some((cve) => builtinCves.has(`${dependency.purl}|${cve}`))) continue;
+      const fixed = osvFixedVersion(vulnerability, dependency);
+      findings.push(finding({
+        scanner: 'dependencies',
+        ruleId: `dependency.osv.${id.toLowerCase()}`,
+        title: vulnerability.summary ?? `OSV 漏洞 ${id}`,
+        description: `OSV 实时漏洞库命中 ${dependency.ecosystem} 依赖 ${dependency.name}@${dependency.version}（${id}）。`,
+        severity: osvSeverity(vulnerability),
+        confidence: 0.9,
+        cve: cves,
+        cwe: ['CWE-1035'],
+        package: dependency.purl,
+        file: dependency.sourceFile,
+        evidence: `${dependency.name}@${dependency.version} 命中 ${id}`,
+        remediation: fixed
+          ? `升级 ${dependency.name} 到 ${fixed} 或更高版本，并运行回归测试。`
+          : `按 ${id} 公告修复，并复核上游依赖链。`,
+      }));
+    }
+  }
+
+  return {
+    findings,
+    ...(errors.length > 0
+      ? { error: `OSV 实时漏洞库部分查询失败：${errors.slice(0, 3).join('；')}` }
+      : {}),
+    data: {
+      database: 'osv',
+      endpoint: database.endpoint,
+      queried: queryable.length,
+      skipped,
+      vulnerabilities: uniqueIds.length,
+    },
+    reason: `已查询 OSV 实时漏洞库（${queryable.length} 个依赖，跳过 ${skipped} 个无法查询的版本）。`,
+  };
+}
+
+export async function scanDependencies(
+  inventory: DependencyInventory,
+  database?: SecurityDependencyDatabaseConfig,
+): Promise<ScannerOutcome> {
+  if (database?.mode === 'osv') return scanDependenciesOsv(inventory, database);
+  return scanDependenciesBuiltin(inventory);
 }
 
 export function generateSbom(config: Config, dependencies: Dependency[]): Record<string, unknown> {

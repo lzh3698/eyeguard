@@ -103,6 +103,57 @@ async function runCli(args) {
   }
 }
 
+const OSV_MOCK_VULNS = {
+  'GHSA-live-1111-2222': {
+    summary: 'lodash 原型污染（验收夹具）',
+    aliases: ['CVE-2021-99999'],
+    database_specific: { severity: 'HIGH' },
+    affected: [{ package: { ecosystem: 'npm', name: 'lodash' }, ranges: [{ events: [{ introduced: '0' }, { fixed: '4.17.21' }] }] }],
+  },
+  'GHSA-live-3333-4444': {
+    summary: 'lodash 命令注入（验收夹具）',
+    aliases: ['CVE-2021-23337'],
+    database_specific: { severity: 'MODERATE' },
+    affected: [{ package: { ecosystem: 'npm', name: 'lodash' }, ranges: [{ events: [{ introduced: '0' }, { fixed: '4.17.21' }] }] }],
+  },
+};
+
+function startOsvMock(hitsByCoordinate) {
+  const mock = http.createServer(async (req, res) => {
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+    if (req.method === 'POST' && url.pathname === '/v1/querybatch') {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const payload = JSON.parse(body || '{}');
+      const results = (payload.queries ?? []).map((query) => {
+        const ids = hitsByCoordinate[`${query.package?.name}@${query.version}`] ?? [];
+        return ids.length > 0 ? { vulns: ids.map((id) => ({ id })) } : {};
+      });
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ results }));
+      return;
+    }
+    if (req.method === 'GET' && url.pathname.startsWith('/v1/vulns/')) {
+      const id = decodeURIComponent(url.pathname.slice('/v1/vulns/'.length));
+      const record = OSV_MOCK_VULNS[id];
+      if (!record) { res.statusCode = 404; res.end('{}'); return; }
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ id, ...record }));
+      return;
+    }
+    res.statusCode = 404;
+    res.end();
+  });
+  return new Promise((resolve) => {
+    mock.listen(0, '127.0.0.1', () => {
+      resolve({
+        endpoint: `http://127.0.0.1:${mock.address().port}`,
+        close: () => new Promise((done) => mock.close(done)),
+      });
+    });
+  });
+}
+
 const server = http.createServer((req, res) => {
   stats.requests += 1;
   const url = new URL(req.url ?? '/', 'http://127.0.0.1');
@@ -1545,7 +1596,7 @@ try {
     }
   });
 
-  await test('语义化版本精确比较且无法核对时失败闭合', () => {
+  await test('语义化版本精确比较且无法核对时失败闭合', async () => {
     equal(versionLessThan('1.2.3-beta', '1.2.3'), true);
     equal(versionLessThan('1.2.3', '1.2.3-beta'), false);
     equal(versionLessThan('1.2.3-beta.2', '1.2.3-beta.10'), true);
@@ -1556,18 +1607,86 @@ try {
     equal(versionLessThan('1.2.3.4', '1.2.3'), null);
     equal(versionLessThan('9007199254740992.0.0', '9007199254740993.0.0'), null);
     const inventory = inventoryDependencies('prerelease-fixture', { files: [{ relativePath: 'package-lock.json', absolutePath: path.join(temp, 'package-lock.json'), content: JSON.stringify({ lockfileVersion: 3, packages: { '': { name: 'prerelease-fixture', version: '1.0.0' }, 'node_modules/lodash': { version: '4.17.21-beta.1' } } }) }], errors: [], truncated: false });
-    equal(scanDependencies(inventory).findings.some((item) => item.cve?.includes('CVE-2021-23337')), true);
+    equal((await scanDependencies(inventory)).findings.some((item) => item.cve?.includes('CVE-2021-23337')), true);
     const multipleVersions = inventoryDependencies('multiple-versions-fixture', { files: [{ relativePath: 'package-lock.json', absolutePath: path.join(temp, 'package-lock.json'), content: JSON.stringify({ lockfileVersion: 3, packages: {
       '': { name: 'multiple-versions-fixture', version: '1.0.0' },
       'node_modules/lodash': { version: '4.17.20' },
       'node_modules/nested/node_modules/lodash': { version: '4.17.19' },
     } }) }], errors: [], truncated: false });
-    const versionFindings = scanDependencies(multipleVersions).findings;
+    const versionFindings = (await scanDependencies(multipleVersions)).findings;
     equal(versionFindings.length, 2);
     ok(versionFindings[0].fingerprint !== versionFindings[1].fingerprint);
     deepEqual(versionFindings.map((item) => item.package).sort(), ['pkg:npm/lodash@4.17.19', 'pkg:npm/lodash@4.17.20']);
     const unverifiable = inventoryDependencies('unverifiable-version-fixture', { files: [{ relativePath: 'package-lock.json', absolutePath: path.join(temp, 'package-lock.json'), content: JSON.stringify({ lockfileVersion: 3, packages: { '': { name: 'unverifiable-version-fixture', version: '1.0.0' }, 'node_modules/lodash': { version: '4.17.21beta' } } }) }], errors: [], truncated: false });
-    ok(scanDependencies(unverifiable).error?.includes('版本无法与已修复版本'));
+    ok((await scanDependencies(unverifiable)).error?.includes('版本无法与已修复版本'));
+  });
+
+  await test('OSV 实时漏洞源补充内置基线并映射修复版本', async () => {
+    const mock = await startOsvMock({ 'lodash@4.17.20': ['GHSA-live-1111-2222', 'GHSA-live-3333-4444'] });
+    try {
+      const inventory = inventoryDependencies('osv-live-fixture', { files: [{ relativePath: 'package-lock.json', absolutePath: path.join(temp, 'osv-package-lock.json'), content: JSON.stringify({ lockfileVersion: 3, packages: {
+        '': { name: 'osv-live-fixture', version: '1.0.0' },
+        'node_modules/lodash': { version: '4.17.20' },
+        'node_modules/legacy-lib': { version: '1.0.0beta' },
+      } }) }], errors: [], truncated: false });
+      const outcome = await scanDependencies(inventory, { mode: 'osv', endpoint: mock.endpoint, timeoutMs: 5000, maxQueries: 200 });
+      equal(outcome.error, undefined);
+      equal(outcome.data.database, 'osv');
+      equal(outcome.data.queried, 1);
+      equal(outcome.data.skipped, 1);
+      equal(outcome.data.vulnerabilities, 2);
+      ok(outcome.reason?.includes('OSV 实时漏洞库'));
+      const liveFinding = outcome.findings.find((item) => item.ruleId === 'dependency.osv.ghsa-live-1111-2222');
+      ok(liveFinding);
+      equal(liveFinding.severity, 'high');
+      ok(liveFinding.cve?.includes('CVE-2021-99999'));
+      equal(liveFinding.package, 'pkg:npm/lodash@4.17.20');
+      equal(liveFinding.file, 'package-lock.json');
+      ok(liveFinding.remediation?.includes('4.17.21'));
+      const baseline = outcome.findings.filter((item) => item.cve?.includes('CVE-2021-23337'));
+      equal(baseline.length, 1);
+      equal(baseline[0].ruleId, 'dependency.cve-2021-23337');
+      equal(outcome.findings.some((item) => item.ruleId === 'dependency.osv.ghsa-live-3333-4444'), false);
+    } finally {
+      await mock.close();
+    }
+  });
+
+  await test('OSV 源不可达时失败可见且保留内置基线', async () => {
+    const inventory = inventoryDependencies('osv-down-fixture', { files: [{ relativePath: 'package-lock.json', absolutePath: path.join(temp, 'osv-down-package-lock.json'), content: JSON.stringify({ lockfileVersion: 3, packages: {
+      '': { name: 'osv-down-fixture', version: '1.0.0' },
+      'node_modules/lodash': { version: '4.17.20' },
+    } }) }], errors: [], truncated: false });
+    const outcome = await scanDependencies(inventory, { mode: 'osv', endpoint: 'http://127.0.0.1:1', timeoutMs: 1000, maxQueries: 200 });
+    ok(outcome.error?.includes('OSV'));
+    equal(outcome.data.failedBatches, 1);
+    ok(outcome.reason?.includes('退回内置漏洞基线'));
+    ok(outcome.findings.some((item) => item.cve?.includes('CVE-2021-23337')));
+  });
+
+  await test('依赖漏洞库配置校验与默认离线基线', async () => {
+    const osvScene = [{ name: 'smoke', actions: [{ request: { name: 'root', url: '/' } }], checks: [{ type: 'deterministic', expr: 'status === 200', description: 'root available' }] }];
+    const defaults = await writeRawConfig({ project: 'osv-defaults', type: 'api', base_url: target, scenes: osvScene });
+    deepEqual(defaults.security.dependencyDatabase, { mode: 'builtin', endpoint: 'https://api.osv.dev', timeoutMs: 15000, maxQueries: 200 });
+    const osv = await writeRawConfig({ project: 'osv-src', type: 'api', base_url: target, scenes: osvScene, security: { dependency_database: { mode: 'osv' } } });
+    equal(osv.security.dependencyDatabase.mode, 'osv');
+    equal(osv.security.dependencyDatabase.endpoint, 'https://api.osv.dev');
+    const custom = await writeRawConfig({ project: 'osv-custom', type: 'api', base_url: target, scenes: osvScene, security: { dependency_database: { mode: 'osv', endpoint: 'http://127.0.0.1:8123/', timeout_ms: 2500, max_queries: 25 } } });
+    equal(custom.security.dependencyDatabase.endpoint, 'http://127.0.0.1:8123');
+    equal(custom.security.dependencyDatabase.timeoutMs, 2500);
+    equal(custom.security.dependencyDatabase.maxQueries, 25);
+    const base = { project: 'osv-invalid', type: 'api', base_url: target, scenes: osvScene };
+    const rejects = async (database, pattern) => {
+      await assert.rejects(() => writeRawConfig({ ...base, security: { dependency_database: database } }), pattern);
+      assertions += 1;
+    };
+    await rejects({ mode: 'trivy' }, /只支持 builtin \/ osv/);
+    await rejects({ mode: 'osv', endpoint: 'not a url' }, /不是合法 URL/);
+    await rejects({ mode: 'osv', endpoint: 'ftp://osv.example.com' }, /只允许无内嵌凭据的 http\/https URL/);
+    await rejects({ mode: 'osv', endpoint: 'https://user:secret@osv.example.com' }, /内嵌凭据/);
+    await rejects({ mode: 'osv', endpoint: 'http://osv.example.com' }, /http 协议只允许本机地址/);
+    await rejects({ mode: 'osv', timeout_ms: 500 }, /timeout_ms/);
+    await rejects({ mode: 'osv', max_queries: 5000 }, /max_queries/);
   });
 
   await test('未知许可证在 failOnUnknown 策略下失败闭合', () => {

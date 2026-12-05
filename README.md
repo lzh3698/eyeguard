@@ -608,7 +608,7 @@ node scripts\mock-vlm-server.mjs
 }
 ```
 
-运行时会校验标记：缺失只给出桥提示、不改变三态结论；契约版本不受支持或 `engine` 与 `engine.kind` 不一致会让探针动作失败并阻断场景。桥包只统一标记与基础字段，业务字段和断言仍由 `game.probe_checks` 负责。完整契约见 `bridges/contract/eyeguard-probe.contract.json`，接入说明见各引擎目录的 README；契约验收用 `npm run acceptance:p3k`（HTTP mock 端口 5217，不依赖真实引擎）。真实工程专项：Godot 用 `npm run acceptance:godot-real`（官方 4.7.2 与同版导出模板），Cocos 用 `npm run acceptance:cocos-real`（官方 Creator 3.8.8），Unity 用 `npm run acceptance:unity-real`（官方 2022.3.62f3c1），Unreal 用 `npm run acceptance:unreal-real`（UE 5.6）。Godot/Cocos 已完成真实浏览器探针与截图门禁；Unity 当前只完成官方 C# 条件编译，玩家构建受许可证阻塞；Unreal 当前只完成工程与官方构建入口，真实编译受官方引擎缺失阻塞，详见 1.15 的外部专项表。
+运行时会校验标记：缺失只给出桥提示、不改变三态结论；契约版本不受支持或 `engine` 与 `engine.kind` 不一致会让探针动作失败并阻断场景。桥包只统一标记与基础字段，业务字段和断言仍由 `game.probe_checks` 负责。完整契约见 `bridges/contract/eyeguard-probe.contract.json`，接入说明见各引擎目录的 README；契约验收用 `npm run acceptance:p3k`（HTTP mock 端口 5217，不依赖真实引擎）。真实工程专项：Godot 用 `npm run acceptance:godot-real`（官方 4.7.2 与同版导出模板），Cocos 用 `npm run acceptance:cocos-real`（官方 Creator 3.8.8），Unity 用 `npm run acceptance:unity-real`（官方 2022.3.62f3c1），Unreal 用 `npm run acceptance:unreal-real`（UE 5.6）。Godot、Cocos、Unity 均已完成真实浏览器探针与截图门禁；Unity 2026-11-29 用官方编辑器完成 Windows 与 WebGL Release 构建、原生端点与页面探针验证（专项 8/8、99/99，原生端点无截图为 `needs_review`、WebGL 为 `pass`）；Unreal 当前只完成工程与官方构建入口，真实编译受官方引擎缺失阻塞，详见 1.15 的外部专项表。
 
 ### 1.22 查看跨运行适配器差异（P3-L）
 
@@ -2040,7 +2040,7 @@ security:
 | --- | --- | --- |
 | `secrets` | 私钥、访问令牌、模型服务商令牌、数据库连接串密码、敏感赋值 | 模式匹配，不保证识别所有编码、拆分或动态生成的秘密 |
 | `sast` | 动态执行、命令/SQL 拼接、危险 HTML、反序列化、TLS/debug/CORS/MD5 等基线 | 不是完整数据流分析或污点跟踪 |
-| `dependencies` | 多生态依赖清单与内置已知漏洞基线 | 内置基线不是实时完整漏洞库；release 另跑 OSV/Trivy 外置扫描；Python 范围版本、URL、可编辑安装、未固定版本和 dynamic dependencies 会进入清单错误并失败闭合 |
+| `dependencies` | 多生态依赖清单与内置已知漏洞基线；可切换 `security.dependency_database.mode: osv` 让内置扫描器直接查询 OSV 实时漏洞库 | 默认 `builtin` 离线匹配内置基线，不是实时完整漏洞库；release 仍另跑 OSV/Trivy 外置扫描；Python 范围版本、URL、可编辑安装、未固定版本和 dynamic dependencies 会进入清单错误并失败闭合 |
 | `sbom` | CycloneDX 1.5、purl、生态/来源/直依赖属性与许可证 | npm 有直接依赖但缺锁文件、Python 清单不完整或无法固定版本时失败闭合，不生成虚假完整清单 |
 | `licenses` | allowed / denied / review / unknown 策略 | 未知许可证是否阻断由 `fail_on_unknown` 明确控制 |
 | `container` | privileged、root、latest、管道 shell、过宽权限等 | 只检查可读取的 Dockerfile/Containerfile |
@@ -2049,7 +2049,20 @@ security:
 | `dast` | 安全头、CORS、Cookie、TRACE、匿名受保护路径、双身份 IDOR、SQL/XSS/命令/路径 canary、SSRF 回调、上传 | 有授权边界的有限测试，不是完整渗透测试 |
 | `fuzz` | 有界请求预算、超时、限速、500 与堆栈泄露检测 | 只覆盖配置的 seed 与 canary，不保证发现业务逻辑漏洞 |
 
-动态测试必须同时满足：http/https、URL 无内嵌账号密码、`authorization.enabled: true`、填写 `reference`、主机在 `allowed_hosts` 中；非本机地址还要 `allow_production: true`。请求受全局数量、速率、超时、同源、拒绝重定向和 128 KiB 响应上限约束。DAST 客户端仍运行在宿主 Node 进程中，不是容器 worker；容器沙箱用于启动命令和外部扫描器，不能把 DAST 客户端描述成容器内执行。
+依赖漏洞数据源（`security.dependency_database`）：
+
+```yaml
+security:
+  dependency_database:
+    mode: osv                 # builtin（默认，离线）| osv（实时）
+    endpoint: https://api.osv.dev
+    timeout_ms: 15000         # 1000~60000
+    max_queries: 200          # 1~1000
+```
+
+`osv` 模式在内置基线之上追加实时结果：依赖按每批 50 个发 `POST /v1/querybatch`，命中的漏洞 ID 再逐个 `GET /v1/vulns/{id}` 取摘要、CVE 别名、严重度与修复版本；与内置基线同包同 CVE 的条目不重复计数（保留内置条目），版本无法解析的依赖保留内置基线结果。严重度取 `database_specific.severity`（缺失按 `medium`），修复版本取受影响区间中大于当前版本的最近 `fixed`。`endpoint` 允许 `https` 任意主机；`http` 只允许 `127.0.0.1` / `localhost` / `::1`，且不允许内嵌账号密码。全部查询失败时该扫描器记为 `error` 并保留内置基线（`fail_closed` 下阻断），部分失败在扫描器 `error` 中列出原因；扫描器 `toolVersion` 标记为 `osv-live (<endpoint>)`。验收只用本地 mock OSV 服务，未在 CI 请求公网 OSV。
+
+动态测试必须同时满足：http/https、URL 无内嵌账号密码、`authorization.enabled: true`、填写 `reference`、主机在 `allowed_hosts` 中；非本机地址还要 `allow_production: true`。请求受全局数量、速率、超时、同源、拒绝重定向和 128 KiB 响应上限约束。DAST 客户端仍运行在宿主 Node 进程中，不是容器 worker；容器沙箱用于启动命令和外部扫描器，不能把 DAST 客户端描述成容器内执行。把 DAST 挪进容器当前不做：容器内访问被测目标的 loopback 依赖 `--network host`（Linux runner 可用、Windows Docker Desktop 不可移植），身份头与授权配置需要受限传入通道而现有沙箱命令通道不支持 stdin，本机也没有可实测的 Windows 容器运行时；在缺少真实运行证据时不发布容器 DAST 路径。
 
 外置报告先校验完成语义，再解析发现：SARIF 必须含非空 `runs`、每项 `results` 与 `invocations`，所有 `executionSuccessful` 为 true 且无 error 通知；Semgrep 必须含 `results` 和空 `errors`；Trivy 必须含 `Results`；OSV 必须含 `results`；Gitleaks 必须是发现数组或含 `findings` 数组。退出码 0 才无条件接受；退出码 1 仅在 SARIF/OSV/Gitleaks/Semgrep/text 有非空输出且确有发现时接受，Trivy 的退出码 1、空报告、零发现、其它非零退出码与 signal 均失败闭合。
 
@@ -2104,7 +2117,7 @@ security:
 
 **能力声明：扫描通过不代表项目没有漏洞，也不能保证发现未知漏洞。** SAST、有限 DAST、内置依赖基线和规则式容器/IaC 检查不能替代人工渗透测试、完整供应链审计和业务逻辑审查。
 
-专项验收 `scripts/acceptance-security.mjs` 当前结果 **121/121 个不重复用例、694 条断言通过**，覆盖 release 预设与联合通道覆盖、digest/root/host 拒绝、MCP 可信配置根与宿主执行拒绝、扫描完成元数据与退出码、HMAC 例外、128 位运行 ID 与符号链接目录、Python/Cargo/Pipfile/Poetry 清单失败闭合、依赖声明与锁文件一致性、版本精度与 npm 预发行范围、OSV 严重度校验、指纹/门禁、脱敏与敏感值变更指纹、沙箱参数与输出目录重叠拒绝、库报告 `/output` 边界、clean/vulnerable 夹具、六种外部报告、外置报告文件与符号链接越界、CVSS v2/v3/v4、动态正反例、CLI/MCP 与三类报告。真实 Docker 容器 smoke 已在本机执行并通过：Trivy 4 项、OSV 4 项、Semgrep 1 项、Gitleaks 1 项，合计 15 项预期发现、0 个扫描错误；真实仓库 Git 全历史 Gitleaks 扫描通过且为 0 项发现。`.github/workflows/security.yml` 在 Windows GitHub Actions 的同一 job 内串行执行依赖安装、Playwright、构建、32 套全量验收、真实容器 smoke 与完整 Git 历史的真实仓库密钥扫描；容器 smoke 必须实际命中预期漏洞/密钥，空报告或零发现不能通过，真仓历史扫描要求 Docker/Podman 可用且零发现。`examples/security-demo/vulnerable` 和验收脚本中的密钥都是故意构造的假夹具，不要把它们当生产代码，也不要直接扫描整个仓库后把夹具发现误报成产品漏洞。
+专项验收 `scripts/acceptance-security.mjs` 当前结果 **124/124 个不重复用例、727 条断言通过**，覆盖 release 预设与联合通道覆盖、digest/root/host 拒绝、MCP 可信配置根与宿主执行拒绝、扫描完成元数据与退出码、HMAC 例外、128 位运行 ID 与符号链接目录、Python/Cargo/Pipfile/Poetry 清单失败闭合、依赖声明与锁文件一致性、版本精度与 npm 预发行范围、OSV 严重度校验、内置依赖扫描器的 OSV 实时源（本地 mock 成功映射、与内置基线去重、源不可达时失败可见并保留基线、配置校验与默认离线）、指纹/门禁、脱敏与敏感值变更指纹、沙箱参数与输出目录重叠拒绝、库报告 `/output` 边界、clean/vulnerable 夹具、六种外部报告、外置报告文件与符号链接越界、CVSS v2/v3/v4、动态正反例、CLI/MCP 与三类报告。真实 Docker 容器 smoke 已在本机执行并通过：Trivy 4 项、OSV 4 项、Semgrep 1 项、Gitleaks 1 项，合计 15 项预期发现、0 个扫描错误；真实仓库 Git 全历史 Gitleaks 扫描通过且为 0 项发现。`.github/workflows/security.yml` 在 Windows GitHub Actions 的同一 job 内串行执行依赖安装、Playwright、构建、33 套全量验收、真实容器 smoke 与完整 Git 历史的真实仓库密钥扫描；容器 smoke 必须实际命中预期漏洞/密钥，空报告或零发现不能通过，真仓历史扫描要求 Docker/Podman 可用且零发现。`examples/security-demo/vulnerable` 和验收脚本中的密钥都是故意构造的假夹具，不要把它们当生产代码，也不要直接扫描整个仓库后把夹具发现误报成产品漏洞。
 
 ## 12. 验收记录（2026-11-22 ～ 2026-12-02）
 
@@ -2672,7 +2685,7 @@ game-visual 扩展（149 → 158，新增 9 项；场景数 5→6、时序场景
 
 修正记录：首跑 **34/45**——flicker 场景恰逢整机 CPU 100%（用户应用与 Edge 后台进程并发），有效帧率 8.9fps、23 帧、`anomalies=0`，同轮 color-flicker 场景 59.5fps 正常；确认非代码（同二进制、同场景，负载回落后复跑 **45/45**，flicker 59.5fps）。
 
-回归（2026-12-05）：受影响套件已在本机最终产物（`dist` 重建后）串行复验——calibration **36/36**、game-visual **179/179**、screencast **45/45**，0 失败。全量 31 套串行链改由 GitHub Actions `security` 工作流承担（P5-8 起链上 32 套）：acceptance job 在 windows-latest 随每次 push 串行执行整链，security-smoke job 在 ubuntu-latest 执行容器安全冒烟与 Git 历史密钥扫描；本机不再重复跑全量。
+回归（2026-12-05）：受影响套件已在本机最终产物（`dist` 重建后）串行复验——calibration **36/36**、game-visual **179/179**、screencast **45/45**，0 失败。全量 31 套串行链改由 GitHub Actions `security` 工作流承担（P5-8 起链上 33 套）：acceptance job 在 windows-latest 随每次 push 串行执行整链，security-smoke job 在 ubuntu-latest 执行容器安全冒烟与 Git 历史密钥扫描；本机不再重复跑全量。
 
 ### P5-5（帧间粗筛升级：默认 8 帧/150ms + 4×4 分区局部突变）
 
@@ -2702,16 +2715,22 @@ game-visual 扩展（149 → 158，新增 9 项；场景数 5→6、时序场景
 
 实现：
 
-- 时序异常 → 视频证据：web 场景录屏成功后，按 timeline（全部）、replay（仅单次重放动作）、scripted 异常帧号换算视频时间（`startOffsetMs + (frameIndex-1)/fps*1000`，`timeline.json` 的 runs 新增 `startOffsetMs`），ffmpeg `-ss/-t` 重编码裁出 ±2s 片段（VP9 crf 45），每场景最多 3 段、2s 窗口内相邻异常合并；产物 `scenes/<scene>/evidence/clip-NN.webm` 与 `clips.json`（`eyguard.video-evidence/1`，含源录屏、片段、帧号映射与拼图帧）。
+- 时序异常 → 视频证据：web 场景录屏成功后，按 timeline（全部）、replay（每次运行单独映射）、scripted 异常帧号换算视频时间（`startOffsetMs + (frameIndex-1)/fps*1000`，`timeline.json` 的 runs 新增 `startOffsetMs`），ffmpeg `-ss/-t` 重编码裁出 ±2s 片段（VP9 crf 45），每场景最多 3 段、2s 窗口内相邻异常合并；产物 `scenes/<scene>/evidence/clip-NN.webm` 与 `clips.json`（`eyguard.video-evidence/1`，含源录屏、片段、帧号映射与拼图帧）。重放一致性（runs 2~4）按每次运行的实际起止墙钟时间与运行序号分组，偏移量不超过该次运行时长，不同运行的帧号不混用，片段来源标记为「重放段」。
 - 多帧拼图：异常帧按时间均匀取 ≤6 帧（同段同帧去重），pngjs 合成 320×180 格、3 列、4px 间隔的 `contact-sheet.png`；格号→来源段/帧号/视频时间/异常种类的图注写入提示词。
+- 探索工单 → 视频证据：web 自动探索记录每步开始时间与录屏总时长，bug 以来源步骤的结束时刻为视频锚点，按 ±2s、最多 3 段合并裁剪到 `explore/evidence/clip-NN.webm`，并写 `explore/evidence/clips.json`（`eyguard.explore-evidence/1`，含锚点与 bug 编号）；bug JSON、Markdown/HTML 工单与 MCP `bugs_detail` 回填 `video_time_ms / video_clip`。
 - 视觉侧：第 1 张仍为当前最终截图，第 2 张为拼图；系统提示明确「检查项针对最终界面状态时以第 1 张为准」，双模型交叉投票、unknown 与冲突规则不变；缓存键加入拼图哈希，避免不同拼图复用旧结论。
-- 报告与产物：Markdown/HTML 的「录屏与帧间检查」小节新增视频证据列表（片段路径、来源段/帧号、时间窗、异常对齐）与拼图图注；`result.json` 增加 `videoEvidence`，`artifacts.videoClips / videoContactSheets / videoEvidenceJson` 入索引，MCP `eyeguard_run` 的 recording 载荷新增 `video_evidence`（绝对路径）。
+- 报告与产物：Markdown/HTML 的「录屏与帧间检查」小节新增视频证据列表（片段路径、来源段/帧号、时间窗、异常对齐）与拼图图注；场景 `result.json` 增加 `videoEvidence`，探索结果另带 `videoEvidence`；`artifacts.videoClips` 合并场景与探索片段，`artifacts.videoContactSheets` 仅在场景拼图存在时入索引，`artifacts.videoEvidenceJson` 指向两份索引（存在时），MCP `eyeguard_run` 的 recording 载荷新增 `video_evidence`（绝对路径）。
 - 兼容处理：Playwright 自带精简 ffmpeg 没有 `image2pipe` muxer（实测报 `Requested output format 'image2pipe' is not known`），抽帧改为先落 PNG 文件再读入；片段裁剪不受影响。抽帧失败时保留片段并写 warning，不阻断场景结论。
 
 验收（mock 双 provider，`acceptance-video-evidence` **46/46**）：
 
 - 安静页：无时序异常 → 不生成证据，视觉只发 1 张图，提示词不含拼图说明。
 - 3Hz 闪烁页（CI 加固后的锚点；原 4Hz/2.5s 锚点本机首验为 146 帧 / 58.7fps）：timeline 4 项 anomaly / 230 帧 / 57.4fps；生成 1 段 1.479~5.479s 片段（4000ms，ffprobe 4.0s）与 1 格拼图（时序段 1 第 165 帧 @3.48s），异常 3.479s 落在片段窗口内；mock `/last` 断言收到 2 张图，提示词含「图像证据：共 2 张」「第 1 张为当前最终截图」「异常时刻多帧拼图」与「第 1 格=时序段 1 第 165 帧」；Markdown/HTML 含片段路径与帧号映射，产物索引齐全。
+
+重放与探索证据补充验收（2026-12-05）：
+
+- `acceptance-replay-evidence` **16/16**：2 次重放场景，8 条异常全部标记为第 2 次运行；生成 1 段重放片段（约 37.9KB、1424~1590ms，从 0ms 起，两次复跑）与 1 张 6 帧拼图，全部帧号来自重放段；clips.json 契约、Markdown/HTML 的「重放段」与片段路径、MCP 载荷断言齐全。
+- p2d **140/140**（新增 11 条断言）：bug 锚点 1542ms，生成 1 段探索片段（53,248 字节、0~3542ms），bug 与 clips.json 双向回填一致，产物索引与报告链接齐全。
 
 真实免费档联调（2026-12-05，智谱开放平台，`ZHIPU_API_KEY`）：
 
@@ -2720,12 +2739,13 @@ game-visual 扩展（149 → 158，新增 9 项；场景数 5→6、时序场景
 
 边界：
 
-- VLM 不参与时序判定，闪烁/抖动结论仍由确定性检测器给出；拼图只作过程证据，最终界面判断以第 1 张截图为准。
+- VLM 时序判定是明确的非目标：闪烁/抖动/漂移结论只由确定性检测器给出，视觉模型不参与判定；拼图只作过程证据，最终界面判断以第 1 张截图为准。
 - 片段有损裁剪，不作为像素差异证据；单场景最多 3 段，超出窗口的异常只保留在 timeline 结果中。
-- replay 证据只覆盖单次重放动作（多次重放的帧号到视频时间映射不可靠，暂不裁剪）；explorer 自动探索的 bug 工单没有 timeline/replay/scripted 异常，本轮未接入片段。
+- replay 证据按每次运行的实际墙钟时间映射，只覆盖对应那一次运行的帧，不跨运行拼接；运行失败或没有采到帧的轮次不生成片段。
+- explorer 片段只覆盖 web 自动探索；桌面探索当前不生成 bug 工单，因此没有可裁剪的锚点。锚点取来源步骤结束时刻，不承诺定位到确切故障帧。
 - 单次视觉调用最多 2 张图（截图 + ≤6 帧拼图），不做整段视频的连续理解。
 
-回归（2026-12-05，本机最终产物串行）：p1 **21/21**、p2d **128/128**、p2i **50/50**、screencast **45/45**、adapters **129/129**、p3j **56/56**，新套件 **46/46**，0 失败。
+回归（2026-12-05，本机最终产物串行）：p1 **21/21**、p2d **128/128**、p2i **50/50**、screencast **45/45**、adapters **129/129**、p3j **56/56**，新套件 **46/46**，0 失败。追加回归（同日后续改动后）：p2d **140/140**、replay-evidence **16/16**、security **124/124（727 条断言）**，0 失败。
 
 ### CI 修复（2026-12-02，security 工作流首跑）
 
@@ -2942,7 +2962,7 @@ GitHub Actions `security` 工作流首跑两个 job 均失败，修复内容：
 | 外部项 | 结果 | 实测证据与边界 |
 | --- | --- | --- |
 | GLM 免费档真实 API | 部分通过 | `glm-4.6v-flash` 在一小时后的最终复测仍为 HTTP 429 / code 1305；当前官方列表没有 `GLM-4.3`，未发起伪造调用。已改用并实测两路免费视觉模型：`glm-4.1v-thinking-flash` 与 `nvidia/nemotron-3.5-super-vl:free`，双 provider 在 EyeGuard 完整视觉门禁中一致通过，专项 **5/5 个不重复用例、19/19 条断言通过**。API Key 只从环境读取，未输出、写入或提交。 |
-| 真实引擎工程编译联调 | 部分通过（Godot 4.7.2 与 Cocos Creator 3.8.8 已闭环） | Godot 官方 4.7.2 完成真实 Windows/Web 导出、原生端点与页面探针联调，专项 **6/6、60/60**；Cocos Creator 3.8.8 完成真实 Web Release 编译、真实资源包与页面探针/截图门禁，专项 **3/3、58/58**。Unity 官方 2022.3.62f3c1 的原生、WebGL、编辑器 C# 条件编译已通过（**4/5、32/32**），但无有效许可证，玩家构建与探针运行阻塞。Unreal 已建立 UE 5.6 工程/插件与官方 BuildCookRun 入口，但本机无官方引擎、UnrealBuildTool 或授权缓存，真实编译阻塞。 |
+| 真实引擎工程编译联调 | 通过（Godot 4.7.2、Cocos Creator 3.8.8 与 Unity 2022.3.62f3c1 均已闭环） | Godot 官方 4.7.2 完成真实 Windows/Web 导出、原生端点与页面探针联调，专项 **6/6、60/60**；Cocos Creator 3.8.8 完成真实 Web Release 编译、真实资源包与页面探针/截图门禁，专项 **3/3、58/58**；Unity 2026-11-29 用官方 2022.3.62f3c1 完成 Windows 与 WebGL Release 构建、原生端点与页面探针验证，专项 **8/8、99/99**（原生端点无截图为 `needs_review`、WebGL 截图门禁为 `pass`）。Godot 与 Cocos 已于 2026-12-05 在当前代码上复跑，结果不变。Unreal 已建立 UE 5.6 工程/插件与官方 BuildCookRun 入口，但本机无官方引擎、UnrealBuildTool 或授权缓存，真实编译阻塞。 |
 | 隔离环境性能压测 | 通过（WSL2 真实隔离） | 使用独立一次性 WSL2 发行版、官方 Alpine 3.24.4 minirootfs（SHA-256 `cdaa38cb8de3537967ee5b6c9b6cd00cc962da2b018e6eea48696bb274923012`）与官方 Node 24.22.3 musl（SHA-256 `601b3e1930a593f3d44af2d0dca978dad4bd8b4594c4f8268b67a33553b04c30`），内核为 `5.10.16.3-microsoft-standard-WSL2`，项目从客体 ext4 的 `/opt/eyeguard` 执行，未从 Windows 挂载盘运行。客体内安装 7 个生产依赖后执行真实 EyeGuard CLI soak：**425/425 轮 pass**，0 需复核、0 阻断、0 异常、0 问题、0 结论切换；单轮平均 1157.2ms、p95 1225ms、最大 1765ms，编排 RSS 113.1～134.6MB、首末增长 0.4MB。专项实测 **6/6 个不重复用例、73/73 条断言通过**；证据：`.tmp/isolated-wsl-acceptance-g1oZD6/verification.json`。本机 inbox WSL 仍暴露宿主盘符挂载点，但被测代码与证据均位于 ext4；该结果证明本次 VM 内运行边界，不等于生产容量认证。 |
 | 真实目标小时级长时浸泡 | 通过，内存抖动已降低 | 目标为 EyeGuard 自身真实 `dist/cli/index.js` 的 `--version` 与 `--help`，非 mock。`durationMs=3600004`，574/574 轮 pass，0 需复核、0 阻断、0 执行异常、0 问题、0 结论切换；单轮平均 1250.6ms、p95 1348ms、最大 2170ms。原编排 RSS 从 108.6MB 增至 232.2MB；定位为历史运行全量扫描与分配压力后，120 轮强制 GC 对比的结束 RSS 从 117.7MB 降至 97.0MB、heapTotal 从 74.3MB 降至 50.3MB，heapUsed 仅从 38.9MB 变为 40.8MB，未发现持续存活堆增长。小时报告：`.tmp/.eyeguard/soak/soak-eyeguard-cli-soak-real-20261128-081120-2579/soak.json`；对比：`.tmp/soak-memory-before.json`、`.tmp/soak-memory-after.json`。这不等于无限时长无泄漏证明。 |
 | 串口 / CAN / HIL 硬件长稳 | 阻塞 | 仅发现逻辑串口 `COM1`（`ACPI\PNP0501\0`，状态 OK），没有所连真实设备、协议、波特率、帧格式或授权测试流程；精确枚举无 CAN / Kvaser / PEAK / Vector / USBCAN / HIL 设备。项目 `embedded.transport` 当前只支持 TCP，真实硬件需经网关提供 TCP 行协议，HIL 还需 `POST /power` 与 `POST /firmware`。未向 COM1 发送字节，未用设备模拟器冒充硬件通过。 |
@@ -2990,7 +3010,7 @@ GLM 输出预算需按模型调整：`glm-4.5-flash` 的推理会消耗输出 to
 - **探针快照是离散采样**：两次采样之间的瞬时异常（一帧穿墙、短暂出界或坠落）不会记录，需要缩小轮询间隔或在游戏内埋点。
 - **探针检查在 `node:vm` 里对快照求值**：只能访问快照对象本身，1 秒超时；不能调用页面函数或读取引擎内部状态。
 - **HTTP 探针端点不做鉴权**：默认按受信任的本机端点处理，不要把未鉴权的内网端点暴露到公网。
-- **原生引擎桥的编译实证分引擎记录**：Godot 4.7.2 已通过 `examples/godot-real` 的真实 Windows/Web 导出、原生端点与页面探针联调；Cocos Creator 3.8.8 已通过 `examples/cocos-real` 的真实 Web Release、资源包与页面探针门禁。Unity 官方原生/WebGL/编辑器 C# 条件编译已通过，但玩家构建受许可证阻塞；Unreal 工程与官方构建入口已建立，但真实编译受官方引擎缺失阻塞。C# 编译、工程结构检查与 mock 通路均不等于对应玩家运行通过。
+- **原生引擎桥的编译实证分引擎记录**：Godot 4.7.2 已通过 `examples/godot-real` 的真实 Windows/Web 导出、原生端点与页面探针联调；Cocos Creator 3.8.8 已通过 `examples/cocos-real` 的真实 Web Release、资源包与页面探针门禁；Unity 2022.3.62f3c1 已于 2026-11-29 通过真实 Windows 与 WebGL Release 构建、原生端点与页面探针验证（专项 8/8、99/99）。Unreal 工程与官方构建入口已建立，但真实编译受官方引擎缺失阻塞。工程结构检查与 mock 通路均不等于对应玩家运行通过。
 - **桥包通道与 CLI 端点不同层**：随仓库的桥包中，Unreal 只提供 HTTP 端点，Cocos 只提供页面注入，Unity / Godot 两者都有；CLI 的 `engine.probe_endpoint` 只校验 URL 与 Unreal 必填，任何页面型快照都可由自建代理暴露为 HTTP JSON（P3-K 用统一端点夹具走通 7 种 kind），但这不代表仓库提供了该引擎的原生端点。原生 HTTP 服务与 JSON 序列化需自行实现，端点无鉴权、无 TLS，只适合本机或受信网络。
 - **桥标记是兼容性护栏，不是真实性证明**：缺失标记只提示而不改变结论，契约版本或引擎类型不匹配才阻断；但任何服务都能伪造带正确标记的快照，仍需信任被测游戏本身。
 - **浏览器桥依赖页面对象**：Three / Phaser / Pixi 桥在页面上下文读取 `scene` / `app` / `player` 等注入对象；严格 CSP、iframe 隔离、跨域画布或压缩混淆导致对象不可见时会采集失败，应改用 `engine.kind: custom` 的 HTTP 端点或自定义桥。
@@ -3133,8 +3153,9 @@ scripts/
   acceptance-p3k.mjs   七引擎探针桥、配置校验、端点/页面通路与标记策略验收
   acceptance-p3l.mjs   API/CLI/协议帧跨运行差异、脱敏、截断、证据与门禁隔离验收
   acceptance-p3m.mjs   长时浸泡编排、生命周期、停止/中断、汇总、报告路径与进程回收验收
-  acceptance-security.mjs  安全配置、模型、沙箱、静态/供应链/动态、CLI/MCP 与报告专项验收
+  acceptance-security.mjs  安全配置、模型、沙箱、静态/供应链/动态、OSV 实时源、CLI/MCP 与报告专项验收
   acceptance-video-evidence.mjs  时序异常片段、多帧拼图与视觉证据映射验收
+  acceptance-replay-evidence.mjs  多次重放每轮视频片段、拼图与报告映射验收
   acceptance-security-containers.mjs  Docker/Podman 真实容器内 OSV/Trivy/Semgrep/Gitleaks smoke
   acceptance-free-vision-real.mjs  免费视觉模型实时清单、429 复测与双 provider 门禁
   acceptance-godot-real.mjs       官方 Godot 真实工程导出与探针联调

@@ -6,6 +6,7 @@ import type {
   Config,
   ExplorerBudgetConfig,
   ExploreBug,
+  ExploreEvidenceResult,
   ExplorerAction,
   ExploreBudgetUsage,
   ExplorerFinding,
@@ -289,6 +290,7 @@ export async function runExplorer(
               thought: '页面没有可见可交互元素，无法继续探索',
               ok: true,
               durationMs: 0,
+              startedAtMs: stepStart - startedMs,
               url: beforeSnapshot.url,
               screenshot: beforeRel,
               beforeScreenshot: beforeRel,
@@ -499,6 +501,7 @@ export async function runExplorer(
             expectation: plan.expectation,
             ok: !actionError,
             durationMs: Date.now() - stepStart,
+            startedAtMs: stepStart - startedMs,
             url: afterSnapshot.url,
             screenshot: afterRel,
             beforeScreenshot: beforeRel,
@@ -546,6 +549,7 @@ export async function runExplorer(
   usage.tokens = plannerTokens;
 
   let recording: RecordingResult | undefined;
+  let recordingDurationMs = 0;
   if (explorer.recordVideo) {
     const video = options.video;
     if (!page || !video?.enabled) {
@@ -556,10 +560,11 @@ export async function runExplorer(
       };
     } else {
       try {
+        recordingDurationMs = Date.now() - startedMs;
         recording = await finalizePageVideo({
           page,
           targetAbs: path.join(exploreDir, 'video.webm'),
-          durationMs: Date.now() - startedMs,
+          durationMs: recordingDurationMs,
           ffmpegPath: video.ffmpegPath,
           keyframeCount: config.record.keyframes,
           keyframeDirAbs: path.join(exploreDir, 'keyframes'),
@@ -624,17 +629,29 @@ export async function runExplorer(
 
   const findings = internalFindings.map((item) => item.finding);
   let bugs: ExploreBug[] = [];
+  let exploreEvidence: ExploreEvidenceResult | undefined;
   if (internalFindings.length > 0) {
     try {
-      bugs = await buildBugs({
+      const bugOutput = await buildBugs({
         config,
         context,
         runDir,
         runId: options.runId,
         steps,
         findings: internalFindings,
+        ...(recording?.status === 'recorded' && recording.video && options.video?.ffmpegPath
+          ? {
+            video: {
+              ffmpegPath: options.video.ffmpegPath,
+              videoAbs: path.join(runDir, recording.video),
+              durationMs: recordingDurationMs,
+            },
+          }
+          : {}),
         onProgress: options.onProgress,
       });
+      bugs = bugOutput.bugs;
+      exploreEvidence = bugOutput.videoEvidence;
     } catch (error) {
       options.onProgress?.(`bug 复现验证失败：${truncate((error as Error).message, 200)}`);
     }
@@ -688,6 +705,7 @@ export async function runExplorer(
     plannerCostUsd,
     chaos,
     recording,
+    videoEvidence: exploreEvidence,
     coverage,
     verdict,
     reasons,

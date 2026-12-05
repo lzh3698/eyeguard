@@ -779,6 +779,9 @@ function renderExplore(result: RunResult): string {
             : bug.historyStatus === 'new' ? '新增' : '未记录'}</span>
           <span>指纹：<span class="mono">${escapeHtml(bug.fingerprint)}</span></span>
           <span>证据：<a href="${escapeHtml(bug.artifact)}">${escapeHtml(bug.artifact)}</a></span>
+          ${bug.videoClip
+            ? `<span>视频片段：<a href="${escapeHtml(bug.videoClip)}">${escapeHtml(bug.videoClip)}</a>${bug.videoTimeMs !== undefined ? `（@${(bug.videoTimeMs / 1000).toFixed(2)}s）` : ''}</span>`
+            : ''}
         </div>
         ${bug.minimizedSteps && bug.minimizedSteps.length > 0
           ? `<details class="actions-wrap"><summary>最小复现步骤（${bug.minimizedSteps.length} 步）</summary><ol class="actions">${bug.minimizedSteps.map((step) => `<li>${escapeHtml(step)}</li>`).join('')}</ol></details>`

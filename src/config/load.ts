@@ -1029,6 +1029,39 @@ function parseExternalScanner(value: unknown, label: string): ExternalSecuritySc
   };
 }
 
+function parseSecurityDependencyDatabase(value: unknown): SecurityConfig['dependencyDatabase'] {
+  const obj = isObject(value) ? value : {};
+  const mode = optionalString(obj.mode, 'security.dependency_database.mode') ?? 'builtin';
+  if (mode !== 'builtin' && mode !== 'osv') {
+    throw new ConfigError('security.dependency_database.mode 只支持 builtin / osv');
+  }
+  const endpointRaw = optionalString(obj.endpoint, 'security.dependency_database.endpoint')
+    ?? 'https://api.osv.dev';
+  let endpoint: URL;
+  try {
+    endpoint = new URL(endpointRaw);
+  } catch {
+    throw new ConfigError('security.dependency_database.endpoint 不是合法 URL');
+  }
+  if (!['http:', 'https:'].includes(endpoint.protocol) || endpoint.username || endpoint.password) {
+    throw new ConfigError('security.dependency_database.endpoint 只允许无内嵌凭据的 http/https URL');
+  }
+  if (endpoint.protocol === 'http:'
+    && !['127.0.0.1', 'localhost', '::1', '[::1]'].includes(endpoint.hostname)) {
+    throw new ConfigError('security.dependency_database.endpoint 的 http 协议只允许本机地址');
+  }
+  return {
+    mode,
+    endpoint: endpointRaw.replace(/\/+$/, ''),
+    timeoutMs: obj.timeout_ms === undefined
+      ? 15000
+      : asInt(obj.timeout_ms, 'security.dependency_database.timeout_ms', 1000, 60000),
+    maxQueries: obj.max_queries === undefined
+      ? 200
+      : asInt(obj.max_queries, 'security.dependency_database.max_queries', 1, 1000),
+  };
+}
+
 function parseSecurity(value: unknown, profile: GateProfile): SecurityConfig {
   const obj = value === undefined || value === null ? {} : asObject(value, 'security');
   const enabled = obj.enabled === undefined ? profile === 'release' : asBool(obj.enabled, 'security.enabled');
@@ -1171,6 +1204,7 @@ function parseSecurity(value: unknown, profile: GateProfile): SecurityConfig {
     requiredScanners,
     exceptionsPath: optionalString(obj.exceptions_path, 'security.exceptions_path') ?? '.eyeguard/security-exceptions.json',
     sandbox,
+    dependencyDatabase: parseSecurityDependencyDatabase(obj.dependency_database),
     authorization,
     redactEvidence: profile === 'release' ? true : redactEvidence,
     licensePolicy: profile === 'release' ? { ...licensePolicy, failOnUnknown: true } : licensePolicy,
