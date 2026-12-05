@@ -2735,7 +2735,7 @@ temporal:
     jitter_std: 4             # 非周期亮度抖动的标准差下限
     motion_filter: true       # 过滤全局同向变化与运动传播候选（false 回退原行为）
     adaptive_threshold: false # 噪声自适应门限：按运行内噪声底抬高有效幅度/抖动门限（k=3，只看升不看降）
-    sub_block: false          # 亚块灵敏度：追加 2× 子网格块内 min/max，抓块均值稳定的局部闪烁（仅 raf/step）
+    sub_block: false          # 亚块灵敏度：追加 2× 子网格块内 min/max，抓块均值稳定的局部闪烁（raf/step 页面采样 / screencast 解码同口径）
     sub_block_min_amplitude: 8 # 子块极值时序峰峰值下限（0~255，独立于块门限）
     drift_min_delta: 10       # 1 秒窗内累计亮度变化下限（≥此值判缓慢漂移，声明检出线 12/秒）
     drift_min_r2: 0.6         # 漂移线性拟合 R² 下限（单调性门槛）

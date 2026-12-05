@@ -12,6 +12,7 @@ export interface ScreencastCaptureInput {
   region: { x: number; y: number; w: number; h: number };
   channels?: 'luma' | 'luma_chroma';
   maxWidth?: number;
+  subBlocks?: number;
 }
 
 export interface ScreencastCaptureOutput {
@@ -125,6 +126,7 @@ export async function captureScreencast(input: ScreencastCaptureInput): Promise<
     rows: input.rows,
     region: input.region,
     channels: input.channels,
+    subBlocks: input.subBlocks,
   };
   const workerCount = Math.min(2, Math.max(1, (os.availableParallelism?.() ?? os.cpus().length) - 1));
   let pool: FrameDecodePool | null = null;

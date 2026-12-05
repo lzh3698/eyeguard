@@ -352,6 +352,7 @@ async function runScene(
               region: timelineCfg.region,
               channels: timelineCfg.channels,
               maxWidth: timelineCfg.maxWidth,
+              subBlocks: timelineCfg.subBlock ? 2 : 1,
             })
           : await captureTimeline({
               page,
@@ -396,7 +397,7 @@ async function runScene(
               jitterStd: timelineCfg.jitterStd,
               motionFilter: timelineCfg.motionFilter,
               adaptiveThreshold: timelineCfg.adaptiveThreshold,
-              subBlock: mode !== 'screencast' && timelineCfg.subBlock,
+              subBlock: timelineCfg.subBlock,
               subBlockMinAmplitude: timelineCfg.subBlockMinAmplitude,
               driftMinDelta: timelineCfg.driftMinDelta,
               driftMinRsquared: timelineCfg.driftMinRsquared,

@@ -3,11 +3,28 @@
   const banner = document.getElementById('status-banner');
   if (!banner) return;
   const bug = params.get('bug');
-  if (bug !== 'flicker' && bug !== 'chroma') return;
+  if (bug !== 'flicker' && bug !== 'chroma' && bug !== 'subflicker') return;
 
-  const fallbackHz = bug === 'chroma' ? 6 : 12;
+  const fallbackHz = bug === 'chroma' ? 6 : bug === 'subflicker' ? 3 : 12;
   const hzParam = Number(params.get('hz') ?? fallbackHz);
   const hz = Number.isFinite(hzParam) && hzParam > 0 && hzParam <= 30 ? hzParam : fallbackHz;
+
+  if (bug === 'subflicker') {
+    // 亚块锚点：12×12 小块落在 10×6 网格的块 (1,3) 左上子格内。
+    // 255 峰峰下块均值摆动约 2.9（低于块门限 4，留出抗锯齿膨胀余量），
+    // 子块极值约 11.5（高于亚块门限 8）；频率取 3Hz，保证 CI 低帧率 screencast（≥16fps）仍有 ≥5 样本/周期
+    const patch = document.createElement('div');
+    patch.id = 'subflicker-patch';
+    patch.style.cssText = 'position:fixed;left:152px;top:382px;width:12px;height:12px;z-index:10;pointer-events:none;';
+    document.body.appendChild(patch);
+    function tick(t) {
+      const level = Math.round(128 + 127 * Math.sin((2 * Math.PI * hz * t) / 1000));
+      patch.style.background = `rgb(${level}, ${level}, ${level})`;
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+    return;
+  }
 
   if (bug === 'flicker') {
     // 高对比度正弦，保证在 960 宽截图、块均值与低帧率（CI 实测 17~29fps 且出帧带长停顿，

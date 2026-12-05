@@ -165,6 +165,44 @@ async function listRunDirs() {
   return entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
 }
 
+// 亚块专项复用同一演示站：sub_block 关闭时主链三场景验证块均值通道，这里单独开 sub_block
+// 验证 screencast 解码路径的子块极值通路（小块 12×12、3Hz，块均值约 2.9、子块极值约 11.5）
+function subBlockConfigYaml(project) {
+  const base = baseConfigYaml(project);
+  const cut = base.indexOf('scenes:');
+  const header = base.slice(0, cut).replace('    jitter_std: 4\n', '    jitter_std: 4\n    sub_block: true\n');
+  return `${header}scenes:
+  - name: normal
+    actions:
+      - goto: /
+      - wait_ms: 500
+      - timeline: { duration_ms: 2000 }
+      - screenshot: final
+    checks:
+      - type: deterministic
+        expr: "document.title.includes('网页')"
+        description: "通用网页已渲染"
+      - type: deterministic
+        text: "无控制台 error"
+      - type: deterministic
+        text: "无资源 404"
+  - name: subflicker-3hz
+    actions:
+      - goto: /?bug=subflicker&hz=3
+      - wait_ms: 500
+      - timeline: { duration_ms: 2500 }
+      - screenshot: final
+    checks:
+      - type: deterministic
+        expr: "document.title.includes('网页')"
+        description: "通用网页已渲染"
+      - type: deterministic
+        text: "无控制台 error"
+      - type: deterministic
+        text: "无资源 404"
+`;
+}
+
 async function loadRun(name) {
   const runDir = path.join(tempDir, '.eyeguard', 'runs', name);
   const result = JSON.parse(await readFile(path.join(runDir, 'result.json'), 'utf8'));
@@ -300,6 +338,48 @@ async function scenarioFullRun() {
   record('HTML 时序小节', html.includes('视觉时序') && html.includes('timeline.json'), '');
 }
 
+async function scenarioSubBlock() {
+  const label = 'screencast-sub-block';
+  const run = await runProject(label, 'acceptance-screencast-sub-block', subBlockConfigYaml('acceptance-screencast-sub-block'));
+  if (!run) return;
+  const { result, runDir, proc } = run;
+
+  record('亚块运行退出码', proc.status === 1, `实际 ${proc.status}；${tail(proc.stderr, 200)}`);
+  record('亚块场景数 2', (result.scenes ?? []).length === 2, String((result.scenes ?? []).length));
+
+  const normal = sceneByName(result, 'normal');
+  record('亚块 normal 通过零误报', normal?.verdict === 'pass'
+    && (normal?.visualTimeline?.anomalies ?? []).length === 0, String(normal?.verdict));
+
+  const sub = sceneByName(result, 'subflicker-3hz');
+  const anomalies = sub?.visualTimeline?.anomalies ?? [];
+  const subFlickers = anomalies.filter((item) => item.kind === 'flicker'
+    && String(item.description ?? '').includes('子块极值'));
+  const meanFlickers = anomalies.filter((item) => item.kind === 'flicker'
+    && !String(item.description ?? '').includes('子块极值'));
+  record('screencast 子块极值检出', subFlickers.length >= 1
+    && subFlickers.some((item) => item.region?.col === 1 && item.region?.row === 3),
+  JSON.stringify(subFlickers.map((item) => ({ region: item.region, frequencyHz: item.frequencyHz, amplitude: item.amplitude }))));
+  record('screencast 子块频率约 3Hz', subFlickers.length > 0
+    && subFlickers.every((item) => (item.frequencyHz ?? 0) >= 2 && (item.frequencyHz ?? 0) <= 4),
+  JSON.stringify(subFlickers.map((item) => item.frequencyHz)));
+  record('screencast 子块幅度超过亚块门限', subFlickers.length > 0
+    && subFlickers.every((item) => (item.amplitude ?? 0) >= 8),
+  JSON.stringify(subFlickers.map((item) => item.amplitude)));
+  record('screencast 块均值通道保持静默', meanFlickers.length === 0,
+    JSON.stringify(meanFlickers.map((item) => item.description)));
+  record('screencast 子块场景需复核', sub?.verdict === 'needs_review', String(sub?.verdict));
+  record('screencast 子块有效帧率', (sub?.visualTimeline?.fps ?? 0) >= 16, String(sub?.visualTimeline?.fps));
+  record('screencast 子块采样帧数', (sub?.visualTimeline?.frames ?? 0) >= 35, String(sub?.visualTimeline?.frames));
+
+  const artifact = JSON.parse(
+    await readFile(path.join(runDir, sub?.visualTimeline?.artifact ?? 'missing'), 'utf8'),
+  );
+  record('screencast 亚块产物门限', artifact.thresholds?.sub_block === true
+    && artifact.thresholds?.sub_block_min_amplitude === 8,
+  JSON.stringify({ sub_block: artifact.thresholds?.sub_block, sub_block_min_amplitude: artifact.thresholds?.sub_block_min_amplitude }));
+}
+
 async function scenarioConfigErrors() {
   const base = baseConfigYaml('acceptance-screencast-invalid');
   const cases = [
@@ -346,6 +426,8 @@ async function main() {
   }
 
   await scenarioFullRun();
+  await sleep(500);
+  await scenarioSubBlock();
   await scenarioConfigErrors();
   await sleep(500);
   await scenarioCleanup();
