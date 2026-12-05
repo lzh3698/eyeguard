@@ -284,10 +284,17 @@ export interface CaptureConfig {
   timeoutMs: number;
 }
 
+export interface DesktopRecordConfig {
+  intervalMs: number;
+  maxFrames: number;
+  maxDurationMs: number;
+}
+
 export interface RecordConfig {
   video: boolean;
   keyframes: number;
   ffmpegPath?: string;
+  desktop: DesktopRecordConfig;
 }
 
 export interface VideoRuntime {

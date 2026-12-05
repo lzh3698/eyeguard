@@ -5,8 +5,9 @@ export const DESKTOP_RECORDER_SCRIPT = String.raw`param(
   [Parameter(Mandatory=$true)][string]$ReadyFile,
   [string]$WindowTitle = '',
   [string]$ProcessName = '',
-  [int]$IntervalMs = 250,
-  [int]$MaxFrames = 600,
+  [int]$IntervalMs = 66,
+  [int]$MaxFrames = 1800,
+  [int]$MaxDurationMs = 120000,
   [int]$TimeoutMs = 8000
 )
 $ErrorActionPreference = 'Stop'
@@ -24,6 +25,8 @@ public class EyeGuardRecWin32 {
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hWnd, IntPtr hdcBlt, uint nFlags);
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+  [DllImport("winmm.dll")] public static extern uint timeBeginPeriod(uint uPeriod);
+  [DllImport("winmm.dll")] public static extern uint timeEndPeriod(uint uPeriod);
   public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
 }
 '@
@@ -113,6 +116,7 @@ function Test-BlankBitmap($bmp) {
 }
 
 try {
+  [EyeGuardRecWin32]::timeBeginPeriod(1) | Out-Null
   New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
   $win = Find-Window
   if ($win -eq $null) {
@@ -141,11 +145,18 @@ try {
   $frames = 0
   $windowFrames = 0
   $truncated = $false
+  $truncatedBy = ''
   $captureError = ''
-  $startedAt = (Get-Date).ToString('o')
+  $loopStarted = Get-Date
+  $startedAt = $loopStarted.ToString('o')
   while ($true) {
     if (Test-Path $StopFile) { break }
-    if ($frames -ge $MaxFrames) { $truncated = $true; break }
+    if ($MaxFrames -gt 0 -and $frames -ge $MaxFrames) { $truncated = $true; $truncatedBy = 'max_frames'; break }
+    if ($MaxDurationMs -gt 0 -and ((Get-Date) - $loopStarted).TotalMilliseconds -ge $MaxDurationMs) {
+      $truncated = $true
+      $truncatedBy = 'max_duration'
+      break
+    }
     $frameStart = Get-Date
     try {
       $bmp = New-Object System.Drawing.Bitmap -ArgumentList $width, $height
@@ -185,6 +196,7 @@ try {
     if ($wait -gt 0) { Start-Sleep -Milliseconds $wait }
   }
 
+  $finished = Get-Date
   $owned = @{
     ok = ($captureError -eq '')
     frames = $frames
@@ -192,9 +204,11 @@ try {
     width = $width
     height = $height
     interval_ms = $IntervalMs
+    duration_ms = [int]($finished - $loopStarted).TotalMilliseconds
     truncated = $truncated
+    truncated_by = $truncatedBy
     started_at = $startedAt
-    finished_at = (Get-Date).ToString('o')
+    finished_at = $finished.ToString('o')
     error = $captureError
   }
   Write-Meta $owned
@@ -202,5 +216,7 @@ try {
 } catch {
   Write-Meta @{ ok = $false; frames = 0; error = [string]$_.Exception.Message }
   exit 1
+} finally {
+  try { [EyeGuardRecWin32]::timeEndPeriod(1) | Out-Null } catch { }
 }
 `;

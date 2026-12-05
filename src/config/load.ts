@@ -265,10 +265,22 @@ function parseCapture(value: unknown): CaptureConfig {
 
 function parseRecord(value: unknown): RecordConfig {
   const obj = isObject(value) ? value : {};
+  const desktop = isObject(obj.desktop) ? obj.desktop : {};
   return {
     video: obj.video === undefined ? false : asBool(obj.video, 'record.video'),
     keyframes: obj.keyframes === undefined ? 3 : asInt(obj.keyframes, 'record.keyframes', 0, 12),
     ffmpegPath: optionalString(obj.ffmpeg_path, 'record.ffmpeg_path'),
+    desktop: {
+      intervalMs: desktop.interval_ms === undefined
+        ? 66
+        : asInt(desktop.interval_ms, 'record.desktop.interval_ms', 16, 2000),
+      maxFrames: desktop.max_frames === undefined
+        ? 1800
+        : asInt(desktop.max_frames, 'record.desktop.max_frames', 2, 36000),
+      maxDurationMs: desktop.max_duration_ms === undefined
+        ? 120000
+        : asInt(desktop.max_duration_ms, 'record.desktop.max_duration_ms', 1000, 1800000),
+    },
   };
 }
 
@@ -2659,6 +2671,10 @@ record:
   video: false                # 场景录屏（WebM）；需 ffmpeg（Playwright 自带或系统 PATH）
   keyframes: 3                # 每个场景从录屏均匀抽取的关键帧数量（0 = 不抽）
   # ffmpeg_path: C:\\ffmpeg\\bin\\ffmpeg.exe
+  desktop:                    # 桌面录屏参数（P5-7）
+    interval_ms: 66           # 采集间隔（16~2000ms；66≈15fps，实际受窗口大小/机器负载影响）
+    max_frames: 1800          # 最大帧数（2~36000；超出保留视频并警告）
+    max_duration_ms: 120000   # 最长录制时长（1000~1800000ms；超出保留视频并警告）
 
 temporal:
   frame_count: 8              # frames 动作默认采样帧数（2~10；P5-5 起 4→8）

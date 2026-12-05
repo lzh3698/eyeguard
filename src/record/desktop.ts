@@ -7,9 +7,6 @@ import type { Config, RecordingResult, VideoRuntime } from '../types.js';
 import { ensureDir, fileExists, relativeTo, truncate } from '../util.js';
 import { DESKTOP_RECORDER_SCRIPT } from '../adapters/desktop-record-script.js';
 
-const FRAME_INTERVAL_MS = 250;
-const MAX_FRAMES = 600;
-const FPS = 1000 / FRAME_INTERVAL_MS;
 const ENCODE_BASE_TIMEOUT_MS = 60000;
 
 interface RecorderMeta {
@@ -18,7 +15,9 @@ interface RecorderMeta {
   width: number;
   height: number;
   interval_ms: number;
+  duration_ms: number;
   truncated: boolean;
+  truncated_by?: 'max_frames' | 'max_duration';
   error?: string;
 }
 
@@ -60,7 +59,7 @@ function frameFiles(names: string[]): string[] {
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 }
 
-async function readMeta(target: string): Promise<RecorderMeta | undefined> {
+async function readMeta(target: string, fallbackIntervalMs: number): Promise<RecorderMeta | undefined> {
   try {
     const text = await readFile(target, 'utf8');
     const parsed = JSON.parse(text) as Partial<RecorderMeta>;
@@ -69,8 +68,12 @@ async function readMeta(target: string): Promise<RecorderMeta | undefined> {
       frames: typeof parsed.frames === 'number' ? parsed.frames : 0,
       width: typeof parsed.width === 'number' ? parsed.width : 0,
       height: typeof parsed.height === 'number' ? parsed.height : 0,
-      interval_ms: typeof parsed.interval_ms === 'number' ? parsed.interval_ms : FRAME_INTERVAL_MS,
+      interval_ms: typeof parsed.interval_ms === 'number' ? parsed.interval_ms : fallbackIntervalMs,
+      duration_ms: typeof parsed.duration_ms === 'number' ? parsed.duration_ms : 0,
       truncated: parsed.truncated === true,
+      truncated_by: parsed.truncated_by === 'max_frames' || parsed.truncated_by === 'max_duration'
+        ? parsed.truncated_by
+        : undefined,
       error: typeof parsed.error === 'string' && parsed.error ? parsed.error : undefined,
     };
   } catch {
@@ -103,10 +106,26 @@ async function killTree(child: ChildProcess): Promise<void> {
   if (child.exitCode === null) child.kill('SIGKILL');
 }
 
+function encodeFramerate(
+  meta: RecorderMeta | undefined,
+  frameCount: number,
+  nominalIntervalMs: number,
+): number {
+  const durationMs = meta?.duration_ms ?? 0;
+  if (durationMs > 0 && frameCount >= 2) {
+    // Playback rate follows the measured pacing, not the nominal interval:
+    // slow windows/loaded machines capture fewer frames than requested.
+    const measured = frameCount / (durationMs / 1000);
+    if (Number.isFinite(measured) && measured >= 1 && measured <= 120) return measured;
+  }
+  return 1000 / nominalIntervalMs;
+}
+
 async function encodeFrames(
   ffmpegPath: string,
   framesAbs: string[],
   targetAbs: string,
+  framerate: number,
 ): Promise<{ ok: boolean; error?: string }> {
   if (framesAbs.length === 0) return { ok: false, error: '没有录制到任何画面' };
   const args = [
@@ -115,7 +134,7 @@ async function encodeFrames(
     '-y',
     '-f', 'image2pipe',
     '-vcodec', 'mjpeg',
-    '-framerate', String(FPS),
+    '-framerate', framerate.toFixed(3),
     '-i', 'pipe:0',
     '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2',
     '-c:v', 'libvpx-vp9',
@@ -204,6 +223,10 @@ export async function startDesktopRecorder(input: DesktopRecorderInput): Promise
     throw new Error(video?.reason ?? '录屏未启用或找不到 ffmpeg');
   }
   const ffmpegPath = video.ffmpegPath;
+  const desktopRecord = input.config.record.desktop;
+  const intervalMs = desktopRecord.intervalMs;
+  const maxFrames = desktopRecord.maxFrames;
+  const maxDurationMs = desktopRecord.maxDurationMs;
   const outputDirAbs = input.outputDirAbs;
   const framesDirAbs = path.join(outputDirAbs, 'record-frames');
   const targetAbs = path.join(outputDirAbs, 'video.webm');
@@ -231,8 +254,9 @@ export async function startDesktopRecorder(input: DesktopRecorderInput): Promise
     '-ReadyFile', readyFile,
     '-WindowTitle', input.config.desktop.windowTitle ?? '',
     '-ProcessName', input.config.desktop.processName ?? '',
-    '-IntervalMs', String(FRAME_INTERVAL_MS),
-    '-MaxFrames', String(MAX_FRAMES),
+    '-IntervalMs', String(intervalMs),
+    '-MaxFrames', String(maxFrames),
+    '-MaxDurationMs', String(maxDurationMs),
     '-TimeoutMs', String(input.config.desktop.timeoutMs),
   ], {
     cwd: input.config.configDir,
@@ -281,7 +305,7 @@ export async function startDesktopRecorder(input: DesktopRecorderInput): Promise
         await writeFile(stopFile, 'stop', 'utf8').catch(() => undefined);
         const finished = await Promise.race([done.then(() => true), delay(10000).then(() => false)]);
         if (!finished) await killTree(child);
-        const meta = await readMeta(metaFile);
+        const meta = await readMeta(metaFile, intervalMs);
         let names: string[] = [];
         try {
           names = frameFiles(await readdir(framesDirAbs));
@@ -309,6 +333,7 @@ export async function startDesktopRecorder(input: DesktopRecorderInput): Promise
           ffmpegPath,
           names.map((name) => path.join(framesDirAbs, name)),
           targetAbs,
+          encodeFramerate(meta, names.length, intervalMs),
         );
         if (!encoded.ok) {
           return {
@@ -324,7 +349,11 @@ export async function startDesktopRecorder(input: DesktopRecorderInput): Promise
           input.runDir,
         );
         let warning: string | undefined;
-        if (meta?.truncated) warning = `达到最大帧数 ${MAX_FRAMES}，录屏已截断`;
+        if (meta?.truncated) {
+          warning = meta.truncated_by === 'max_duration'
+            ? `达到最大录制时长 ${Math.round(maxDurationMs / 1000)}s，录屏已截断`
+            : `达到最大帧数 ${maxFrames}，录屏已截断`;
+        }
         if (meta && !meta.ok && meta.error) {
           warning = [warning, `录屏提前结束：${meta.error}`].filter(Boolean).join('；');
         }
@@ -347,6 +376,6 @@ export async function startDesktopRecorder(input: DesktopRecorderInput): Promise
     return stopped;
   };
 
-  input.onProgress?.(`桌面录屏已启动（${FRAME_INTERVAL_MS}ms 一帧）`);
+  input.onProgress?.(`桌面录屏已启动（${intervalMs}ms 一帧）`);
   return { stop };
 }

@@ -183,10 +183,13 @@ async function runConfig(command, project, configPath, timeout = 300000) {
 }
 
 function sceneConfig(project, sceneName, options = {}) {
+  const desktopLines = options.desktop
+    ? `  desktop:\n    interval_ms: ${options.desktop.intervalMs}\n`
+    : '';
   const recordLines = `record:
   video: true
   keyframes: 3
-${options.ffmpegPath ? `  ffmpeg_path: "${options.ffmpegPath.replace(/\\/g, '/')}"\n` : ''}`;
+${desktopLines}${options.ffmpegPath ? `  ffmpeg_path: "${options.ffmpegPath.replace(/\\/g, '/')}"\n` : ''}`;
   const actions = options.light
     ? `      - wait_ms: 300
       - screenshot: saved
@@ -267,6 +270,9 @@ gate:
   allow_unknown: false
   require_all_checks_compiled: true
   coverage: {}
+record:
+  desktop:
+    interval_ms: 50
 scenes: []
 explorer:
   enabled: true
@@ -289,7 +295,7 @@ explorer:
 `;
 }
 
-async function scenarioRegistry(scenePath, explorerPath) {
+async function scenarioRegistry(scenePath, explorerPath, badIntervalPath) {
   const version = runCli(['--version'], 30000);
   record('CLI 版本', String(version.stdout).trim() === PACKAGE_VERSION, String(version.stdout).trim());
 
@@ -298,13 +304,17 @@ async function scenarioRegistry(scenePath, explorerPath) {
   record('适配器声明桌面录屏能力', text.includes('桌面场景与桌面探索录屏')
     && text.includes('结束后合成 WebM、抽取关键帧')
     && !text.includes('桌面探索录屏在后续阶段提供'), tail(text, 400));
-  record('适配器声明桌面录屏限制', text.includes('约 4 fps')
+  record('适配器声明桌面录屏限制', text.includes('约 15 fps')
+    && text.includes('record.desktop.interval_ms')
     && text.includes('窗口被遮挡、最小化或移到屏幕外'), tail(text, 400));
 
   for (const [label, file] of [['桌面场景录屏配置', scenePath], ['桌面探索录屏配置', explorerPath]]) {
     const proc = runCli(['list', '--config', file], 60000);
     record(`${label}可加载`, proc.status === 0, tail(proc.stderr, 200));
   }
+  const bad = runCli(['list', '--config', badIntervalPath], 60000);
+  record('录屏间隔越界被拒绝', bad.status === 2
+    && String(bad.stderr).includes('record.desktop.interval_ms'), tail(bad.stderr, 300));
 }
 
 async function decodeVideo(ffmpegPath, target) {
@@ -380,6 +390,39 @@ async function resolveFfmpegFromDist() {
   return resolvedFfmpeg;
 }
 
+async function probeVideoDuration(ffmpegPath, target) {
+  const proc = spawnSync(ffmpegPath, ['-hide_banner', '-i', target], {
+    encoding: 'utf8',
+    timeout: 30000,
+    windowsHide: true,
+  });
+  const text = `${proc.stderr ?? ''}`;
+  const match = text.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
+  if (!match) return null;
+  return Math.round((Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3])) * 1000);
+}
+
+async function verifyRecordingPacing(label, runDir, relative, meta, expectedInterval) {
+  record(`${label} 录屏间隔为配置值`, meta?.interval_ms === expectedInterval,
+    JSON.stringify({ interval_ms: meta?.interval_ms, expected: expectedInterval }));
+  const captureMs = Number(meta?.duration_ms ?? 0);
+  const frames = Number(meta?.frames ?? 0);
+  const effFps = captureMs > 0 ? frames / (captureMs / 1000) : 0;
+  // Effective rate is machine/load dependent by design; only assert the recorder
+  // kept producing frames and let interval_ms/duration checks prove the pacing.
+  record(`${label} 录屏持续出帧`, frames >= 10 && captureMs > 0 && effFps >= 2,
+    `frames=${frames} duration=${captureMs}ms eff=${effFps.toFixed(1)}fps`);
+  const ffmpeg = await resolveFfmpegFromDist();
+  if (!ffmpeg || typeof relative !== 'string' || relative === '') {
+    record(`${label} 视频时长与实测一致`, false, ffmpeg ? `视频路径 ${relative}` : '找不到 ffmpeg');
+    return;
+  }
+  const videoMs = await probeVideoDuration(ffmpeg, path.join(runDir, relative));
+  record(`${label} 视频时长与实测一致`, videoMs !== null && captureMs > 0
+    && Math.abs(videoMs - captureMs) <= 2000,
+  `video=${videoMs}ms capture=${captureMs}ms`);
+}
+
 async function scenarioSceneRecording(configPath) {
   const run = await runConfig('run', 'p2i-scene', configPath);
   if (!run) return;
@@ -406,6 +449,7 @@ async function scenarioSceneRecording(configPath) {
   const meta = await readJson(path.join(sceneDir, 'record-meta.json')).catch(() => null);
   record('场景录屏元数据', meta?.ok === true && meta.frames > 0 && meta.width > 0 && meta.height > 0,
     JSON.stringify(meta));
+  await verifyRecordingPacing('桌面场景', runDir, recording?.video, meta, 66);
 
   const markdown = await readFile(path.join(runDir, 'report.md'), 'utf8').catch(() => '');
   record('场景报告含录屏与关键帧', markdown.includes('scenes/录屏保存流程/video.webm')
@@ -466,6 +510,10 @@ async function scenarioExplorerRecording(configPath) {
     String(recording?.video));
   await verifyVideo('桌面探索', runDir, recording?.video);
   await verifyKeyframes('桌面探索', runDir, recording?.keyframes);
+  const exploreMeta = await readJson(path.join(
+    runDir, 'explore', 'recording', 'record-meta.json',
+  )).catch(() => null);
+  await verifyRecordingPacing('桌面探索', runDir, recording?.video, exploreMeta, 50);
   record('探索原始帧已清理', !(await exists(path.join(runDir, 'explore', 'recording', 'record-frames'))));
 
   const markdown = await readFile(path.join(runDir, 'report.md'), 'utf8').catch(() => '');
@@ -497,13 +545,16 @@ async function main() {
     'p2i-noffmpeg', '录屏降级', { ffmpegPath: missingFfmpeg, light: true },
   ));
   const explorerPath = await writeConfig('explore-record.yaml', explorerConfig('p2i-explore'));
+  const badIntervalPath = await writeConfig('scene-bad-interval.yaml', sceneConfig(
+    'p2i-bad-interval', '间隔越界', { desktop: { intervalMs: 5 } },
+  ));
 
   if (await isPortOpen(mockPort)) {
     throw new Error(`端口 ${mockPort} 已被占用；请先停止相关服务再跑验收`);
   }
 
   try {
-    await scenarioRegistry(scenePath, explorerPath);
+    await scenarioRegistry(scenePath, explorerPath, badIntervalPath);
     await scenarioSceneRecording(scenePath);
     await scenarioMissingFfmpeg(noFfmpegPath, missingFfmpeg);
     await startMock();
