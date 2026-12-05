@@ -50,6 +50,7 @@ interface Candidate {
   crossings: number;
   peakIndex: number;
   peakSign: 1 | -1;
+  peakAbs: number;
   severity: IssueSeverity;
   sub?: boolean;
 }
@@ -225,12 +226,20 @@ function suppressMotionCandidates(
   series: number[][],
   residuals: number[][],
   count: number,
+  noiseFloor: number,
 ): { kept: Candidate[]; suppressed: number } {
   if (jitters.length === 0) return { kept: jitters, suppressed: 0 };
   const totalBlocks = input.cols * input.rows;
   const stepFrames = Math.max(3, Math.round(input.expectedFps * 0.4));
   const eventLag = Math.max(2, Math.round(input.expectedFps * 0.25));
   const threshold = input.flickerMinAmplitude;
+  // 强候选（峰值 ≥6×噪声底）只接受“位移型”邻居证据：短窗均值确实被推移。
+  // 单点噪声尖峰对短窗均值贡献 ~幅值/窗长，在噪声尖峰量级下过不了短窗门限；
+  // 噪声量级候选（峰值 <6×噪声底）与噪声尖峰无法区分，沿用一致性规则：
+  // 邻居同向越限即视为传播，宁可漏报 σ≥2 的小脉冲也不把粗噪声放成告警
+  const shortFrames = Math.max(3, Math.round(input.expectedFps * 0.1));
+  const shortGate = Math.max(2, threshold);
+  const significantGate = 6 * noiseFloor;
 
   const prefix: number[][] = [];
   const stepScore = (block: number, frame: number): number => {
@@ -252,6 +261,18 @@ function suppressMotionCandidates(
     for (let i = 0; i < count; i += 1) acc[i + 1] = acc[i]! + values[i]!;
     prefix.push(Array.from(acc));
   }
+  const shortStep = (block: number, frameIndex: number): number => {
+    const acc = prefix[block]!;
+    const preStart = Math.max(0, frameIndex - shortFrames);
+    const preCount = frameIndex - preStart;
+    const preMean = preCount > 0
+      ? (acc[frameIndex]! - acc[preStart]!) / preCount
+      : series[block]![Math.max(0, Math.min(count - 1, frameIndex))]!;
+    const postEnd = Math.min(count, frameIndex + shortFrames);
+    const postCount = postEnd - frameIndex;
+    const postMean = postCount > 0 ? (acc[postEnd]! - acc[frameIndex]!) / postCount : series[block]![count - 1]!;
+    return postMean - preMean;
+  };
 
   const eventsByBlock: Array<{ pos: number[]; neg: number[] }> = [];
   for (let block = 0; block < totalBlocks; block += 1) {
@@ -270,10 +291,12 @@ function suppressMotionCandidates(
   for (const candidate of jitters) {
     const frame = candidate.peakIndex;
     const sign = candidate.peakSign;
+    const significant = candidate.peakAbs >= significantGate;
+    // 全局投票只看位移幅度不看方向：阶跃过渡的“前兆负峰”（阶跃前对称窗拖出的反向残差）
+    // 与阶跃同帧同幅异号，同样属于场景过渡，不能当独立抖动
     let globalVotes = 0;
     for (let block = 0; block < totalBlocks; block += 1) {
-      const score = stepScore(block, frame);
-      if (Math.abs(score) >= threshold && (score > 0 ? 1 : -1) === sign) globalVotes += 1;
+      if (Math.abs(stepScore(block, frame)) >= threshold) globalVotes += 1;
     }
     if (globalVotes >= Math.ceil(totalBlocks * 0.5)) {
       suppressed += 1;
@@ -288,7 +311,13 @@ function suppressMotionCandidates(
         if (col < 0 || row < 0 || col >= input.cols || row >= input.rows) continue;
         const events = eventsByBlock[row * input.cols + col]!;
         const frames = sign > 0 ? events.pos : events.neg;
-        const hit = frames.some((item) => item !== frame && Math.abs(item - frame) <= eventLag);
+        const hit = significant
+          ? frames.some((item) => {
+              if (item === frame || Math.abs(item - frame) > eventLag) return false;
+              const step = shortStep(row * input.cols + col, item);
+              return Math.abs(step) >= shortGate && (step > 0 ? 1 : -1) === sign;
+            })
+          : frames.some((item) => item !== frame && Math.abs(item - frame) <= eventLag);
         if (hit) neighborVotes += 1;
       }
     }
@@ -437,9 +466,9 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
   // 只升不降，默认关闭时与固定门限完全一致；色度门限沿用亮度噪声底
   let effectiveMinAmplitude = input.flickerMinAmplitude;
   let effectiveJitterStd = input.jitterStd;
+  const sigmas = blockStats.map((stats) => stats.robustSigma).sort((a, b) => a - b);
+  const noiseFloor = sigmas[Math.floor(sigmas.length / 2)] ?? 0;
   if (adaptiveInfo.enabled) {
-    const sigmas = blockStats.map((stats) => stats.robustSigma).sort((a, b) => a - b);
-    const noiseFloor = sigmas[Math.floor(sigmas.length / 2)] ?? 0;
     effectiveMinAmplitude = Math.max(input.flickerMinAmplitude, ADAPTIVE_NOISE_FLOOR_K * noiseFloor);
     effectiveJitterStd = Math.max(input.jitterStd, ADAPTIVE_NOISE_FLOOR_K * noiseFloor);
     adaptiveInfo.noiseFloor = Number(noiseFloor.toFixed(3));
@@ -465,6 +494,7 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
         crossings: stats.crossings,
         peakIndex: stats.peakIndex,
         peakSign,
+        peakAbs: stats.peakAbs,
         severity: stats.amplitude >= effectiveMinAmplitude * 2 ? 'high' : 'medium',
       });
     } else if (
@@ -481,6 +511,7 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
         crossings: stats.crossings,
         peakIndex: stats.peakIndex,
         peakSign,
+        peakAbs: stats.peakAbs,
         severity: stats.amplitude >= effectiveMinAmplitude * 3 ? 'high' : 'medium',
       });
     }
@@ -532,6 +563,7 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
         crossings: stats.crossings,
         peakIndex: stats.peakIndex,
         peakSign: stats.peakValue >= 0 ? 1 : -1,
+        peakAbs: stats.peakAbs,
         severity: stats.amplitude >= effectiveMinAmplitude * 2 ? 'high' : 'medium',
       });
     }
@@ -580,6 +612,7 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
         crossings: stats.crossings,
         peakIndex: stats.peakIndex,
         peakSign: stats.peakValue >= 0 ? 1 : -1,
+        peakAbs: stats.peakAbs,
         severity: stats.amplitude >= subThreshold * 2 ? 'high' : 'medium',
       });
     }
@@ -588,7 +621,7 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
     flickers.sort((a, b) => b.amplitude - a.amplitude);
   }
   const subMotionFiltered = input.motionFilter !== false && subFlickers.length > 0
-    ? suppressMotionCandidates(input, subFlickers, blockSeries, blockResiduals, count)
+    ? suppressMotionCandidates(input, subFlickers, blockSeries, blockResiduals, count, noiseFloor)
     : { kept: subFlickers, suppressed: 0 };
   if (subMotionFiltered.suppressed > 0) {
     const keptSet = new Set(subMotionFiltered.kept);
@@ -602,7 +635,7 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
     .sort((a, b) => b.amplitude - a.amplitude);
   const motionFiltered = input.motionFilter === false
     ? { kept: jitterCandidates, suppressed: 0 }
-    : suppressMotionCandidates(input, jitterCandidates, blockSeries, blockResiduals, count);
+    : suppressMotionCandidates(input, jitterCandidates, blockSeries, blockResiduals, count, noiseFloor);
   for (const [kind, list] of [['flicker', flickers], ['color_flicker', chromaFlickers], ['jitter', motionFiltered.kept]] as const) {
     const used = new Set<string>();
     let emitted = 0;
