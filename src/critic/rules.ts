@@ -5,7 +5,8 @@ const MAX_ISSUES = 24;
 
 export interface RuleCheckOutput {
   issues: CriticIssue[];
-  score: number;
+  score?: number;
+  error?: string;
 }
 
 function ruleScore(issues: CriticIssue[]): number {
@@ -271,8 +272,8 @@ export async function checkDesignRules(
       found.sort((a, b) => rank(b.severity) - rank(a.severity));
       return found.slice(0, 24);
     }, rules);
-  } catch {
-    return { issues: [], score: 5 };
+  } catch (error) {
+    return { issues: [], error: (error as Error).message ?? String(error) };
   }
 
   const issues: CriticIssue[] = raw.slice(0, MAX_ISSUES).map((issue) => ({

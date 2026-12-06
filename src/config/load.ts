@@ -2983,7 +2983,7 @@ scenes:
         text: "无资源 404"
       - type: subjective
         text: "首页美观"
-      # - type: vision        # P0 未接入视觉引擎，编译为 unknown；P1 启用
+      # - type: vision        # 需配置 vision.enabled 与 vision.providers；无提供方时按未知项处理
       #   text: "主按钮完整可见，没有重叠或溢出"
 `;
 

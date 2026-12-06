@@ -1,4 +1,10 @@
-import type { IssueSeverity, TemporalAnomaly } from '../types.js';
+import type {
+  IssueSeverity,
+  TemporalAnomaly,
+  TimelineSamplingInfo,
+  TimelineSuppressedCandidate,
+  TimelineSuppressionReason,
+} from '../types.js';
 import { resampleUniform, spectralPeak } from './fft.js';
 
 export interface TimelineDetectInput {
@@ -37,7 +43,82 @@ export interface TimelineAdaptiveInfo {
 export interface TimelineDetectOutput {
   anomalies: TemporalAnomaly[];
   suppressed: number;
+  suppressions: TimelineSuppressedCandidate[];
   adaptive: TimelineAdaptiveInfo;
+  sampling: TimelineSamplingInfo;
+}
+
+const MIN_SAMPLES_PER_CYCLE = 2.5;
+const MIN_TIMELINE_FRAMES = 6;
+
+function round1(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+function median(values: number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)] ?? 0;
+}
+
+// 采样充分性只描述“本次数据能不能支撑声明频带”，不改变检测数字。
+// 2.5× 频率取自校准口径（README 视觉时序量化声明），低于该值不承诺检出。
+export function evaluateTimelineSampling(
+  input: Pick<
+    TimelineDetectInput,
+    'records' | 'mode' | 'expectedFps' | 'flickerMinHz' | 'flickerMaxHz' | 'flickerMinCycles'
+  >,
+): TimelineSamplingInfo {
+  const count = input.records.length;
+  const durationMs = count >= 2 ? input.records[count - 1]!.t - input.records[0]!.t : 0;
+  const durationSec = durationMs / 1000;
+  const effectiveFps = durationSec > 0 ? (count - 1) / durationSec : 0;
+  const requiredMinFps = MIN_SAMPLES_PER_CYCLE * input.flickerMinHz;
+  const requiredMaxFps = MIN_SAMPLES_PER_CYCLE * input.flickerMaxHz;
+  const coveredMaxHz = Math.min(input.flickerMaxHz, effectiveFps / MIN_SAMPLES_PER_CYCLE);
+  const requiredDurationSec = input.flickerMinCycles / input.flickerMinHz;
+  const reasons: string[] = [];
+  if (count < MIN_TIMELINE_FRAMES) {
+    reasons.push(
+      input.mode === 'screencast' && count <= 1
+        ? `静态页仅 ${count} 帧，无法形成时序结论`
+        : `采样帧数不足（${count}/${MIN_TIMELINE_FRAMES}）`,
+    );
+  }
+  if (durationSec <= 0) {
+    reasons.push('采样时长非正，时间轴无法对齐');
+  } else {
+    if (effectiveFps < requiredMinFps - 1e-9) {
+      reasons.push(
+        `有效 ${round1(effectiveFps)}fps 低于最低 ${round1(requiredMinFps)}fps（2.5×${round1(input.flickerMinHz)}Hz）`,
+      );
+    }
+    if (durationSec < requiredDurationSec - 1e-9) {
+      reasons.push(
+        `时长 ${round1(durationSec)}s 不足以覆盖 ${input.flickerMinCycles} 个周期（${round1(input.flickerMinHz)}Hz 需 ≥${round1(requiredDurationSec)}s）`,
+      );
+    }
+  }
+  const sufficient = reasons.length === 0;
+  const complete = sufficient && effectiveFps >= requiredMaxFps - 1e-9;
+  const coverageNote = sufficient && !complete
+    ? `有效 ${round1(effectiveFps)}fps 仅覆盖 ${round1(input.flickerMinHz)}~${round1(coveredMaxHz)}Hz，声明上限 ${round1(input.flickerMaxHz)}Hz（完整覆盖需 ≥${round1(requiredMaxFps)}fps）`
+    : undefined;
+  return {
+    frames: count,
+    durationMs: Math.round(durationMs),
+    effectiveFps: round1(effectiveFps),
+    expectedFps: round1(input.expectedFps),
+    minHz: input.flickerMinHz,
+    maxHz: input.flickerMaxHz,
+    requiredMinFps: round1(requiredMinFps),
+    requiredMaxFps: round1(requiredMaxFps),
+    coveredMaxHz: round1(coveredMaxHz),
+    sufficient,
+    complete,
+    ...(reasons.length > 0 ? { reason: reasons.join('；') } : {}),
+    ...(coverageNote ? { coverageNote } : {}),
+  };
 }
 
 interface Candidate {
@@ -156,7 +237,7 @@ function linearFit(points: Array<{ t: number; v: number }>): { slope: number; rs
 function detectDriftCandidates(
   input: TimelineDetectInput,
   series: number[][],
-): { kept: DriftCandidate[]; suppressed: number } {
+): { kept: DriftCandidate[]; suppressed: number; details: TimelineSuppressedCandidate[] } {
   const count = input.records.length;
   const totalBlocks = input.cols * input.rows;
   const minDelta = input.driftMinDelta ?? 10;
@@ -194,7 +275,7 @@ function detectDriftCandidates(
   }
   // 非均匀采样下时间窗凑不满（覆盖 <0.8s 或点数不足）时不退回帧数窗：
   // 帧数窗正是成簇采样误报的来源，证据不足宁可不判漂移
-  if (windows.length === 0) return { kept: [], suppressed: 0 };
+  if (windows.length === 0) return { kept: [], suppressed: 0, details: [] };
 
   const cums: number[][] = [];
   const r2s: number[][] = [];
@@ -235,7 +316,16 @@ function detectDriftCandidates(
     candidates.push({ block, window: bestWindow, delta: cums[block]![bestWindow]!, rsquared: r2s[block]![bestWindow]! });
   }
 
+  const medianAbsByWindow = windows.map((_, window) => {
+    const values: number[] = [];
+    for (let block = 0; block < totalBlocks; block += 1) {
+      values.push(Math.abs(cums[block]![window]!));
+    }
+    return median(values);
+  });
+
   const kept: DriftCandidate[] = [];
+  const details: TimelineSuppressedCandidate[] = [];
   let suppressed = 0;
   const voteFloor = minDelta * 0.5;
   for (const candidate of candidates) {
@@ -248,6 +338,20 @@ function detectDriftCandidates(
     const global = votes >= Math.ceil(totalBlocks * 0.5);
     if (global && scope === 'local') {
       suppressed += 1;
+      const window = windows[candidate.window]!;
+      const amplitude = Math.abs(candidate.delta);
+      const baseline = medianAbsByWindow[candidate.window] ?? 0;
+      details.push({
+        kind: 'drift',
+        col: candidate.block % input.cols,
+        row: Math.floor(candidate.block / input.cols),
+        frameStart: window.start + 1,
+        frameEnd: window.end,
+        amplitude: round1(amplitude),
+        reason: 'global_drift',
+        escalate: false,
+        detail: `全局同向慢变抑制；本块 ${round1(amplitude)} vs 全局中位 ${round1(baseline)}`,
+      });
       continue;
     }
     const window = windows[candidate.window]!;
@@ -261,7 +365,7 @@ function detectDriftCandidates(
       rsquared: candidate.rsquared,
     });
   }
-  return { kept, suppressed };
+  return { kept, suppressed, details };
 }
 
 function suppressMotionCandidates(
@@ -271,8 +375,9 @@ function suppressMotionCandidates(
   residuals: number[][],
   count: number,
   noiseFloor: number,
-): { kept: Candidate[]; suppressed: number } {
-  if (jitters.length === 0) return { kept: jitters, suppressed: 0 };
+  detailKind: 'flicker' | 'jitter',
+): { kept: Candidate[]; suppressed: number; details: TimelineSuppressedCandidate[] } {
+  if (jitters.length === 0) return { kept: jitters, suppressed: 0, details: [] };
   const totalBlocks = input.cols * input.rows;
   const stepFrames = Math.max(3, Math.round(input.expectedFps * 0.4));
   const eventLag = Math.max(2, Math.round(input.expectedFps * 0.25));
@@ -331,6 +436,7 @@ function suppressMotionCandidates(
   }
 
   const kept: Candidate[] = [];
+  const details: TimelineSuppressedCandidate[] = [];
   let suppressed = 0;
   for (const candidate of jitters) {
     const frame = candidate.peakIndex;
@@ -344,34 +450,100 @@ function suppressMotionCandidates(
     }
     if (globalVotes >= Math.ceil(totalBlocks * 0.5)) {
       suppressed += 1;
+      const ownStep = Math.abs(stepScore(candidate.row * input.cols + candidate.col, frame));
+      details.push({
+        kind: detailKind,
+        col: candidate.col,
+        row: candidate.row,
+        frameStart: frame + 1,
+        frameEnd: frame + 1,
+        amplitude: round1(candidate.peakAbs),
+        reason: 'global_shift',
+        escalate: false,
+        detail: `全局位移抑制；本块位移 ${round1(ownStep)}，峰值 ${round1(candidate.peakAbs)}`,
+      });
       continue;
     }
     let neighborVotes = 0;
+    let neighborStepMax = 0;
     for (let dRow = -2; dRow <= 2 && neighborVotes < 2; dRow += 1) {
       for (let dCol = -2; dCol <= 2 && neighborVotes < 2; dCol += 1) {
         if (dRow === 0 && dCol === 0) continue;
         const col = candidate.col + dCol;
         const row = candidate.row + dRow;
         if (col < 0 || row < 0 || col >= input.cols || row >= input.rows) continue;
-        const events = eventsByBlock[row * input.cols + col]!;
+        const block = row * input.cols + col;
+        const events = eventsByBlock[block]!;
         const frames = sign > 0 ? events.pos : events.neg;
-        const hit = significant
-          ? frames.some((item) => {
-              if (item === frame || Math.abs(item - frame) > eventLag) return false;
-              const step = shortStep(row * input.cols + col, item);
-              return Math.abs(step) >= shortGate && (step > 0 ? 1 : -1) === sign;
-            })
-          : frames.some((item) => item !== frame && Math.abs(item - frame) <= eventLag);
-        if (hit) neighborVotes += 1;
+        let hit = false;
+        let stepAbs = 0;
+        for (const item of frames) {
+          if (item === frame || Math.abs(item - frame) > eventLag) continue;
+          const step = shortStep(block, item);
+          if (significant && (Math.abs(step) < shortGate || (step > 0 ? 1 : -1) !== sign)) continue;
+          hit = true;
+          stepAbs = Math.max(stepAbs, Math.abs(step));
+        }
+        if (hit) {
+          neighborVotes += 1;
+          neighborStepMax = Math.max(neighborStepMax, stepAbs);
+        }
       }
     }
     if (neighborVotes >= 2) {
       suppressed += 1;
+      const ownStep = Math.abs(stepScore(candidate.row * input.cols + candidate.col, frame));
+      details.push({
+        kind: detailKind,
+        col: candidate.col,
+        row: candidate.row,
+        frameStart: frame + 1,
+        frameEnd: frame + 1,
+        amplitude: round1(candidate.peakAbs),
+        reason: 'motion_propagation',
+        escalate: false,
+        detail: `运动传播抑制；本块位移 ${round1(ownStep)}、邻居最大位移 ${round1(neighborStepMax)}、峰值 ${round1(candidate.peakAbs)}`,
+      });
       continue;
     }
     kept.push(candidate);
   }
-  return { kept, suppressed };
+  return { kept, suppressed, details };
+}
+
+const SUPPRESSION_GROUP_MIN = 4;
+const SUPPRESSION_MEDIAN_RATIO = 1.5;
+
+// 抑制升级：合法运动/全局过渡的候选幅度在本轮内彼此接近（实测 mover 132~145、
+// 全局漂移 28~47），而被运动掩盖的真实缺陷会显著偏离同因候选的典型幅度。
+// 因此不使用“邻居位移倍数”（真实快速 mover 的峰值/短窗位移可达 3.8×），
+// 改与同因候选中位比较；样本不足 4 项时不升级，只保留明细与双跑审计。
+function applySuppressionEscalation(
+  suppressions: TimelineSuppressedCandidate[],
+  minAmplitude: number,
+  driftMinDelta: number,
+): void {
+  const groups = new Map<TimelineSuppressionReason, TimelineSuppressedCandidate[]>();
+  for (const item of suppressions) {
+    if (item.reason === 'periodic_dedup') continue;
+    const list = groups.get(item.reason) ?? [];
+    list.push(item);
+    groups.set(item.reason, list);
+  }
+  for (const list of groups.values()) {
+    if (list.length < SUPPRESSION_GROUP_MIN) continue;
+    const typical = median(list.map((item) => item.amplitude));
+    const drift = list[0]!.kind === 'drift';
+    const floor = drift ? Math.max(driftMinDelta * 2, 20) : minAmplitude * 4;
+    for (const item of list) {
+      item.escalate = item.amplitude >= Math.max(floor, typical * SUPPRESSION_MEDIAN_RATIO)
+        && item.amplitude > typical + 1e-9;
+      if (item.escalate) {
+        const ratio = typical > 0 ? item.amplitude / typical : 0;
+        item.detail = `${item.detail ?? ''}；幅度为同因候选中位 ${round1(typical)} 的 ${round1(ratio)} 倍`;
+      }
+    }
+  }
 }
 
 function analyzeSeries(
@@ -477,7 +649,10 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
     effectiveJitterStd: input.jitterStd,
   };
   const count = input.records.length;
-  if (count < 6) return { anomalies, suppressed: 0, adaptive: adaptiveInfo };
+  const sampling = evaluateTimelineSampling(input);
+  if (count < MIN_TIMELINE_FRAMES) {
+    return { anomalies, suppressed: 0, suppressions: [], adaptive: adaptiveInfo, sampling };
+  }
 
   const expectedIntervalMs = 1000 / Math.max(1, input.expectedFps);
   const gaps: number[] = [];
@@ -498,7 +673,9 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
   }
 
   const durationSec = (input.records[count - 1]!.t - input.records[0]!.t) / 1000;
-  if (durationSec <= 0) return { anomalies, suppressed: 0, adaptive: adaptiveInfo };
+  if (durationSec <= 0) {
+    return { anomalies, suppressed: 0, suppressions: [], adaptive: adaptiveInfo, sampling };
+  }
   const window = Math.max(5, Math.round(input.expectedFps / 2));
   const effectiveFps = (count - 1) / durationSec;
   const sampleRate = Math.min(128, Math.max(8, effectiveFps));
@@ -528,6 +705,15 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
     adaptiveInfo.noiseFloor = Number(noiseFloor.toFixed(3));
     adaptiveInfo.effectiveMinAmplitude = Number(effectiveMinAmplitude.toFixed(3));
     adaptiveInfo.effectiveJitterStd = Number(effectiveJitterStd.toFixed(3));
+    // 自适应门限是为压噪而主动抬高；抬过校准可靠线（峰峰 6~8）后，
+    // 本次运行已经无法对声明范围内的弱信号作“未发现”结论，必须显式转为采样不足。
+    if (effectiveMinAmplitude > 8 + 1e-9) {
+      const note = `噪声底 ${adaptiveInfo.noiseFloor} 将幅度门限抬至 ${adaptiveInfo.effectiveMinAmplitude}，高于校准可靠线 6~8`;
+      sampling.sufficient = false;
+      sampling.complete = false;
+      sampling.reason = sampling.reason ? `${sampling.reason}；${note}` : note;
+      sampling.coverageNote = undefined;
+    }
   }
 
   for (let index = 0; index < totalBlocks; index += 1) {
@@ -632,9 +818,23 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
     [...flickers, ...chromaFlickers].map((item) => item.row * input.cols + item.col),
   );
   const driftKept = driftRaw.kept.filter((item) => !periodicBlocks.has(item.row * input.cols + item.col));
+  const dedupDetails: TimelineSuppressedCandidate[] = driftRaw.kept
+    .filter((item) => periodicBlocks.has(item.row * input.cols + item.col))
+    .map((item) => ({
+      kind: 'drift',
+      col: item.col,
+      row: item.row,
+      frameStart: item.startFrame + 1,
+      frameEnd: item.endFrame,
+      amplitude: round1(Math.abs(item.delta)),
+      reason: 'periodic_dedup',
+      escalate: false,
+      detail: '同块已有周期候选，漂移视为欠采样单调段去重',
+    }));
   const drift = {
     kept: driftKept,
-    suppressed: driftRaw.suppressed + (driftRaw.kept.length - driftKept.length),
+    suppressed: driftRaw.suppressed + dedupDetails.length,
+    details: [...driftRaw.details, ...dedupDetails],
   };
   const driftBlocks = new Set(drift.kept.map((item) => item.row * input.cols + item.col));
 
@@ -685,8 +885,8 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
     flickers.sort((a, b) => b.amplitude - a.amplitude);
   }
   const subMotionFiltered = input.motionFilter !== false && subFlickers.length > 0
-    ? suppressMotionCandidates(input, subFlickers, blockSeries, blockResiduals, count, noiseFloor)
-    : { kept: subFlickers, suppressed: 0 };
+    ? suppressMotionCandidates(input, subFlickers, blockSeries, blockResiduals, count, noiseFloor, 'flicker')
+    : { kept: subFlickers, suppressed: 0, details: [] as TimelineSuppressedCandidate[] };
   if (subMotionFiltered.suppressed > 0) {
     const keptSet = new Set(subMotionFiltered.kept);
     for (let i = flickers.length - 1; i >= 0; i -= 1) {
@@ -698,8 +898,8 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
     .filter((item) => item.kind === 'jitter' && !driftBlocks.has(item.row * input.cols + item.col))
     .sort((a, b) => b.amplitude - a.amplitude);
   const motionFiltered = input.motionFilter === false
-    ? { kept: jitterCandidates, suppressed: 0 }
-    : suppressMotionCandidates(input, jitterCandidates, blockSeries, blockResiduals, count, noiseFloor);
+    ? { kept: jitterCandidates, suppressed: 0, details: [] as TimelineSuppressedCandidate[] }
+    : suppressMotionCandidates(input, jitterCandidates, blockSeries, blockResiduals, count, noiseFloor, 'jitter');
   for (const [kind, list] of [['flicker', flickers], ['color_flicker', chromaFlickers], ['jitter', motionFiltered.kept]] as const) {
     const used = new Set<string>();
     let emitted = 0;
@@ -774,9 +974,17 @@ export function detectTimelineDetailed(input: TimelineDetectInput): TimelineDete
       });
     }
   }
+  const suppressions = [
+    ...drift.details,
+    ...motionFiltered.details,
+    ...subMotionFiltered.details,
+  ].sort((a, b) => b.amplitude - a.amplitude);
+  applySuppressionEscalation(suppressions, effectiveMinAmplitude, input.driftMinDelta ?? 10);
   return {
     anomalies,
     suppressed: motionFiltered.suppressed + subMotionFiltered.suppressed + drift.suppressed,
+    suppressions,
     adaptive: adaptiveInfo,
+    sampling,
   };
 }

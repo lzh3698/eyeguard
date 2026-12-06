@@ -126,7 +126,14 @@ export async function startProjectServer(config: Config, runDir: string): Promis
       throw new Error(`${exitInfo}\n${logTail()}`.trim());
     }
     if (!isHttp) {
-      await delay(Math.max(0, deadline - Date.now()));
+      const spawnFailure = await Promise.race([
+        spawnError,
+        delay(Math.max(0, deadline - Date.now())).then(() => null),
+      ]);
+      if (spawnFailure) {
+        await cleanup();
+        throw new Error(`启动命令无法执行：${redactText(spawnFailure.message)}`);
+      }
       if (exited) {
         await cleanup();
         throw new Error(`${exitInfo}\n${logTail()}`.trim());

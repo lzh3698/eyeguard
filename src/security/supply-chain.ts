@@ -1534,8 +1534,15 @@ async function scanDependenciesOsv(
   const builtin = scanDependenciesBuiltin(inventory);
   findings.push(...builtin.findings);
   if (queryable.length === 0) {
+    if (inventory.dependencies.length === 0) {
+      return {
+        findings,
+        reason: '依赖清单为空，未查询 OSV 实时漏洞库，仅返回内置漏洞基线结果。',
+      };
+    }
     return {
       findings,
+      error: `依赖清单共 ${inventory.dependencies.length} 个条目，但均无法用于 OSV 实时查询（版本缺失或非标准版本号），已退回内置漏洞基线；本次依赖未经过实时漏洞库覆盖`,
       reason: `依赖版本均无法用于 OSV 实时查询（${skipped} 个跳过），已退回内置漏洞基线。`,
     };
   }

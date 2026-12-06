@@ -206,10 +206,16 @@ export function evaluateSceneVerdict(input: SceneVerdictInput): SceneVerdict {
   }
 
   if (input.visualTimeline) {
-    if (input.visualTimeline.status === 'error' && input.visualTimeline.anomalies.length === 0) {
+    if (input.visualTimeline.status === 'unknown') {
+      reasons.push(
+        `视觉时序采样不足，未形成有效结论：${truncate(input.visualTimeline.reason ?? '采样不足', 400)}`,
+      );
+      verdict = worst(verdict, 'needs_review');
+    } else if (input.visualTimeline.status === 'error' && input.visualTimeline.anomalies.length === 0) {
       reasons.push(`视觉时序检查未完成：${truncate(input.visualTimeline.reason ?? '采样失败', 400)}`);
       verdict = worst(verdict, 'needs_review');
-    } else if (input.visualTimeline.anomalies.length > 0) {
+    }
+    if (input.visualTimeline.anomalies.length > 0) {
       const anomalies = input.visualTimeline.anomalies;
       const high = anomalies.filter((item) => item.severity === 'high').length;
       const sample = anomalies.slice(0, 3).map((item) => item.description).join('；');
@@ -220,6 +226,18 @@ export function evaluateSceneVerdict(input: SceneVerdictInput): SceneVerdict {
       if (input.visualTimeline.status === 'error') {
         reasons.push(`部分时序采样失败：${truncate(input.visualTimeline.reason ?? '未知原因', 300)}`);
       }
+    }
+    const escalated = input.visualTimeline.suppression?.escalated ?? 0;
+    if (escalated > 0) {
+      const sample = (input.visualTimeline.suppression?.candidates ?? [])
+        .filter((item) => item.escalate)
+        .slice(0, 2)
+        .map((item) => `(${item.col},${item.row}) ${item.detail ?? ''}`)
+        .join('；');
+      reasons.push(
+        `视觉时序抑制升级：${escalated} 项被过滤候选的幅度显著高于周边运动/慢变证据，疑似真实缺陷：${truncate(sample, 400)}`,
+      );
+      verdict = worst(verdict, 'needs_review');
     }
   }
 

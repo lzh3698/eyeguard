@@ -684,6 +684,9 @@ function renderGates(result: RunResult): string {
   }
   for (const note of result.coverage.notes) coverageDetails.push(note);
   if (coverageDetails.length === 0) coverageDetails.push('未配置覆盖率要求。');
+  const coverageConfigured = result.coverage.requiredScenes.length > 0
+    || result.coverage.requiredCheckTypes.length > 0
+    || result.coverage.requiredStates.length > 0;
 
   const limits = result.risk.limits;
   const configured = Object.values(limits).some((value) => value !== undefined);
@@ -695,7 +698,7 @@ function renderGates(result: RunResult): string {
   return `
     <section class="gates">
       <div class="gate-card">
-        <h2>覆盖率门禁 <span class="chip ${result.coverage.passed ? 'ok' : 'bad'}">${result.coverage.passed ? '通过' : '未通过'}</span></h2>
+        <h2>覆盖率门禁 <span class="chip ${coverageConfigured ? (result.coverage.passed ? 'ok' : 'bad') : 'note'}">${coverageConfigured ? (result.coverage.passed ? '通过' : '未通过') : '未配置（仅记录）'}</span></h2>
         <ul class="gate-list">${coverageDetails.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul>
       </div>
       <div class="gate-card">

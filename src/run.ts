@@ -36,7 +36,12 @@ import type {
   TemporalResult,
   TemporalSample,
   TemporalVlmAdvisory,
+  TimelineCoverage,
   TimelineResult,
+  TimelineSamplingInfo,
+  TimelineSuppressedCandidate,
+  TimelineSuppressionAudit,
+  TimelineSuppressionReason,
   TraversalResult,
   Verdict,
   VideoRuntime,
@@ -74,8 +79,8 @@ import { captureTimeline } from './temporal/timeline.js';
 import { captureScreencast } from './temporal/screencast.js';
 import { captureReplayRuns, compareReplayRuns, type ReplayRunOutput } from './temporal/replay.js';
 import { captureScriptedCheck, evaluateScriptedExpectations } from './temporal/scripted.js';
-import { detectTimelineDetailed } from './temporal/flicker.js';
-import type { TimelineAdaptiveInfo } from './temporal/flicker.js';
+import { detectTimelineDetailed, evaluateTimelineSampling } from './temporal/flicker.js';
+import type { TimelineAdaptiveInfo, TimelineDetectOutput } from './temporal/flicker.js';
 import { buildTemporalVlmAdvisory, TEMPORAL_ADVISORY_NOTE } from './temporal/vlm-advisory.js';
 import type { TemporalAdvisoryAnomaly } from './temporal/vlm-advisory.js';
 import { captureProbe } from './probe/capture.js';
@@ -245,7 +250,10 @@ async function runScene(
     durationMs: number;
     anomalies: TemporalAnomaly[];
     suppressed?: number;
+    suppressions?: TimelineSuppressedCandidate[];
+    audit?: TimelineSuppressionAudit;
     adaptive?: TimelineAdaptiveInfo;
+    sampling?: TimelineSamplingInfo;
     reason?: string;
   }> = [];
   const replayEvidenceRuns: Array<{
@@ -373,37 +381,65 @@ async function runScene(
           ? Math.round(((captured.records.length - 1) / (spanMs / 1000)) * 10) / 10
           : Math.round((captured.records.length / (durationMs / 1000)) * 10) / 10;
         const runFps = mode === 'screencast' ? effectiveFps : fps;
-        const detected = captured.error
+        const detectorFps = mode === 'screencast' ? Math.max(1, Math.round(effectiveFps)) : fps;
+        const detectInput = {
+          records: captured.records,
+          cols: timelineCfg.blockCols,
+          rows: timelineCfg.blockRows,
+          mode,
+          expectedFps: detectorFps,
+          flickerMinHz: timelineCfg.flickerMinHz,
+          flickerMaxHz: timelineCfg.flickerMaxHz,
+          flickerMinAmplitude: timelineCfg.flickerMinAmplitude,
+          flickerMinCycles: timelineCfg.flickerMinCycles,
+          jitterStd: timelineCfg.jitterStd,
+          motionFilter: timelineCfg.motionFilter,
+          adaptiveThreshold: timelineCfg.adaptiveThreshold,
+          subBlock: timelineCfg.subBlock,
+          subBlockMinAmplitude: timelineCfg.subBlockMinAmplitude,
+          driftMinDelta: timelineCfg.driftMinDelta,
+          driftMinRsquared: timelineCfg.driftMinRsquared,
+          driftScope: timelineCfg.driftScope,
+          channels: timelineCfg.channels,
+        } satisfies Parameters<typeof detectTimelineDetailed>[0];
+        const detected: TimelineDetectOutput = captured.error
           ? {
               anomalies: [],
               suppressed: 0,
+              suppressions: [],
               adaptive: {
                 enabled: timelineCfg.adaptiveThreshold,
                 noiseFloor: 0,
                 effectiveMinAmplitude: timelineCfg.flickerMinAmplitude,
                 effectiveJitterStd: timelineCfg.jitterStd,
               },
+              sampling: evaluateTimelineSampling({
+                records: captured.records,
+                mode,
+                expectedFps: detectorFps,
+                flickerMinHz: timelineCfg.flickerMinHz,
+                flickerMaxHz: timelineCfg.flickerMaxHz,
+                flickerMinCycles: timelineCfg.flickerMinCycles,
+              }),
             }
-          : detectTimelineDetailed({
-              records: captured.records,
-              cols: timelineCfg.blockCols,
-              rows: timelineCfg.blockRows,
-              mode,
-              expectedFps: mode === 'screencast' ? Math.max(1, Math.round(effectiveFps)) : fps,
-              flickerMinHz: timelineCfg.flickerMinHz,
-              flickerMaxHz: timelineCfg.flickerMaxHz,
-              flickerMinAmplitude: timelineCfg.flickerMinAmplitude,
-              flickerMinCycles: timelineCfg.flickerMinCycles,
-              jitterStd: timelineCfg.jitterStd,
-              motionFilter: timelineCfg.motionFilter,
-              adaptiveThreshold: timelineCfg.adaptiveThreshold,
-              subBlock: timelineCfg.subBlock,
-              subBlockMinAmplitude: timelineCfg.subBlockMinAmplitude,
-              driftMinDelta: timelineCfg.driftMinDelta,
-              driftMinRsquared: timelineCfg.driftMinRsquared,
-              driftScope: timelineCfg.driftScope,
-              channels: timelineCfg.channels,
-            });
+          : detectTimelineDetailed(detectInput);
+        // 抑制双跑审计：过滤开启时存在被抑制候选，就用关闭 motion_filter 再跑一遍，
+        // 把“关闭复核可见多少候选”如实写进产物，不改变判定
+        let audit: TimelineSuppressionAudit | undefined;
+        if (!captured.error && detected.suppressed > 0 && timelineCfg.motionFilter) {
+          const off = detectTimelineDetailed({ ...detectInput, motionFilter: false });
+          const counts = { flicker: 0, colorFlicker: 0, jitter: 0, drift: 0 };
+          for (const anomaly of off.anomalies) {
+            if (anomaly.kind === 'flicker') counts.flicker += 1;
+            else if (anomaly.kind === 'color_flicker') counts.colorFlicker += 1;
+            else if (anomaly.kind === 'jitter') counts.jitter += 1;
+            else if (anomaly.kind === 'drift') counts.drift += 1;
+          }
+          audit = {
+            motionFilterOff: { anomalies: off.anomalies.length, ...counts },
+            extraCandidates: Math.max(0, off.anomalies.length - detected.anomalies.length),
+          };
+        }
         timelineRuns.push({
           mode,
           fps: runFps,
@@ -412,7 +448,10 @@ async function runScene(
           durationMs: mode === 'screencast' && spanMs > 0 ? Math.round(spanMs) : durationMs,
           anomalies: detected.anomalies,
           suppressed: detected.suppressed,
+          suppressions: detected.suppressions,
+          ...(audit ? { audit } : {}),
           adaptive: detected.adaptive,
+          sampling: detected.sampling,
           reason: captured.error,
         });
         actionTraces.push({
@@ -770,6 +809,7 @@ async function runScene(
 
   let criticRuleIssues: CriticIssue[] = [];
   let criticRuleScore: number | undefined;
+  let criticRuleError: string | undefined;
   const checkMap = new Map<string, CheckResult>();
   if (sceneError) {
     for (const check of compiled) {
@@ -795,6 +835,7 @@ async function runScene(
     const rules = await checkDesignRules(page, config.critic.designRules);
     criticRuleIssues = rules.issues;
     criticRuleScore = rules.score;
+    criticRuleError = rules.error;
   }
 
   let temporal: TemporalResult | undefined;
@@ -845,15 +886,100 @@ async function runScene(
       timelineRuns[0]!,
     );
     const suppressed = timelineRuns.reduce((sum, item) => sum + (item.suppressed ?? 0), 0);
+    const suppressions = timelineRuns.flatMap((item) => item.suppressions ?? []);
+    const escalatedSuppressed = suppressions.filter((item) => item.escalate).length;
+    const suppressionByReason: Partial<Record<TimelineSuppressionReason, number>> = {};
+    for (const item of suppressions) {
+      suppressionByReason[item.reason] = (suppressionByReason[item.reason] ?? 0) + 1;
+    }
+    const suppressionReasonLabels: Record<TimelineSuppressionReason, string> = {
+      global_shift: '全局位移',
+      motion_propagation: '运动传播',
+      global_drift: '全局慢变',
+      periodic_dedup: '周期去重',
+    };
+    const suppressionBreakdown = (Object.entries(suppressionByReason) as Array<[TimelineSuppressionReason, number]>)
+      .map(([reason, count]) => `${suppressionReasonLabels[reason]} ${count}`)
+      .join(' / ');
+    const audits = timelineRuns
+      .map((item) => item.audit)
+      .filter((item): item is TimelineSuppressionAudit => Boolean(item));
+    const audit: TimelineSuppressionAudit | undefined = audits.length > 0
+      ? {
+          motionFilterOff: audits.reduce(
+            (acc, item) => ({
+              anomalies: acc.anomalies + item.motionFilterOff.anomalies,
+              flicker: acc.flicker + item.motionFilterOff.flicker,
+              colorFlicker: acc.colorFlicker + item.motionFilterOff.colorFlicker,
+              jitter: acc.jitter + item.motionFilterOff.jitter,
+              drift: acc.drift + item.motionFilterOff.drift,
+            }),
+            { anomalies: 0, flicker: 0, colorFlicker: 0, jitter: 0, drift: 0 },
+          ),
+          extraCandidates: audits.reduce((sum, item) => sum + item.extraCandidates, 0),
+        }
+      : undefined;
+    const samplings = timelineRuns
+      .map((item) => item.sampling)
+      .filter((item): item is TimelineSamplingInfo => Boolean(item));
+    const insufficient = samplings.filter((item) => !item.sufficient);
+    const partial = samplings.filter((item) => item.sufficient && !item.complete);
+    const insufficientReasons = timelineRuns
+      .map((item, index) => (
+        item.sampling && !item.sampling.sufficient
+          ? `第 ${index + 1} 段（${item.mode}）：${item.sampling.reason ?? '采样不足'}`
+          : null
+      ))
+      .filter((item): item is string => Boolean(item));
+    const coveredMaxHz = samplings.length > 0
+      ? Math.min(...samplings.map((item) => item.coveredMaxHz))
+      : 0;
+    const requiredMaxFps = samplings.length > 0
+      ? Math.max(...samplings.map((item) => item.requiredMaxFps))
+      : 2.5 * config.temporal.timeline.flickerMaxHz;
+    const roundedCovered = Math.round(coveredMaxHz * 10) / 10;
+    const roundedRequiredMax = Math.round(requiredMaxFps * 10) / 10;
+    const coverage: TimelineCoverage | undefined = samplings.length > 0
+      ? {
+          declaredMinHz: config.temporal.timeline.flickerMinHz,
+          declaredMaxHz: config.temporal.timeline.flickerMaxHz,
+          coveredMaxHz: roundedCovered,
+          requiredMinFps: samplings[0]!.requiredMinFps,
+          requiredMaxFps,
+          complete: insufficient.length === 0 && partial.length === 0,
+          insufficientRuns: insufficient.length,
+          partialRuns: partial.length,
+          ...(insufficient.length > 0
+            ? { note: `采样不足 ${insufficient.length} 段，覆盖能力最低至 ${roundedCovered}Hz` }
+            : partial.length > 0
+              ? { note: `采样覆盖 ${config.temporal.timeline.flickerMinHz}~${roundedCovered}Hz，声明上限 ${config.temporal.timeline.flickerMaxHz}Hz（完整覆盖需 ≥${roundedRequiredMax}fps）` }
+              : {}),
+        }
+      : undefined;
     const quietText = config.temporal.timeline.channels === 'luma_chroma'
       ? '未发现闪烁/色闪/抖动/卡顿/漂移'
       : '未发现闪烁/抖动/卡顿/漂移';
-    const summary = `${timelineRuns.length} 段时序采样共 ${frames} 帧（${dominant.mode} ${dominant.fps}fps）；${
-      anomalies.length === 0 ? quietText : `发现 ${anomalies.length} 个时序异常（${kinds}）`
-    }${high > 0 ? `，其中高严重度 ${high} 个` : ''}${suppressed > 0 ? `；已过滤 ${suppressed} 项低频/运动候选` : ''}${
-      errors.length > 0 ? `；${errors.length} 段采样失败` : ''}`;
+    const stateText = anomalies.length > 0
+      ? `发现 ${anomalies.length} 个时序异常（${kinds}）`
+      : insufficient.length > 0
+        ? '未形成有效结论（采样不足）'
+        : escalatedSuppressed > 0
+          ? `抑制候选升级 ${escalatedSuppressed} 项（疑似真实缺陷）`
+          : quietText;
+    const summary = `${timelineRuns.length} 段时序采样共 ${frames} 帧（${dominant.mode} ${dominant.fps}fps）；${stateText}${
+      high > 0 ? `，其中高严重度 ${high} 个` : ''
+    }${
+      suppressed > 0
+        ? `；已过滤 ${suppressed} 项低频/运动候选${suppressionBreakdown ? `（${suppressionBreakdown}）` : ''}${
+            escalatedSuppressed > 0 ? `，其中 ${escalatedSuppressed} 项疑似真实缺陷已升级复核` : ''
+          }`
+        : ''
+    }${audit ? `；关闭运动过滤复核可见 ${audit.extraCandidates} 项额外候选` : ''}${
+      coverage?.note ? `；${coverage.note}` : ''
+    }${errors.length > 0 ? `；${errors.length} 段采样失败` : ''}`;
+    const reasonParts = [...errors, ...insufficientReasons];
     visualTimeline = {
-      status: errors.length > 0 ? 'error' : 'checked',
+      status: errors.length > 0 ? 'error' : insufficient.length > 0 ? 'unknown' : 'checked',
       mode: dominant.mode,
       fps: dominant.fps,
       frames,
@@ -864,14 +990,28 @@ async function runScene(
       },
       anomalies,
       suppressed,
+      ...(suppressed > 0
+        ? {
+            suppression: {
+              total: suppressed,
+              escalated: escalatedSuppressed,
+              byReason: suppressionByReason,
+              candidates: suppressions,
+              ...(audit ? { audit } : {}),
+            },
+          }
+        : {}),
+      ...(coverage ? { coverage } : {}),
       summary,
-      reason: errors.length > 0 ? errors.join('；') : undefined,
+      reason: reasonParts.length > 0 ? reasonParts.join('；') : undefined,
     };
     const artifactAbs = path.join(sceneDir, 'timeline.json');
     await writeJson(artifactAbs, {
       schema_version: 'eyeguard.timeline/1',
       scene: scene.name,
       blocks: visualTimeline.blocks,
+      coverage: visualTimeline.coverage ?? null,
+      suppression: visualTimeline.suppression ?? null,
       thresholds: {
         flicker_min_hz: config.temporal.timeline.flickerMinHz,
         flicker_max_hz: config.temporal.timeline.flickerMaxHz,
@@ -1206,6 +1346,7 @@ async function runScene(
         currentAbs,
         ruleIssues: criticRuleIssues,
         ruleScore: criticRuleScore,
+        ruleError: criticRuleError,
         sceneDir,
         runDir,
       });

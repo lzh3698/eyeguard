@@ -446,6 +446,9 @@ const FUZZ_PAYLOADS: unknown[] = [
   { ['__proto__']: { polluted: true } }, 'x'.repeat(8192),
 ];
 
+const FUZZ_PARTIAL_FAILURE_MIN = 3;
+const FUZZ_PARTIAL_FAILURE_RATIO = 0.2;
+
 export async function scanFuzz(config: Config, target: string, budget: SecurityRequestBudget): Promise<ScannerOutcome> {
   const authorization = authorizeSecurityTarget(config, target);
   if (!authorization.ok) throw new Error(authorization.reason);
@@ -453,6 +456,7 @@ export async function scanFuzz(config: Config, target: string, budget: SecurityR
   const client = createSecurityClient(config, target, budget);
   const findings: SecurityFinding[] = [];
   let completed = 0;
+  let failed = 0;
   const remaining = config.security.authorization.maxRequests - budget.count;
   const limit = Math.min(fuzz.maxRequests, Math.max(0, remaining));
   if (limit === 0) throw new Error('模糊测试没有可用授权请求预算');
@@ -475,6 +479,7 @@ export async function scanFuzz(config: Config, target: string, budget: SecurityR
       });
       completed += 1;
     } catch {
+      failed += 1;
       continue;
     }
     if (response.status >= 500) {
@@ -495,8 +500,14 @@ export async function scanFuzz(config: Config, target: string, budget: SecurityR
     }
   }
   if (completed === 0) throw new Error('模糊测试未完成任何有效请求，目标不可用或请求全部失败');
+  const materialFailure = failed >= Math.max(FUZZ_PARTIAL_FAILURE_MIN, Math.ceil(limit * FUZZ_PARTIAL_FAILURE_RATIO));
   return {
     findings,
-    reason: `有界模糊测试最多 ${limit} 个请求，完成 ${completed} 个；网络失败不计为漏洞。`,
+    ...(materialFailure
+      ? { error: `有界模糊测试失败率过高：${failed}/${limit} 个请求网络失败，结果不完整` }
+      : {}),
+    reason: `有界模糊测试最多 ${limit} 个请求，完成 ${completed} 个${
+      failed > 0 ? `，网络失败 ${failed} 个（未计为漏洞）` : ''
+    }。`,
   };
 }

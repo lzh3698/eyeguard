@@ -26,9 +26,6 @@ export async function executeCheck(
   if (check.type === 'uncompiled') {
     return { ...result, status: 'uncompiled', detail: check.reason ?? '无法编译' };
   }
-  if (check.type === 'vision') {
-    return { ...result, status: 'unknown', detail: 'P0 未接入视觉引擎，P1 执行' };
-  }
   if (check.type === 'subjective') {
     return { ...result, status: 'manual', detail: '主观项，仅列入人工复核，不参与自动结论' };
   }

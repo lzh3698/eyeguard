@@ -403,7 +403,14 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
       `基线治理：${driftScenes.length} 个场景差异接近阈值${alerts > 0 ? `（其中 ${alerts} 个告警）` : ''} · ${driftScenes.map((scene) => `${scene.name}（连续 ${scene.baseline.drift?.consecutive ?? 0} 次）`).join('、')} · 建议核对后重新批准`,
     );
   }
-  lines.push(`覆盖率门禁：${result.coverage.passed ? '通过' : '未通过'} · 风险预算：${result.risk.passed ? '未超限' : '熔断'}`);
+  const coverageConfigured = result.coverage.requiredScenes.length > 0
+    || result.coverage.requiredCheckTypes.length > 0
+    || result.coverage.requiredStates.length > 0;
+  const riskConfigured = Object.values(result.risk.limits).some((value) => value !== undefined);
+  lines.push(
+    `覆盖率门禁：${coverageConfigured ? (result.coverage.passed ? '通过' : '未通过') : '未配置（仅记录）'}`
+    + ` · 风险预算：${riskConfigured ? (result.risk.passed ? '未超限' : '熔断') : '未配置上限（仅统计）'}`,
+  );
 
   if (result.reasons.length > 0) {
     lines.push('结论原因：');

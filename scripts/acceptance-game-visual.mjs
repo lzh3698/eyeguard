@@ -262,6 +262,11 @@ async function scenarioFullRun() {
   record('normal 通过', normal?.verdict === 'pass', String(normal?.verdict));
   record('normal 时序状态', normal?.visualTimeline?.status === 'checked', String(normal?.visualTimeline?.status));
   record('normal 采样帧数', (normal?.visualTimeline?.frames ?? 0) >= 90, String(normal?.visualTimeline?.frames));
+  record('normal 采样覆盖声明可见', normal?.visualTimeline?.coverage?.complete === false
+    && (normal?.visualTimeline?.coverage?.partialRuns ?? 0) === 1
+    && (normal?.visualTimeline?.coverage?.coveredMaxHz ?? 0) > 0
+    && String(normal?.visualTimeline?.summary ?? '').includes('声明上限'),
+  JSON.stringify(normal?.visualTimeline?.coverage ?? null));
   record('normal 模式与网格', normal?.visualTimeline?.mode === 'raf'
     && normal?.visualTimeline?.fps === 60
     && normal?.visualTimeline?.blocks?.cols === 10
@@ -729,6 +734,23 @@ async function scenarioMotionFilter() {
       String(artifact.thresholds?.motion_filter));
     record(`${label} 产物 suppressed`, (artifact.runs ?? []).some((item) => (item.suppressed ?? 0) >= 1),
       JSON.stringify((artifact.runs ?? []).map((item) => item.suppressed ?? 0)));
+    record(`${label} 抑制明细与计数一致`, timeline?.suppression?.total === timeline?.suppressed
+      && (timeline?.suppression?.candidates ?? []).length === timeline?.suppressed,
+    JSON.stringify({ suppressed: timeline?.suppressed, total: timeline?.suppression?.total, candidates: (timeline?.suppression?.candidates ?? []).length }));
+    record(`${label} 无抑制升级`, (timeline?.suppression?.escalated ?? 0) === 0,
+      String(timeline?.suppression?.escalated));
+    const expectedReason = sceneName === 'mf-mover' ? 'motion_propagation' : 'global_drift';
+    record(`${label} 抑制原因可见`, (timeline?.suppression?.byReason?.[expectedReason] ?? 0) >= 1,
+      JSON.stringify(timeline?.suppression?.byReason ?? null));
+    record(`${label} 双跑审计可见`,
+      (timeline?.suppression?.audit?.motionFilterOff?.anomalies ?? -1) >= (timeline?.anomalies ?? []).length
+      && (timeline?.suppression?.audit?.extraCandidates ?? -1) >= 0,
+      JSON.stringify(timeline?.suppression?.audit ?? null));
+    record(`${label} 产物 suppression 可见`,
+      artifact.suppression?.total === timeline?.suppressed
+      && (artifact.suppression?.candidates ?? []).length === timeline?.suppressed
+      && (artifact.suppression?.audit?.motionFilterOff?.anomalies ?? -1) >= 0,
+      JSON.stringify({ total: artifact.suppression?.total, candidates: (artifact.suppression?.candidates ?? []).length }));
   }
 
   const md = await readFile(path.join(runDir, 'report.md'), 'utf8');
@@ -856,6 +878,15 @@ async function scenarioSubBlock() {
     && (mover?.visualTimeline?.anomalies ?? []).length === 0, String(mover?.verdict));
   record('sb-mover 过滤候选计数', (mover?.visualTimeline?.suppressed ?? 0) >= 1,
     String(mover?.visualTimeline?.suppressed));
+  record('sb-mover 抑制明细不升级', (mover?.visualTimeline?.suppression?.total ?? 0) === (mover?.visualTimeline?.suppressed ?? -1)
+    && (mover?.visualTimeline?.suppression?.candidates ?? []).length === (mover?.visualTimeline?.suppressed ?? -1)
+    && (mover?.visualTimeline?.suppression?.escalated ?? -1) === 0
+    && (mover?.visualTimeline?.suppression?.audit?.motionFilterOff?.anomalies ?? -1) >= 0,
+  JSON.stringify({
+    suppressed: mover?.visualTimeline?.suppressed,
+    escalated: mover?.visualTimeline?.suppression?.escalated,
+    audit: mover?.visualTimeline?.suppression?.audit ?? null,
+  }));
 
   const sub = sceneByName(result, 'sb-subflicker');
   const anomalies = sub?.visualTimeline?.anomalies ?? [];

@@ -323,6 +323,15 @@ async function main() {
       `cost=${passRun.result.vision.costUsd}`,
     );
 
+    const passMarkdown = await readFile(path.join(passRun.runDir, 'report.md'), 'utf8');
+    record(
+      '覆盖率与风险预算未配置时显式标注',
+      (passRun.result.coverage.notes ?? []).some((note) => note.includes('覆盖率门禁未配置'))
+        && passMarkdown.includes('覆盖率门禁：未配置（仅记录）')
+        && passMarkdown.includes('风险预算：未配置上限（仅统计）'),
+      JSON.stringify(passRun.result.coverage.notes ?? []),
+    );
+
     await rm(cacheDir, { recursive: true, force: true });
     const cacheFirst = await runScene('cache-miss', { project: 'acceptance-p1', cache: true });
     const cacheSecond = await runScene('cache-hit', { project: 'acceptance-p1', cache: true });

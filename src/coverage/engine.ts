@@ -48,6 +48,13 @@ export function evaluateCoverage(
   const missingCheckTypes = required.requiredCheckTypes.filter((type) => !typeSet.has(type));
 
   const notes: string[] = [];
+  if (
+    required.requiredScenes.length === 0
+    && required.requiredCheckTypes.length === 0
+    && required.requiredStates.length === 0
+  ) {
+    notes.push('覆盖率门禁未配置 required_scenes / required_check_types / required_states，本次不检查覆盖门槛');
+  }
   const coveredStates = explore
     ? [...new Set(explore.states.map((state) => state.label))].sort()
     : [];

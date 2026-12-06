@@ -4,6 +4,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { detectTimeline, detectTimelineDetailed } from '../dist/temporal/flicker.js';
+import { evaluateSceneVerdict } from '../dist/verdict/engine.js';
 
 const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const cli = path.join(root, 'dist', 'cli', 'index.js');
@@ -473,6 +474,10 @@ function calibrationDataset() {
         defaultSuppressed: defaultRun.anomalies.filter((item) => item.kind === 'drift').length === 0
           && defaultRun.suppressed >= 1,
         scopeAllDetected: detectInjectedDrift(scopeAllRun, blocks),
+        suppressed: defaultRun.suppressed,
+        suppressionDetails: defaultRun.suppressions.length,
+        escalated: defaultRun.suppressions.filter((item) => item.escalate).length,
+        reasons: [...new Set(defaultRun.suppressions.map((item) => item.reason))],
       });
     }
   }
@@ -689,6 +694,26 @@ function calibrationDataset() {
       offAlerts: off.anomalies.length,
       alerts: on.anomalies.length,
       suppressed: on.suppressed,
+      suppressionDetails: on.suppressions.length,
+      escalated: on.suppressions.filter((item) => item.escalate).length,
+      reasons: [...new Set(on.suppressions.map((item) => item.reason))],
+    });
+  }
+  // L1-2：在运动方块旁构造单帧真实脉冲，验证被抑制候选的升级判据
+  const suppressionDefectCases = [];
+  for (const [label, pulseAmplitude] of [['weak', 40], ['strong', 80]]) {
+    const records = buildSubMoverRecords({ seed: 21, frames: 150, noiseSigma: 0.5, moverW: 96, row: 3 });
+    records[30].blocks[2 * COLS + 4] = round2(records[30].blocks[2 * COLS + 4] + pulseAmplitude);
+    const result = runDetectorDetailed(records, 60);
+    const escalatedCandidates = result.suppressions.filter((item) => item.escalate);
+    suppressionDefectCases.push({
+      label,
+      pulseAmplitude,
+      alerts: result.anomalies.length,
+      suppressed: result.suppressed,
+      suppressionDetails: result.suppressions.length,
+      escalated: escalatedCandidates.length,
+      target: escalatedCandidates.find((item) => item.col === 4 && item.row === 2),
     });
   }
   const subGuardCases = [];
@@ -718,6 +743,7 @@ function calibrationDataset() {
     chromaFlickerCases, chromaNormalCases,
     adaptiveNoiseCases, adaptiveSignalCases, adaptiveSuppressionCases,
     subFlickerCases, subNoiseCases, subMotionCases, subGuardCases,
+    suppressionDefectCases,
   };
 }
 
@@ -738,6 +764,7 @@ async function scenarioCalibration() {
     chromaFlickerCases, chromaNormalCases,
     adaptiveNoiseCases, adaptiveSignalCases, adaptiveSuppressionCases,
     subFlickerCases, subNoiseCases, subMotionCases, subGuardCases,
+    suppressionDefectCases,
   } = calibrationDataset();
   const flickerClaim = flickerCases.filter((item) => item.amplitudeP2P >= 6 && item.noiseSigma <= 2);
   const flickerAmp8 = flickerCases.filter((item) => item.amplitudeP2P >= 8);
@@ -889,6 +916,61 @@ async function scenarioCalibration() {
     subMotionCases.every((item) => item.offAlerts === 0 && item.alerts === 0 && item.suppressed >= 1),
     subMotionCases.map((item) => `seed${item.seed}: ${item.alerts}告警/${item.suppressed}过滤`).join('；'));
 
+  // L1-2 抑制升级：每次抑制都要有明细和原因；合法运动/全局慢变不升级；显著高于同因典型的候选升级
+  record('抑制明细与计数一致（mover）',
+    subMotionCases.every((item) => item.suppressionDetails === item.suppressed
+      && item.reasons.length > 0 && item.reasons.every((reason) => reason === 'motion_propagation')),
+    subMotionCases.map((item) => `seed${item.seed}: ${item.suppressionDetails}/${item.suppressed} ${item.reasons.join(',')}`).join('；'));
+  record('合法运动不触发抑制升级',
+    subMotionCases.every((item) => item.escalated === 0),
+    subMotionCases.map((item) => `seed${item.seed}: 升级${item.escalated}`).join('；'));
+  record('抑制明细与计数一致（全局慢变）',
+    driftGlobalCases.every((item) => item.suppressionDetails === item.suppressed
+      && item.reasons.includes('global_drift') && item.escalated === 0),
+    driftGlobalCases.map((item) => `${item.ratePerSec}/s σ${item.noiseSigma}: ${item.suppressionDetails}项 ${item.reasons.join(',')} 升级${item.escalated}`).join('；'));
+  const weakPulse = suppressionDefectCases.find((item) => item.label === 'weak');
+  const strongPulse = suppressionDefectCases.find((item) => item.label === 'strong');
+  record('抑制升级：显著高于同因典型的脉冲升级',
+    strongPulse.alerts === 0
+    && strongPulse.suppressionDetails === strongPulse.suppressed
+    && strongPulse.escalated === 1
+    && strongPulse.target?.reason === 'motion_propagation'
+    && String(strongPulse.target?.detail ?? '').includes('倍'),
+    JSON.stringify(strongPulse.target ?? null));
+  record('抑制升级：幅度接近典型的脉冲不误升级',
+    weakPulse.alerts === 0 && weakPulse.escalated === 0
+    && weakPulse.suppressionDetails === weakPulse.suppressed,
+    JSON.stringify({ escalated: weakPulse.escalated, target: weakPulse.target ?? null }));
+
+  const verdictInput = (suppression) => ({
+    checks: [],
+    capture: { consoleErrors: [], pageErrors: [], networkFailures: [] },
+    diff: { status: 'not_applicable' },
+    baseline: { status: 'not_applicable' },
+    gate: { allowUnknown: false, requireAllChecksCompiled: true },
+    consoleErrorsEnabled: true,
+    networkFailuresEnabled: true,
+    visualTimeline: { status: 'checked', anomalies: [], suppression },
+  });
+  const escalatedVerdict = evaluateSceneVerdict(verdictInput({
+    total: 11,
+    escalated: 1,
+    byReason: { motion_propagation: 11 },
+    candidates: [{
+      kind: 'jitter', col: 4, row: 2, frameStart: 30, frameEnd: 31,
+      amplitude: 83.2, reason: 'motion_propagation', escalate: true,
+      detail: '运动传播抑制；幅度为同因候选中位 42.7 的 1.9 倍',
+    }],
+  }));
+  const quietVerdict = evaluateSceneVerdict(verdictInput({
+    total: 10, escalated: 0, byReason: { motion_propagation: 10 }, candidates: [],
+  }));
+  record('抑制升级进入场景结论',
+    escalatedVerdict.verdict === 'needs_review'
+    && escalatedVerdict.reasons.some((reason) => reason.includes('视觉时序抑制升级')),
+    JSON.stringify(escalatedVerdict));
+  record('无抑制升级不改变场景结论', quietVerdict.verdict === 'pass', JSON.stringify(quietVerdict));
+
   record('色闪检出率（色差峰峰≥6 且 σ≤2）', rate(chromaClaim) >= 0.9, formatRate(chromaClaim));
   record('色闪分幅度检出率', true,
     [6, 12, 20].map((amp) => `峰峰${amp}: ${formatRate(chromaFlickerCases.filter((item) => item.amplitudeP2P === amp))}`).join('；'));
@@ -898,6 +980,50 @@ async function scenarioCalibration() {
     `亮度 flicker 误报 ${chromaFlickerCases.filter((item) => item.lumaDetected).length}/${chromaFlickerCases.length}`);
   record('正常彩色样本误报率', rate(chromaNormalCases, 'falsePositive') <= 0.05,
     `${chromaNormalCases.filter((item) => item.falsePositive).length}/${chromaNormalCases.length}（${(rate(chromaNormalCases, 'falsePositive') * 100).toFixed(1)}%，${chromaNormalCases.map((item) => `${item.mode}${item.falsePositive ? `→${item.anomalies.join(',')}` : ''}`).join(' ')}）`);
+
+  // L1 采样守卫：不足必须给出原因，覆盖不全必须显式注记；正常路径检测数字不受影响
+  const threeFrame = runDetectorDetailed(
+    buildRecords({ seed: 9101, fps: 60, durationMs: 50, noiseSigma: 0 }),
+    60,
+    { mode: 'screencast' },
+  );
+  const oneFrame = runDetectorDetailed(
+    buildRecords({ seed: 9102, fps: 1, durationMs: 500, noiseSigma: 0 }),
+    1,
+    { mode: 'screencast' },
+  );
+  const lowFps = runDetectorDetailed(
+    buildRecords({ seed: 9103, fps: 14.5, durationMs: 1000, noiseSigma: 0 }),
+    14.5,
+    { flickerMaxHz: 12 },
+  );
+  const defaultBand = runDetectorDetailed(
+    buildRecords({ seed: 9104, fps: 60, durationMs: 2000, noiseSigma: 0 }),
+    60,
+  );
+  const noisyAdaptive = runDetectorDetailed(
+    buildRecords({ seed: 9105, fps: 60, durationMs: 3000, noiseSigma: 6 }),
+    60,
+    { adaptiveThreshold: true },
+  );
+  record('采样守卫：帧数不足不静默', threeFrame.sampling.sufficient === false
+    && String(threeFrame.sampling.reason ?? '').includes('帧数不足'),
+  JSON.stringify(threeFrame.sampling));
+  record('采样守卫：静态单帧不静默', oneFrame.sampling.sufficient === false
+    && String(oneFrame.sampling.reason ?? '').includes('静态页'),
+  JSON.stringify(oneFrame.sampling));
+  record('采样守卫：低帧率覆盖注记', lowFps.sampling.sufficient === true
+    && lowFps.sampling.complete === false
+    && lowFps.sampling.coveredMaxHz < 12
+    && String(lowFps.sampling.coverageNote ?? '').includes('12'),
+  JSON.stringify(lowFps.sampling));
+  record('采样守卫：默认 60fps 声明覆盖注记', defaultBand.sampling.sufficient === true
+    && defaultBand.sampling.complete === false
+    && String(defaultBand.sampling.coverageNote ?? '').includes('50'),
+  JSON.stringify(defaultBand.sampling));
+  record('采样守卫：噪声底抬高门限不静默', noisyAdaptive.sampling.sufficient === false
+    && String(noisyAdaptive.sampling.reason ?? '').includes('噪声底'),
+  JSON.stringify({ sampling: noisyAdaptive.sampling, adaptive: noisyAdaptive.adaptive }));
 }
 
 function anchorConfigYaml(project) {
@@ -1005,8 +1131,11 @@ async function scenarioEndToEndAnchor() {
   record('端到端闪烁检出', flickerAnomalies.length >= 1
     && flickerAnomalies.every((item) => (item.frequencyHz ?? 0) >= 2 && (item.frequencyHz ?? 0) <= 4),
   `${JSON.stringify(flickerAnomalies.map((item) => item.frequencyHz))} frames=${flicker?.visualTimeline?.frames} fps=${flicker?.visualTimeline?.fps} suppressed=${flicker?.visualTimeline?.suppressed}`);
-  record('端到端正常页零误报', normal?.verdict === 'pass'
-    && (normal?.visualTimeline?.anomalies ?? []).length === 0, String(normal?.verdict));
+  record('端到端正常页零误报', (normal?.visualTimeline?.anomalies ?? []).length === 0
+    && normal?.visualTimeline?.status === 'unknown', String(normal?.verdict));
+  record('端到端正常页采样不足需复核', normal?.verdict === 'needs_review'
+    && (normal?.reasons ?? []).some((reason) => reason.includes('视觉时序采样不足')),
+  `${normal?.verdict}/${tail(normal?.visualTimeline?.reason ?? '', 120)}`);
   const timelineArtifact = JSON.parse(await readFile(
     path.join(tempDir, '.eyeguard', 'runs', created[0], 'scenes', 'flicker-3hz', 'timeline.json'),
     'utf8',

@@ -388,8 +388,73 @@ export interface TemporalAnomaly {
   amplitude?: number;
 }
 
+export interface TimelineSamplingInfo {
+  frames: number;
+  durationMs: number;
+  effectiveFps: number;
+  expectedFps: number;
+  minHz: number;
+  maxHz: number;
+  requiredMinFps: number;
+  requiredMaxFps: number;
+  coveredMaxHz: number;
+  sufficient: boolean;
+  complete: boolean;
+  reason?: string;
+  coverageNote?: string;
+}
+
+export interface TimelineCoverage {
+  declaredMinHz: number;
+  declaredMaxHz: number;
+  coveredMaxHz: number;
+  requiredMinFps: number;
+  requiredMaxFps: number;
+  complete: boolean;
+  insufficientRuns: number;
+  partialRuns: number;
+  note?: string;
+}
+
+export type TimelineSuppressionReason =
+  | 'global_shift'
+  | 'motion_propagation'
+  | 'global_drift'
+  | 'periodic_dedup';
+
+export interface TimelineSuppressedCandidate {
+  kind: 'flicker' | 'jitter' | 'drift';
+  col: number;
+  row: number;
+  frameStart: number;
+  frameEnd: number;
+  amplitude: number;
+  reason: TimelineSuppressionReason;
+  escalate: boolean;
+  detail?: string;
+}
+
+export interface TimelineSuppressionAudit {
+  motionFilterOff: {
+    anomalies: number;
+    flicker: number;
+    colorFlicker: number;
+    jitter: number;
+    drift: number;
+  };
+  extraCandidates: number;
+}
+
+export interface TimelineSuppressionSummary {
+  total: number;
+  escalated: number;
+  byReason: Partial<Record<TimelineSuppressionReason, number>>;
+  candidates: TimelineSuppressedCandidate[];
+  audit?: TimelineSuppressionAudit;
+}
+
 export interface TimelineResult {
-  status: 'checked' | 'error';
+  status: 'checked' | 'error' | 'unknown';
   mode: 'raf' | 'step' | 'screencast';
   fps: number;
   frames: number;
@@ -397,6 +462,8 @@ export interface TimelineResult {
   blocks: { cols: number; rows: number };
   anomalies: TemporalAnomaly[];
   suppressed?: number;
+  suppression?: TimelineSuppressionSummary;
+  coverage?: TimelineCoverage;
   summary: string;
   artifact?: string;
   reason?: string;

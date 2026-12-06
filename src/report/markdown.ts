@@ -509,7 +509,10 @@ function renderGates(result: RunResult): string {
   const lines: string[] = [];
   lines.push('## 覆盖率与风险预算');
   lines.push('');
-  lines.push(`- 覆盖率门禁：${result.coverage.passed ? '通过' : '未通过'}`);
+  const coverageConfigured = result.coverage.requiredScenes.length > 0
+    || result.coverage.requiredCheckTypes.length > 0
+    || result.coverage.requiredStates.length > 0;
+  lines.push(`- 覆盖率门禁：${coverageConfigured ? (result.coverage.passed ? '通过' : '未通过') : '未配置（仅记录）'}`);
   if (result.coverage.requiredScenes.length > 0) {
     lines.push(`  - 必需场景：${result.coverage.requiredScenes.join('、')}${result.coverage.missingScenes.length > 0 ? `（缺少：${result.coverage.missingScenes.join('、')}）` : ''}`);
   }

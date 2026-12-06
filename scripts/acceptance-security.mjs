@@ -47,7 +47,7 @@ let assertions = 0;
 let failed = 0;
 let configSequence = 0;
 const sockets = new Set();
-const stats = { requests: 0, paths: {}, callback: [], fuzz: 0 };
+const stats = { requests: 0, paths: {}, callback: [], fuzz: 0, fuzzFailAt: [] };
 
 function ok(value, message) {
   assertions += 1;
@@ -217,6 +217,7 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/upload') { res.statusCode = 200; res.setHeader('content-type', 'text/html'); res.end('eyeguard-canary.txt'); return; }
   if (url.pathname === '/fuzz') {
     stats.fuzz += 1;
+    if (stats.fuzzFailAt.includes(stats.fuzz)) { req.socket.destroy(); return; }
     let body = '';
     req.on('data', (chunk) => { body += chunk; });
     req.on('end', () => {
@@ -927,6 +928,16 @@ try {
     equal(sarif.runs[0].tool.driver.rules[0].id, 'sast:sast.eval');
     equal(sarif.runs[0].results[0].locations[0].physicalLocation.region.startLine, 7);
     ok(JSON.stringify(sarif).includes(finding.fingerprint));
+  });
+
+  await test('自有 SARIF 带执行元数据并可被外置报告校验器重新消费', () => {
+    const finding = createSecurityFinding({ scanner: 'sast', ruleId: 'sast.eval', title: 'Dynamic evaluation', description: 'fixture', severity: 'high', confidence: 0.9, cwe: ['CWE-95'], file: 'src/app.js', line: 7, firstSeenAt: '2026-01-01T00:00:00.000Z', lastSeenAt: '2026-01-01T00:00:00.000Z' });
+    const sarif = securityFindingsToSarif([finding]);
+    equal(sarif.runs[0].invocations?.[0]?.executionSuccessful, true);
+    const reparsed = parseExternalReport('sarif', JSON.stringify(sarif));
+    equal(reparsed.length, 1);
+    ok(reparsed[0].ruleId.includes('sast.eval'), reparsed[0].ruleId);
+    equal(reparsed[0].severity, 'high');
   });
 
   const cleanDir = await copyFixture('clean', 'clean');
@@ -1665,6 +1676,23 @@ try {
     ok(outcome.findings.some((item) => item.cve?.includes('CVE-2021-23337')));
   });
 
+  await test('OSV 依赖版本全部不可查询时明确回退而非静默', async () => {
+    const inventory = inventoryDependencies('osv-unqueryable-fixture', { files: [{ relativePath: 'package-lock.json', absolutePath: path.join(temp, 'osv-unqueryable-package-lock.json'), content: JSON.stringify({ lockfileVersion: 3, packages: {
+      '': { name: 'osv-unqueryable-fixture', version: '1.0.0' },
+      'node_modules/legacy-lib': { version: '1.0.0beta' },
+    } }) }], errors: [], truncated: false });
+    const outcome = await scanDependencies(inventory, { mode: 'osv', endpoint: 'http://127.0.0.1:1', timeoutMs: 500, maxQueries: 200 });
+    ok(outcome.error?.includes('均无法用于 OSV 实时查询'), outcome.error);
+    ok(outcome.error?.includes('未经过实时漏洞库覆盖'), outcome.error);
+    ok(outcome.reason?.includes('退回内置漏洞基线'));
+    const empty = inventoryDependencies('osv-empty-fixture', { files: [{ relativePath: 'package-lock.json', absolutePath: path.join(temp, 'osv-empty-package-lock.json'), content: JSON.stringify({ lockfileVersion: 3, packages: {
+      '': { name: 'osv-empty-fixture', version: '1.0.0' },
+    } }) }], errors: [], truncated: false });
+    const emptyOutcome = await scanDependencies(empty, { mode: 'osv', endpoint: 'http://127.0.0.1:1', timeoutMs: 500, maxQueries: 200 });
+    equal(emptyOutcome.error, undefined);
+    ok(emptyOutcome.reason?.includes('依赖清单为空'), emptyOutcome.reason);
+  });
+
   await test('依赖漏洞库配置校验与默认离线基线', async () => {
     const osvScene = [{ name: 'smoke', actions: [{ request: { name: 'root', url: '/' } }], checks: [{ type: 'deterministic', expr: 'status === 200', description: 'root available' }] }];
     const defaults = await writeRawConfig({ project: 'osv-defaults', type: 'api', base_url: target, scenes: osvScene });
@@ -1969,6 +1997,22 @@ try {
     equal(mergeSecurityFindings(findings).length, 2);
   });
 
+  await test('SARIF 解析中断时保留已完成的部分发现', () => {
+    const report = { runs: [{ results: [
+      { ruleId: 'partial-first', level: 'warning', message: { text: 'first finding' } },
+      { ruleId: 'partial-second', kind: 'unsupported-kind', message: { text: 'second finding' } },
+    ], invocations: [{ executionSuccessful: true }] }] };
+    let caught;
+    try {
+      parseExternalReport('sarif', JSON.stringify(report));
+    } catch (error) {
+      caught = error;
+    }
+    ok(caught instanceof Error, '应当抛出解析错误');
+    equal(caught?.findings?.length, 1);
+    equal(caught?.findings?.[0]?.ruleId, 'sarif.partial-first');
+  });
+
   await test('外部报告超过 5000 条发现时失败闭合而非静默截断', () => {
     const many = (value) => Array.from({ length: 5001 }, () => value);
     const reports = [
@@ -2081,7 +2125,7 @@ try {
     assert.throws(() => parseExternalReport('trivy', JSON.stringify({})), /完成|Results/i);
   });
 
-  await test('禁用的必需外部扫描器仍产生错误并阻断', async () => {
+  await test('禁用的必需外部扫描器仍产生错误并阻断，禁用的可选扫描器保持可见', async () => {
     const config = {
       ...cleanConfig,
       security: {
@@ -2089,6 +2133,7 @@ try {
         externalScanners: [
           { name: 'disabled-required', enabled: false, required: true, image: 'node:24-alpine', command: ['node', '--version'], format: 'text' },
           { name: 'enabled-optional', enabled: true, required: false, image: 'node:24-alpine', command: ['node', '--version'], format: 'text' },
+          { name: 'disabled-optional', enabled: false, required: false, image: 'node:24-alpine', command: ['node', '--version'], format: 'text' },
         ],
       },
     };
@@ -2099,9 +2144,15 @@ try {
     ok(disabled?.reason?.includes('已禁用'));
     ok(result.summary.requiredMissing >= 1);
     equal(result.verdictImpact, 'blocked');
+    const skipped = result.scanners.find((item) => item.id === 'external:disabled-optional');
+    equal(skipped?.status, 'skipped');
+    equal(skipped?.required, false);
+    ok(skipped?.reason?.includes('已禁用'));
     const outcomes = await runExternalScanners(config, { runDir: path.join(temp, 'external-required-runs', 'direct'), runtimeAvailable: false, runtimeReason: 'fixture runtime unavailable' });
-    equal(outcomes.length, 2);
+    equal(outcomes.length, 3);
     ok(outcomes[0].error?.includes('已禁用'));
+    equal(outcomes[2].error, undefined);
+    ok(outcomes[2].skipped?.includes('已禁用'));
   });
 
   await test('外部扫描器可从 /output 报告文件解析并接受发现退出码', async () => {
@@ -2125,6 +2176,35 @@ try {
     equal(outcomes[0].error, undefined);
     equal(outcomes[0].findings.length, 1);
     equal(await readFile(reportFile, 'utf8'), report);
+  });
+
+  await test('外部扫描器输出解析失败时保留部分发现并披露', async () => {
+    const runDir = path.join(temp, 'external-partial-runs');
+    const reportFile = path.join(runDir, 'security', 'external', 'fixture-output', 'report.json');
+    const report = JSON.stringify({ runs: [{ results: [
+      { ruleId: 'partial-first', level: 'error', message: { text: 'first finding' }, locations: [{ physicalLocation: { artifactLocation: { uri: 'src/partial.js' }, region: { startLine: 3 } } }] },
+      { ruleId: 'partial-second', kind: 'unsupported-kind', message: { text: 'second finding' } },
+    ], invocations: [{ executionSuccessful: true }] }] });
+    const config = {
+      ...cleanConfig,
+      security: {
+        ...cleanConfig.security,
+        sandbox: { ...cleanConfig.security.sandbox, mode: 'host', allowHostExecution: true },
+        externalScanners: [{
+          name: 'fixture', enabled: true, required: true, image: 'node:24-alpine',
+          command: ['node', '-e', `require('node:fs').writeFileSync(${JSON.stringify(reportFile)}, ${JSON.stringify(report)}); process.exit(1)`],
+          format: 'sarif', reportPath: '/output/report.json',
+        }],
+      },
+    };
+    const outcomes = await runExternalScanners(config, { runDir, runtimeAvailable: true });
+    equal(outcomes.length, 1);
+    ok(outcomes[0].error?.includes('已保留 1 项部分发现'), outcomes[0].error);
+    equal(outcomes[0].findings.length, 1);
+    equal(outcomes[0].findings[0].ruleId, 'sarif.partial-first');
+    const artifact = JSON.parse(await readFile(path.join(runDir, 'security', 'external', 'fixture.json'), 'utf8'));
+    equal(artifact.finding_count, 1);
+    equal(artifact.findings.length, 1);
   });
 
   await test('外部扫描器报告拒绝符号链接越界', async () => {
@@ -2284,6 +2364,34 @@ try {
     const unreachable = { ...dynamicConfig, security: { ...dynamicConfig.security, dast: { ...dynamicConfig.security.dast, fuzz: { ...dynamicConfig.security.dast.fuzz, maxRequests: 2, timeoutMs: 100 } } } };
     await assert.rejects(() => scanFuzz(unreachable, 'http://127.0.0.1:1/', createSecurityRequestBudget()), /未完成任何有效请求/);
     assertions += 1;
+  });
+  await test('模糊测试部分网络失败保留发现并标注失败计数', async () => {
+    const partial = { ...dynamicConfig, security: { ...dynamicConfig.security, dast: { ...dynamicConfig.security.dast, fuzz: { ...dynamicConfig.security.dast.fuzz, maxRequests: 6, timeoutMs: 1000 } } } };
+    const base = stats.fuzz;
+    stats.fuzzFailAt = [base + 3, base + 4];
+    try {
+      const result = await scanFuzz(partial, target, createSecurityRequestBudget());
+      equal(result.error, undefined);
+      ok(result.reason?.includes('完成 4 个'), result.reason);
+      ok(result.reason?.includes('网络失败 2 个'), result.reason);
+      ok(result.findings.some((item) => item.ruleId === 'fuzz.server-error'));
+      ok(result.findings.some((item) => item.ruleId === 'fuzz.stack-trace-disclosure'));
+    } finally {
+      stats.fuzzFailAt = [];
+    }
+  });
+  await test('模糊测试网络失败率达到阈值时标记结果不完整', async () => {
+    const partial = { ...dynamicConfig, security: { ...dynamicConfig.security, dast: { ...dynamicConfig.security.dast, fuzz: { ...dynamicConfig.security.dast.fuzz, maxRequests: 10, timeoutMs: 1000 } } } };
+    const base = stats.fuzz;
+    stats.fuzzFailAt = [base + 1, base + 2, base + 3];
+    try {
+      const result = await scanFuzz(partial, target, createSecurityRequestBudget());
+      ok(result.error?.includes('失败率过高'), result.error);
+      ok(result.error?.includes('3/10'), result.error);
+      ok(result.reason?.includes('完成 7 个'), result.reason);
+    } finally {
+      stats.fuzzFailAt = [];
+    }
   });
   await test('模糊测试遵守 DAST 后的剩余全局预算', async () => {
     const exhausted = { count: dynamicConfig.security.authorization.maxRequests, lastStartedAt: Date.now() };

@@ -162,7 +162,7 @@ async function executeSecurityReview(
       error = outcome.error;
     } catch (caught) {
       error = (caught as Error).message ?? String(caught);
-      outcome = { findings: [] };
+      outcome = { findings: (caught as Error & { findings?: SecurityFinding[] }).findings ?? [] };
     }
     const result = scannerResult(id, isRequired, scannerStarted, outcome.findings, {
       ...(error ?? inventoryError ? { error: error ?? inventoryError } : {}),
@@ -215,6 +215,7 @@ async function executeSecurityReview(
   for (const outcome of externalOutcomes) {
     scanners.push(scannerResult(`external:${outcome.scanner.name}`, required.has('external') || outcome.scanner.required, Date.now() - outcome.durationMs, outcome.findings, {
       ...(outcome.error ? { error: outcome.error } : {}),
+      ...(outcome.skipped ? { skipped: outcome.skipped } : {}),
       reason: outcome.reason,
       toolVersion: outcome.scanner.image,
     }));

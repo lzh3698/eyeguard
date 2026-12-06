@@ -238,8 +238,8 @@ async function scenarioFullRun() {
   record('场景数 3', (result.scenes ?? []).length === 3, String((result.scenes ?? []).length));
 
   const normal = sceneByName(result, 'normal');
-  record('normal 通过', normal?.verdict === 'pass', String(normal?.verdict));
-  record('normal 时序状态', normal?.visualTimeline?.status === 'checked', String(normal?.visualTimeline?.status));
+  record('normal 静态页采样不足需复核', normal?.verdict === 'needs_review', String(normal?.verdict));
+  record('normal 时序状态 unknown', normal?.visualTimeline?.status === 'unknown', String(normal?.visualTimeline?.status));
   record('normal 模式 screencast', normal?.visualTimeline?.mode === 'screencast',
     String(normal?.visualTimeline?.mode));
   record('normal 无闪烁/抖动', (normal?.visualTimeline?.anomalies ?? []).length === 0,
@@ -248,7 +248,10 @@ async function scenarioFullRun() {
     String(normal?.visualTimeline?.frames));
   record('normal 实际帧率低', (normal?.visualTimeline?.fps ?? 99) <= 5,
     String(normal?.visualTimeline?.fps));
-  record('normal 结论不涉时序', !(normal?.reasons ?? []).some((reason) => reason.includes('视觉时序')),
+  record('normal 采样不足原因可见', String(normal?.visualTimeline?.reason ?? '').includes('静态页')
+    && String(normal?.visualTimeline?.reason ?? '').includes('无法形成时序结论'),
+  tail(normal?.visualTimeline?.reason ?? '', 200));
+  record('normal 结论含采样不足', (normal?.reasons ?? []).some((reason) => reason.includes('视觉时序采样不足')),
     tail((normal?.reasons ?? []).join('；'), 200));
 
   const flicker = sceneByName(result, 'flicker-4hz');
@@ -322,6 +325,10 @@ async function scenarioFullRun() {
     && artifact.runs.length === 1
     && artifact.runs[0].mode === 'screencast'
     && artifact.runs[0].fps <= 5, JSON.stringify(artifact.runs?.map((item) => `${item.mode}/${item.fps}`)));
+  record('timeline 产物采样守卫', artifact.coverage?.insufficientRuns === 1
+    && artifact.runs?.[0]?.sampling?.sufficient === false
+    && String(artifact.runs?.[0]?.sampling?.reason ?? '').includes('静态页'),
+  JSON.stringify({ coverage: artifact.coverage, sampling: artifact.runs?.[0]?.sampling }));
 
   const flickerArtifact = JSON.parse(
     await readFile(path.join(runDir, flicker?.visualTimeline?.artifact ?? 'missing'), 'utf8'),
@@ -348,8 +355,10 @@ async function scenarioSubBlock() {
   record('亚块场景数 2', (result.scenes ?? []).length === 2, String((result.scenes ?? []).length));
 
   const normal = sceneByName(result, 'normal');
-  record('亚块 normal 通过零误报', normal?.verdict === 'pass'
-    && (normal?.visualTimeline?.anomalies ?? []).length === 0, String(normal?.verdict));
+  record('亚块 normal 零误报但采样不足需复核', normal?.verdict === 'needs_review'
+    && (normal?.visualTimeline?.anomalies ?? []).length === 0
+    && normal?.visualTimeline?.status === 'unknown',
+  `${normal?.verdict}/${normal?.visualTimeline?.status}`);
 
   const sub = sceneByName(result, 'subflicker-3hz');
   const anomalies = sub?.visualTimeline?.anomalies ?? [];

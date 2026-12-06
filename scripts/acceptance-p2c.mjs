@@ -657,6 +657,56 @@ async function scenarioMcp() {
   }
 }
 
+async function scenarioRuleCrash() {
+  const { loadConfig } = await import('../dist/config/load.js');
+  const { checkDesignRules } = await import('../dist/critic/rules.js');
+  const { judgeSceneCritic } = await import('../dist/critic/judge.js');
+  const { evaluateSceneVerdict } = await import('../dist/verdict/engine.js');
+  const configPath = await writeConfig('rule-crash.yaml', { project: 'p2c-rule-crash', critic: true });
+  const config = await loadConfig(configPath);
+  const crash = await checkDesignRules(
+    { evaluate: async () => { throw new Error('fixture rule crash'); } },
+    config.critic.designRules,
+  );
+  record(
+    '规则层异常不再伪造评分',
+    crash.error?.includes('fixture rule crash') && crash.score === undefined,
+    JSON.stringify({ score: crash.score, error: crash.error }),
+  );
+  const sceneDir = path.join(tempDir, '.rule-crash-scene');
+  await mkdir(sceneDir, { recursive: true });
+  const critic = await judgeSceneCritic({
+    config,
+    sceneName: 'home',
+    currentAbs: null,
+    ruleIssues: [],
+    ruleError: crash.error,
+    sceneDir,
+    runDir: tempDir,
+  });
+  record(
+    '规则层异常时评审失败闭合',
+    critic.status === 'error' && critic.reason?.includes('规则层异常'),
+    `status=${critic.status}, reason=${critic.reason}`,
+  );
+  const verdict = evaluateSceneVerdict({
+    checks: [],
+    capture: { consoleErrors: [], pageErrors: [], networkFailures: [] },
+    diff: { status: 'not_applicable' },
+    baseline: { status: 'not_applicable' },
+    gate: { allowUnknown: false, requireAllChecksCompiled: true },
+    consoleErrorsEnabled: true,
+    networkFailuresEnabled: true,
+    critic,
+  });
+  record(
+    '规则层异常进入需复核',
+    verdict.verdict === 'needs_review'
+      && verdict.reasons.some((reason) => reason.includes('界面评审未完成')),
+    `verdict=${verdict.verdict}`,
+  );
+}
+
 async function scenarioCleanup() {
   record('演示站点已停止', (await isPortOpen(sitePort)) === false);
   record('mock 视觉服务已停止', (await isPortOpen(mockPort)) === false);
@@ -677,6 +727,7 @@ async function main() {
     await scenarioLowScore();
     await scenarioConflict();
     await scenarioRules();
+    await scenarioRuleCrash();
     await scenarioPartial();
     await scenarioAllFailed();
     await scenarioRetry();

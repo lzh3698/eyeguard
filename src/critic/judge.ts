@@ -28,6 +28,7 @@ export interface CriticJudgeInput {
   currentAbs: string | null;
   ruleIssues: CriticIssue[];
   ruleScore?: number;
+  ruleError?: string;
   sceneDir: string;
   runDir: string;
 }
@@ -148,7 +149,7 @@ async function callCriticProvider(input: {
 }
 
 export async function judgeSceneCritic(input: CriticJudgeInput): Promise<CriticResult> {
-  const { config, sceneName, currentAbs, ruleIssues, ruleScore, sceneDir, runDir } = input;
+  const { config, sceneName, currentAbs, ruleIssues, ruleScore, ruleError, sceneDir, runDir } = input;
   const fail = async (
     status: CriticResult['status'],
     reason: string,
@@ -171,6 +172,9 @@ export async function judgeSceneCritic(input: CriticJudgeInput): Promise<CriticR
   };
   if (!config.critic.enabled) {
     return fail('disabled', '界面评审未启用（critic.enabled=false）');
+  }
+  if (ruleError) {
+    return fail('error', `界面评审规则层异常：${truncate(ruleError, 300)}`);
   }
   if (!currentAbs) {
     return fail('no_screenshot', '本场景没有截图，界面评审无法执行', ruleIssues, ruleScore);

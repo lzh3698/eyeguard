@@ -15,6 +15,7 @@ export interface ExternalScanOutcome {
   findings: SecurityFinding[];
   durationMs: number;
   error?: string;
+  skipped?: string;
   reason?: string;
 }
 
@@ -340,6 +341,12 @@ function stableRuleId(value: string): string {
   return `${value.slice(0, 271)}:${createHash('sha256').update(value).digest('hex').slice(0, 28)}`;
 }
 
+function sarifPartialError(findings: SecurityFinding[], message: string): Error {
+  const error = new Error(message) as Error & { findings?: SecurityFinding[] };
+  if (findings.length > 0) error.findings = findings;
+  return error;
+}
+
 function parseSarif(value: unknown): SecurityFinding[] {
   if (!object(value) || !Array.isArray(value.runs)) throw new Error('SARIF 缺少 runs 数组');
   const findings: SecurityFinding[] = [];
@@ -355,7 +362,7 @@ function parseSarif(value: unknown): SecurityFinding[] {
     const rules = new Map<string, Record<string, unknown>>();
     for (const rule of ruleList) {
       if (object(rule) && typeof rule.id === 'string') {
-        if (rules.has(rule.id)) throw new Error(`SARIF 规则 ID 重复：${rule.id}`);
+        if (rules.has(rule.id)) throw sarifPartialError(findings, `SARIF 规则 ID 重复：${rule.id}`);
         rules.set(rule.id, rule);
       }
     }
@@ -363,7 +370,7 @@ function parseSarif(value: unknown): SecurityFinding[] {
       if (!object(result)) continue;
       const kind = text(result.kind) ?? 'fail';
       if (!['notApplicable', 'pass', 'fail', 'review', 'open', 'informational'].includes(kind)) {
-        throw new Error(`SARIF result.kind 不受支持：${kind}`);
+        throw sarifPartialError(findings, `SARIF result.kind 不受支持：${kind}`);
       }
       if (kind === 'notApplicable' || kind === 'pass') continue;
       const ruleReference = object(result.rule) ? result.rule : {};
@@ -371,24 +378,24 @@ function parseSarif(value: unknown): SecurityFinding[] {
       const referenceRuleIndex = number(ruleReference.index);
       for (const index of [resultRuleIndex, referenceRuleIndex]) {
         if (index !== undefined && (!Number.isInteger(index) || index < 0 || index >= ruleList.length)) {
-          throw new Error(`SARIF ruleIndex 越界或非法：${index}`);
+          throw sarifPartialError(findings, `SARIF ruleIndex 越界或非法：${index}`);
         }
       }
       if (resultRuleIndex !== undefined && referenceRuleIndex !== undefined && resultRuleIndex !== referenceRuleIndex) {
-        throw new Error(`SARIF ruleIndex 与 rule.index 不一致：${resultRuleIndex}/${referenceRuleIndex}`);
+        throw sarifPartialError(findings, `SARIF ruleIndex 与 rule.index 不一致：${resultRuleIndex}/${referenceRuleIndex}`);
       }
       const ruleIndex = resultRuleIndex ?? referenceRuleIndex;
       const indexedRule = ruleIndex !== undefined && object(ruleList[ruleIndex]) ? ruleList[ruleIndex] : undefined;
       const resultRuleId = text(result.ruleId);
       const referenceRuleId = text(ruleReference.id);
       if (resultRuleId && referenceRuleId && resultRuleId !== referenceRuleId) {
-        throw new Error(`SARIF ruleId 与 rule.id 不一致：${resultRuleId}/${referenceRuleId}`);
+        throw sarifPartialError(findings, `SARIF ruleId 与 rule.id 不一致：${resultRuleId}/${referenceRuleId}`);
       }
       const explicitRuleId = resultRuleId ?? referenceRuleId;
       const ruleId = explicitRuleId ?? text(indexedRule?.id) ?? 'external.sarif.rule';
       const rule = indexedRule ?? rules.get(ruleId) ?? {};
       if (ruleIndex !== undefined && explicitRuleId && text(indexedRule?.id) !== explicitRuleId) {
-        throw new Error(`SARIF ruleId 与 ruleIndex 指向规则不一致：${explicitRuleId}`);
+        throw sarifPartialError(findings, `SARIF ruleId 与 ruleIndex 指向规则不一致：${explicitRuleId}`);
       }
       const message = object(result.message) ? text(result.message.text) ?? text(result.message.markdown) : undefined;
       const location = array(result.locations)[0];
@@ -655,7 +662,14 @@ async function scanExternalScanner(
   startedAt: number,
 ): Promise<ExternalScanOutcome | null> {
   if (!scanner.enabled) {
-    if (!scanner.required) return null;
+    if (!scanner.required) {
+      return {
+        scanner,
+        findings: [],
+        durationMs: 0,
+        skipped: `外部扫描器 ${scanner.name} 已禁用（非必需），未执行扫描`,
+      };
+    }
     const artifactDir = path.join(options.runDir, 'security', 'external');
     await ensureDir(artifactDir);
     const error = `必需外部扫描器 ${scanner.name} 已禁用`;
@@ -713,7 +727,11 @@ async function scanExternalScanner(
           reason = `${scanner.format} 报告已解析；发现 ${findings.length} 项。`;
         }
       } catch (parseError) {
-        error = `外部扫描器 ${scanner.name} 输出无法解析：${(parseError as Error).message}`;
+        const partial = (parseError as Error & { findings?: SecurityFinding[] }).findings;
+        if (partial && partial.length > 0) findings = partial;
+        error = `外部扫描器 ${scanner.name} 输出无法解析：${(parseError as Error).message}${
+          findings.length > 0 ? `（已保留 ${findings.length} 项部分发现）` : ''
+        }`;
       }
     }
     await writeJson(artifact, redactObject({

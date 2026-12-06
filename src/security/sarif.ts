@@ -69,6 +69,12 @@ export function securityFindingsToSarif(findings: SecurityFinding[]): Record<str
             rules: [...rules.values()],
           },
         },
+        invocations: [
+          {
+            executionSuccessful: true,
+            toolExecutionNotifications: [],
+          },
+        ],
         results,
       },
     ],
