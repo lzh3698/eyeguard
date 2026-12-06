@@ -33,6 +33,8 @@ import type {
   JointExtractConfig,
   JointScenarioConfig,
   LibraryConfig,
+  MetamorphicRelationConfig,
+  MetamorphicRequestSpec,
   PerfBaselineConfig,
   PerfConfig,
   ProjectType,
@@ -2024,7 +2026,122 @@ function parseTemplate(raw: unknown, index: number): TemplateConfig {
       ...(initial ? { initial } : {}),
     };
   }
-  throw new ConfigError(`${label}.kind 不支持：${kind}（可用 contract / sum_conservation / idempotent / state_machine）`);
+  if (kind === 'metamorphic') {
+    if (!Array.isArray(obj.relations) || obj.relations.length === 0) {
+      throw new ConfigError(`${label}.relations 必须是非空数组（1~10 条变形关系）`);
+    }
+    if (obj.relations.length > 10) {
+      throw new ConfigError(`${label}.relations 最多 10 条变形关系`);
+    }
+    const relations = obj.relations.map((item, relationIndex) => {
+      return parseMetamorphicRelation(item, `${label}.relations[${relationIndex}]`);
+    });
+    return { kind, ...base, relations };
+  }
+  throw new ConfigError(`${label}.kind 不支持：${kind}（可用 contract / sum_conservation / idempotent / state_machine / metamorphic）`);
+}
+
+function parseMetamorphicSpec(raw: unknown, label: string): MetamorphicRequestSpec {
+  const obj = asObject(raw, label);
+  const url = asString(obj.url, `${label}.url`);
+  const name = optionalString(obj.name, `${label}.name`);
+  let method: string | undefined;
+  if (obj.method !== undefined) {
+    method = asString(obj.method, `${label}.method`).toUpperCase();
+  }
+  let headers: Record<string, string> | undefined;
+  if (obj.headers !== undefined) {
+    const rawHeaders = asObject(obj.headers, `${label}.headers`);
+    headers = Object.fromEntries(Object.entries(rawHeaders).map(([key, value]) => [key, asString(value, `${label}.headers.${key}`)]));
+  }
+  let json: unknown;
+  if (obj.json !== undefined) json = obj.json;
+  let body: string | undefined;
+  if (obj.body !== undefined) {
+    if (typeof obj.body !== 'string') throw new ConfigError(`${label}.body 必须是字符串`);
+    body = obj.body;
+  }
+  if (json !== undefined && body !== undefined) {
+    throw new ConfigError(`${label} 不能同时提供 json 与 body`);
+  }
+  return {
+    ...(name ? { name } : {}),
+    ...(method ? { method } : {}),
+    url,
+    ...(headers ? { headers } : {}),
+    ...(json !== undefined ? { json } : {}),
+    ...(body !== undefined ? { body } : {}),
+  };
+}
+
+function parseMetamorphicRelation(raw: unknown, label: string): MetamorphicRelationConfig {
+  const obj = asObject(raw, label);
+  const type = asString(obj.type, `${label}.type`);
+  if (type !== 'order_independence' && type !== 'round_trip' && type !== 'scale_invariance') {
+    throw new ConfigError(`${label}.type 不支持：${type}（可用 order_independence / round_trip / scale_invariance）`);
+  }
+  const description = optionalString(obj.description, `${label}.description`);
+  const statePath = optionalString(obj.state_path, `${label}.state_path`);
+  const reset = obj.reset === undefined ? undefined : parseMetamorphicSpec(obj.reset, `${label}.reset`);
+  if (type === 'order_independence') {
+    if (!Array.isArray(obj.requests) || obj.requests.length < 2 || obj.requests.length > 20) {
+      throw new ConfigError(`${label}.requests 必须是 2~20 个请求的数组（顺序无关需要至少两个请求）`);
+    }
+    if (!obj.state) throw new ConfigError(`${label} 缺少 state 请求（终态读取）`);
+    const requests = obj.requests.map((item, i) => parseMetamorphicSpec(item, `${label}.requests[${i}]`));
+    return {
+      type,
+      ...(description ? { description } : {}),
+      ...(reset ? { reset } : {}),
+      requests,
+      state: parseMetamorphicSpec(obj.state, `${label}.state`),
+      ...(statePath ? { state_path: statePath } : {}),
+    };
+  }
+  if (type === 'round_trip') {
+    if (!obj.produce) throw new ConfigError(`${label} 缺少 produce 请求（往返读取）`);
+    if (!obj.consume) throw new ConfigError(`${label} 缺少 consume 请求（以 produce 响应为载荷写入）`);
+    const consume = parseMetamorphicSpec(obj.consume, `${label}.consume`);
+    if (!consume.method) {
+      throw new ConfigError(`${label}.consume 必须显式声明 method（写入方法，如 PUT / POST）`);
+    }
+    if (consume.json !== undefined || consume.body !== undefined) {
+      throw new ConfigError(`${label}.consume 不能自带 json 或 body——载荷固定取自 produce 响应`);
+    }
+    return {
+      type,
+      ...(description ? { description } : {}),
+      ...(reset ? { reset } : {}),
+      produce: parseMetamorphicSpec(obj.produce, `${label}.produce`),
+      consume,
+      ...(statePath ? { state_path: statePath } : {}),
+    };
+  }
+  if (!Array.isArray(obj.requests) || obj.requests.length < 1 || obj.requests.length > 20) {
+    throw new ConfigError(`${label}.requests 必须是 1~20 个请求的数组`);
+  }
+  if (!Array.isArray(obj.scales) || obj.scales.length !== 2) {
+    throw new ConfigError(`${label}.scales 必须是恰好两个规模值的数组`);
+  }
+  const scales = obj.scales.map((item, i) => {
+    if (!Number.isInteger(item) || (item as number) < 1 || (item as number) > 1000) {
+      throw new ConfigError(`${label}.scales[${i}] 必须是 1~1000 的整数`);
+    }
+    return item as number;
+  });
+  if (scales[0] === scales[1]) {
+    throw new ConfigError(`${label}.scales 两个规模值必须不同`);
+  }
+  if (!obj.state) throw new ConfigError(`${label} 缺少 state 请求（终态读取）`);
+  return {
+    type,
+    ...(description ? { description } : {}),
+    ...(reset ? { reset } : {}),
+    requests: obj.requests.map((item, i) => parseMetamorphicSpec(item, `${label}.requests[${i}]`)),
+    scales,
+    state: parseMetamorphicSpec(obj.state, `${label}.state`),
+    ...(statePath ? { state_path: statePath } : {}),
+  };
 }
 
 function validateSceneName(name: string): void {

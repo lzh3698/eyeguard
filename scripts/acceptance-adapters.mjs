@@ -391,6 +391,90 @@ async function scenarioApiTemplatesUnknown() {
     result.reasons.join('；'));
 }
 
+async function scenarioApiMetamorphic() {
+  const config = await demoConfig(
+    'examples/api-demo/eyeguard.metamorphic.yaml',
+    'adapters-api-metamorphic',
+    'api-metamorphic.yaml',
+    true,
+  );
+  const run = await runConfig('adapters-api-metamorphic', config);
+  if (!recordBasics('API 变形关系通过', run, { exit: 0, verdict: 'pass' })) return;
+  const { result, runDir, output } = run;
+  record('API 变形关系场景通过', result.scenes?.length === 1 && result.scenes[0]?.verdict === 'pass',
+    (result.scenes ?? []).map((scene) => `${scene.name}:${scene.verdict}`).join(','));
+  const checks = sceneOf(run, 'metamorphic-relations')?.checks ?? [];
+  record('API 变形关系三条全过', checks.length === 3
+    && checks.every((check) => check.source === 'template' && check.type === 'deterministic'
+      && check.kind === 'metamorphic' && check.status === 'pass')
+    && checks.map((check) => check.id).join(',')
+      === 'tpl-1-metamorphic-1-order_independence,tpl-1-metamorphic-2-round_trip,tpl-1-metamorphic-3-scale_invariance',
+  JSON.stringify(checks.map((check) => `${check.id}:${check.status}`)));
+  record('API 变形关系通过详情', String(checks[0]?.detail).includes('终态一致')
+    && String(checks[1]?.detail).includes('往返前后结果一致')
+    && String(checks[2]?.detail).includes('规模 1') && String(checks[2]?.detail).includes('规模 3'),
+  JSON.stringify(checks.map((check) => check.detail)));
+  record('API 变形关系摘要计数', result.summary.deterministicFailures === 0
+    && result.summary.unknown === 0
+    && result.summary.apiRequests === 23
+    && result.summary.apiRequestFailures === 0,
+  JSON.stringify({ failures: result.summary.deterministicFailures, requests: result.summary.apiRequests, unknown: result.summary.unknown }));
+  record('API 变形关系重放证据', (result.artifacts?.requests ?? []).length === 23
+    && await exists(path.join(runDir, 'scenes/metamorphic-relations/requests/02-metamorphic-2.json'))
+    && await exists(path.join(runDir, 'scenes/metamorphic-relations/requests/23-metamorphic-23.json')),
+  String((result.artifacts?.requests ?? []).length));
+  const scene = sceneOf(run, 'metamorphic-relations');
+  record('API 变形关系动作留痕', (scene?.actions ?? []).length === 23
+    && String(scene?.actions?.[1]?.action).includes('变形 tpl-1'),
+  String((scene?.actions ?? []).length));
+  record('API 变形关系控制台摘要', output.includes('结论：可发布'), tail(output, 300));
+
+  const bugConfig = await demoConfig(
+    'examples/api-demo/eyeguard.metamorphic.bug.yaml',
+    'adapters-api-metamorphic-bug',
+    'api-metamorphic-bug.yaml',
+    true,
+  );
+  const bugRun = await runConfig('adapters-api-metamorphic-bug', bugConfig);
+  if (!recordBasics('API 变形关系注入缺陷', bugRun, { exit: 2, verdict: 'blocked' })) return;
+  const bugChecks = sceneOf(bugRun, 'metamorphic-broken')?.checks ?? [];
+  record('API 变形关系三条全阻断', bugChecks.length === 3 && bugChecks.every((check) => check.status === 'fail'),
+    JSON.stringify(bugChecks.map((check) => `${check.id}:${check.status}`)));
+  record('API 顺序无关最小反例', String(bugChecks[0]?.detail).includes('顺序 A')
+    && String(bugChecks[0]?.detail).includes('顺序 B')
+    && String(bugChecks[0]?.detail).includes('首个差异 $.total')
+    && String(bugChecks[0]?.detail).includes('最小反例'),
+  String(bugChecks[0]?.detail));
+  record('API 往返一致最小反例', String(bugChecks[1]?.detail).includes('往返前')
+    && String(bugChecks[1]?.detail).includes('往返后')
+    && String(bugChecks[1]?.detail).includes('首个差异 $.theme')
+    && String(bugChecks[1]?.detail).includes('最小反例'),
+  String(bugChecks[1]?.detail));
+  record('API 缩放不变最小反例', String(bugChecks[2]?.detail).includes('规模 1')
+    && String(bugChecks[2]?.detail).includes('规模 3')
+    && String(bugChecks[2]?.detail).includes('首个差异 $.tags[1]')
+    && String(bugChecks[2]?.detail).includes('最小反例'),
+  String(bugChecks[2]?.detail));
+  record('API 变形关系阻断摘要', bugRun.result?.summary?.deterministicFailures === 3
+    && bugRun.result?.reasons?.some((reason) => reason.includes('确定性检查失败')),
+  String(bugRun.result?.summary?.deterministicFailures));
+
+  const unknownConfig = await demoConfig(
+    'examples/api-demo/eyeguard.metamorphic.unknown.yaml',
+    'adapters-api-metamorphic-unknown',
+    'api-metamorphic-unknown.yaml',
+    true,
+  );
+  const unknownRun = await runConfig('adapters-api-metamorphic-unknown', unknownConfig);
+  if (!recordBasics('API 变形关系终态不可读', unknownRun, { exit: 2, verdict: 'blocked' })) return;
+  const unknownCheck = sceneOf(unknownRun, 'metamorphic-unknown')?.checks
+    ?.find((check) => String(check.id).startsWith('tpl-1-metamorphic'));
+  record('API 变形关系 unknown 可见', unknownCheck?.status === 'unknown'
+    && String(unknownCheck?.detail).includes('终态读取返回 404'), JSON.stringify(unknownCheck ?? null));
+  record('API 变形关系 unknown 门禁', unknownRun.result?.reasons?.some((reason) => reason.includes('allow_unknown=false')),
+    (unknownRun.result?.reasons ?? []).join('；'));
+}
+
 async function scenarioApiReviewAttribution() {
   const config = await demoConfig(
     'examples/api-demo/eyeguard.templates.unknown.yaml',
@@ -863,6 +947,62 @@ scenes:
       ),
       expect: '只能是 body',
     },
+    {
+      name: 'web-metamorphic',
+      yaml: baseApi.replace('type: api', 'type: web').replace(
+        '    checks:',
+        '    templates:\n      - kind: metamorphic\n        relations:\n          - type: order_independence\n            requests:\n              - url: /a\n              - url: /b\n            state:\n              url: /state\n    checks:',
+      ),
+      expect: '仅 api / cli 适配器支持',
+    },
+    {
+      name: 'cli-metamorphic',
+      yaml: baseCli.replace(
+        '    checks:',
+        '    templates:\n      - kind: metamorphic\n        relations:\n          - type: scale_invariance\n            requests:\n              - url: /a\n            scales: [1, 2]\n            state:\n              url: /state\n    checks:',
+      ),
+      expect: '不支持 cli 适配器',
+    },
+    {
+      name: 'api-metamorphic-empty',
+      yaml: baseApi.replace(
+        '    checks:',
+        '    templates:\n      - kind: metamorphic\n        relations: []\n    checks:',
+      ),
+      expect: 'relations 必须是非空数组',
+    },
+    {
+      name: 'api-metamorphic-type',
+      yaml: baseApi.replace(
+        '    checks:',
+        '    templates:\n      - kind: metamorphic\n        relations:\n          - type: commutative\n    checks:',
+      ),
+      expect: 'type 不支持：commutative',
+    },
+    {
+      name: 'api-metamorphic-order-single',
+      yaml: baseApi.replace(
+        '    checks:',
+        '    templates:\n      - kind: metamorphic\n        relations:\n          - type: order_independence\n            requests:\n              - url: /a\n            state:\n              url: /state\n    checks:',
+      ),
+      expect: '2~20 个请求',
+    },
+    {
+      name: 'api-metamorphic-scales-equal',
+      yaml: baseApi.replace(
+        '    checks:',
+        '    templates:\n      - kind: metamorphic\n        relations:\n          - type: scale_invariance\n            requests:\n              - url: /a\n            scales: [2, 2]\n            state:\n              url: /state\n    checks:',
+      ),
+      expect: '两个规模值必须不同',
+    },
+    {
+      name: 'api-metamorphic-consume-body',
+      yaml: baseApi.replace(
+        '    checks:',
+        '    templates:\n      - kind: metamorphic\n        relations:\n          - type: round_trip\n            produce:\n              url: /state\n            consume:\n              method: PUT\n              url: /state\n              json: { a: 1 }\n    checks:',
+      ),
+      expect: '不能自带 json 或 body',
+    },
   ];
   for (const item of cases) {
     const file = await writeConfig(`invalid-${item.name}.yaml`, item.yaml);
@@ -880,6 +1020,9 @@ async function scenarioShippedDemos() {
     'examples/api-demo/eyeguard.templates.yaml',
     'examples/api-demo/eyeguard.templates.bug.yaml',
     'examples/api-demo/eyeguard.templates.unknown.yaml',
+    'examples/api-demo/eyeguard.metamorphic.yaml',
+    'examples/api-demo/eyeguard.metamorphic.bug.yaml',
+    'examples/api-demo/eyeguard.metamorphic.unknown.yaml',
     'examples/cli-demo/eyeguard.yaml',
     'examples/cli-demo/eyeguard.bug.yaml',
     'examples/cli-demo/eyeguard.review.yaml',
@@ -997,6 +1140,7 @@ async function main() {
     await scenarioApiTemplatesPass();
     await scenarioApiTemplatesBug();
     await scenarioApiTemplatesUnknown();
+    await scenarioApiMetamorphic();
     await scenarioApiReviewAttribution();
     await scenarioApiManual();
     await scenarioApiUncompiledReview();

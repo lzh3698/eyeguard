@@ -1,0 +1,68 @@
+# 火眼 EyeGuard OPT-L2-2 变形关系演示（注入缺陷，预期阻断）
+# 运行：node dist/cli/index.js run api-demo-metamorphic-bug --config examples/api-demo/eyeguard.metamorphic.bug.yaml
+# ?bug=order 使首件商品打折（顺序相关）、?bug=rt 导入篡改设置（往返不一致）、
+# ?bug=scale 打标不去重（终态随次数变化），三类关系都应失败并输出最小反例。
+project: api-demo-metamorphic-bug
+type: api
+api:
+  base_url: http://127.0.0.1:5204
+  timeout_ms: 10000
+start_command: node server.mjs
+ready_wait_ms: 15000
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+scenes:
+  - name: metamorphic-broken
+    actions:
+      - request:
+          name: health
+          url: /health
+    templates:
+      - kind: metamorphic
+        description: 变形关系（注入缺陷）
+        relations:
+          - type: order_independence
+            description: 购物车总额与加购顺序无关
+            reset:
+              method: POST
+              url: /api/reset
+            requests:
+              - method: POST
+                url: /api/metamorphic/cart/items?bug=order
+                json: { sku: p-1 }
+              - method: POST
+                url: /api/metamorphic/cart/items?bug=order
+                json: { sku: p-2 }
+              - method: POST
+                url: /api/metamorphic/cart/items?bug=order
+                json: { sku: p-3 }
+            state:
+              url: /api/metamorphic/cart
+            state_path: total
+          - type: round_trip
+            description: 设置导出再导入后保持一致
+            reset:
+              method: POST
+              url: /api/reset
+            produce:
+              url: /api/metamorphic/settings
+            consume:
+              method: PUT
+              url: /api/metamorphic/settings?bug=rt
+          - type: scale_invariance
+            description: 重复打标去重后与写入次数无关
+            reset:
+              method: POST
+              url: /api/reset
+            requests:
+              - method: POST
+                url: /api/metamorphic/tags?bug=scale
+                json: { name: red }
+            scales: [1, 3]
+            state:
+              url: /api/metamorphic/tags
+            state_path: tags

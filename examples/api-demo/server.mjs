@@ -14,6 +14,10 @@ const orders = new Map([
 let nextOrder = 2;
 let requestSeq = 0;
 const noteApplies = new Map();
+let metaCart = [];
+let metaSettings = { theme: 'light', lang: 'zh' };
+let metaTags = [];
+let metaTagSeq = 0;
 
 const TRANSITIONS = {
   created: ['paid'],
@@ -245,6 +249,95 @@ const server = createServer(async (request, response) => {
       order.note = payload.note;
     }
     json(response, 200, order);
+    return;
+  }
+
+  if (request.method === 'POST' && url.pathname === '/api/reset') {
+    metaCart = [];
+    metaSettings = { theme: 'light', lang: 'zh' };
+    metaTags = [];
+    metaTagSeq = 0;
+    json(response, 200, { ok: true });
+    return;
+  }
+
+  if (request.method === 'POST' && url.pathname === '/api/metamorphic/cart/items') {
+    let payload;
+    try {
+      payload = await readJsonBody(request);
+    } catch (error) {
+      json(response, 400, { error: error.message });
+      return;
+    }
+    const product = products.find((item) => item.id === payload?.sku);
+    if (!product) {
+      json(response, 404, { error: 'product_not_found', sku: payload?.sku ?? null });
+      return;
+    }
+    // bug=order：仅第一件加购商品打折，使总额依赖加入顺序
+    const amount = bug === 'order' && metaCart.length === 0
+      ? Math.round(product.price * 50) / 100
+      : product.price;
+    metaCart.push({ sku: product.id, qty: 1, amount });
+    json(response, 201, { ok: true, count: metaCart.length });
+    return;
+  }
+
+  if (request.method === 'GET' && url.pathname === '/api/metamorphic/cart') {
+    const total = Math.round(metaCart.reduce((acc, item) => acc + item.amount, 0) * 100) / 100;
+    json(response, 200, { items: metaCart, total });
+    return;
+  }
+
+  if (request.method === 'GET' && url.pathname === '/api/metamorphic/settings') {
+    json(response, 200, metaSettings);
+    return;
+  }
+
+  if (request.method === 'PUT' && url.pathname === '/api/metamorphic/settings') {
+    let payload;
+    try {
+      payload = await readJsonBody(request);
+    } catch (error) {
+      json(response, 400, { error: error.message });
+      return;
+    }
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      json(response, 400, { error: 'invalid_payload' });
+      return;
+    }
+    // bug=rt：导入时篡改主题，使导出→导入→导出不再一致
+    metaSettings = bug === 'rt' ? { ...payload, theme: `${payload.theme ?? ''}-mutated` } : { ...payload };
+    json(response, 200, { ok: true });
+    return;
+  }
+
+  if (request.method === 'POST' && url.pathname === '/api/metamorphic/tags') {
+    let payload;
+    try {
+      payload = await readJsonBody(request);
+    } catch (error) {
+      json(response, 400, { error: error.message });
+      return;
+    }
+    const name = payload?.name;
+    if (typeof name !== 'string' || name.trim() === '') {
+      json(response, 400, { error: 'invalid_payload', expected: { name: 'string' } });
+      return;
+    }
+    // bug=scale：不去重并附加序号，使终态随写入次数变化
+    if (bug === 'scale') {
+      metaTagSeq += 1;
+      metaTags.push(`${name}-${metaTagSeq}`);
+    } else if (!metaTags.includes(name)) {
+      metaTags.push(name);
+    }
+    json(response, 201, { ok: true, count: metaTags.length });
+    return;
+  }
+
+  if (request.method === 'GET' && url.pathname === '/api/metamorphic/tags') {
+    json(response, 200, { tags: metaTags });
     return;
   }
 

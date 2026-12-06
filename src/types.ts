@@ -259,7 +259,8 @@ export type CheckKind =
   | 'uncompiled'
   | 'contract'
   | 'invariant'
-  | 'state_machine';
+  | 'state_machine'
+  | 'metamorphic';
 
 export interface IgnoreRegion {
   name?: string;
@@ -1728,11 +1729,41 @@ export interface StateMachineTemplateConfig {
   initial?: string;
 }
 
+export interface MetamorphicRequestSpec {
+  name?: string;
+  method?: string;
+  url: string;
+  headers?: Record<string, string>;
+  json?: unknown;
+  body?: string;
+}
+
+export type MetamorphicRelationType = 'order_independence' | 'round_trip' | 'scale_invariance';
+
+export interface MetamorphicRelationConfig {
+  type: MetamorphicRelationType;
+  description?: string;
+  reset?: MetamorphicRequestSpec;
+  requests?: MetamorphicRequestSpec[];
+  state?: MetamorphicRequestSpec;
+  state_path?: string;
+  produce?: MetamorphicRequestSpec;
+  consume?: MetamorphicRequestSpec;
+  scales?: number[];
+}
+
+export interface MetamorphicTemplateConfig {
+  kind: 'metamorphic';
+  description?: string;
+  relations: MetamorphicRelationConfig[];
+}
+
 export type TemplateConfig =
   | ContractTemplateConfig
   | SumConservationTemplateConfig
   | IdempotentTemplateConfig
-  | StateMachineTemplateConfig;
+  | StateMachineTemplateConfig
+  | MetamorphicTemplateConfig;
 
 export interface SceneConfig {
   name: string;

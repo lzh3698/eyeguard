@@ -1,0 +1,41 @@
+# 火眼 EyeGuard OPT-L2-2 变形关系演示（终态不可读 → unknown，预期阻断）
+# 运行：node dist/cli/index.js run api-demo-metamorphic-unknown --config examples/api-demo/eyeguard.metamorphic.unknown.yaml
+# state 指向不存在的端点：终态读取返回 404，关系判定为 unknown（结果不完整），
+# gate.allow_unknown=false 下按失败闭合阻断，不猜测通过。
+project: api-demo-metamorphic-unknown
+type: api
+api:
+  base_url: http://127.0.0.1:5204
+  timeout_ms: 10000
+start_command: node server.mjs
+ready_wait_ms: 15000
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+scenes:
+  - name: metamorphic-unknown
+    actions:
+      - request:
+          name: health
+          url: /health
+    templates:
+      - kind: metamorphic
+        description: 终态不可读的变形关系
+        relations:
+          - type: order_independence
+            description: 终态端点缺失
+            reset:
+              method: POST
+              url: /api/reset
+            requests:
+              - method: POST
+                url: /api/metamorphic/cart/items
+                json: { sku: p-1 }
+              - method: POST
+                url: /api/metamorphic/cart/items
+                json: { sku: p-2 }
+            state:
+              url: /api/metamorphic/missing

@@ -1,0 +1,67 @@
+# 火眼 EyeGuard OPT-L2-2 变形关系演示（预期 pass）
+# 运行：node dist/cli/index.js run api-demo-metamorphic --config examples/api-demo/eyeguard.metamorphic.yaml
+# 三类 metamorphic 关系：顺序无关（购物车总额）、往返一致（设置导出再导入）、缩放不变（重复打标去重）。
+project: api-demo-metamorphic
+type: api
+api:
+  base_url: http://127.0.0.1:5204
+  timeout_ms: 10000
+start_command: node server.mjs
+ready_wait_ms: 15000
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+scenes:
+  - name: metamorphic-relations
+    actions:
+      - request:
+          name: health
+          url: /health
+    templates:
+      - kind: metamorphic
+        description: 变形关系（顺序无关 / 往返一致 / 缩放不变）
+        relations:
+          - type: order_independence
+            description: 购物车总额与加购顺序无关
+            reset:
+              method: POST
+              url: /api/reset
+            requests:
+              - method: POST
+                url: /api/metamorphic/cart/items
+                json: { sku: p-1 }
+              - method: POST
+                url: /api/metamorphic/cart/items
+                json: { sku: p-2 }
+              - method: POST
+                url: /api/metamorphic/cart/items
+                json: { sku: p-3 }
+            state:
+              url: /api/metamorphic/cart
+            state_path: total
+          - type: round_trip
+            description: 设置导出再导入后保持一致
+            reset:
+              method: POST
+              url: /api/reset
+            produce:
+              url: /api/metamorphic/settings
+            consume:
+              method: PUT
+              url: /api/metamorphic/settings
+          - type: scale_invariance
+            description: 重复打标去重后与写入次数无关
+            reset:
+              method: POST
+              url: /api/reset
+            requests:
+              - method: POST
+                url: /api/metamorphic/tags
+                json: { name: red }
+            scales: [1, 3]
+            state:
+              url: /api/metamorphic/tags
+            state_path: tags

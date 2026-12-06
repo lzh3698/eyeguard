@@ -6,11 +6,15 @@ import type {
   CliExecRecord,
   ContractTemplateConfig,
   IdempotentTemplateConfig,
+  MetamorphicRelationConfig,
+  MetamorphicRelationType,
+  MetamorphicTemplateConfig,
   StateMachineTemplateConfig,
   SumConservationTemplateConfig,
   TemplateConfig,
 } from '../types.js';
 import type { ApiRequestOutcome } from '../adapters/api.js';
+import type { MetamorphicRelationRun, MetamorphicTemplateRun } from '../adapters/metamorphic.js';
 import { getPath, schemaError } from '../adapters/evaluate.js';
 import { safeSegment, truncate } from '../util.js';
 
@@ -19,6 +23,7 @@ export interface TemplateEvaluationInput {
   configDir: string;
   requests: ApiRequestOutcome[];
   executions: CliExecRecord[];
+  metamorphic?: MetamorphicTemplateRun[];
 }
 
 type TemplateStatus = 'pass' | 'fail' | 'unknown' | 'not_run';
@@ -26,7 +31,7 @@ type TemplateStatus = 'pass' | 'fail' | 'unknown' | 'not_run';
 function templateResult(
   id: string,
   type: 'deterministic' | 'protocol',
-  kind: 'contract' | 'invariant' | 'state_machine',
+  kind: 'contract' | 'invariant' | 'state_machine' | 'metamorphic',
   description: string,
   status: TemplateStatus,
   detail: string,
@@ -53,7 +58,164 @@ function defaultDescription(template: TemplateConfig): string {
       return '幂等：重复请求的状态与响应体一致';
     case 'state_machine':
       return `状态机：${template.transitions.length} 条合法转移`;
+    case 'metamorphic':
+      return `变形关系：${template.relations.length} 条（${template.relations.map((relation) => METAMORPHIC_TYPE_LABELS[relation.type]).join('、')}）`;
   }
+}
+
+const METAMORPHIC_TYPE_LABELS: Record<MetamorphicRelationType, string> = {
+  order_independence: '顺序无关',
+  round_trip: '往返一致',
+  scale_invariance: '缩放不变',
+};
+
+function metamorphicRelationDescription(relation: MetamorphicRelationConfig): string {
+  if (relation.description) return relation.description;
+  switch (relation.type) {
+    case 'order_independence':
+      return `顺序无关：${relation.requests?.length ?? 0} 个请求按两种顺序执行后终态一致`;
+    case 'round_trip':
+      return '往返一致：produce → consume（consume 以 produce 响应为载荷）→ 二次 produce 结果一致';
+    case 'scale_invariance': {
+      const scales = relation.scales ?? [];
+      return `缩放不变：计划重复 ${scales[0] ?? '?'} 次与 ${scales[1] ?? '?'} 次终态一致`;
+    }
+  }
+}
+
+function previewValue(value: unknown): string {
+  if (value === undefined) return '(缺失)';
+  try {
+    return truncate(typeof value === 'string' ? value : JSON.stringify(value), 260);
+  } catch {
+    return truncate(String(value), 260);
+  }
+}
+
+function jsonEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== typeof b || a === null || b === null) return false;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length !== b.length) return false;
+    return a.every((item, index) => jsonEqual(item, b[index]));
+  }
+  if (isObject(a) && isObject(b)) {
+    const keysA = Object.keys(a).sort();
+    const keysB = Object.keys(b).sort();
+    if (keysA.length !== keysB.length || keysA.some((key, index) => key !== keysB[index])) return false;
+    return keysA.every((key) => jsonEqual(a[key], b[key]));
+  }
+  return normalizeBodyKey(a) === normalizeBodyKey(b);
+}
+
+interface ValueDiff {
+  path: string;
+  a: unknown;
+  b: unknown;
+}
+
+function firstDiff(a: unknown, b: unknown, path = '$'): ValueDiff | undefined {
+  if (jsonEqual(a, b)) return undefined;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    const length = Math.max(a.length, b.length);
+    for (let index = 0; index < length; index += 1) {
+      const diff = firstDiff(a[index], b[index], `${path}[${index}]`);
+      if (diff) return diff;
+    }
+    return undefined;
+  }
+  if (isObject(a) && isObject(b)) {
+    const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])].sort();
+    for (const key of keys) {
+      const diff = firstDiff(a[key], b[key], `${path}.${key}`);
+      if (diff) return diff;
+    }
+    return undefined;
+  }
+  return { path, a, b };
+}
+
+function diffDetail(diff: ValueDiff | undefined): string {
+  if (!diff) return '';
+  return `首个差异 ${diff.path}：${previewValue(diff.a)} vs ${previewValue(diff.b)}`;
+}
+
+function extractState(outcome: ApiRequestOutcome, path: string | undefined): unknown | string {
+  if (outcome.body === undefined || outcome.body === null) {
+    return '响应体为空或不可解析，无法提取终态';
+  }
+  if (path === undefined || path === '') return outcome.body;
+  const value = getPath(outcome.body, path);
+  if (value === undefined) {
+    return `状态路径 ${path} 在响应中不存在`;
+  }
+  return value;
+}
+
+function evaluateMetamorphicRelation(
+  run: MetamorphicRelationRun,
+  templateIndex: number,
+): CheckResult {
+  const description = metamorphicRelationDescription(run.relation);
+  const id = `tpl-${templateIndex}-metamorphic-${run.relationIndex}-${run.type}`;
+  if (run.error) {
+    return templateResult(id, 'deterministic', 'metamorphic', description, 'unknown', run.error);
+  }
+  if (run.type === 'order_independence' || run.type === 'scale_invariance') {
+    const branchA = run.branches[0];
+    const branchB = run.branches[1];
+    if (!branchA || !branchB) {
+      return templateResult(id, 'deterministic', 'metamorphic', description, 'unknown',
+        `变形关系只完成了 ${run.branches.length}/2 个分支，结果不完整`);
+    }
+    const stateA = extractState(branchA.state, run.relation.state_path);
+    const stateB = extractState(branchB.state, run.relation.state_path);
+    if (typeof stateA === 'string') {
+      return templateResult(id, 'deterministic', 'metamorphic', description, 'unknown', stateA);
+    }
+    if (typeof stateB === 'string') {
+      return templateResult(id, 'deterministic', 'metamorphic', description, 'unknown', stateB);
+    }
+    const diff = firstDiff(stateA, stateB, run.relation.state_path ? `$.${run.relation.state_path}` : `$`);
+    if (diff) {
+      return templateResult(id, 'deterministic', 'metamorphic', description, 'fail',
+        `${branchA.label || '分支 A'} 终态 ${previewValue(stateA)}；${branchB.label || '分支 B'} 终态 ${previewValue(stateB)}；${diffDetail(diff)}（最小反例）`);
+    }
+    return templateResult(id, 'deterministic', 'metamorphic', description, 'pass',
+      `${branchA.label || '分支 A'} 与 ${branchB.label || '分支 B'} 终态一致${run.relation.state_path ? `（${run.relation.state_path}）` : ''}`);
+  }
+  const produce = run.produce;
+  const produceAgain = run.produceAgain;
+  if (!produce || !produceAgain) {
+    return templateResult(id, 'deterministic', 'metamorphic', description, 'unknown',
+      '变形关系没有完成完整的 produce → consume → produce 链路，结果不完整');
+  }
+  const valueA = extractState(produce, run.relation.state_path);
+  const valueB = extractState(produceAgain, run.relation.state_path);
+  if (typeof valueA === 'string') {
+    return templateResult(id, 'deterministic', 'metamorphic', description, 'unknown', valueA);
+  }
+  if (typeof valueB === 'string') {
+    return templateResult(id, 'deterministic', 'metamorphic', description, 'unknown', valueB);
+  }
+  if (produce.status !== produceAgain.status) {
+    return templateResult(id, 'deterministic', 'metamorphic', description, 'fail',
+      `往返前后状态码不一致（${produce.status ?? 'null'} vs ${produceAgain.status ?? 'null'}）`);
+  }
+  const diff = firstDiff(valueA, valueB, run.relation.state_path ? `$.${run.relation.state_path}` : `$`);
+  if (diff) {
+    return templateResult(id, 'deterministic', 'metamorphic', description, 'fail',
+      `往返前 ${previewValue(valueA)}；往返后 ${previewValue(valueB)}；${diffDetail(diff)}（最小反例）`);
+  }
+  return templateResult(id, 'deterministic', 'metamorphic', description, 'pass',
+    '往返前后结果一致');
+}
+
+function evaluateMetamorphicTemplate(
+  run: MetamorphicTemplateRun,
+  templateIndex: number,
+): CheckResult[] {
+  return run.relations.map((relationRun) => evaluateMetamorphicRelation(relationRun, templateIndex));
 }
 
 const UNSUPPORTED_SCHEMA_KEYWORDS = new Set([
@@ -569,14 +731,32 @@ function evaluateStateMachine(
 }
 
 export function describeTemplateChecks(templates: TemplateConfig[], type: 'api' | 'cli'): CheckResult[] {
-  return templates.map((template, index) => templateResult(
-    `tpl-${index + 1}`,
-    template.kind === 'contract' || template.kind === 'state_machine' ? 'protocol' : 'deterministic',
-    template.kind === 'contract' ? 'contract' : template.kind === 'state_machine' ? 'state_machine' : 'invariant',
-    defaultDescription(template),
-    'not_run',
-    `${type} 适配器场景执行失败，模板未执行`,
-  ));
+  const results: CheckResult[] = [];
+  for (const [index, template] of templates.entries()) {
+    const templateIndex = index + 1;
+    if (template.kind === 'metamorphic') {
+      for (const relation of template.relations) {
+        results.push(templateResult(
+          `tpl-${templateIndex}-metamorphic-${template.relations.indexOf(relation) + 1}-${relation.type}`,
+          'deterministic',
+          'metamorphic',
+          metamorphicRelationDescription(relation),
+          'not_run',
+          `${type} 适配器场景执行失败，模板未执行`,
+        ));
+      }
+      continue;
+    }
+    results.push(templateResult(
+      `tpl-${templateIndex}`,
+      template.kind === 'contract' || template.kind === 'state_machine' ? 'protocol' : 'deterministic',
+      template.kind === 'contract' ? 'contract' : template.kind === 'state_machine' ? 'state_machine' : 'invariant',
+      defaultDescription(template),
+      'not_run',
+      `${type} 适配器场景执行失败，模板未执行`,
+    ));
+  }
+  return results;
 }
 
 export async function evaluateTemplates(
@@ -631,6 +811,24 @@ export async function evaluateTemplates(
     }
     if (template.kind === 'idempotent') {
       results.push(...evaluateIdempotent(template, input, templateIndex));
+      continue;
+    }
+    if (template.kind === 'metamorphic') {
+      const run = input.metamorphic?.find((item) => item.templateIndex === templateIndex);
+      if (!run) {
+        for (const [relationOffset, relation] of template.relations.entries()) {
+          results.push(templateResult(
+            `tpl-${templateIndex}-metamorphic-${relationOffset + 1}-${relation.type}`,
+            'deterministic',
+            'metamorphic',
+            metamorphicRelationDescription(relation),
+            'unknown',
+            '变形关系没有执行记录（重放缺失），结果不完整',
+          ));
+        }
+        continue;
+      }
+      results.push(...evaluateMetamorphicTemplate(run, templateIndex));
       continue;
     }
     results.push(...evaluateStateMachine(template, input, templateIndex));

@@ -12,10 +12,12 @@ import type {
   EmbeddedResult,
   EmbeddedTimingStats,
   LibraryRunRecord,
+  MetamorphicTemplateConfig,
   PerfLoadRecord,
   SceneConfig,
   SceneResult,
 } from '../types.js';
+import { runMetamorphicTemplate, type MetamorphicTemplateRun } from './metamorphic.js';
 import { compileScene } from '../checks/compiler.js';
 import { evaluateSceneVerdict } from '../verdict/engine.js';
 import { ensureDir, nowIso, safeSegment } from '../util.js';
@@ -788,12 +790,54 @@ export async function runAdapterScene(
       }
     }
     if (templates.length > 0) {
+      const metamorphicRuns: MetamorphicTemplateRun[] = [];
+      if (config.type === 'api') {
+        let replayIndex = scene.actions.length;
+        let replayOrdinal = 0;
+        for (const [templateOffset, template] of templates.entries()) {
+          if (template.kind !== 'metamorphic') continue;
+          const templateIndex = templateOffset + 1;
+          try {
+            const executed = await runMetamorphicTemplate(config, template, {
+              sceneName: scene.name,
+              sceneDir,
+              runDir,
+              startIndex: replayIndex,
+            });
+            replayIndex += executed.steps.length;
+            for (const step of executed.steps) {
+              replayOrdinal += 1;
+              requests.push(step.outcome.record);
+              actions.push({
+                index: scene.actions.length + replayOrdinal,
+                action: `变形 tpl-${templateIndex}：${step.label} ${step.outcome.record.method} ${step.outcome.record.url}`,
+                ok: !step.outcome.error,
+                durationMs: step.outcome.latencyMs,
+                ...(step.outcome.error ? { error: step.outcome.error } : {}),
+              });
+            }
+            metamorphicRuns.push({ ...executed.run, templateIndex });
+          } catch (error) {
+            metamorphicRuns.push({
+              templateIndex,
+              relations: (template as MetamorphicTemplateConfig).relations.map((relation, relationOffset) => ({
+                relationIndex: relationOffset + 1,
+                type: relation.type,
+                relation,
+                error: `变形关系执行异常：${(error as Error).message ?? String(error)}`,
+                branches: [],
+              })),
+            });
+          }
+        }
+      }
       try {
         checks.push(...await evaluateTemplates(templates, {
           type: templateType,
           configDir: config.configDir,
           requests: apiOutcomes,
           executions,
+          metamorphic: metamorphicRuns,
         }));
       } catch (error) {
         checks.push({
