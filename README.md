@@ -23,6 +23,7 @@
 - 抑制升级与证据（L1-2，2026-12-06）：`timeline` 不再只汇总 `suppressed` 计数——每个被过滤候选都记录块坐标、帧区间、幅度与抑制原因（`global_shift` / `motion_propagation` / `global_drift` / `periodic_dedup`），写入 `timeline.json` 的 `suppression.candidates`，摘要给出分原因计数；候选幅度显著高于同因候选中位（≥1.5× 且越过绝对下限）时标记 `escalate`、场景升为**需复核**，reason 列出坐标与倍数——合法运动与全局慢变不升级（真实页面与合成场景升级均为 0）；`motion_filter` 开启且确有抑制时自动做一次关闭复跑，`suppression.audit` 记录关过滤后多出的候选与分类计数，只展示、不改变判定，供人工抽查被过滤内容；
 - 零静默降级路径（L1-3，2026-12-06）：所有「没做/没做成/退回降级」都显式可见——有界模糊测试统计网络失败数（全部失败报错；失败数 ≥ `max(3, 20%)` 时扫描器 `error` 标「结果不完整」，部分失败写入 reason 且不把网络失败计成漏洞）；界面评审规则层异常不再伪造「零问题 + 5 分」，规则层失败使评审状态为 `error`、场景进**需复核**；非必需且禁用的外置扫描器在 `security.json` 与报告扫描器表中以 `skipped` 显示「已禁用」，不再从清单消失；SARIF 解析中途失败时保留已完成的部分发现并在 `error` 中注明「已保留 N 项」，不再整体丢弃；OSV 模式所有依赖版本都不可查询（清单非空）时扫描器 `error` 指明「已退回内置基线、实时库未覆盖本次依赖」；覆盖率 `required_scenes` / `required_check_types` / `required_states` 全未配置时 notes 与报告显式「未配置（仅记录）」，风险预算未配置上限时显示「未配置上限（仅统计）」；自有 `security.sarif` 补 `invocations` 执行元数据，可被自带外置报告校验器再次消费；非 HTTP 启动命令在等待窗口内监听 `spawn` 异步失败（如内存压力下 `EAGAIN/ENOMEM`），不再静默返回「可用」句柄，而是立即报「启动命令无法执行」。三态口径不变：扫描错误与必需缺失照旧进入需复核（enforce + fail_closed 阻断）；
 - 人工复核归因（L3-1，2026-12-06）：每轮运行把 `needs_review` 单元（场景 / 联合场景 / 探索）的原因按模板聚类（约 45 类，标注类别、是否可自动化与处理建议），统计复核率基线（needs_review / 全部单元）与 Top 原因，每个条目可下钻到场景证据（截图/图像/请求与执行产物/录屏；联合场景用 `@scene:name` 锚点、探索用 `@explore`）；未能归因的原因显式计数并保留样本（`unmatchedHits`，不静默丢弃）。产物 `review.json`（schema `eyguard.review/1`），Markdown / HTML 报告新增「人工复核归因」段，控制台摘要给出复核率与 Top，MCP `run_check` / `get_report` 返回 `review` 摘要。归因只基于原因模板文本与场景上下文，不推断业务语义，不替代人工判断；
+- 人工复核率指标（L3-2，2026-12-06）：用 `triage` 命令把人工处置结论录入本次运行——单元级 `defect`（真实缺陷）/ `false_positive`（误报）/ `by_design`（预期行为）/ `not_reproducible`（无法复现），运行级（仅 pass 运行）`audit_pass`（抽检通过）/ `audit_missed_defect`（抽检发现漏检），存 `runs/<run_id>/triage.json`（schema `eyguard.triage/1`）；`trend` 聚合窗口内每千次运行的复核单元数、`needs_review` 中真实缺陷占比、误报率与假通过率（抽检漏检的 pass 运行占比），输出 `eyguard.review-metrics/1` 指标块与「复核指标」报告段，MCP `get_trend` 返回 `review_metrics`、`triage_review` 可录入处置。未录入处置/未抽检时比率保持「未计算」而不猜测；旧运行没有归因数据时按场景级 summary 近似并显式注记。处置只记录人工判断，不改变本次运行的三态结论；
 - 低频漂移检测（P5-2）：`timeline` 对每块亮度做 1 秒滑窗最小二乘线性回归，`|斜率|×窗跨度` ≥ `drift_min_delta`（默认 10，声明检出线 ≥12/秒）且 R² ≥ `drift_min_r2`（默认 0.6）判为 `drift`，被漂移命中的块不再重复报 jitter；默认 `drift_scope: local` 只报局部漂移，全局同向慢变（≥50% 块同窗同号越过一半阈值，典型如全局曝光渐变、场景过渡）计入 `suppressed` 不告警，`drift_scope: all` 解除抑制；严重度按 2×`drift_min_delta` 分档，描述含窗口秒数、方向与累计幅度，最高只进需复核；
 - 色度闪烁检测（P5-1）：`temporal.timeline.channels: luma_chroma` 时采样器在每块亮度之外追加 Cb/Cr 色度均值，对色度残差做协方差主轴投影（保留有符号振荡、避免频率翻倍）后复用零交叉 + 128 点 FFT 频率链路，仅周期性与幅度同时达标才报 `color_flicker`——等亮度红↔绿色闪（亮度不变）也能检出，非周期色度变化（移动彩色物体等）不产出色度候选；异常最高只进需复核，描述含频率、色差幅度与最强帧；
 - 噪声自适应阈值（P5-6）：`temporal.timeline.adaptive_threshold: true`（默认关闭）时按运行内噪声底自动抬高有效门限——逐块残差 MAD 估 σ、跨块取中位数得 noiseFloor，有效幅度/抖动门限 = `max(用户门限, 3×noiseFloor)`（只升不降，故不会放宽任何既有告警面）；`timeline.json` 的 `thresholds` 记录 `adaptive_threshold`、`runs[].adaptive` 记录当次 noiseFloor 与 effective 值便于解释。实测：σ2/σ3 白噪声 0 误报、峰峰 ≥6 闪烁在 σ2/σ3 下既有检出全部保留；`motion_filter: false` + σ4~6 强噪声的噪声抖动告警由 6→0/0/1 条。默认关闭时行为与固定门限逐项一致（校准数字不变）；开启后低于 `3×噪声底` 的弱信号会被主动忽略，属预期取舍；
@@ -49,7 +50,7 @@
 - 跨运行适配器差异：API 响应、CLI 执行与 TCP 协议帧按「场景 + 动作名 + 出现序号」对比上一次同项目、同类型运行，输出 `adapter-diffs.json`（schema `eyeguard.adapter-diff/1`）与 Markdown/HTML/控制台/CLI/MCP 摘要；JSON 递归比较、文本按行比较，敏感字段与令牌脱敏，已脱敏敏感值通过 SHA-256 变更指纹保留变化检测且不保存原值，差异有数量/深度/节点上限；只作人工复核信息，不建立基线、不改变三态结论；
 - 多适配器联合场景：`joint.enabled=true` 时按 `joint.scenarios[].channels` 顺序执行 2~10 个通道（至少两种适配器），前序通道用 `extracts` 提取变量，后续场景与联合检查用 `{{name}}` 引用；联合检查在同一上下文读取 `channels` / `variables` / `scene()`，只支持 deterministic / protocol / metric 且必须带 `expr`；敏感提取在结果、报告、`joint.json` 与 MCP 中显示为 `<已脱敏>`，联合场景结论与通道结论共同进入整体三态；
 - 项目安全审查：`standard` 默认保持辅助审查；`release` 发布预设强制启用安全、失败闭合、全部场景覆盖、零风险预算、容器/IaC 与 OSV/Trivy/Semgrep/Gitleaks 外置扫描；支持例外治理、SARIF/JSON/SBOM 产物、安全容器与证据脱敏，扫描通过不代表没有漏洞；
-- MCP 工具：`run_check` / `run_explore` / `run_security_review` / `get_report` / `approve_baseline` / `approve_perf_baseline` / `baseline_impact` / `list_baselines` / `list_projects` / `list_adapters` / `list_bug_history` / `list_causal_hypotheses` / `get_trend` / `get_strategy`。
+- MCP 工具：`run_check` / `run_explore` / `run_security_review` / `triage_review` / `get_report` / `approve_baseline` / `approve_perf_baseline` / `baseline_impact` / `list_baselines` / `list_projects` / `list_adapters` / `list_bug_history` / `list_causal_hypotheses` / `get_trend` / `get_strategy`。
 
 `eyeguard adapters` 与 MCP `list_adapters` 会列出全部适配器的输入类型、能力、限制、判定可靠性与人工介入点。九类适配器均已可用；桌面适配器目前仅支持 Windows，支持窗口/控件晚出现的重试、控件枚举轮询与逐次尝试诊断，桌面自主探索与桌面录屏均已可用（基于 UI Automation 与后台窗口帧采集，能力边界见适配器声明），嵌入式 HIL 已可用（需要外部夹具提供 `POST /power` 与 `POST /firmware`）。录屏需要 ffmpeg（PATH、Playwright 缓存或 `record.ffmpeg_path` 三选一），找不到时只降级为需复核，不会崩溃。
 
@@ -536,6 +537,15 @@ npm run acceptance
 ```
 
 `--no-write` 只打印、不落盘。趋势不改变单次运行的三态结论；成本仅统计配置了单价的因果调用。MCP 对应只读工具 `get_trend { project?, limit? }`，不写产物。
+
+趋势同时汇总**人工复核率指标**（L3-2）：每千次运行的复核单元数、`needs_review` 中真实缺陷占比、误报率与假通过率——这些比率来自 `triage` 命令录入的人工处置，未录入时不猜测、显示「未计算」。把本次运行的复核结论记下来（单元必须先处于需复核）：
+
+```bat
+.\eyeguard.cmd triage <run_id> <单元名> --outcome defect -n "按钮重叠导致误点" --config <配置>
+.\eyeguard.cmd triage <run_id> --outcome audit_pass --config <配置>
+```
+
+单元级可选 `defect` / `false_positive` / `by_design` / `not_reproducible`（同单元再次录入会覆盖旧结论）；运行级 `audit_pass` / `audit_missed_defect` 只适用于可发布（pass）运行，用来统计假通过率。处置只记录人工判断，不改变本次运行的三态结论；记录写入 `runs/<run_id>/triage.json`，随后 `trend` 即可按项目与时间窗口复算指标。
 
 ### 1.18 跑多适配器联合场景演示（P3-H）
 
@@ -1924,10 +1934,11 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 | `run_check { project?, scene? }` | 按 `type` 路由适配器运行预设场景，返回三态结论、短摘要、问题 Top 10、覆盖率/风险、协议/指标计数、API 请求或 CLI 执行证据、报告路径；联合配置返回联合场景/通道/检查计数与逐通道明细 |
 | `run_explore { project?, budget?, max_steps?, chaos? }` | 运行自主探索（Web 或 Windows 桌面），返回探索状态、步数/状态/迁移、发现、Bug 单、Bug 历史摘要、混沌实验与产物路径；`chaos=true` 可强制开启 Web 混沌（仍受生产安全策略与独立预算约束） |
 | `run_security_review { project?, target? }` | 独立执行已启用的安全扫描与有授权 DAST，返回扫描状态、门禁影响、发现、能力边界及 JSON/SARIF/SBOM 绝对路径；扫描通过不保证没有漏洞 |
+| `triage_review { run_id, outcome, unit?, note? }` | 录入人工复核处置：单元级 `defect/false_positive/by_design/not_reproducible`（仅需复核单元）或运行级 `audit_pass/audit_missed_defect`（仅 pass 运行），写入 `triage.json`；只记录人工判断，不改变本次运行的三态结论 |
 | `get_report { run_id }` | 按运行 ID 返回同样的摘要结构（含适配器声明、联合场景明细、探索与探针/游历摘要、3D VLM 目标决策与成本、Bug 历史摘要、因果假设摘要、跨运行适配器差异与产物路径）；场景证据含联合场景/通道标签、基线状态与漂移计数；性能场景带逐压测基线与回退项；顶层 `cost` 返回各来源成本、合计、预算与是否超限；`adapter_diff` 使用 snake_case，无报告时为 `null` |
 | `list_bug_history { project? }` | 读取跨运行 Bug 历史索引：作用域计数、指纹、开放/未再出现、出现次数、首见/最近/未出现运行、证据链与索引路径；明确标注未再出现不等于已修复 |
 | `list_causal_hypotheses { run_id }` | 读取某次运行的跨系统因果假设：证据清单与绝对产物路径、接缝覆盖、有据/待验证假设、被拒绝候选、用量与结论影响；明确标注有据不等于因果成立 |
-| `get_trend { project?, limit? }` | 只读聚合最近 N 次运行：三态分布、问题/差异/性能/Bug/成本汇总、较上次变化、场景热点与治理提示；不写趋势产物、不改变三态结论 |
+| `get_trend { project?, limit? }` | 只读聚合最近 N 次运行：三态分布、问题/差异/性能/Bug/成本汇总、较上次变化、场景热点与治理提示，并返回 `review_metrics`（复核率、每千次运行复核单元、真实缺陷占比、误报率、假通过率、跨运行热点）；不写趋势产物、不改变三态结论 |
 | `get_strategy { project? }` | 只读返回当前项目策略档案、其它项目档案来源、相关度与迁移提示；schema `eyeguard.strategy-view/1`，配置未启用时也预览（`preview: true`），不写档案或产物，不改变三态结论 |
 | `approve_baseline { scene, run_id?, project?, force?, dry_run? }` | 人工批准基线；省略 `run_id` 时取最近一次包含该场景的运行（仅 Web）；`dry_run=true` 只返回影响分析、不修改基线或审批记录 |
 | `approve_perf_baseline { scene, load?, run_id?, project?, force? }` | 人工批准性能压测基线；省略 `run_id` 时取最近一次包含该场景的运行，场景只有一个压测时可省略 `load`；返回基线路径、审批记录、归档路径与指标；被阻断场景默认拒绝，`force=true` 才批准 |
@@ -1979,6 +1990,7 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
     coverage.json                # 覆盖率门禁
     risk.json                    # 风险预算
     review.json                  # L3-1 人工复核归因统计（schema eyeguard.review/1）
+    triage.json                  # L3-2 人工处置结论（schema eyguard.triage/1，triage 命令写入）
     report.md
     report.html
     causal.json                  # P3-C 跨系统因果假设（schema eyeguard.causal/1）

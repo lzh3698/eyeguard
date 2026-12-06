@@ -965,3 +965,20 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 改动文件：`src/types.ts`、`src/report/review.ts`（新增）、`src/run.ts`、`src/report/markdown.ts`、`src/report/html.ts`、`src/report/summary.ts`、`src/mcp/server.ts`、`scripts/acceptance-adapters.mjs`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
 
 边界：归因基于原因模板文本与场景上下文匹配，不推断业务语义；`deterministicizable` 只是建议标记，具体自动化仍由 L2-1 模板 / L2-2 / L2-4 承接；`blocked` 单元不聚类（阻断原因已有 gate 显式解释）；复核率是「本次运行内 needs_review 单元占比」，不是真实缺陷占比；跨运行趋势、误报率、假通过率与「needs_review 中真实缺陷占比」留给 OPT-L3-2。
+
+### 人工复核率指标与 triage 处置（OPT-L3-2，2026-12-06）
+
+问题：L3-1 只回答了「本次运行的复核率是多少」，但「复核都产出了什么结论」没有落点——哪些 needs_review 是真缺陷、哪些是误报、抽检的 pass 运行里有没有漏检，都无法跨运行统计；「每千次运行要花多少人工复核」也没有口径。
+
+实现（`src/report/triage.ts`、`src/report/metrics.ts`、`src/report/review.ts`、`src/trend/trend.ts`、`src/cli/index.ts`、`src/mcp/server.ts`、`scripts/lib/mcp-tools.mjs`）：
+- 处置存储 `src/report/triage.ts`：六种结论——单元级 `defect`（真实缺陷）/ `false_positive`（误报）/ `by_design`（预期行为）/ `not_reproducible`（无法复现），运行级 `audit_pass`（抽检通过）/ `audit_missed_defect`（抽检发现漏检）；写入 `runs/<run_id>/triage.json`（schema `eyguard.triage/1`）。单元名必须命中复核单元（场景名 / `联合:<名称>` / `探索`，由 `reviewUnitRefs` 与 L3-1 的归因单元保持同一命名）且 verdict 为 `needs_review`；运行级结论只适用 `pass` 运行且不允许带单元名；同单元再次录入覆盖旧结论，运行级 `audit_*` 互斥覆盖；note 截断 500 字。
+- 指标聚合 `src/report/metrics.ts`：`buildReviewMetrics` 扫描 `.eyguard/runs` 取同项目最近 N 次运行（1~100，默认 10），窗口内 `units{total,passed,needsReview,blocked}`、`reviewRate`、`reviewsPerThousandRuns`；有 `review.json` 用 L3-1 归因计数，旧运行无归因数据时按场景级 summary 近似并计 `fallbackRuns`、显式 note；聚合处置计数与 `defectShare`（真实缺陷 / 已处置单元）、`falsePositiveRate`、`auditedPassRuns` / `missedDefectRuns` / `falsePassRate`（抽检漏检的 pass 运行占比）；跨运行聚类 `clusters`（涉及运行数 → 命中数 → code 排序）；未录入/未抽检时比率为 `undefined` 并给 notes，不估算；schema `eyguard.review-metrics/1`。
+- 趋势与入口：`TrendReport.review` 携带指标块，控制台追加「复核指标 / 处置录入 / 假通过抽检」摘要行，Markdown 新增「## 复核指标」段；CLI 新增 `triage <runId> [unit] --outcome <结论> [-n 备注] [-c 配置]`；MCP 新增 `triage_review { run_id, outcome, unit?, note? }`，`get_trend` 返回 `review_metrics`，`scripts/lib/mcp-tools.mjs` 期望清单同步。
+
+验收（全部在最终构建上串行实跑）：
+- `acceptance-p3e` **71/71**：新增「复核指标」场景——4 个合成运行（needs_review 与 pass 混合、review 与 summary 口径混合），断言未录入时控制台「未计算」与 trend JSON `triage` 空缺；CLI `triage` 录入 4 条处置（2 单元级 defect/false_positive + 2 运行级 audit_pass/audit_missed_defect）后复核率 3/8=37.500%、每千次运行 750、真实缺陷占比 50%、误报率 50%、假通过率 50%；6 条错误路径（非需复核单元、未知单元、非 pass 抽检、未知 outcome、缺 outcome、非法 runId `../escape`）全部显式报错；JSON `review-metrics/1` 全字段、clusters Top1 `check-unknown`（2 次运行 / 3 条）、series 4 条、Markdown「## 复核指标」段；旧数据回退用场景级 summary 并逐项标 `summary_fallback` 与控制台注记；MCP 场景断言 `triage_review` 工具清单、录入 b/home `by_design`、未知单元错误与 `get_trend` 的 `review_metrics` 全字段。
+- 回归：`acceptance-p0` **17/17**、`acceptance-p1` **22/22**、`acceptance-adapters` **191/191**、`acceptance-p2b` **62/62**、`acceptance-p2c` **112/112**、`acceptance-p2d` **140/140**、`acceptance-p2e` **127/127**、`acceptance-p3k` **59/59**、`acceptance-p3l` **48/48**、`acceptance-security` **132/132**（784 assertions）；`tsc` 构建通过。
+
+改动文件：`src/report/triage.ts`（新增）、`src/report/metrics.ts`（新增）、`src/report/review.ts`（导出 `reviewUnitRefs`）、`src/trend/trend.ts`、`src/cli/index.ts`、`src/mcp/server.ts`、`scripts/lib/mcp-tools.mjs`、`scripts/acceptance-p3e.mjs`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
+
+边界：所有比率由人工处置录入驱动，未录入/未抽检保持「未计算」而非估算；`defectShare` 与 `falsePositiveRate` 是「已处置单元中」的比例，不推断未处置单元；假通过率只统计抽检过的 pass 运行；窗口口径是「按项目最近 N 次运行」而非时间区间，时间维度以 `firstAt`/`lastAt` 展示；处置只记录人工判断，不改变本次运行的三态结论；旧运行以 summary 近似时逐项标 `reviewSource: summary_fallback`，不与精确口径混同。

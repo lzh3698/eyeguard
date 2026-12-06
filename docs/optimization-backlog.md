@@ -1,6 +1,6 @@
 # 优化待办（2026-12-06）
 
-来源：2026-12-06 完成度审计的「建议优化」部分 + 同日「彻底消除」讨论。状态：**L1、L2-1 与 L3-1 已完成；L2 其余与 L3 其余未动工**（2026-12-06：OPT-L1-1 采样充分性守卫、OPT-L1-2 抑制升级与证据、OPT-L1-3 未启用/未配置/回退路径可见、OPT-L1-4 零静默专项验收、OPT-L2-1 业务模板、OPT-L3-1 复核归因统计、OPT-P2-1~P2-5 全部完成；OPT-P2-6 完成（用户确认后已同步规划文档状态）；P1 环境项维持阻塞）。执行顺序与按需触发项见「〇、执行顺序」。
+来源：2026-12-06 完成度审计的「建议优化」部分 + 同日「彻底消除」讨论。状态：**L1、L2-1、L3-1 与 L3-2 已完成；L2 其余与 L3 其余未动工**（2026-12-06：OPT-L1-1 采样充分性守卫、OPT-L1-2 抑制升级与证据、OPT-L1-3 未启用/未配置/回退路径可见、OPT-L1-4 零静默专项验收、OPT-L2-1 业务模板、OPT-L3-1 复核归因统计、OPT-L3-2 人工复核率指标、OPT-P2-1~P2-5 全部完成；OPT-P2-6 完成（用户确认后已同步规划文档状态）；P1 环境项维持阻塞）。执行顺序与按需触发项见「〇、执行顺序」。
 
 总则：
 
@@ -16,7 +16,7 @@
 
 按「先测量再优化」原则与投入产出比，后续按以下顺序推进（每项独立增量，完成一项交付一项）：
 
-1. **OPT-L3-1 / OPT-L3-2（needs_review 归因统计 + 复核率指标）**——先测量人工复核都花在哪，再决定后续自动化优先级；为 L2-2/L2-4 的价值判断提供数据。（2026-12-06：OPT-L3-1 已完成；OPT-L3-2 待做——多轮趋势与缺陷占比指标依赖 L3-1 的产物累计）
+1. **OPT-L3-1 / OPT-L3-2（needs_review 归因统计 + 复核率指标）**——先测量人工复核都花在哪，再决定后续自动化优先级；为 L2-2/L2-4 的价值判断提供数据。（2026-12-06：OPT-L3-1 与 OPT-L3-2 均已完成——L3-2 实现 triage 处置录入与跨运行复核指标，指标可复算、可按项目/窗口趋势对比）
 2. **OPT-L2-2（property-based / metamorphic 测试）**——顺序无关、往返一致、缩放不变等 ≥3 类关系落地；适合有状态后端与业务流程类项目。
 3. **OPT-L2-4（多检测器共识与 fail-closed）**——视觉/安全/业务交叉投票。
 4. **OPT-L2-3（符号执行与形式化验证）**——投入产出比最低，放在最后或按需不做。
@@ -248,10 +248,17 @@
 - 验收：`acceptance-adapters` **191/191**（新增 `scenarioApiReviewAttribution`：unknown 模板配置在 `gate.allow_unknown=true` 下产出 needs_review，断言复核率 2/2=100%、Top code `check-unknown` 涉及两场景且 `repeated=true`、证据可下钻到 `scenes/<scene>/requests/*.json`、`unmatchedHits=0`、`review.json` 与结果一致、Markdown/HTML/控制台均有归因输出；原 `allow_unknown=false` 阻断用例保持通过）。`acceptance-p0` 17/17、`acceptance-p1` 22/22、`acceptance-p2b` 62/62、`acceptance-p3h` 48/48、`tsc` 构建通过。
 - 边界：归因基于原因模板文本匹配与场景上下文（基线/差异状态），不推断业务语义；`deterministicizable` 是建议性标记（如 `check-unknown` 指向 L2-1 模板固化），不代表已自动修复；blocked 单元只计数不聚类（阻断原因已由 gate 显式解释）；多轮趋势对比、误报率/假通过率等指标留给 OPT-L3-2。
 
-#### OPT-L3-2 人工复核率指标
+#### OPT-L3-2 人工复核率指标（已完成，2026-12-06）
 
 - 待办：定义并实现指标：每千次运行的人工复核工单数、`needs_review` 中真实缺陷占比、误报率、假通过率；接入 `trend` 与报告。
 - 完成标准：指标可复算、可按项目/时间趋势对比。
+- 实现（2026-12-06）：
+  - 处置存储 `src/report/triage.ts`：单元级结论 `defect`（真实缺陷）/ `false_positive`（误报）/ `by_design`（预期行为）/ `not_reproducible`（无法复现），运行级结论 `audit_pass`（抽检通过）/ `audit_missed_defect`（抽检发现漏检）；写入 `runs/<run_id>/triage.json`（schema `eyguard.triage/1`）。单元名必须命中 `reviewUnitRefs`（场景名 / `联合:<名称>` / `探索`）且 verdict 为 `needs_review`；运行级只适用 `pass` 运行且不允许带单元名；同单元再次录入覆盖旧结论、运行级 `audit_*` 互斥覆盖；note 截断 500 字。
+  - 指标聚合 `src/report/metrics.ts`（`buildReviewMetrics`）：扫描 `.eyguard/runs` 按项目取最近 N 次运行（1~100，默认 10），有 `review.json` 用其单元计数，旧运行无归因数据用场景级 summary 近似并计 `fallbackRuns`、显式 note；聚合 `reviewRate`（needsReview/total）、`reviewsPerThousandRuns`、处置计数、`defectShare`（真实缺陷/已处置单元）、`falsePositiveRate`、`auditedPassRuns`/`missedDefectRuns`/`falsePassRate`（抽检漏检的 pass 运行占比）；跨运行聚类 `clusters`（涉及运行数 → 命中数 → code 排序）；未录入/未抽检时对应比率为 `undefined` 并给 `notes`，不猜测；schema `eyguard.review-metrics/1`。
+  - 趋势接线 `src/trend/trend.ts`：`TrendReport.review` 携带指标块，控制台追加「复核指标 / 处置录入 / 假通过抽检」摘要行，Markdown 新增「## 复核指标」段（系列表、Top 原因、复核口径与边界）。
+  - 入口：CLI `triage <runId> [unit] --outcome <结论> [-n 备注] [-c 配置]`（输出处置记录路径与口径声明，6 类错误路径全部显式报错）；MCP 新增 `triage_review { run_id, outcome, unit?, note? }` 工具，`get_trend` 返回 `review_metrics` 块；`scripts/lib/mcp-tools.mjs` 期望清单同步。
+- 验收：`acceptance-p3e` **71/71**（新增「复核指标」场景：4 个合成运行混合 review/summary 口径，依次断言未录入时的「未计算」文案 → CLI 录入 4 条处置（2 单元级 + 2 运行级抽检）→ 6 条错误路径（非需复核单元、未知单元、非 pass 抽检、未知 outcome、缺 outcome、非法 runId）→ 控制台复核率 3/8=37.500%、每千次 750、真实缺陷占比 50%、误报率 50%、假通过率 50% → JSON 全字段 → clusters Top1 `check-unknown`（2 次运行 / 3 条）→ series 4 条 → Markdown 段 → 旧数据回退为场景级 summary 且逐项注记；MCP 场景断言 `triage_review` 清单与录入、`get_trend` 的 `review_metrics` 全字段）。回归：`acceptance-p0` 17/17、`acceptance-p1` 22/22、`acceptance-adapters` 191/191、`acceptance-p2b` 62/62、`acceptance-p2c` 112/112、`acceptance-p2d` 140/140、`acceptance-p2e` 127/127、`acceptance-p3k` 59/59、`acceptance-p3l` 48/48、`acceptance-security` 132/132（784 assertions）；`tsc` 构建通过。
+- 边界：所有比率均由人工处置录入驱动——未录入、未抽检时保持「未计算」而非估算；`defectShare`/`falsePositiveRate` 是「已处置单元中」的比例，不推断未处置单元；假通过率只统计抽检过的 pass 运行；窗口口径是「按项目最近 N 次运行」而非时间区间，时间维度通过 `firstAt`/`lastAt` 展示；处置只记录人工判断，不改变本次运行的三态结论；旧运行以 summary 近似时逐项标 `reviewSource: summary_fallback` 并在 notes 说明，不与精确口径混同。
 
 #### OPT-L3-3 一次性规格 / 基线 / 品牌规则审批
 
