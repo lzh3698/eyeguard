@@ -2448,6 +2448,7 @@ export interface RunArtifacts {
   configSnapshot: string;
   coverageJson: string;
   riskJson: string;
+  reviewJson?: string;
   jointJson?: string;
   causalJson?: string;
   adapterDiffJson?: string;
@@ -2475,6 +2476,51 @@ export interface RunArtifacts {
   embedded?: string[];
 }
 
+export type ReviewCategory =
+  | 'runtime'
+  | 'checks'
+  | 'vision'
+  | 'critic'
+  | 'recording'
+  | 'temporal'
+  | 'timeline'
+  | 'probe'
+  | 'replay'
+  | 'scripted'
+  | 'traversal'
+  | 'baseline'
+  | 'diff'
+  | 'explore';
+
+export interface ReviewCluster {
+  code: string;
+  label: string;
+  category: ReviewCategory;
+  hits: number;
+  units: string[];
+  repeated: boolean;
+  deterministicizable: boolean;
+  suggestion?: string;
+  samples: string[];
+  evidence: string[];
+}
+
+export interface ReviewReport {
+  schema: 'eyeguard.review/1';
+  project: string;
+  type: ProjectType;
+  unitCount: number;
+  passed: number;
+  needsReview: number;
+  blocked: number;
+  reviewRate: number;
+  clusters: ReviewCluster[];
+  top: string[];
+  unmatchedHits: number;
+  unmatchedSamples: string[];
+  boundary: string;
+}
+
 export interface RunResult {
   schemaVersion: string;
   runId: string;
@@ -2488,6 +2534,7 @@ export interface RunResult {
   reasons: string[];
   scenes: SceneResult[];
   summary: RunSummary;
+  review: ReviewReport;
   vision: VisionRunSummary;
   coverage: CoverageReport;
   risk: RiskBudgetReport;

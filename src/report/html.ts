@@ -1303,6 +1303,36 @@ function renderJointSection(result: RunResult): string {
   ${scenarioHtml}`;
 }
 
+function renderReview(result: RunResult): string {
+  const review = result.review;
+  if (!review || review.unitCount === 0) return '';
+  const rows = review.clusters.map((cluster) => `
+    <tr>
+      <td>${escapeHtml(cluster.label)}<div class="muted">${escapeHtml(cluster.code)} · ${escapeHtml(cluster.category)}</div></td>
+      <td>${cluster.units.length}</td>
+      <td>${cluster.hits}</td>
+      <td>${cluster.deterministicizable ? '是' : '否'}</td>
+      <td>${cluster.evidence.slice(0, 3).map((item) => `<code>${escapeHtml(item)}</code>`).join('<br>') || '-'}${cluster.evidence.length > 3 ? `<div class="muted">共 ${cluster.evidence.length} 条</div>` : ''}</td>
+    </tr>`).join('');
+  const table = review.clusters.length > 0
+    ? `<table><thead><tr><th>原因</th><th>涉及单元</th><th>命中</th><th>可自动化</th><th>证据（前 3）</th></tr></thead><tbody>${rows}</tbody></table>`
+    : '<p class="muted">本次没有需要人工复核的单元。</p>';
+  const suggestions = review.clusters
+    .filter((cluster) => cluster.suggestion)
+    .map((cluster) => `<li><strong>${escapeHtml(cluster.label)}</strong>：${escapeHtml(cluster.suggestion ?? '')}</li>`)
+    .join('');
+  const unmatched = review.unmatchedHits > 0
+    ? `<p class="muted">未归因原因 ${review.unmatchedHits} 条（需扩展归因规则，不得静默丢弃）：${review.unmatchedSamples.map((sample) => escapeHtml(sample)).join('；')}</p>`
+    : '';
+  return `<section class="reasons-panel"><h2>人工复核归因</h2>
+    <p>复核率：${review.needsReview}/${review.unitCount} 个单元（${formatPercent(review.reviewRate)}）· 阻断 ${review.blocked} · 通过 ${review.passed}</p>
+    ${table}
+    ${suggestions ? `<h3>可自动化建议</h3><ul class="reasons">${suggestions}</ul>` : ''}
+    ${unmatched}
+    <p class="muted">边界：${escapeHtml(review.boundary)}</p>
+  </section>`;
+}
+
 export function renderHtml(result: RunResult): string {
   const isVisual = result.type === 'web'
     || result.type === 'game2d'
@@ -1317,6 +1347,13 @@ export function renderHtml(result: RunResult): string {
     { label: '未编译 / unknown', value: `${result.summary.uncompiled} / ${result.summary.unknown}` },
     { label: '待人工主观项', value: String(result.summary.manualChecks) },
   ];
+  if (result.review && result.review.unitCount > 0) {
+    stats.push({
+      label: '人工复核率',
+      value: formatPercent(result.review.reviewRate),
+      hint: `${result.review.needsReview}/${result.review.unitCount} 个单元${result.review.clusters[0] ? ` · Top：${result.review.clusters[0].label}` : ''}`,
+    });
+  }
   if (isVisual) {
     stats.splice(2, 0,
       { label: '控制台错误', value: String(result.summary.consoleErrors) },
@@ -1734,6 +1771,7 @@ footer p{margin:6px 0}
   ${renderSecurity(result)}
   ${renderGates(result)}
   ${reasons}
+  ${renderReview(result)}
   ${renderExplore(result)}
   ${renderCausal(result)}
   ${renderAdapterDiffSection(result)}

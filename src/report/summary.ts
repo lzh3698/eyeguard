@@ -1,5 +1,6 @@
 import path from 'node:path';
 import type { RunResult } from '../types.js';
+import { formatPercent } from '../util.js';
 
 export function renderConsoleSummary(result: RunResult, runDir: string): string {
   const lines: string[] = [];
@@ -45,6 +46,14 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
     + result.summary.diffExceeded
     + result.summary.traversalFindings;
   lines.push(`问题：${issueCount} 项 · 待人工主观项 ${result.summary.manualChecks} 项`);
+  if (result.review && result.review.needsReview > 0) {
+    const top = result.review.clusters.slice(0, 2)
+      .map((cluster) => `${cluster.label}×${cluster.units.length}`)
+      .join('、');
+    lines.push(
+      `人工复核：${result.review.needsReview}/${result.review.unitCount} 个单元（复核率 ${formatPercent(result.review.reviewRate)}）${top ? ` · Top：${top}` : ''}${result.review.unmatchedHits > 0 ? ` · 未归因 ${result.review.unmatchedHits} 条` : ''}`,
+    );
+  }
   if (result.summary.protocolChecks > 0 || result.summary.metricChecks > 0) {
     lines.push(
       `协议/指标：协议 ${result.summary.protocolChecks} 项（失败 ${result.summary.protocolFailures}）· 指标 ${result.summary.metricChecks} 项（失败 ${result.summary.metricFailures}）`,

@@ -107,6 +107,7 @@ import { runCausal } from './causal/run.js';
 import { runJointScenarios } from './joint/run.js';
 import { renderMarkdown } from './report/markdown.js';
 import { renderHtml } from './report/html.js';
+import { buildReviewReport } from './report/review.js';
 import { runSecurityReview } from './security/runner.js';
 import { mergeSecurityVerdict } from './security/model.js';
 import { redactObject, redactText } from './security/redact.js';
@@ -2702,6 +2703,14 @@ export async function runProject(
       : {}),
   };
 
+  const review = buildReviewReport({
+    project: config.project,
+    type: config.type,
+    scenes: sceneResults,
+    jointScenarios: joint?.scenarios,
+    explore,
+  });
+
   const reasons: string[] = [...fatalReasons, ...gateReasons];
   for (const scene of sceneResults) {
     for (const reason of scene.reasons) reasons.push(`[${scene.name}] ${reason}`);
@@ -2742,6 +2751,7 @@ export async function runProject(
     reasons,
     scenes: sceneResults,
     summary,
+    review,
     vision: visionSummary,
     coverage,
     risk,
@@ -2768,6 +2778,7 @@ export async function runProject(
       configSnapshot: 'config.snapshot.yaml',
       coverageJson: 'coverage.json',
       riskJson: 'risk.json',
+      reviewJson: 'review.json',
       ...(config.critic.enabled ? { criticJson: 'critic.json' } : {}),
       ...(causal ? { causalJson: 'causal.json' } : {}),
       ...(adapterDiff ? { adapterDiffJson: 'adapter-diffs.json' } : {}),
@@ -2870,6 +2881,7 @@ export async function runProject(
   await writeJson(path.join(runDir, 'result.json'), result);
   await writeJson(path.join(runDir, 'coverage.json'), coverage);
   await writeJson(path.join(runDir, 'risk.json'), risk);
+  await writeJson(path.join(runDir, 'review.json'), review);
   if (joint) {
     await writeJson(path.join(runDir, 'joint.json'), {
       schema_version: 'eyeguard.joint/1',

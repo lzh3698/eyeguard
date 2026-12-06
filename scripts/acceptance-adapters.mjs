@@ -391,6 +391,49 @@ async function scenarioApiTemplatesUnknown() {
     result.reasons.join('；'));
 }
 
+async function scenarioApiReviewAttribution() {
+  const config = await demoConfig(
+    'examples/api-demo/eyeguard.templates.unknown.yaml',
+    'adapters-api-attribution',
+    'api-review.yaml',
+    true,
+    [...apiTemplateSpecRewrites, ['allow_unknown: false', 'allow_unknown: true']],
+  );
+  const run = await runConfig('adapters-api-attribution', config);
+  if (!recordBasics('复核归因', run, { exit: 1, verdict: 'needs_review' })) return;
+  const { result, runDir, output } = run;
+  const review = result.review;
+  record('复核归因统计', review?.unitCount === 2
+    && review.needsReview === 2
+    && review.passed === 0
+    && review.blocked === 0
+    && review.reviewRate === 1, JSON.stringify(review ? {
+    unit: review.unitCount, needs: review.needsReview, rate: review.reviewRate,
+  } : null));
+  const cluster = review?.clusters?.[0];
+  record('复核归因 Top 原因', cluster?.code === 'check-unknown'
+    && cluster.units.length === 2
+    && cluster.hits === 2
+    && cluster.repeated === true
+    && cluster.deterministicizable === false
+    && String(cluster.suggestion ?? '').includes('OPT-L2-1'), JSON.stringify(cluster ?? null));
+  record('复核归因证据可下钻', Array.isArray(cluster?.evidence)
+    && cluster.evidence.includes('scenes/undeclared-endpoint/requests/01-legacy.json')
+    && cluster.evidence.includes('scenes/unsupported-keyword/requests/01-health.json'),
+  JSON.stringify(cluster?.evidence ?? []));
+  record('复核归因无未归因原因', review?.unmatchedHits === 0,
+    JSON.stringify(review?.unmatchedSamples ?? []));
+  const reviewJson = await readJson(path.join(runDir, 'review.json'));
+  record('复核归因产物落盘', JSON.stringify(reviewJson) === JSON.stringify(review));
+  const md = await readFile(path.join(runDir, 'report.md'), 'utf8');
+  record('复核归因报告段落', md.includes('## 人工复核归因')
+    && md.includes('check-unknown')
+    && md.includes('复核率：2/2 个单元（100.000%）'));
+  const html = await readFile(path.join(runDir, 'report.html'), 'utf8');
+  record('复核归因 HTML 段落', html.includes('人工复核归因') && html.includes('check-unknown'));
+  record('复核归因控制台摘要', output.includes('人工复核：2/2'), tail(output, 300));
+}
+
 async function scenarioApiManual() {
   const config = await demoConfig('examples/api-demo/eyeguard.review.yaml', 'adapters-api-manual', 'api-manual.yaml', true);
   const run = await runConfig('adapters-api-manual', config);
@@ -954,6 +997,7 @@ async function main() {
     await scenarioApiTemplatesPass();
     await scenarioApiTemplatesBug();
     await scenarioApiTemplatesUnknown();
+    await scenarioApiReviewAttribution();
     await scenarioApiManual();
     await scenarioApiUncompiledReview();
     await scenarioApiUnreachable();

@@ -1116,6 +1116,55 @@ function renderAdapterDiffs(result: RunResult): string {
   return lines.join('\n');
 }
 
+function renderReview(result: RunResult): string {
+  const review = result.review;
+  if (!review || review.unitCount === 0) return '';
+  const lines: string[] = [];
+  lines.push('## 人工复核归因');
+  lines.push('');
+  lines.push(
+    `- 复核率：${review.needsReview}/${review.unitCount} 个单元（${formatPercent(review.reviewRate)}）· 阻断 ${review.blocked} · 通过 ${review.passed}`,
+  );
+  if (review.clusters.length > 0) {
+    const topText = review.clusters.slice(0, 3)
+      .map((cluster) => `${cluster.label}（${cluster.units.length} 单元 / ${cluster.hits} 条）`)
+      .join('、');
+    lines.push(`- Top 原因：${topText}`);
+  }
+  if (review.clusters.length > 0) {
+    lines.push('');
+    lines.push('| 原因 | 类别 | 涉及单元 | 命中 | 可自动化 | 证据（前 3） |');
+    lines.push('| --- | --- | --- | --- | --- | --- |');
+    for (const cluster of review.clusters) {
+      const evidence = cluster.evidence.slice(0, 3)
+        .map((item) => `\`${markdownCell(item)}\``)
+        .join(' / ') || '-';
+      const extra = cluster.evidence.length > 3 ? `（共 ${cluster.evidence.length} 条）` : '';
+      lines.push(
+        `| ${markdownCell(cluster.label)}（${cluster.code}） | ${cluster.category} | ${cluster.units.length} | ${cluster.hits} | ${cluster.deterministicizable ? '是' : '否'} | ${evidence}${extra} |`,
+      );
+    }
+    const suggestions = review.clusters.filter((cluster) => cluster.suggestion);
+    if (suggestions.length > 0) {
+      lines.push('');
+      lines.push('可自动化建议：');
+      for (const cluster of suggestions) {
+        lines.push(`- ${cluster.label}：${cluster.suggestion}`);
+      }
+    }
+  }
+  if (review.unmatchedHits > 0) {
+    lines.push('');
+    lines.push(`- 未归因原因 ${review.unmatchedHits} 条（需扩展归因规则，不得静默丢弃）：`);
+    for (const sample of review.unmatchedSamples) {
+      lines.push(`  - ${markdownCell(sample)}`);
+    }
+  }
+  lines.push(`- 边界：${review.boundary}`);
+  lines.push('');
+  return lines.join('\n');
+}
+
 export function renderMarkdown(result: RunResult): string {
   const lines: string[] = [];
   lines.push(`# 火眼验收报告：${result.project}`);
@@ -1312,6 +1361,9 @@ export function renderMarkdown(result: RunResult): string {
     for (const reason of result.reasons) lines.push(`- ${reason}`);
     lines.push('');
   }
+
+  const reviewSection = renderReview(result);
+  if (reviewSection) lines.push(reviewSection);
 
   const securitySection = renderSecurity(result);
   if (securitySection) lines.push(securitySection);

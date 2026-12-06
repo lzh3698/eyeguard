@@ -208,6 +208,22 @@ function summarizeRun(result: RunResult, runDir: string): Record<string, unknown
       perf_baseline_missing: result.summary.perfBaselineMissing,
       perf_baseline_regressions: result.summary.perfBaselineRegressions,
     },
+    review: {
+      units: result.review.unitCount,
+      needs_review: result.review.needsReview,
+      blocked: result.review.blocked,
+      review_rate: result.review.reviewRate,
+      top: result.review.clusters.slice(0, 5).map((cluster) => ({
+        code: cluster.code,
+        label: cluster.label,
+        units: cluster.units.length,
+        hits: cluster.hits,
+        deterministicizable: cluster.deterministicizable,
+        suggestion: cluster.suggestion ?? null,
+      })),
+      unmatched: result.review.unmatchedHits,
+      artifact: path.join(runDir, 'review.json'),
+    },
     cost: {
       total_usd: cost.totalUsd ?? null,
       limit_usd: cost.limitUsd ?? null,
