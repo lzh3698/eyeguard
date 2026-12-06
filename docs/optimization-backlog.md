@@ -1,6 +1,6 @@
 # 优化待办（2026-12-06）
 
-来源：2026-12-06 完成度审计的「建议优化」部分 + 同日「彻底消除」讨论。状态：**L1 已完成，L2+ 未动工**（2026-12-06：OPT-L1-1 采样充分性守卫、OPT-L1-2 抑制升级与证据、OPT-L1-3 未启用/未配置/回退路径可见、OPT-L1-4 零静默专项验收、OPT-P2-1~P2-5 全部完成；OPT-P2-6 完成（用户确认后已同步规划文档状态）；P1 环境项维持阻塞）。
+来源：2026-12-06 完成度审计的「建议优化」部分 + 同日「彻底消除」讨论。状态：**L1 与 L2-1 已完成；L2 其余与 L3+ 未动工**（2026-12-06：OPT-L1-1 采样充分性守卫、OPT-L1-2 抑制升级与证据、OPT-L1-3 未启用/未配置/回退路径可见、OPT-L1-4 零静默专项验收、OPT-L2-1 业务模板、OPT-P2-1~P2-5 全部完成；OPT-P2-6 完成（用户确认后已同步规划文档状态）；P1 环境项维持阻塞）。执行顺序与按需触发项见「〇、执行顺序」。
 
 总则：
 
@@ -11,6 +11,19 @@
 - P1 为环境依赖项，代码侧已就绪；缺外部条件时保持明确的阻塞记录，不用 mock、仿真或夹具冒充真实通过。
 
 编号说明：原 P2 六项属于 L1「零静默」的代码加固；原 P3-3 与 L4-6 合并执行；原 P1 环境项属于 L4 的平台/硬件验证。
+
+## 〇、执行顺序（2026-12-06 决定）
+
+按「先测量再优化」原则与投入产出比，后续按以下顺序推进（每项独立增量，完成一项交付一项）：
+
+1. **OPT-L3-1 / OPT-L3-2（needs_review 归因统计 + 复核率指标）**——先测量人工复核都花在哪，再决定后续自动化优先级；为 L2-2/L2-4 的价值判断提供数据。
+2. **OPT-L2-2（property-based / metamorphic 测试）**——顺序无关、往返一致、缩放不变等 ≥3 类关系落地；适合有状态后端与业务流程类项目。
+3. **OPT-L2-4（多检测器共识与 fail-closed）**——视觉/安全/业务交叉投票。
+4. **OPT-L2-3（符号执行与形式化验证）**——投入产出比最低，放在最后或按需不做。
+5. **OPT-L2-5 / OPT-L2-6（Swagger 2.0 / Protobuf 契约）**——不排期，按真实目标项目触发：目标项目使用老 Swagger 2.0 规格时才做 L2-5（用户侧可先用 `swagger2openapi` 一次性转换）；出现 gRPC 后端审查需求时才做 L2-6。
+6. **P1 环境项**（Unreal 真编译、HIL 台架）等待外部条件；P2/P3 加固项穿插执行。
+
+当前边界备忘：L2-1 模板只验证单场景内「已声明、可验证」的规则——顺序相关缺陷（换序后状态不同）要等 L2-2；跨场景/跨运行不变量（场景 A 建的数据在场景 B 的可见性、跨运行基线漂移）要等 L3-3 的规格审批机制。二者都不阻塞现在使用，未覆盖处输出 `unknown` 转人工。
 
 ## 一、工程待办（原建议优化）
 
@@ -184,16 +197,17 @@
 - 完成标准：模板接入 API/joint/CLI 适配器；示例项目把至少 3 类业务判断从人工复核转为自动判定。
 - 实现（2026-12-06）：
   - 场景级 `templates[]` 判别联合（`src/types.ts`、`src/config/load.ts`）：`contract`（spec 路径）、`sum_conservation`（array_path/field_path/total_path|expected/tolerance）、`idempotent`（method/url/request 过滤）、`state_machine`（state_path/transitions/initial/source）。仅 api / cli 适配器可用：web 等类型声明模板直接配置错误；cli 仅允许 `state_machine` 且 `source` 只能是 stdout（api 反之只能 body）；联合场景通道复用同一校验与 `runAdapterScene` 执行路径。
-  - 模板评估器 `src/templates/evaluate.ts`：contract 逐请求匹配 OpenAPI 3.x（JSON/YAML，本地 `$ref` 指针解析、循环检测）——未声明操作/无可判定 schema/未支持关键字（oneOf/anyOf/allOf/not/additionalProperties 等 20 项）→ `unknown`；未声明状态码/schema 不符 → `fail`；`format` 只标注不强制并在 detail 披露。sum_conservation 逐响应校验明细之和与总额（相对容差）。idempotent 按「方法 + 完整 URL」分组，重复组内比较状态码与响应体（要求至少 2 次，否则 unknown）。state_machine 按动作顺序观测状态，起始状态不符或出现非法转移 → fail；非字符串/未声明状态/无法解析 → unknown。
+  - 模板评估器 `src/templates/evaluate.ts`：contract 逐请求匹配 OpenAPI 3.x（JSON/YAML，本地 `$ref` 指针解析、循环检测）——未声明操作/无可判定 schema/未支持关键字（oneOf/anyOf/allOf/not/additionalProperties 等 18 项）→ `unknown`；未声明状态码/schema 不符 → `fail`；`format` 只标注不强制并在 detail 披露。sum_conservation 逐响应校验明细之和与总额（相对容差）。idempotent 按「方法 + 完整 URL」分组，重复组内比较状态码与响应体（要求至少 2 次，否则 unknown）。state_machine 按动作顺序观测状态，起始状态不符或出现非法转移 → fail；非字符串/未声明状态/无法解析 → unknown。
   - 零静默接线（`src/adapters/run.ts`）：场景执行失败时模板输出 `not_run` 可见检查；正常路径评估异常兜底为 `unknown`（id `tpl-error`）；模板检查带 `source: 'template'` 进入三态引擎、覆盖率与报告（Markdown 检查表 source 列为 `template`），协议型模板失败走既有 `blocked` 路径。
   - 共享 schema 校验扩展（`src/adapters/evaluate.ts`）：`schemaError` 导出并支持 `nullable`、`pattern`（非法正则报错）、`minItems`/`maxItems`/`uniqueItems`，表达式 `matchesSchema` 与契约模板同口径。
   - 示例与夹具：`examples/api-demo/server.mjs` 新增购物车汇总（`?bug=sum`）、订单状态流转（`?bug=transition` 放行非法转移）、备注 PUT（`?bug=note` 重复提交漂移）；新增 `openapi.yaml`、`openapi.unsupported.yaml` 与三份配置（通过 / 注入 bug / 契约范围外）；CLI `task-cli.mjs` 新增 `--json` 模式（reset/add/done 输出 `{"state": ...}`，`BUG=state-lie` 让 add 谎报 complete），新增两份 CLI 状态机配置；joint-demo 增 `openapi.yaml` 并给联合 API 通道场景挂 contract 模板。
 - 验收：`acceptance-adapters` **180/180**（新增 5 个模板场景与 5 条配置拒绝用例：API 四类模板全过、四类注入 bug 全阻断、未声明接口与 oneOf 关键字 → `unknown` + `gate.allow_unknown=false` 阻断；CLI 状态机通过/谎报阻断；web 声明模板、cli 声明 contract、未知 kind、sum 双源冲突、api state_machine source=stdout 均配置错误）。`acceptance-p3h` **48/48**（联合 API 通道 `tpl-1-create` contract 通过，联合场景/通道/提取计数不变）。`acceptance-p0` 17/17、`acceptance-p1` 22/22、`tsc` 构建通过。
-- 边界：contract 仅 OpenAPI 3.x（Protobuf 未实现）；未支持 schema 关键字一律 `unknown` 并给出坐标，不猜测语义；请求操作未声明同样 `unknown`；`sum_conservation` 只验结构守恒、`idempotent` 只验一致性，不推断业务正确性；顺序无关 / 往返一致等变形关系留给 OPT-L2-2；模板只消费场景内证据，跨场景/跨运行不变量需要 L3 规格审批配合。
+- 边界：contract 仅 OpenAPI 3.x（Swagger 2.0 见 OPT-L2-5，Protobuf/gRPC 见 OPT-L2-6，均按需触发）；未支持 schema 关键字一律 `unknown` 并给出坐标，不猜测语义；请求操作未声明同样 `unknown`；`sum_conservation` 只验结构守恒、`idempotent` 只验一致性，不推断业务正确性；顺序无关 / 往返一致等变形关系留给 OPT-L2-2；模板只消费场景内证据，跨场景/跨运行不变量需要 L3 规格审批配合（见 OPT-L3-3「承接」）。
 
 #### OPT-L2-2 property-based 与 metamorphic 测试
 
 - 待办：对纯函数、序列化、API 增加 property-based 测试；对没有 oracle 的业务使用 metamorphic relations（顺序无关、幂等、往返一致、缩放不变）。
+- 起步建议：从 L2-1 的 idempotent / state_machine 夹具扩展——同一组请求按多种顺序重跑比对最终状态（顺序无关）、导出再导入还原（往返一致）、数据量放大后结论不变（缩放不变）。
 - 完成标准：至少 3 类 metamorphic 关系落地并进入验收；失败时输出最小反例。
 
 #### OPT-L2-3 符号执行与关键协议形式化验证
@@ -206,11 +220,26 @@
 - 待办：视觉、安全、业务检查引入多检测器交叉投票；不一致或无法验证时 `needs_review`/`blocked`，不得少数服从多数放行。
 - 完成标准：注入缺陷靶场内，声明范围内假通过为 0；范围外必须 `unknown`。
 
+#### OPT-L2-5 Swagger 2.0 契约兼容（候选，按需触发）
+
+- 现状：契约模板只接受 OpenAPI 3.x；Swagger 2.0 规格加载报错，不会误判通过。
+- 待办：内置 Swagger 2.0 → OpenAPI 3.x 转换，支持 `definitions` / `parameters` / `responses` 老结构映射。
+- 触发条件：目标项目仍在使用 Swagger 2.0 规格（老 Java/Spring 项目常见）；在此之前用户可先用 `swagger2openapi` 一次性转换规格，不阻塞审查。
+- 完成标准：一份 Swagger 2.0 夹具规格经转换后的判定结果与直写 OpenAPI 3.x 一致，并进入验收。
+
+#### OPT-L2-6 Protobuf / gRPC 契约导入（候选，暂不做）
+
+- 现状：未实现；契约模板只支持 OpenAPI 3.x HTTP/JSON。原 L2-1 待办中的 Protobuf 部分拆出至此。
+- 待办：`.proto` 解析 + gRPC 调用（HTTP/2、反射、流式接口）与响应校验；范围限定为声明服务，不做全量服务发现。
+- 触发条件：出现真实的 gRPC 后端审查需求；投入显著高于 REST 契约，无需求不排期。
+- 完成标准：声明范围内的 gRPC 服务完成契约校验并进入验收；范围外 `unknown`。
+
 ### L3 人工转移（把逐次复核变成一次审批 + 异常治理）
 
 #### OPT-L3-1 needs_review 归因统计与聚类
 
 - 待办：采集每轮 `needs_review` 的原因、来源、证据类型；按项目/适配器/检查类聚类；识别高频、重复、可确定性化的条目。
+- 定位：执行顺序第 1 位——先用真实数据回答「复核都花在哪」，再决定 L2-2/L2-4 与后续自动化的优先级。
 - 完成标准：输出「人工复核率」基线报告；Top 原因可下钻到证据。
 
 #### OPT-L3-2 人工复核率指标
@@ -221,6 +250,7 @@
 #### OPT-L3-3 一次性规格 / 基线 / 品牌规则审批
 
 - 待办：截图基线、性能基线、视觉品牌规则（间距、对比度、字体、布局栅格）、业务不变量一次人工批准；运行期自动比对；变更才重新审批。
+- 承接：L2-1 模板的跨场景/跨运行不变量（如场景 A 创建的数据在场景 B 的可见性、跨运行基线漂移）在此挂靠——规则随规格一起审批、运行期自动比对。
 - 完成标准：常规运行不再需要逐次看基线证据；审批记录与例外签名可追溯。
 
 #### OPT-L3-4 已知模式自动关闭与例外治理
