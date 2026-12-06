@@ -888,3 +888,44 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 修复（`src/temporal/flicker.ts`）：① 帧间隔 p95 > 中位间隔×1.8+4ms 判为非均匀采样，去趋势改按与均匀采样等跨度的时间窗取均值（`detrendTime`），不再按帧数截窗；② 频谱占比被摊薄时用过零规则性兜底判周期（峰占比 ≥0.15、过零变异系数 ≤0.35、过零数 ≥2×`flicker_min_cycles`）；③ 漂移同步改按墙钟时间切 1 秒窗，窗内实际覆盖 <0.8s 或点数 <8 时不判漂移且不退回帧数窗（帧数窗正是成簇采样误报来源）；④ 同一块已有周期性闪烁候选时不再并报漂移（欠采样周期的一段单调沿会被线性拟合误判）。锚点调整：`acceptance-video-evidence` 闪烁场景由 `hz=2` 改为 `hz=1.2`、`flicker_min_hz: 1`，因为 14.5fps + 500ms 级停顿下 2Hz 的半周期仅 250ms，停顿重采样无法恢复周期；1.2Hz 半周期 417ms 可跨过停顿。改动文件：`src/temporal/flicker.ts`、`scripts/acceptance-video-evidence.mjs`、`examples/screencast-site/scene.js`（仅注释）、`README.md`。
 
 真实检测器验证（`.tmp/ci-anchor-verify.mjs`，1.2Hz、58 帧、四形态 × 20 固定种子）：uniform / stall9-300-600 / burst16+500 / stall15-150-250 四形态**均 20/20 检出 flicker**；修复漂移窗与并报去重后异常种类仅剩 `flicker`（burst 形态 `suppressed` 合计 40 为被去重的漂移候选），2Hz 在同形态下仍大量失败（当时未采纳）。受影响套件本机串行复验：`acceptance-calibration` **36/36**（冻结数字 84/84、63/63、14/21、0/11、3/3 未漂移）、`acceptance-game-visual` **179/179**、`acceptance-screencast` **56/56**、`acceptance-video-evidence` **55/55**、`acceptance-replay-evidence` **16/16**。边界：14.5fps 下 2Hz 闪烁仍不承诺稳定检出；非均匀漂移窗在覆盖不足时直接弃判，低到 8 点/秒以下的出帧率不做漂移检测。CI 最终结论以修复推送后的流水线为准。
+
+---
+
+### 采样充分性守卫：包络外不再静默（L1-1，2026-12-06）
+
+问题：`timeline` 在帧数 <6、时长非正或帧率低于声明频带时直接返回空异常，`run.ts` 把状态记为 `checked` 并摘要「未发现」，属于检测包络外的假通过；静态 screencast 页（仅 1 帧）即触发该路径。
+
+实现（`src/types.ts`、`src/temporal/flicker.ts`、`src/run.ts`、`src/verdict/engine.ts`）：新增 `TimelineSamplingInfo` 与 `TimelineCoverage`。每次运行评估：帧数 ≥6、有效帧率 ≥2.5×`flicker_min_hz`、时长覆盖 `flicker_min_cycles` 个最低频周期；静态页（screencast ≤1 帧）、时长非正、帧率不足或 `adaptive_threshold` 把幅度门限抬到 6~8 以上时 `sampling.sufficient=false` → `visualTimeline.status: unknown` → 场景 `needs_review`，reason 写明缺口。采到但覆盖不全（如 60fps 只覆盖 3~24Hz、声明上限 50Hz）不改变判定，仅在摘要与产物 `coverage` / `runs[].sampling` 标注覆盖上限与完整覆盖所需帧率。三态语义不变：pass / needs_review / blocked。
+
+验收：`acceptance-calibration` **42/42**（新增 5 条守卫用例：3 帧、静态 1 帧 screencast、14.5fps + 12Hz 覆盖注记、60fps/50Hz 覆盖注记、σ6+adaptive 噪声底抬高；端到端锚点正常页改为「零误报但采样不足需复核」，闪烁锚点 3Hz 照常检出；默认校准数字 84/84、63/63、14/21、0/11、3/3 逐项不变）；`acceptance-screencast` **58/58**（静态 normal 与亚块 normal 改判 `needs_review`/`unknown`，产物 `coverage.insufficientRuns=1`）；`acceptance-game-visual` **180/180**（normal 覆盖注记可见、其余判定不变）；`acceptance-video-evidence` **55/55**、`acceptance-replay-evidence` **16/16**。改动文件：`src/types.ts`、`src/temporal/flicker.ts`、`src/run.ts`、`src/verdict/engine.ts`、`scripts/acceptance-calibration.mjs`、`scripts/acceptance-screencast.mjs`、`scripts/acceptance-game-visual.mjs`、`README.md`、`docs/optimization-backlog.md`。边界：静态 screencast 页与 ≤5 帧页面不再得到「可发布」；60fps 默认路径声明上限 50Hz 中 24~50Hz 不承诺检出，只显式标注。
+
+### 抑制升级与双跑证据：被过滤候选不再只有计数（L1-2，2026-12-06）
+
+问题：真实缺陷若被 `motion_filter` 当作场景过渡/运动过滤，或全局慢变被 `drift_scope: local` 抑制，此前只在摘要留下一个 `suppressed` 计数，既没有逐候选证据，也没有升级通道，人工无从判断被过滤内容是否恰好是真实缺陷。
+
+实现（`src/types.ts`、`src/temporal/flicker.ts`、`src/run.ts`、`src/verdict/engine.ts`）：每个被抑制候选记录 `kind`、块坐标、帧区间、幅度与原因（`global_shift` / `motion_propagation` / `global_drift` / `periodic_dedup`），写入 `timeline.json` 的 `suppression.candidates`，摘要按原因拆分计数。升级判据为同因中位离群：同一原因至少 4 项、候选幅度 ≥ 中位 1.5× 且严格高于中位、并越过绝对下限（漂移 `max(2×drift_min_delta, 20)`，抖动/闪烁 `4×flicker_min_amplitude`），命中标 `escalate`、detail 追加中位与倍数，场景由 verdict 引擎升为 `needs_review`；`periodic_dedup` 不参与升级。确有抑制且 `motion_filter` 开启时自动以 `motionFilter:false` 复跑一次，`suppression.audit` 记录关闭过滤后的 flicker/colorFlicker/jitter/drift 计数与额外候选数（`max(0, 关-开)`），只展示、不改变判定。三态语义不变。
+
+验收：`acceptance-calibration` **49/49**——mover 种子 11/12/13 抑制明细 10/10、全为 `motion_propagation`、升级 0；全局漂移 12/20/40 每秒 × σ0/2 明细 60~120 项、升级 0；构造种子 21 运动旁单帧脉冲，+80 在 (4,2) 升级 1 项（峰值 77.5 为中位 42.7 的 1.8 倍），+40 不升级；直接调用 verdict 引擎断言升级 → `needs_review`、无升级 → `pass`。`acceptance-game-visual` **191/191**——真实页面 mf-drift 抑制 120（全局慢变 60 / 全局位移 60）、升级 0、关过滤复跑额外 6 项；mf-mover 抑制 20（运动传播 20）、升级 0、额外 5 项；sb-mover 抑制 20、升级 0、额外 5 项；场景 JSON 与 `timeline.json` 的 `suppression` 计数、明细、审计一致。`acceptance-screencast` **58/58**、`acceptance-video-evidence` **55/55**、`acceptance-replay-evidence` **16/16**，正常路径数字不变。改动文件：`src/types.ts`、`src/temporal/flicker.ts`、`src/run.ts`、`src/verdict/engine.ts`、`scripts/acceptance-calibration.mjs`、`scripts/acceptance-game-visual.mjs`、`README.md`、`docs/optimization-backlog.md`。
+
+边界：升级是启发式，弱于同因典型的被抑制候选（如 +40 脉冲）仍按抑制处理，只能靠逐条证据与双跑审计人工兜底；同因候选不足 4 项不升级；审计目前只计数、不逐条列出关闭过滤后的候选坐标。
+
+### 零静默降级路径：未启用/未配置/回退/部分失败全部可见（L1-3 + L1-4，2026-12-06）
+
+问题：多条「没做/没做成/退回降级」路径此前不留痕或留痕不足——fuzz 单请求异常被 `catch { continue }` 静默跳过（39/40 超时仍可能 pass）；Critic 规则层崩溃返回「零问题 + 5 分」伪装满分；扫描器先产出部分 findings 后抛错时已收集证据被清空；非必需且 disabled 的外置扫描器从清单完全消失；SARIF 解析中途失败整体丢弃已完成条目；OSV 依赖版本全部不可查询时只在 reason 留一句话（等同静默回退内置基线）；覆盖率 `required_*` 全空与风险预算未配置上限时报告无任何标注；非 HTTP（CLI）启动命令等待窗口不监听 `spawn` 异步失败，进程没起来也可能返回「可用」句柄。
+
+实现（`src/security/dynamic.ts`、`src/critic/rules.ts`、`src/critic/judge.ts`、`src/security/runner.ts`、`src/security/external.ts`、`src/security/sarif.ts`、`src/security/supply-chain.ts`、`src/coverage/engine.ts`、`src/report/summary.ts`、`src/report/markdown.ts`、`src/report/html.ts`、`src/runner/start-command.ts`、`src/verdict/engine.ts`）：
+- fuzz 新增 `failed` 计数；失败数 ≥ `max(3, ⌈limit×20%⌉)` 时扫描器 `error` 标「结果不完整」，全部失败抛「未完成任何有效请求」，reason 写明完成/失败数且声明网络失败不计为漏洞。
+- Critic 规则层异常返回 `{ issues: [], error }`（不再伪造 `score: 5`），评审 status `error` 失败闭合，verdict 引擎映射为 `needs_review`（reason 含「界面评审未完成」）。
+- 扫描器抛错时从异常对象取回 `findings`；SARIF/外置报告解析中断保留已完成条目，`error` 追加「已保留 N 项部分发现」（`sarifPartialError` 统一 6 处 SARIF 抛错点）；自有 `security.sarif` 补 `invocations: [{ executionSuccessful: true }]`，可被自身外置报告校验器再消费。
+- 非必需且 disabled 的外置扫描器返回可见 `skipped` outcome（「已禁用（非必需），未执行扫描」），状态链 `error > skipped > findings > pass`，不改变判定。
+- OSV 依赖清单非空但版本全部不可查询时升级为 `error`（「已退回内置漏洞基线；本次依赖未经过实时漏洞库覆盖」）；清单为空只说明未查询、不报错。
+- 覆盖率三列表全空时 `coverage.notes` 追加未配置说明，摘要/Markdown/HTML 统一显示「未配置（仅记录）」（HTML 用 note 样式 chip）；风险预算未配置上限显示「未配置上限（仅统计）」。
+- 非 HTTP 启动命令等待窗口改与 `spawnError` 竞速，异步启动失败立即抛「启动命令无法执行」，不再静默返回句柄。
+
+验收（全部在最终构建上实跑）：`acceptance-security` **132/132（784 断言）**——新增自有 SARIF 再消费、fuzz 部分失败（6 请求失败 2 → 完成 4 且保留 finding）、fuzz 失败率阈值（10 请求失败 3 → 结果不完整 + 3/10）、SARIF 解析中断保留 1 项、外置报告解析失败保留并披露、OSV 全不可查询回退（error + 未覆盖声明；空清单不报错），disabled 扫描器用例扩到 `disabled-optional`（status `skipped`、required=false）；`acceptance-p1` **22/22**（新增「覆盖率与风险预算未配置时显式标注」：notes 含未配置说明、report.md 含「覆盖率门禁：未配置（仅记录）」与「风险预算：未配置上限（仅统计）」）；`acceptance-p2c` **112/112**（规则层崩溃 3 条：不伪造评分、status=error、verdict=`needs_review`）；时序侧无回归：`acceptance-calibration` **49/49**、`acceptance-game-visual` **191/191**、`acceptance-screencast` **58/58**、`acceptance-video-evidence` **55/55**、`acceptance-replay-evidence` **16/16**。`tsc` 构建通过。
+
+环境抖动记录（不影响最终结论）：security 首轮 131/132，失败项「HTTP 启动服务不静默放宽 none 网络且日志跨片脱敏」暴露了上述 CLI 启动异步失败未监听的真实缺口，修复 `start-command.ts` 后复跑 132/132；game-visual 首轮 187/191（mf-normal 帧间隔 p95 83.7ms 被判卡顿）、次轮 190/191（mf-drift 单场景掉到约 33fps，漂移分类翻为 `global_shift`，同轮 mf-normal 120 帧/2s、mf-mover 151 帧/2.5s 均满 60fps），在 CPU 27%、空闲内存 9.9GB 窗口第三轮 191/191 通过，属单场景瞬时针刺而非回归。
+
+改动文件：`src/security/dynamic.ts`、`src/critic/rules.ts`、`src/critic/judge.ts`、`src/security/runner.ts`、`src/security/external.ts`、`src/security/sarif.ts`、`src/security/supply-chain.ts`、`src/coverage/engine.ts`、`src/report/summary.ts`、`src/report/markdown.ts`、`src/report/html.ts`、`src/runner/start-command.ts`、`src/assertions/deterministic.ts`、`src/config/load.ts`、`scripts/acceptance-security.mjs`、`scripts/acceptance-p1.mjs`、`scripts/acceptance-p2c.mjs`、`README.md`、`docs/optimization-backlog.md`。
+
+边界：零静默只覆盖当前已枚举的降级路径，新增降级/回退分支必须同步补一条可见性断言；覆盖率与风险预算未配置仍不阻断（只记录），材料性失败（fuzz 阈值、OSV 实时覆盖缺失、扫描器 error）按既有门禁语义处理；OPT-P2-6 的代码侧清理已完成；用户自有规划文档（`P5-录屏与视觉时序提升计划.md`、`项目规划-最终版.txt`）的状态同步已于 2026-12-06 按用户确认执行——P5 计划顶部改为「已完成」，项目规划更新第 20/21/22 节过时结论并新增第 23 节「真实引擎与外部验证状态」。

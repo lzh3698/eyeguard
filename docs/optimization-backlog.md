@@ -1,0 +1,293 @@
+# 优化待办（2026-12-06）
+
+来源：2026-12-06 完成度审计的「建议优化」部分 + 同日「彻底消除」讨论。状态：**L1 已完成，L2+ 未动工**（2026-12-06：OPT-L1-1 采样充分性守卫、OPT-L1-2 抑制升级与证据、OPT-L1-3 未启用/未配置/回退路径可见、OPT-L1-4 零静默专项验收、OPT-P2-1~P2-5 全部完成；OPT-P2-6 完成（用户确认后已同步规划文档状态）；P1 环境项维持阻塞）。
+
+总则：
+
+- 不改变三态判定口径（pass / needs_review / blocked）与既有量化声明；任何门限类改动必须保证默认路径的校准数字逐项不变。
+- **零静默**：所有降级、跳过、回退、抑制、未配置都必须在产物与报告中可见；材料性项自动升级为 needs_review。
+- **有界承诺**：pass 只发给「已形式化验证」的属性；检测包络外必须 unknown/needs_review，不得写「未发现」。
+- 每项完成后跑受影响套件，并在 [验收记录](acceptance-records.md) 追加记录；必要时同步 README 边界与量化声明。
+- P1 为环境依赖项，代码侧已就绪；缺外部条件时保持明确的阻塞记录，不用 mock、仿真或夹具冒充真实通过。
+
+编号说明：原 P2 六项属于 L1「零静默」的代码加固；原 P3-3 与 L4-6 合并执行；原 P1 环境项属于 L4 的平台/硬件验证。
+
+## 一、工程待办（原建议优化）
+
+### P1 真实边界（环境依赖，非代码缺陷）
+
+#### OPT-P1-1 Unreal 真实编译验证
+
+- 现状：`examples/unreal-real` 工程与官方 BuildCookRun 入口已备；本机无官方引擎、UnrealBuildTool 与授权缓存；`npm run acceptance:unreal-real` 会明确报「未找到真实 Unreal 引擎」，不模拟。
+- 待办：在有官方引擎与授权的机器上执行 `npm run acceptance:unreal-real`，完成真实构建与探针联调。
+- 完成标准：真实编译 + 原生端点/页面探针验证通过；记录不重复用例数、断言数与产物路径。未完成时维持阻塞状态。
+
+#### OPT-P1-2 真实 HIL 硬件台架
+
+- 现状：嵌入式适配器仅支持 TCP 文本行；本机只有逻辑 COM1，无串口/CAN/调试目标/HIL 台架；仿真结果不能替代 HIL。
+- 待办：接入真实设备或网关后，执行 `acceptance:p3a` 的真实 HIL 部分（掉电恢复、固件回滚、RTT 抖动）与 `acceptance:hardware-real`。
+- 完成标准：真实时序证据落盘。若串口/CAN 直连纳入范围，需新增传输适配器并单独验收。
+
+### P2 代码级加固
+
+#### OPT-P2-1 fuzz 部分失败静默跳过
+
+- 位置：`src/security/dynamic.ts:477-479`（`catch { continue }`）。
+- 问题：单个 fuzz 请求异常被静默跳过；只有 `completed === 0` 才报错，39/40 超时仍可能 pass，失败数不进入 reason。
+- 待办：统计失败请求数；按比例或绝对数阈值判 `error`/`needs_review`；reason 写明失败数。
+- 验收：`acceptance-security` 增加全失败、部分失败、正常三组用例。
+- 完成（2026-12-06）：`src/security/dynamic.ts` 新增 `failed` 计数；失败数达到 `max(3, ⌈limit×20%⌉)` 时返回 `error`（「有界模糊测试失败率过高……结果不完整」），全部失败时沿用抛错「未完成任何有效请求」；正常路径 reason 写明完成数，失败 >0 时追加「网络失败 N 个（未计为漏洞）」。
+- 验收：`acceptance-security` 全失败失败闭合、部分网络失败（6 请求失败 2 → 完成 4 且 finding 保留并标注失败计数）、失败率达阈值（10 请求失败 3 → 结果不完整 + 3/10）、遵守剩余全局预算，共 4 组用例通过；安全套件 132/132（784 断言）。
+- 边界：阈值为启发式——零散失败只标注不改判定；网络失败不计为漏洞发现。
+
+#### OPT-P2-2 Critic 规则层异常伪装满分
+
+- 位置：`src/critic/rules.ts:274-275`（异常返回 `{ issues: [], score: 5 }`）。
+- 问题：规则层崩溃会表现为「零问题 + 5 分」，可能压掉本应进入需复核的低分/问题信号。
+- 待办：异常时返回 error 状态并让场景进入 `needs_review`，不得静默给满分。
+- 验收：注入规则异常，断言结论与报告标注规则层失败。
+- 完成（2026-12-06）：`checkDesignRules` 异常改为返回 `{ issues: [], error }`（不再伪造 `score: 5`）；`judgeSceneCritic` 遇 `ruleError` 直接以 status `error` 失败闭合（reason「界面评审规则层异常：…」）；verdict 引擎将评审未完成映射为 `needs_review`（reason 含「界面评审未完成」）。
+- 验收：`acceptance-p2c` 新增规则层崩溃场景 3 条断言——不再伪造评分（error 保留、score 为 undefined）、评审失败闭合（status=error、reason 含规则异常）、进入需复核（直接调用 verdict 引擎 → `needs_review`）；P2C 全套 112/112 通过。
+- 边界：规则层异常时不再输出任何评分；该场景只能经人工复核通过，不提供自动降级评分。
+
+#### OPT-P2-3 扫描器抛错丢弃已收集 findings
+
+- 位置：`src/security/runner.ts:162-165`（catch 中 `outcome = { findings: [] }`）。
+- 问题：扫描器先产出部分 findings 后抛错，已收集证据被丢弃；error 仍会记录（不会静默 pass），但报告不完整。
+- 待办：保留已收集 findings 并附 `error`，或在报告中单列「部分结果已丢弃」。
+- 验收：构造「部分发现 + 抛错」夹具，断言 findings 与 error 同时存在。
+- 完成（2026-12-06）：`src/security/runner.ts` catch 改为从异常对象取回 `findings`（扫描器先产出后抛错时不再清空）；`src/security/external.ts` 输出解析中断时保留已完成条目，error 追加「已保留 N 项部分发现」（新增 `sarifPartialError` 辅助，6 处 SARIF 抛错点统一走它）。
+- 验收：`acceptance-security` 新增「SARIF 解析中断时保留已完成的部分发现」（直接调用解析器，首条合法结果保留、ruleId `sarif.partial-first`）、「外部扫描器输出解析失败时保留部分发现并披露」（host 模式夹具：error 含「已保留 1 项部分发现」、findings 长度 1、artifact finding_count 1）通过。
+- 边界：部分结果会同时带 `error`，扫描器状态按 error 处理（不会因保留证据而放宽门禁）；已丢弃条目数不可知，只能披露保留下来的数量。
+
+#### OPT-P2-4 非必需 disabled 扫描器报告不可见
+
+- 位置：`src/security/external.ts:657-658`（非必需且 disabled 时 `return null`）。
+- 问题：该扫描器完全不出现在 `security.json` 与报告，读者可能误以为已扫描。
+- 待办：在报告或扫描器清单中显式列出 `disabled` 状态，不改变判定。
+- 验收：`acceptance-security` 增加 disabled 扫描器可见性断言。
+- 完成（2026-12-06）：`src/security/external.ts` 对「非必需且 disabled」不再返回 null，而是返回带 `skipped` 说明的 outcome（「外部扫描器 X 已禁用（非必需），未执行扫描」）；`src/security/runner.ts` 将 `skipped` 透传到 scanning.json 的 scannerResult，状态判定顺序为 `error > skipped > findings > pass`，不改变门禁结论。
+- 验收：`acceptance-security` disabled 扫描器用例扩展：清单中新增 `disabled-optional`，断言其 status 为 `skipped`、required=false、reason 含「已禁用」，且直接调用结果为 3 条 outcome（第 3 条带 `skipped`、无 error）通过。
+- 边界：disabled 只影响可见性，不影响判定；必需扫描器 disabled 仍按既有错误路径失败闭合。
+
+#### OPT-P2-5 自有 SARIF 缺 invocations
+
+- 位置：`src/security/sarif.ts:60-75`。
+- 问题：`security.sarif` 只有 `tool.driver` + `results`，缺少 `invocations`；按 `src/security/external.ts:264-275` 的自家外置报告校验规则不可被再次消费，互操作不一致。
+- 待办：补充 `invocations[0].executionSuccessful` 与工具执行元数据，或明确声明自有 SARIF 不走外部报告校验。
+- 验收：用自家外置报告校验器读取 `security.sarif`，断言结构完整。
+- 完成（2026-12-06）：`src/security/sarif.ts` 在 `runs[0]` 增加 `invocations: [{ executionSuccessful: true, toolExecutionNotifications: [] }]`，与外部 SARIF 报告校验规则（`external.ts` 的 invocations 检查）互操作一致。
+- 验收：`acceptance-security` 新增「自有 SARIF 带执行元数据并可被外置报告校验器重新消费」——用外置报告解析/校验路径读取自有 `security.sarif` 成功且 finding 数一致。
+- 边界：自有 SARIF 无条件声明 `executionSuccessful: true`（扫描流程本身完成才落盘）；单扫描器失败体现在 results 与扫描器状态，而非 invocation 级失败。
+
+#### OPT-P2-6 死代码与文档滞后
+
+- `src/assertions/deterministic.ts:29-31`：仍保留「P0 未接入视觉引擎，P1 执行」的 unknown 分支；视觉检查在 `src/run.ts:788` 被明确跳过并单独判定，该分支为死代码。
+- `src/config/load.ts:2986`：init 模板注释仍写「P0 未接入视觉引擎……P1 启用」，与现状不符。
+- `P5-录屏与视觉时序提升计划.md:3`：顶部状态原为「待办（未动工）」，实际 P5-1~P5-8 已全部交付（2026-12-06 已按用户确认更新并纳入跟踪）。
+- `项目规划-最终版.txt:949`：「本机 Docker/Podman 不可用、真实容器未联调」等未完成条目已被 2026-12-05 DAST 容器化补齐，文档未同步。
+- 待办：清理死分支、修正模板注释；经确认后更新两份规划文档状态。
+- 验收：`npm run build` + 受影响套件通过；grep 不再命中过时文案。
+- 完成（2026-12-06，代码侧）：删除 `src/assertions/deterministic.ts` 的 `check.type === 'vision'` 死分支；`src/config/load.ts` init 模板注释改为「需配置 vision.enabled 与 vision.providers；无提供方时按未知项处理」；`grep -rn "P0 未接入视觉引擎|P1 执行|P1 启用" src/` 无命中，`tsc` 构建通过。
+- 完成（2026-12-06，用户确认后）：`P5-录屏与视觉时序提升计划.md` 顶部状态改为「已完成（P5-1~P5-8 全部交付，2026-12-05 收口）」并附交付摘要；`项目规划-最终版.txt` 更新第 20 节安全验收数字与容器/OSV 状态、第 21/22 节过时结论，并新增第 23 节「真实引擎与外部验证状态」（含 Unreal 阻塞证据与解锁条件）。两份文档按用户指示随本轮一起提交推送。
+- 边界：文档状态同步不影响代码行为；只改状态行与过时结论，不改规划内容。
+
+### P3 工程效率
+
+#### OPT-P3-1 单测与覆盖率门槛
+
+- 现状：仓库无 `*.test.ts`、无 `npm test`、无覆盖率门禁与 lint；验证依赖 33 套 mjs 验收（约 36 分钟串行）。
+- 待办：为纯逻辑模块补 node:test 单测：
+  - `src/temporal/`：检测器、FFT、去趋势、motion_filter；
+  - `src/security/`：版本比较、SARIF/OSV 解析、CVSS、指纹；
+  - `src/config/`：校验与默认值；
+  - `src/verdict/`：三态矩阵。
+- 完成标准：新增 `npm test` 与最低覆盖率门槛（建议先对上述目录设行覆盖 ≥80%，逐步提高）；CI 增加快速 job。
+- 注意：单测不替代验收，检出能力仍以 calibration / game-visual / security 为准。
+
+#### OPT-P3-2 CI 分片、夜间全量与抖动治理
+
+- 现状：`security.yml` 仅 2 个 job；acceptance 在 windows-latest 单机串行约 36 分钟；历史记录多次因桌面 UIA / 浏览器冷启动 / 资源压力重跑。
+- 待办：PR 只跑受影响套件 + 核心冒烟；master 每日夜间全量；acceptance 按套件分片（桌面/端口类必须串行）；对已知环境抖动加一次自动重试并在报告标注重试原因。
+- 完成标准：PR 反馈时间显著下降；夜间全量保持 0 FAIL；重试不掩盖真实失败（重试后仍失败必须 FAIL）。
+
+#### OPT-P3-3 高频端到端锚点
+
+- 现状：CI 端到端锚点因虚拟化 runner 低帧率妥协到 1.2~4Hz（screencast）；校准集在进程内覆盖高频，但 CI 没有高频 e2e 守护。
+- 待办：用 `raf`/`step` 通道（虚拟时间可到 240fps）在可控游戏页加高频锚点（如 8~12Hz），screencast 保持低频锚点；两者分开断言。
+- 完成标准：CI 上高频锚点稳定检出且零误报；screencast 套件不因新增锚点降低现有门槛。
+- 与 OPT-L4-6 合并执行。
+
+## 二、彻底消除路线（L1–L5）
+
+### L1 零静默（最高优先级，可 100% 做到）
+
+#### OPT-L1-1 采样充分性守卫（已完成，2026-12-06）
+
+- 位置：`src/temporal/flicker.ts`（`evaluateTimelineSampling`、`detectTimelineDetailed` 早退路径与 `adaptive_threshold` 分支）；`src/run.ts`（分段聚合、`coverage`、`stateText`、三态判定）；`src/verdict/engine.ts`（`unknown` → `needs_review`）。
+- 实现：每次 `timeline` 运行评估包络——帧数 ≥6、有效帧率 ≥2.5×`flicker_min_hz`、时长覆盖至少 `flicker_min_cycles` 个最低频周期；静态页（screencast ≤1 帧）、时长非正、帧率不足或 `adaptive_threshold` 把幅度门限抬到校准可靠线 6~8 以上时 `sampling.sufficient=false`，`visualTimeline.status: unknown`、场景升 `needs_review`，reason 写明具体缺口。采到但未覆盖完整声明频带时 `sampling.complete=false`，判定不变，仅在摘要追加 `coverage.note`（覆盖上限、声明上限、完整覆盖所需帧率），并落盘 `timeline.json` 的 `coverage` 与 `runs[].sampling`。
+- 验收：`acceptance-calibration` 新增 5 条守卫用例（3 帧、静态 1 帧 screencast、14.5fps + 12Hz 覆盖注记、默认 60fps/50Hz 覆盖注记、σ6 + `adaptive_threshold` 噪声底抬高）并更新端到端锚点（静态 screencast 正常页改为「零误报但采样不足需复核」）；`acceptance-screencast`（静态 normal 与亚块 normal 改判 `needs_review`/`unknown`，产物 `coverage.insufficientRuns=1`）、`acceptance-game-visual`（normal 覆盖注记可见）同步断言。默认路径校准数字 84/84、63/63、14/21、0/11、3/3 逐项不变。
+- 边界：screencast 静态页、≤5 帧页面不再得到「可发布」；正常 60fps 页的 3~24Hz 以外频带不承诺检出，只显式标注。
+- 遗留：`unknown` 目前统一走 `needs_review`，尚未区分「重采一次」（如自动重试/换通道）策略，归入 OPT-L1-2 之后评估。
+
+#### OPT-L1-2 抑制升级与双跑对比（已完成，2026-12-06）
+
+- 位置：`src/temporal/flicker.ts`（逐候选抑制明细与同因中位升级判据）；`src/types.ts`（`TimelineSuppressedCandidate` / `TimelineSuppressionSummary`）；`src/run.ts`（抑制聚合、摘要分原因计数、`suppression` 落盘、双跑审计）；`src/verdict/engine.ts`（升级 → `needs_review`）。
+- 实现：每个被抑制候选记录 `kind`、块坐标、帧区间、幅度、原因（`global_shift` / `motion_propagation` / `global_drift` / `periodic_dedup`）与中文说明，写入 `timeline.json` 的 `suppression.candidates`，摘要按原因拆分。升级判据：同一原因至少 4 项、候选幅度 ≥ 同因候选中位 1.5× 且严格高于中位，并越过绝对下限（漂移 `max(2×drift_min_delta, 20)`，抖动/闪烁 `4×flicker_min_amplitude`），命中标 `escalate` 并在 detail 追加中位与倍数；`periodic_dedup` 不参与升级。确有抑制且 `motion_filter` 开启时自动以 `motionFilter:false` 复跑一次，记录关闭过滤后的 flicker/colorFlicker/jitter/drift 计数与额外候选数（`extraCandidates = max(0, 关-开)`），只展示、不改变判定。判定侧任一 `escalate` 即把场景升为 `needs_review`，reason 含坐标与倍数样本。
+- 验收：`acceptance-calibration` 42→49 项：mover 种子 11/12/13 明细 10/10 且全为 `motion_propagation`、升级 0；全局漂移 12/20/40 每秒 × σ0/2 明细 60~120 项（`global_drift`，40/秒含 `global_shift`）、升级 0；构造种子 21 运动旁单帧脉冲——+80 在 (4,2) 升级 1 项（峰值 77.5 为中位 42.7 的 1.8 倍，detail 含倍数），+40 不升级；直接调用 verdict 引擎断言升级输入 → `needs_review`、无升级输入 → `pass`。`acceptance-game-visual` 180→191 项：mf-drift 抑制 120（全局慢变 60/全局位移 60）、升级 0、双跑审计关过滤额外 6 项；mf-mover 抑制 20（运动传播 20）、升级 0、额外 5 项；sb-mover 抑制 20、升级 0、额外 5 项；场景 JSON 与 `timeline.json` 的 `suppression` 计数、明细、审计一致。`acceptance-screencast` 58/58、`acceptance-video-evidence` 55/55、`acceptance-replay-evidence` 16/16 数字不变（正常路径无抑制时行为不变）。
+- 边界：升级是启发式——弱于同因典型（如 +40 脉冲）仍按抑制处理，只能靠 `suppression` 逐条证据与双跑审计人工兜底，不承诺识别全部被误抑制缺陷；同因候选不足 4 项时不升级；`periodic_dedup` 永不升级。
+- 遗留：双跑审计目前只计数，不逐条给出关闭过滤后的候选坐标；如需“一眼对照”可在后续套件中扩展为候选级 diff。
+
+#### OPT-L1-3 未启用/未配置/回退路径可见（已完成，2026-12-06）
+
+- 覆盖范围（与 P2 联动）：
+  - 非必需 disabled 扫描器（OPT-P2-4）；
+  - OSV 全版本不可查询时回退内置基线（`src/security/supply-chain.ts:1536-1541`）；
+  - 覆盖率 `required_*` 三列表为空（`src/config/load.ts:786-800`、`src/coverage/engine.ts:41`）；
+  - 风险预算未配置（`src/risk/engine.ts:51-53`）；
+  - fuzz 部分失败（OPT-P2-1）、Critic 异常（OPT-P2-2）、扫描器抛错丢发现（OPT-P2-3）。
+- 待办：报告显式标注「未启用 / 未配置 / 已回退 / 部分失败」；材料性项升级 `needs_review`；不改变正常路径判定。
+- 验收：`acceptance-security` 与报告套件增加可见性断言；构造「全部降级路径」清单，逐项至少一条断言。
+- 实现（2026-12-06）：
+  - OSV：依赖清单非空但版本全部不可查询时（原只给 reason），升级为 `error`——「均无法用于 OSV 实时查询……已退回内置漏洞基线；本次依赖未经过实时漏洞库覆盖」，reason 写明跳过数与回退；清单为空保持「未查询 OSV」说明、不报错。
+  - 覆盖率未配置：`src/coverage/engine.ts` notes 追加「覆盖率门禁未配置 required_scenes / required_check_types / required_states，本次不检查覆盖门槛」；摘要/Markdown/HTML 统一显示「未配置（仅记录）」（HTML chip 用 note 样式）。
+  - 风险预算未配置：摘要/Markdown/HTML 显示「未配置上限（仅统计）」。
+  - disabled 扫描器、fuzz 部分失败、Critic 异常、扫描器抛错丢发现沿用 P2-1~P2-4 的可见性实现。
+  - 额外发现并修复一处启动侧静默：`src/runner/start-command.ts` 非 HTTP（CLI）等待窗口原先不监听 `spawn` 异步失败（如内存压力下 `EAGAIN/ENOMEM` 时不会触发 exit 事件），会静默返回「可用」句柄；现在竞速到失败立即抛「启动命令无法执行」。
+- 验收：安全套件 132/132（784 断言，含 OSV 全不可查询回退、disabled 可见、部分发现保留、自有 SARIF 再消费）；`acceptance-p1` 22/22（新增「覆盖率与风险预算未配置时显式标注」：coverage.notes 含未配置说明、report.md 含「覆盖率门禁：未配置（仅记录）」与「风险预算：未配置上限（仅统计）」）；`acceptance-p2c` 112/112（规则层异常 3 条）。
+- 边界：可见性改动不改变通过/未通过判定；覆盖率与风险预算未配置仍不阻断（只记录），材料性失败（fuzz 阈值、OSV 实时覆盖缺失、扫描器 error）按既有门禁语义处理。
+
+#### OPT-L1-4 零静默专项验收（已完成，2026-12-06）
+
+- 待办：新增「零静默」专项验收（或扩展现有套件），逐一构造：扫描器 disabled、OSV 回退、fuzz 部分失败、critic 异常、findings 丢弃、覆盖率未配置、风险预算未配置、采样不足、抑制超阈值。
+- 完成标准：每条路径都在产物/报告中可见；材料性项均进入 `needs_review`；无任何「静默 pass」。
+- 实现选择：不新建 34th 套件，按归属扩展现有套件（时序类归 calibration/screencast/game-visual，安全类归 security，评审类归 p2c，报告可见性归 p1），避免重复运行成本。
+- 路径 → 断言映射（均实跑通过）：
+  - 采样不足（L1-1）：calibration 5 条守卫 + screencast 静态页 `unknown`/`needs_review`、`coverage.insufficientRuns=1`；game-visual normal 覆盖注记。
+  - 抑制超阈值（L1-2）：calibration 种子 21 升级 1 项 + verdict `needs_review`；game-visual 抑制明细与双跑审计一致。
+  - 扫描器 disabled：security disabled 用例（status `skipped`、required、reason）。
+  - OSV 回退：security「依赖版本全部不可查询时明确回退而非静默」（error + 「未经过实时漏洞库覆盖」；空清单不报错）。
+  - fuzz 部分失败：security 部分失败（完成 4/失败 2 且保留 finding）+ 失败率阈值（3/10 → 结果不完整）。
+  - Critic 异常：p2c 规则层崩溃 3 条（不伪造评分、失败闭合、`needs_review`）。
+  - findings 丢弃：security SARIF 解析中断保留 1 项 + 外置报告解析失败保留并披露。
+  - 覆盖率未配置：p1（notes + report.md）。
+  - 风险预算未配置：p1（report.md）。
+  - 启动命令异步失败：security 启动服务用例（修复后通过）。
+- 汇总：security 132/132（784 断言）、p1 22/22、p2c 112/112；时序侧数字见 L1-1/L1-2（calibration 49/49、game-visual 191/191、screencast 58/58、video-evidence 55/55、replay-evidence 16/16）。
+- 边界：「零静默」只覆盖当前已枚举的降级路径；新增降级/回退分支时必须同步补一条可见性断言，否则视为未完成。
+
+### L2 范围内零假通过（可做到，需形式化输入）
+
+#### OPT-L2-1 契约 / 不变量 / 状态机模板
+
+- 待办：提供 OpenAPI / Protobuf 契约导入、业务不变量模板（金额守恒、幂等、顺序无关）、状态机模型（合法/非法转移、恢复路径）；把常见 `needs_review` 业务判断转成确定性断言。
+- 完成标准：模板接入 API/joint/CLI 适配器；示例项目把至少 3 类业务判断从人工复核转为自动判定。
+
+#### OPT-L2-2 property-based 与 metamorphic 测试
+
+- 待办：对纯函数、序列化、API 增加 property-based 测试；对没有 oracle 的业务使用 metamorphic relations（顺序无关、幂等、往返一致、缩放不变）。
+- 完成标准：至少 3 类 metamorphic 关系落地并进入验收；失败时输出最小反例。
+
+#### OPT-L2-3 符号执行与关键协议形式化验证
+
+- 待办：对解析器、鉴权、状态机等关键路径引入符号执行（如 angr/KLEE 类）或 TLA+/Alloy 模型；范围限定为声明模块，不做全仓形式化。
+- 完成标准：至少 1 个关键模块的形式化模型与「不存在某类缺陷」的证明/反例；结论写入报告边界。
+
+#### OPT-L2-4 多检测器共识与 fail-closed
+
+- 待办：视觉、安全、业务检查引入多检测器交叉投票；不一致或无法验证时 `needs_review`/`blocked`，不得少数服从多数放行。
+- 完成标准：注入缺陷靶场内，声明范围内假通过为 0；范围外必须 `unknown`。
+
+### L3 人工转移（把逐次复核变成一次审批 + 异常治理）
+
+#### OPT-L3-1 needs_review 归因统计与聚类
+
+- 待办：采集每轮 `needs_review` 的原因、来源、证据类型；按项目/适配器/检查类聚类；识别高频、重复、可确定性化的条目。
+- 完成标准：输出「人工复核率」基线报告；Top 原因可下钻到证据。
+
+#### OPT-L3-2 人工复核率指标
+
+- 待办：定义并实现指标：每千次运行的人工复核工单数、`needs_review` 中真实缺陷占比、误报率、假通过率；接入 `trend` 与报告。
+- 完成标准：指标可复算、可按项目/时间趋势对比。
+
+#### OPT-L3-3 一次性规格 / 基线 / 品牌规则审批
+
+- 待办：截图基线、性能基线、视觉品牌规则（间距、对比度、字体、布局栅格）、业务不变量一次人工批准；运行期自动比对；变更才重新审批。
+- 完成标准：常规运行不再需要逐次看基线证据；审批记录与例外签名可追溯。
+
+#### OPT-L3-4 已知模式自动关闭与例外治理
+
+- 待办：已知/重复 `needs_review` 自动归并、自动关闭；只有新模式升级给人；例外需 HMAC 签名、到期与定期复核（已有例外机制上扩展）。
+- 完成标准：人工工作从「逐次审查」转为「规格审批 + 例外治理」；复核率可度量并下降。
+
+### L4 覆盖到人眼/平台极限（可接近，不可穷尽）
+
+#### OPT-L4-1 视觉采样到人眼极限
+
+- 待办：`step` 虚拟时间 240fps、`sub_block`、ROI 全分辨率、视频多帧/全片模型复核；不可注入页面用 CDP tracing/screencast + 亚块尽量逼近；明确「人眼可见频带内」的检测包络。
+- 完成标准：可控页面上 8~12Hz 高频锚点稳定检出；包络外自动 `unknown`（依赖 OPT-L1-1）。
+
+#### OPT-L4-2 桌面 WGC 60fps 与 macOS/Linux 适配
+
+- 待办：Windows Graphics Capture 替代约 15fps 的 PrintWindow 采集；macOS `AXUIElement`、Linux `AT-SPI` 适配器；每个平台单独基线。
+- 完成标准：声明平台矩阵内控件采集/截图/输入可用；矩阵外明确不支持，不静默通过。
+
+#### OPT-L4-3 嵌入式串口/CAN 与性能协议扩展
+
+- 待办：新增串口/CAN 传输适配器（需真实硬件验证）；性能适配器扩展 gRPC/WebSocket/消息队列；仍不承诺生产容量。
+- 完成标准：真实设备/网关证据；仿真通过不计入真实通过。
+
+#### OPT-L4-4 运行时闭环
+
+- 待办：canary、影子流量、可观测性、自动回滚；把「发布前证明」扩展为「运行中持续验证」；运行时发现回灌到检测器与回归集。
+- 完成标准：至少 1 条运行时监控链路与回灌流程；需产品边界决策（EyeGuard 当前是发布前门禁）。
+
+#### OPT-L4-5 模型与外部服务稳定性
+
+- 待办：多 provider 回退、自建/本地模型、离线镜像、digest 锁定、健康检查与熔断。
+- 完成标准：单 provider 故障不改变结论口径；第三方全挂仍有明确残余风险记录。
+
+#### OPT-L4-6 高频端到端锚点
+
+- 与 OPT-P3-3 合并执行；完成标准相同。
+
+### L5 不可消除项与治理
+
+以下项**不能通过工程彻底消除**，只能通过治理手段处理：
+
+- 未知漏洞 / 零日；
+- 主观审美 / 品牌标准；
+- 未形式化的业务语义；
+- 「零缺陷 / 万无一失」的证明；
+- 真实生产容量。
+
+#### OPT-G1 有界承诺
+
+- 待办：README、报告、配置中声明每个检测器的包络（幅度/频率/噪声/帧率/平台）；包络外一律 `unknown`；禁止写入「万无一失」等绝对声明。
+- 完成标准：所有能力声明都带范围与不覆盖清单；验收引用对应条款。
+
+#### OPT-G2 运行时监控兜底
+
+- 待办：安全 RASP/WAF、视觉 synthetic monitoring、生产 SLO 与告警；运行时发现回灌检测器。
+- 完成标准：至少 1 条运行时兜底链路；明确「预发通过 ≠ 生产无问题」。
+
+#### OPT-G3 人工签署与例外治理
+
+- 待办：不可消除项需人工签署；例外使用 HMAC 签名、到期与定期复核；签署记录可审计。
+- 完成标准：每个不可消除项都有签署人与到期时间。
+
+#### OPT-G4 REVIEW_SPEC 覆盖台账（用户已暂缓）
+
+- 现状：用户 2026-12-05 明确「这个 review spec 先不做」。
+- 待办：恢复时作为 L2/L3 的输入，建立功能×输入×状态×配置×依赖×时序的覆盖台账。
+- 完成标准：台账覆盖已形式化属性与未覆盖原因；未覆盖项有签字。
+
+## 三、完成定义
+
+- **L1**：所有降级/跳过/回退/抑制/未配置路径均有断言覆盖；测试夹具中不存在包络外静默 pass。
+- **L2**：声明范围内注入缺陷假通过为 0；范围外必须 `unknown`；规格与证据可审计。
+- **L3**：人工复核率可度量并呈下降趋势；已知模式自动关闭；人工只处理规格审批与新模式。
+- **L4**：声明平台矩阵内验证通过；矩阵外明确 `unknown`/不支持。
+- **L5**：每个不可消除项都有有界承诺、运行时兜底或人工签署，三者至少其一。
+- 每项完成后：受影响套件全绿 + [验收记录](acceptance-records.md) 追加记录 + 必要时同步 README 边界与量化声明。
+- P1 无外部条件时保持「阻塞」状态，不写「已通过」。

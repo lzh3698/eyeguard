@@ -940,15 +940,17 @@ result.json 必须包含：run_id、project、type、adapter、可靠度等级�
 - P1：密钥与 SAST 基线、多生态依赖清单、内置已知漏洞基线、CycloneDX 1.5 SBOM、许可证策略、Dockerfile/Containerfile 与 Terraform/CI 规则。
 - P2：受限 DAST、双身份 IDOR、会话/CORS/Cookie/TRACE、SQL/XSS/命令/路径 canary、SSRF 回调、上传允许列表与有界模糊测试。
 - P3：CI、回归夹具、SARIF/JSON/SBOM 产物、CLI/MCP 入口、Markdown/HTML/控制台报告、能力边界与人工介入说明；安全库报告写入独立 `/output`，外部扫描器输出不覆盖宿主证据；脱敏 API 证据保存 SHA-256 变更指纹，旧证据兼容比较。
-- 验收：`scripts/acceptance-security.mjs` 为 57 个不重复用例、244 条断言；2026-11-29 最终代码主链 27 套严格串行，合计 1839/1839 个验收检查项通过、0 个 FAIL，其中 P3-L 为 48/48。`npm run acceptance` 已接入安全专项，GitHub Actions `security.yml` 串行执行构建与安全专项。
+- 验收：`scripts/acceptance-security.mjs` 为 132 个检查项、784 条断言（2026-12-06）；2026-12-05 起全量验收链（33 套）由 GitHub Actions `security.yml` 的 acceptance 与 security-smoke 两个 job 串行执行，本机只复验受影响套件。
 - 启动网络策略：安全沙箱在 `network: none` 下启动 HTTP 服务会明确失败，必须显式配置 `network: bridge` 后重试，不再静默放宽网络策略。
-- 未完成或不能承诺：本机 Docker/Podman 不可用，真实容器与外部扫描器运行未联调；内置依赖基线不是实时完整漏洞库；DAST 客户端仍在宿主 Node 进程中；SSRF 必须人工核对日志；扫描通过不等于零漏洞，不能保证发现所有未知漏洞。
+- 容器与外部扫描（2026-12-05 更新）：真实容器与外部扫描器已在 WSL2 Docker 29.10.1 联调——DAST 容器 worker 实跑 6 项发现、四类外置扫描器 10 项发现、0 扫描错误，镜像按 sha256 锁定；宿主执行仅限 `sandbox.mode: host` + `allow_host_execution` 显式授权。
+- 漏洞库（2026-12-05 更新）：已接入 OSV 实时漏洞库（实测 lodash 4.17.20 命中 4 GHSA，内置基线 1 + 实时新增 3）；内置基线保留为回退，依赖清单非空但版本全部不可查询时扫描器报错并声明「本次依赖未经过实时漏洞库覆盖」。
+- 未完成或不能承诺：SSRF 必须人工核对日志；扫描通过不等于零漏洞，不能保证发现所有未知漏洞。
 
 ---
 
 ## 21. 待讨论项（未纳入当前验收承诺）
 
-- **录屏验收达到人眼级别**：待讨论。当前录屏与帧间检查只作为异常初筛，不承诺识别人眼可感知的全部轻微闪烁、动画细节或主观视觉问题；在连续视频理解、采样频率、亮度时序分析、局部区域检测和人工对照基线建立之前，不得写入“人眼级”能力声明。方案草案见第 22 节，仍未纳入验收承诺。
+- **录屏验收达到人眼级别**：待讨论。当前录屏与帧间检查只作为异常初筛，不承诺识别人眼可感知的全部轻微闪烁、动画细节或主观视觉问题；在连续视频理解、采样频率、亮度时序分析、局部区域检测和人工对照基线建立之前，不得写入“人眼级”能力声明。方案草案见第 22 节，已于 2026-12-05 随 P4/P5 全部交付并纳入验收（状态见第 23 节）。
 
 ---
 
@@ -995,3 +997,12 @@ result.json 必须包含：run_id、project、type、adapter、可靠度等级�
 - **P4-7**（2026-12-01 完成）：视觉时序频率分离与运动过滤（22.3 动态适配第二条）。先测量后实现：合成块序列实测旧检测器对全局台阶 +40、0.5Hz 全局慢漂（峰峰 80）、快/慢移动光点与方块、移动云影均误报 jitter（各 1~6 项），单帧阴影与 8Hz 闪烁正常检出。据此在 jitter 判定后新增两级过滤（`temporal.timeline.motion_filter`，默认开启，关闭回退原行为）：① 全局同向变化——候选帧前后 ±0.4s 块均值台阶在 ≥50% 块上同向且幅度 ≥ `flicker_min_amplitude`，判为场景过渡/全局亮度渐变；② 运动传播——邻域（±2 块）内 ≥2 个块在 ±0.25s 内出现同向残差事件且帧号不同，判为运动物体扫过。被过滤候选计入 `visualTimeline.suppressed`、产物 `runs[].suppressed` 与 `thresholds.motion_filter`，摘要追加「已过滤 N 项低频/运动候选」；单块局部持续变化与周期性闪烁不受影响。实测 9 类合法动态全部零告警（过滤 10~60 项候选），对照缺陷不变（单帧阴影仍 jitter、8Hz 闪烁仍 flicker、白噪声 σ2 零误报）。演示站新增 `?bug=drift`（全局分档曝光过渡，初版平滑渐变+正弦漂移因残差低于阈值不产生候选，改为硬台阶后 `suppressed=60`）与 `?bug=mover`（192px 高亮方块每帧 64px 横扫，`suppressed=20`）；扩展 `acceptance-game-visual.mjs` 新增运动过滤场景 3 个、断言 19 项与 1 项配置拒绝（`motion_filter: "abc"` 退出码 2），合计 **105/105** 通过；回归 calibration 14/14（声明数字不变）、screencast 33/33、probe-series 47/47、p3k 59/59、P2-D 101/101、P2-E 127/127，主链仍 31 套。
 - **P4-8**（2026-12-01 完成）：剧本化断言（22.3 动态适配第三条）。落地为新场景动作 `scripted_check`（`frames` 2~600、`fps` 24~240、`expectations` 1~16 项，两类期望）：`block_change`（0 基块坐标 `col`/`row`、`from`/`to` 帧区间、非零 `delta`，负值表示变暗）以 `[from−30, from−1]` 帧块亮度均值为基线，区间内最大有符号偏差 ≥|delta| 判「该出现」（否则 `script_missing`），区间外任何帧偏差 ≥|delta| 判「多余」（`script_unexpected`），双向断言；`probe`（`at` 帧、点分 `path`、`equals`、`tolerance` 默认 0）在精确虚拟帧读取桥探针，读取失败记 `status: error` 不伪造数值、不符记 `script_mismatch`。CDP `Page.addScriptToEvaluateOnNewDocument` 在文档加载前永久接管 rAF（id 基址 0x50000000），Node 按探针帧号分块驱动 `advance`、末次推进与快照在同一 evaluate 完成，10×6 块亮度采样复用 `temporal.timeline` 网格/selector/region；动作结束后页面停在末帧虚拟时间（确定性截图，文档已提示勿与 timeline raf / `probe_series` 混用）。异常全部高严重度、最高只进需复核、不占风险预算；结果写入 `SceneResult.scriptedCheck` 与 `scenes/<scene>/scripted.json`（schema `eyguard.scripted/1`，期望证据含基线/峰值帧/窗口外帧、探针实测值），Markdown/HTML/控制台三处报告接线。演示站新增 `?bug=script`（第 60–120 帧阴影）与 `__EYEGUARD_PROBE__`（frame/shadow.active）。扩展 `acceptance-game-visual.mjs` 新增 3 个剧本场景（确定性剧本 4/4 全过、错误窗口四类异常组合、窗口外多余变化仅 unexpected）与 12 项配置拒绝，合计 **149/149** 通过；回归 calibration 14/14、screencast 33/33、probe-series 47/47、p3k 59/59、P2-D 101/101、P2-E 127/127，主链仍 31 套。开发期修复：剧本 rAF 接管导致截图前 stabilize 双 rAF 等待挂起（加 800ms 超时兜底）、采样漏最后一段推进（150/180 帧）、`block_change` 基线窗口与变化段重叠会污染基线（窗口须对准变化起点，文档已注明）。
 - 在 P4 验收完成前，第 21 节“人眼级”声明维持现状：不得写入。
+
+---
+
+## 23. 真实引擎与外部验证状态（2026-12-06 更新）
+
+- 已完成：Godot 4.7.2（6/6 用例、60/60 断言）、Cocos Creator 3.8.8（3/3、58/58）、Unity 2022.3.62f3c1（8/8、99/99；原生端点无截图为 needs_review、WebGL 截图门禁 pass）；均为官方引擎真实编译与探针联调，非模拟。
+- 仍阻塞：Unreal 真实编译。2026-12-06 实测本机无 `UNREAL_EDITOR_CMD` / `UNREAL_ENGINE_ROOT` 环境变量、无 Epic Games Launcher 与注册表安装记录、各盘无 `Epic Games` / `UE_5.6` 目录；F 盘余量 35GB、C 盘余量 9GB，也低于完整引擎安装需求。`npm run acceptance:unreal-real` 找不到官方引擎时明确 blocked，不下载第三方镜像、不用源码文本检查冒充 UE 编译。
+- 解锁条件：在装有官方 UE 5.6 的机器上设置 `UNREAL_EDITOR_CMD`（指向 UnrealEditor-Cmd.exe）或 `UNREAL_ENGINE_ROOT`，执行 `npm run acceptance:unreal-real`，完成 BuildCookRun 真实 Win64 编译打包与探针联调。
+- P5（录屏与视觉时序）：P5-1~P5-8 已于 2026-12-05 全部交付，状态与验收数字见 `P5-录屏与视觉时序提升计划.md`、README 与 `docs/acceptance-records.md`。
