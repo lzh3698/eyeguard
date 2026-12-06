@@ -1,6 +1,6 @@
 # 优化待办（2026-12-06）
 
-来源：2026-12-06 完成度审计的「建议优化」部分 + 同日「彻底消除」讨论。状态：**L1、L2-1、L3-1 与 L3-2 已完成；L2 其余与 L3 其余未动工**（2026-12-06：OPT-L1-1 采样充分性守卫、OPT-L1-2 抑制升级与证据、OPT-L1-3 未启用/未配置/回退路径可见、OPT-L1-4 零静默专项验收、OPT-L2-1 业务模板、OPT-L3-1 复核归因统计、OPT-L3-2 人工复核率指标、OPT-P2-1~P2-5 全部完成；OPT-P2-6 完成（用户确认后已同步规划文档状态）；P1 环境项维持阻塞）。执行顺序与按需触发项见「〇、执行顺序」。
+来源：2026-12-06 完成度审计的「建议优化」部分 + 同日「彻底消除」讨论。状态：**L1、L2-1、L2-2、L3-1 与 L3-2 已完成；L2 其余与 L3 其余未动工**（2026-12-06：OPT-L1-1 采样充分性守卫、OPT-L1-2 抑制升级与证据、OPT-L1-3 未启用/未配置/回退路径可见、OPT-L1-4 零静默专项验收、OPT-L2-1 业务模板、OPT-L2-2 变形关系模板、OPT-L3-1 复核归因统计、OPT-L3-2 人工复核率指标、OPT-P2-1~P2-5 全部完成；OPT-P2-6 完成（用户确认后已同步规划文档状态）；P1 环境项维持阻塞）。执行顺序与按需触发项见「〇、执行顺序」。
 
 总则：
 
@@ -17,7 +17,7 @@
 按「先测量再优化」原则与投入产出比，后续按以下顺序推进（每项独立增量，完成一项交付一项）：
 
 1. **OPT-L3-1 / OPT-L3-2（needs_review 归因统计 + 复核率指标）**——先测量人工复核都花在哪，再决定后续自动化优先级；为 L2-2/L2-4 的价值判断提供数据。（2026-12-06：OPT-L3-1 与 OPT-L3-2 均已完成——L3-2 实现 triage 处置录入与跨运行复核指标，指标可复算、可按项目/窗口趋势对比）
-2. **OPT-L2-2（property-based / metamorphic 测试）**——顺序无关、往返一致、缩放不变等 ≥3 类关系落地；适合有状态后端与业务流程类项目。
+2. **OPT-L2-2（property-based / metamorphic 测试）**——顺序无关、往返一致、缩放不变等 ≥3 类关系落地；适合有状态后端与业务流程类项目。（2026-12-06：已完成——三类 metamorphic 关系（顺序无关 / 往返一致 / 缩放不变）作为 `kind: metamorphic` 模板进入验收，失败输出最小反例；property-based 纯函数单测依赖 OPT-P3-1 的单测基建，本项未覆盖）
 3. **OPT-L2-4（多检测器共识与 fail-closed）**——视觉/安全/业务交叉投票。
 4. **OPT-L2-3（符号执行与形式化验证）**——投入产出比最低，放在最后或按需不做。
 5. **OPT-L2-5 / OPT-L2-6（Swagger 2.0 / Protobuf 契约）**——不排期，按真实目标项目触发：目标项目使用老 Swagger 2.0 规格时才做 L2-5（用户侧可先用 `swagger2openapi` 一次性转换）；出现 gRPC 后端审查需求时才做 L2-6。
@@ -204,11 +204,18 @@
 - 验收：`acceptance-adapters` **180/180**（新增 5 个模板场景与 5 条配置拒绝用例：API 四类模板全过、四类注入 bug 全阻断、未声明接口与 oneOf 关键字 → `unknown` + `gate.allow_unknown=false` 阻断；CLI 状态机通过/谎报阻断；web 声明模板、cli 声明 contract、未知 kind、sum 双源冲突、api state_machine source=stdout 均配置错误）。`acceptance-p3h` **48/48**（联合 API 通道 `tpl-1-create` contract 通过，联合场景/通道/提取计数不变）。`acceptance-p0` 17/17、`acceptance-p1` 22/22、`tsc` 构建通过。
 - 边界：contract 仅 OpenAPI 3.x（Swagger 2.0 见 OPT-L2-5，Protobuf/gRPC 见 OPT-L2-6，均按需触发）；未支持 schema 关键字一律 `unknown` 并给出坐标，不猜测语义；请求操作未声明同样 `unknown`；`sum_conservation` 只验结构守恒、`idempotent` 只验一致性，不推断业务正确性；顺序无关 / 往返一致等变形关系留给 OPT-L2-2；模板只消费场景内证据，跨场景/跨运行不变量需要 L3 规格审批配合（见 OPT-L3-3「承接」）。
 
-#### OPT-L2-2 property-based 与 metamorphic 测试
+#### OPT-L2-2 property-based 与 metamorphic 测试（已完成，2026-12-06）
 
 - 待办：对纯函数、序列化、API 增加 property-based 测试；对没有 oracle 的业务使用 metamorphic relations（顺序无关、幂等、往返一致、缩放不变）。
 - 起步建议：从 L2-1 的 idempotent / state_machine 夹具扩展——同一组请求按多种顺序重跑比对最终状态（顺序无关）、导出再导入还原（往返一致）、数据量放大后结论不变（缩放不变）。
 - 完成标准：至少 3 类 metamorphic 关系落地并进入验收；失败时输出最小反例。
+- 实现（2026-12-06）：
+  - 新模板 `kind: metamorphic`（仅 api 适配器，`src/types.ts`、`src/config/load.ts`）：`relations` 支持三类关系——`order_independence`（reset 后按正向与反向两种顺序各执行一遍请求集合，终态读取必须一致）、`round_trip`（produce → consume（载荷固定取自 produce 响应，consume 必须显式声明写法且不能自带 body/json）→ 二次 produce，状态码与响应一致）、`scale_invariance`（同一请求计划重复两个不同规模（各 1~1000 次）后终态一致）。参数校验：relations 1~10、顺序无关请求 2~20、缩放规模恰好两个不同正整数；cli 适配器的既有「仅 state_machine」规则自动拒绝。
+  - 执行器 `src/adapters/metamorphic.ts`：场景动作完成后主动重放关系请求（每个分支先 reset 再执行计划、最后读取终态），证据按场景请求编号继续落盘 `scenes/<scene>/requests/NN-<name>.json` 并写入动作留痕（`变形 tpl-N：…`）；请求失败、重置/终态/载荷读取非 2xx 或不可解析一律产出 `unknown`（写明哪一步失败），不猜测通过。
+  - 评估器 `src/templates/evaluate.ts`：三类关系各自成为确定性检查（`source: template`、`kind: metamorphic`、id `tpl-N-metamorphic-M-<type>`），进入三态引擎、覆盖率与报告；失败输出最小反例——两个分支/往返前后的终态预览 + 首个差异路径（`$.total`、`$.theme`、`$.tags[1]`，缺失值显示「(缺失)」）与双方取值，附「最小反例」标记；某分支缺失时给 `unknown`（结果不完整）。
+  - 示例与夹具：`examples/api-demo/server.mjs` 新增 `/api/reset` 与 `/api/metamorphic/{cart/items,cart,settings,tags}` 端点，以及 `?bug=order`（首件打折：总额依赖顺序）、`?bug=rt`（导入篡改主题：往返不一致）、`?bug=scale`（打标不去重并追加序号：终态随次数变化）三种注入；新增三份配置——`eyeguard.metamorphic.yaml`（三类关系全过）、`eyeguard.metamorphic.bug.yaml`（三条全失败）、`eyeguard.metamorphic.unknown.yaml`（终态端点 404）。
+- 验收：`acceptance-adapters` **224/224**（新增 metamorphic 场景 19 项断言：3 条关系全过且 id/kind/detail 正确、23 条重放证据与动作留痕落盘、摘要计数与 apiRequests=23；注入缺陷 3 条全阻断且 detail 分别包含 `顺序 A/B`+`首个差异 $.total`、`往返前/后`+`$.theme`、`规模 1/3`+`$.tags[1]` 与「最小反例」；unknown 场景 `终态读取返回 404` 可见并在 `allow_unknown=false` 下阻断；8 条配置拒绝：web/cli 声明 metamorphic、relations 空、未知 type、顺序无关仅 1 个请求、缩放规模相同、round_trip.consume 自带 json；3 份演示配置可加载）。回归：`acceptance-p0` 17/17、`acceptance-p1` 22/22、`acceptance-p2b` 62/62、`acceptance-p3h` 48/48；`tsc` 构建通过。
+- 边界：`metamorphic` 只支持 api 适配器（cli 仍仅 state_machine），且要求目标服务能通过 `reset` 回到干净状态或终态本身幂等；最小反例只证明「该变形关系被破坏」，不定位根因与具体代码位置；`scale_invariance` 的规模语义是「同一计划重复执行次数」，不是任意参数化数据放大；`round_trip` 的载荷固定取自 produce 响应，不支持自定义字段映射；重置/终态读取非 2xx 或载荷不可解析一律 `unknown`（fail-closed，不计为通过）；本项只覆盖 metamorphic 关系，property-based 对纯函数的单测部分依赖 OPT-P3-1 的单测基建，未纳入本项。
 
 #### OPT-L2-3 符号执行与关键协议形式化验证
 

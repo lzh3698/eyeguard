@@ -982,3 +982,21 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 改动文件：`src/report/triage.ts`（新增）、`src/report/metrics.ts`（新增）、`src/report/review.ts`（导出 `reviewUnitRefs`）、`src/trend/trend.ts`、`src/cli/index.ts`、`src/mcp/server.ts`、`scripts/lib/mcp-tools.mjs`、`scripts/acceptance-p3e.mjs`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
 
 边界：所有比率由人工处置录入驱动，未录入/未抽检保持「未计算」而非估算；`defectShare` 与 `falsePositiveRate` 是「已处置单元中」的比例，不推断未处置单元；假通过率只统计抽检过的 pass 运行；窗口口径是「按项目最近 N 次运行」而非时间区间，时间维度以 `firstAt`/`lastAt` 展示；处置只记录人工判断，不改变本次运行的三态结论；旧运行以 summary 近似时逐项标 `reviewSource: summary_fallback`，不与精确口径混同。
+
+### 变形关系模板：顺序无关 / 往返一致 / 缩放不变（OPT-L2-2，2026-12-06）
+
+问题：有状态后端与业务流程类项目大量判断没有独立 oracle（总额该是多少、导入后该不该一样、重复操作该不该收敛），此前只能人工复核或写手写 `expr`；L2-1 已解决契约、守恒、幂等与状态机，但「换序后状态是否相同」「导出再导入是否还原」「数据量放大后结论是否不变」仍无判定语言。
+
+实现（`src/types.ts`、`src/adapters/metamorphic.ts`、`src/adapters/run.ts`、`src/templates/evaluate.ts`、`src/config/load.ts`）：
+- 新模板 `kind: metamorphic`（仅 api 适配器）：`relations` 支持三类关系——`order_independence` 在 reset 后按正向与反向两种顺序各执行一遍请求集合再读取终态，要求一致；`round_trip` 执行 produce → consume（载荷固定取自 produce 响应，consume 必须显式声明写法且不能自带 body/json）→ 二次 produce，要求状态码与响应一致；`scale_invariance` 将同一请求计划分别重复两个不同规模（各 1~1000 次）后读取终态，要求一致。校验：relations 1~10、顺序无关请求 2~20、缩放规模恰好两个不同正整数；cli 适配器沿用「仅 state_machine」规则自动拒绝。
+- 执行器 `src/adapters/metamorphic.ts`：场景动作完成后主动重放关系请求（每分支先 reset 再执行计划、最后读终态），证据按场景请求编号继续写入 `scenes/<scene>/requests/NN-<name>.json`，并追加动作留痕（`变形 tpl-N：…`）；重置/终态/载荷非 2xx、请求失败或不可解析一律 `unknown` 并写明失败步骤（不猜测通过）。
+- 评估器 `src/templates/evaluate.ts`：每条关系成为确定性检查（`source: template`、`kind: metamorphic`、id `tpl-N-metamorphic-M-<type>`），进入三态引擎、覆盖率与报告；失败输出最小反例：分支/往返前后终态预览 + 首个差异路径（`$.total`、`$.theme`、`$.tags[1]`，缺失值显示「(缺失)」）与双方取值，附「最小反例」标记；分支缺失时 `unknown`。
+- 示例与夹具：`examples/api-demo/server.mjs` 新增 `/api/reset` 与 `/api/metamorphic/{cart/items,cart,settings,tags}`，以及 `?bug=order`（首件打折，总额依赖顺序）、`?bug=rt`（导入篡改主题）、`?bug=scale`（打标不去重并追加序号）三种注入；新增 `eyeguard.metamorphic.yaml`（通过）/ `.bug.yaml`（阻断）/ `.unknown.yaml`（终态 404）三份配置。
+
+验收（全部在最终构建上串行实跑）：
+- `acceptance-adapters` **224/224**：metamorphic 通过场景 3 条关系全过（id 顺序 `tpl-1-metamorphic-1-order_independence` / `-2-round_trip` / `-3-scale_invariance`，detail 含「终态一致」「往返前后结果一致」「规模 1/规模 3」）；23 条重放证据（`02-metamorphic-2.json`、`23-metamorphic-23.json`）与 23 条动作留痕落盘；摘要 `deterministicFailures=0 / unknown=0 / apiRequests=23`。注入缺陷场景 3 条全 fail，detail 分别含 `顺序 A/B`+`首个差异 $.total：369.35 vs 474.35`、`往返前/后`+`$.theme：light vs light-mutated`、`规模 1/3`+`$.tags[1]：(缺失) vs red-2`，均带「最小反例」，整体阻断且 reason 含「确定性检查失败」。unknown 场景 detail 含 `终态读取返回 404，结果不完整`，`allow_unknown=false` 下阻断。8 条配置拒绝（web/cli 声明 metamorphic、relations 空、未知 type、顺序无关仅 1 请求、缩放规模相同、consume 自带 json）与 3 份演示配置可加载全部通过。
+- 回归：`acceptance-p0` **17/17**、`acceptance-p1` **22/22**、`acceptance-p2b` **62/62**、`acceptance-p3h` **48/48**；`tsc` 构建通过。
+
+改动文件：`src/types.ts`、`src/adapters/metamorphic.ts`（新增）、`src/adapters/run.ts`、`src/templates/evaluate.ts`、`src/config/load.ts`、`examples/api-demo/server.mjs`、`examples/api-demo/eyeguard.metamorphic.yaml`（新增）、`examples/api-demo/eyeguard.metamorphic.bug.yaml`（新增）、`examples/api-demo/eyeguard.metamorphic.unknown.yaml`（新增）、`scripts/acceptance-adapters.mjs`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
+
+边界：仅 api 适配器；要求服务能通过 reset 回到干净状态或终态本身幂等；最小反例只证明「该关系被破坏」，不定位根因；`scale_invariance` 的规模是同一计划的重复次数，不是任意参数化数据放大；`round_trip` 载荷固定取自 produce 响应、不支持字段映射；非 2xx/不可解析一律 `unknown`（fail-closed）；本项不含 property-based 纯函数单测（依赖 OPT-P3-1 的 `npm test` 与覆盖率基建）。

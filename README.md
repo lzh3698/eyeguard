@@ -24,6 +24,7 @@
 - 零静默降级路径（L1-3，2026-12-06）：所有「没做/没做成/退回降级」都显式可见——有界模糊测试统计网络失败数（全部失败报错；失败数 ≥ `max(3, 20%)` 时扫描器 `error` 标「结果不完整」，部分失败写入 reason 且不把网络失败计成漏洞）；界面评审规则层异常不再伪造「零问题 + 5 分」，规则层失败使评审状态为 `error`、场景进**需复核**；非必需且禁用的外置扫描器在 `security.json` 与报告扫描器表中以 `skipped` 显示「已禁用」，不再从清单消失；SARIF 解析中途失败时保留已完成的部分发现并在 `error` 中注明「已保留 N 项」，不再整体丢弃；OSV 模式所有依赖版本都不可查询（清单非空）时扫描器 `error` 指明「已退回内置基线、实时库未覆盖本次依赖」；覆盖率 `required_scenes` / `required_check_types` / `required_states` 全未配置时 notes 与报告显式「未配置（仅记录）」，风险预算未配置上限时显示「未配置上限（仅统计）」；自有 `security.sarif` 补 `invocations` 执行元数据，可被自带外置报告校验器再次消费；非 HTTP 启动命令在等待窗口内监听 `spawn` 异步失败（如内存压力下 `EAGAIN/ENOMEM`），不再静默返回「可用」句柄，而是立即报「启动命令无法执行」。三态口径不变：扫描错误与必需缺失照旧进入需复核（enforce + fail_closed 阻断）；
 - 人工复核归因（L3-1，2026-12-06）：每轮运行把 `needs_review` 单元（场景 / 联合场景 / 探索）的原因按模板聚类（约 45 类，标注类别、是否可自动化与处理建议），统计复核率基线（needs_review / 全部单元）与 Top 原因，每个条目可下钻到场景证据（截图/图像/请求与执行产物/录屏；联合场景用 `@scene:name` 锚点、探索用 `@explore`）；未能归因的原因显式计数并保留样本（`unmatchedHits`，不静默丢弃）。产物 `review.json`（schema `eyguard.review/1`），Markdown / HTML 报告新增「人工复核归因」段，控制台摘要给出复核率与 Top，MCP `run_check` / `get_report` 返回 `review` 摘要。归因只基于原因模板文本与场景上下文，不推断业务语义，不替代人工判断；
 - 人工复核率指标（L3-2，2026-12-06）：用 `triage` 命令把人工处置结论录入本次运行——单元级 `defect`（真实缺陷）/ `false_positive`（误报）/ `by_design`（预期行为）/ `not_reproducible`（无法复现），运行级（仅 pass 运行）`audit_pass`（抽检通过）/ `audit_missed_defect`（抽检发现漏检），存 `runs/<run_id>/triage.json`（schema `eyguard.triage/1`）；`trend` 聚合窗口内每千次运行的复核单元数、`needs_review` 中真实缺陷占比、误报率与假通过率（抽检漏检的 pass 运行占比），输出 `eyguard.review-metrics/1` 指标块与「复核指标」报告段，MCP `get_trend` 返回 `review_metrics`、`triage_review` 可录入处置。未录入处置/未抽检时比率保持「未计算」而不猜测；旧运行没有归因数据时按场景级 summary 近似并显式注记。处置只记录人工判断，不改变本次运行的三态结论；
+- 变形关系模板（L2-2，2026-12-06）：API 场景的 `templates` 新增 `kind: metamorphic`，用没有 oracle 的变形关系判定业务正确性——`order_independence`（同一请求集合正向/反向各跑一遍，重置后终态必须一致）、`round_trip`（produce → consume 以 produce 响应为载荷 → 二次 produce 结果一致）、`scale_invariance`（同一计划重复两种规模，终态一致）；关系请求在场景动作后自动重放并逐条落盘 `requests/NN-*.json` 证据与动作留痕。失败输出最小反例：两个分支/往返前后的终态、首个差异路径（如 `$.total`、`$.theme`、`$.tags[1]`）与双方取值；重置或终态读取非 2xx、请求失败、载荷不可解析一律 `unknown`（结果不完整），不猜测通过。仅 api 适配器可用（cli 仍只支持 state_machine），模板失败按确定性检查阻断；
 - 低频漂移检测（P5-2）：`timeline` 对每块亮度做 1 秒滑窗最小二乘线性回归，`|斜率|×窗跨度` ≥ `drift_min_delta`（默认 10，声明检出线 ≥12/秒）且 R² ≥ `drift_min_r2`（默认 0.6）判为 `drift`，被漂移命中的块不再重复报 jitter；默认 `drift_scope: local` 只报局部漂移，全局同向慢变（≥50% 块同窗同号越过一半阈值，典型如全局曝光渐变、场景过渡）计入 `suppressed` 不告警，`drift_scope: all` 解除抑制；严重度按 2×`drift_min_delta` 分档，描述含窗口秒数、方向与累计幅度，最高只进需复核；
 - 色度闪烁检测（P5-1）：`temporal.timeline.channels: luma_chroma` 时采样器在每块亮度之外追加 Cb/Cr 色度均值，对色度残差做协方差主轴投影（保留有符号振荡、避免频率翻倍）后复用零交叉 + 128 点 FFT 频率链路，仅周期性与幅度同时达标才报 `color_flicker`——等亮度红↔绿色闪（亮度不变）也能检出，非周期色度变化（移动彩色物体等）不产出色度候选；异常最高只进需复核，描述含频率、色差幅度与最强帧；
 - 噪声自适应阈值（P5-6）：`temporal.timeline.adaptive_threshold: true`（默认关闭）时按运行内噪声底自动抬高有效门限——逐块残差 MAD 估 σ、跨块取中位数得 noiseFloor，有效幅度/抖动门限 = `max(用户门限, 3×noiseFloor)`（只升不降，故不会放宽任何既有告警面）；`timeline.json` 的 `thresholds` 记录 `adaptive_threshold`、`runs[].adaptive` 记录当次 noiseFloor 与 effective 值便于解释。实测：σ2/σ3 白噪声 0 误报、峰峰 ≥6 闪烁在 σ2/σ3 下既有检出全部保留；`motion_filter: false` + σ4~6 强噪声的噪声抖动告警由 6→0/0/1 条。默认关闭时行为与固定门限逐项一致（校准数字不变）；开启后低于 `3×噪声底` 的弱信号会被主动忽略，属预期取舍；
@@ -656,15 +657,15 @@ rem 回读某次浸泡摘要
 .\eyeguard.cmd soak-report <soak_id>
 ```
 
-`--runs` 与 `--duration` 至少提供一个，也可同时提供；轮数上限在开始新轮前检查，时长是**调度预算**，同样只阻止开始新轮。`--runs` 支持 1～100000，`--duration` 支持 1ms～30 天，`--interval` 支持 0～24 小时，时长单位可用 `ms/s/m/h/d`。`--stop-on` 可设为 `needs_review` 或 `block`。当前轮或单个动作可能越过时长预算：若预算在轮内耗尽，本轮会完整保留并标记为 `stopped / duration`、退出码 2，不会伪装成按时完成；若在轮间等待时到点，则正常结束。收到 `SIGINT` / `SIGTERM` 后不再开始新轮、轮间等待立即唤醒，当前轮尽量完成后保留检查点；已中止、提前停止或执行异常的浸泡退出码为 2。
+`--runs` 与 `--duration` 至少提供一个，也可同时提供；轮数上限在开始新轮前检查，时长是**调度预算**，同样只阻止开始新轮。`--runs` 支持 1～100000，`--duration` 支持 1ms～30 天，`--interval` 支持 0～24 小时，时长单位可用 `ms/s/m/h/d`。`--stop-on` 可设为 `needs_review` 或 `block`。当前轮或单个动作可能越过时长预算：若预算在轮内耗尽，本轮会完整保留并标记为 `stopped / duration`、退出码 2，不会伪装成按时完成；若在轮间等待时到点，则正常结束。时长预算的测量与判定统一使用单调时钟（`performance.now()`），轮间等待以保证越过目标点的方式返回，避免系统墙钟偏差造成「等待后启动新轮、轮后又超预算」的矛盾状态。收到 `SIGINT` / `SIGTERM` 后不再开始新轮、轮间等待立即唤醒，当前轮尽量完成后保留检查点；已中止、提前停止或执行异常的浸泡退出码为 2。
 
 生命周期必须按配置区分：配置 `start_command` 时每轮冷启动并回收目标进程（`per_run`）；省略 `start_command` 时连接外部常驻服务，本工具不启动、停止或重启该服务（`external`）。即使原配置设置 `baseline.require_approval: false`，soak 也固定采用 `candidate_only`，只保留候选截图，不自动建立或替换批准基线。汇总记录三态分布、执行异常、问题数、已计价成本与未计价调用、单轮耗时和编排进程 RSS 的 min/avg/p95/max、各轮性能 p95 的最高值、结论切换与恢复次数、最长连续非通过轮数。RSS 只统计编排进程，不代表目标服务、浏览器或设备子进程的总内存；未配置单价的调用只计数量，不用猜测成本补齐。
 
 浸泡报告最多展示 200 轮，控制台摘要最多展示 20 轮，完整轮次始终保留在 `soak.json`。报告只聚合本次浸泡内的证据，上一轮运行仍只是普通历史参考，不是批准基线。专项验收用 `npm run acceptance:p3m`（本地 5234/5235 端口，不依赖外部服务、真实模型或硬件）。
 
-### 1.24 跑业务模板（契约 / 不变量 / 状态机）演示（OPT-L2-1）
+### 1.24 跑业务模板（契约 / 不变量 / 状态机 / 变形关系）演示（OPT-L2-1 / L2-2）
 
-API 与 CLI 适配器的场景可以声明 `templates`，把常见「人工复核」业务判断转为确定性判定。目前支持四类模板，模板失败按确定性检查阻断，模板无法下结论时给 `unknown`（计入 `gate.allow_unknown`）：
+API 与 CLI 适配器的场景可以声明 `templates`，把常见「人工复核」业务判断转为确定性判定。目前支持五类模板（含 L2-2 变形关系），模板失败按确定性检查阻断，模板无法下结论时给 `unknown`（计入 `gate.allow_unknown`）：
 
 ```yaml
 scenes:
@@ -688,6 +689,24 @@ scenes:
         state_path: status
         initial: created
         transitions: [[created, paid], [paid, shipped], [shipped, delivered]]
+      - kind: metamorphic         # 变形关系（L2-2）：顺序无关 / 往返一致 / 缩放不变（仅 api）
+        relations:
+          - type: order_independence      # 重置后按正序与反序各执行一遍，终态必须一致
+            reset: { method: POST, url: /api/reset }
+            requests:
+              - { method: POST, url: /api/metamorphic/cart/items, json: { sku: p-1 } }
+              - { method: POST, url: /api/metamorphic/cart/items, json: { sku: p-2 } }
+            state: { url: /api/metamorphic/cart }
+            state_path: total
+          - type: round_trip              # produce → consume（载荷取自 produce 响应）→ 二次 produce 一致
+            produce: { url: /api/metamorphic/settings }
+            consume: { method: PUT, url: /api/metamorphic/settings }
+          - type: scale_invariance        # 同一计划重复 1 次与 3 次，终态一致
+            requests:
+              - { method: POST, url: /api/metamorphic/tags, json: { name: red } }
+            scales: [1, 3]
+            state: { url: /api/metamorphic/tags }
+            state_path: tags
 ```
 
 演示命令（用 `examples/api-demo` 与 `examples/cli-demo`）：
@@ -704,9 +723,18 @@ rem 契约范围外：未声明接口与 oneOf 关键字 → unknown + 阻断（
 
 rem CLI 状态机：task-cli --json 输出 empty → open → complete
 .\eyeguard.cmd run cli-demo-templates --config examples\cli-demo\eyeguard.templates.yaml
+
+rem 变形关系：顺序无关 / 往返一致 / 缩放不变（预期可发布）
+.\eyeguard.cmd run api-demo-metamorphic --config examples\api-demo\eyeguard.metamorphic.yaml
+
+rem 注入缺陷：顺序相关打折、导入篡改、打标不去重 → 阻断并输出最小反例
+.\eyeguard.cmd run api-demo-metamorphic-bug --config examples\api-demo\eyeguard.metamorphic.bug.yaml
+
+rem 终态不可读：state 端点 404 → unknown，allow_unknown=false 下阻断
+.\eyeguard.cmd run api-demo-metamorphic-unknown --config examples\api-demo\eyeguard.metamorphic.unknown.yaml
 ```
 
-边界：`contract` 仅支持 OpenAPI 3.x（JSON/YAML，本地 `$ref`），`oneOf/anyOf/allOf/not/additionalProperties` 等未实现关键字一律 `unknown` 并写明坐标；请求的操作未在契约中声明同样 `unknown`；`format` 只标注不强制（detail 中披露）。CLI 仅支持 `state_machine`（`source: stdout`，stdout 需为 JSON）。`sum_conservation` 与 `idempotent` 只做结构守恒/一致性，不推断业务正确性；顺序无关等变形关系留给 OPT-L2-2。联合场景的 api/cli 通道同样支持 `templates`（见 `examples/joint-demo`，`acceptance-p3h` 有断言）。
+边界：`contract` 仅支持 OpenAPI 3.x（JSON/YAML，本地 `$ref`），`oneOf/anyOf/allOf/not/additionalProperties` 等未实现关键字一律 `unknown` 并写明坐标；请求的操作未在契约中声明同样 `unknown`；`format` 只标注不强制（detail 中披露）。CLI 仅支持 `state_machine`（`source: stdout`，stdout 需为 JSON）。`sum_conservation` 与 `idempotent` 只做结构守恒/一致性，不推断业务正确性。`metamorphic`（L2-2）只在 api 适配器可用，要求场景能通过 `reset` 请求回到干净状态（或终态本身幂等）；`order_independence` 需要 2~20 个请求并按正向/反向两种顺序执行，`scale_invariance` 需要两个不同规模（1~1000），`round_trip` 的 `consume` 必须显式声明方法且载荷固定取自 `produce` 响应（不能自带 body）；重置/终态读取非 2xx、请求失败或载荷不可解析一律 `unknown`，不做猜测；最小反例只表明「该关系被破坏」，不定位缺陷根因。联合场景的 api/cli 通道同样支持 `templates`（见 `examples/joint-demo`，`acceptance-p3h` 有断言）。
 
 ---
 
