@@ -15,4 +15,5 @@ export const EXPECTED_MCP_TOOLS = [
   'run_check',
   'run_explore',
   'run_security_review',
+  'triage_review',
 ];

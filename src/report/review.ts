@@ -370,6 +370,25 @@ interface ReviewUnit {
   evidence: string[];
 }
 
+export interface ReviewUnitRef {
+  name: string;
+  verdict: Verdict;
+}
+
+// 与 buildReviewReport 的单元命名保持一致：场景名 / 联合:<名称> / 探索
+export function reviewUnitRefs(
+  scenes: SceneResult[],
+  jointScenarios?: JointScenarioResult[],
+  explore?: ExploreResult,
+): ReviewUnitRef[] {
+  const refs: ReviewUnitRef[] = scenes.map((scene) => ({ name: scene.name, verdict: scene.verdict }));
+  for (const scenario of jointScenarios ?? []) {
+    refs.push({ name: `联合:${scenario.name}`, verdict: scenario.verdict });
+  }
+  if (explore) refs.push({ name: '探索', verdict: explore.verdict });
+  return refs;
+}
+
 function pushEvidence(target: string[], items: Array<string | undefined>): void {
   for (const item of items) {
     if (!item) continue;

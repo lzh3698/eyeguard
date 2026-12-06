@@ -11,6 +11,7 @@ const cli = path.join(root, 'dist', 'cli', 'index.js');
 const tempDir = path.join(root, '.tmp', 'acceptance-p3e');
 const configPath = path.join(tempDir, 'eyeguard.yaml');
 const emptyConfigPath = path.join(tempDir, 'empty.yaml');
+const reviewConfigPath = path.join(tempDir, 'review.yaml');
 const runsDir = path.join(tempDir, '.eyeguard', 'runs');
 const trendsDir = path.join(tempDir, '.eyeguard', 'trends');
 const trendJson = path.join(trendsDir, 'trend-demo.json');
@@ -93,6 +94,23 @@ scenes:
 `;
 }
 
+function reviewConfigYaml() {
+  return `project: trend-review
+type: web
+base_url: http://127.0.0.1:5175
+browser: msedge
+headless: true
+viewport:
+  width: 1280
+  height: 720
+scenes:
+  - name: home
+    actions:
+      - goto: /
+    checks: []
+`;
+}
+
 const VERDICT_LABELS = {
   pass: '可发布',
   needs_review: '需复核',
@@ -124,7 +142,7 @@ function makeScene(name, verdict, ratio, driftStatus) {
   };
 }
 
-function makeResult({ runId, at, project = 'trend-demo', verdict, scenes, summary = {} }) {
+function makeResult({ runId, at, project = 'trend-demo', verdict, scenes, summary = {}, review }) {
   const count = (target) => scenes.filter((scene) => scene.verdict === target).length;
   return {
     schemaVersion: 'eyeguard.p2-adapters/10',
@@ -152,11 +170,38 @@ function makeResult({ runId, at, project = 'trend-demo', verdict, scenes, summar
       driftAlerts: 0,
       ...summary,
     },
+    ...(review ? { review } : {}),
     vision: {},
     coverage: {},
     risk: {},
     environment: {},
     artifacts: {},
+  };
+}
+
+function makeReview(project, { passed, needsReview, blocked = 0, clusters = [] }) {
+  const unitCount = passed + needsReview + blocked;
+  return {
+    schema: 'eyeguard.review/1',
+    project,
+    type: 'web',
+    unitCount,
+    passed,
+    needsReview,
+    blocked,
+    reviewRate: unitCount > 0 ? needsReview / unitCount : 0,
+    clusters: clusters.map((cluster) => ({
+      repeated: cluster.units.length > 1,
+      deterministicizable: cluster.code === 'diff-threshold',
+      suggestion: '固定模板',
+      samples: [`${cluster.code}-sample`],
+      evidence: [`scenes/${cluster.units[0]}/requests/01.json`],
+      ...cluster,
+    })),
+    top: clusters.map((cluster) => cluster.code).slice(0, 5),
+    unmatchedHits: 0,
+    unmatchedSamples: [],
+    boundary: '归因统计只基于本次运行内的原因文本与场景证据；不推断业务语义，也不替代人工判断。未归因原因必须保持可见，不得静默丢弃。',
   };
 }
 
@@ -204,6 +249,54 @@ function buildRuns() {
       verdict: 'pass',
       scenes: [makeScene('home', 'pass', 0.001, 'ok')],
       summary: { perfP95Ms: 90, causalCostUsd: 0 },
+    }),
+  ];
+}
+
+function buildReviewRuns() {
+  return [
+    makeResult({
+      runId: 'trend-review-20261106-a',
+      at: '2026-11-06T10:00:00.000Z',
+      project: 'trend-review',
+      verdict: 'needs_review',
+      scenes: [makeScene('home', 'needs_review', 0.002, 'ok'), makeScene('beta', 'pass', 0.001, 'ok')],
+      review: makeReview('trend-review', {
+        passed: 1,
+        needsReview: 1,
+        clusters: [{ code: 'check-unknown', label: '检查项结果未知（unknown）', category: 'checks', hits: 1, units: ['home'] }],
+      }),
+    }),
+    makeResult({
+      runId: 'trend-review-20261107-b',
+      at: '2026-11-07T10:00:00.000Z',
+      project: 'trend-review',
+      verdict: 'needs_review',
+      scenes: [makeScene('home', 'needs_review', 0.003, 'ok'), makeScene('alpha', 'needs_review', 0.02, 'ok')],
+      review: makeReview('trend-review', {
+        passed: 0,
+        needsReview: 2,
+        clusters: [
+          { code: 'check-unknown', label: '检查项结果未知（unknown）', category: 'checks', hits: 2, units: ['home', 'alpha'] },
+          { code: 'diff-threshold', label: '像素差异超过阈值', category: 'diff', hits: 1, units: ['alpha'] },
+        ],
+      }),
+    }),
+    makeResult({
+      runId: 'trend-review-20261108-c',
+      at: '2026-11-08T10:00:00.000Z',
+      project: 'trend-review',
+      verdict: 'pass',
+      scenes: [makeScene('home', 'pass', 0.001, 'ok'), makeScene('beta', 'pass', 0.002, 'ok')],
+      review: makeReview('trend-review', { passed: 2, needsReview: 0 }),
+    }),
+    makeResult({
+      runId: 'trend-review-20261109-d',
+      at: '2026-11-09T10:00:00.000Z',
+      project: 'trend-review',
+      verdict: 'pass',
+      scenes: [makeScene('home', 'pass', 0.001, 'ok'), makeScene('beta', 'pass', 0.001, 'ok')],
+      review: makeReview('trend-review', { passed: 2, needsReview: 0 }),
     }),
   ];
 }
@@ -371,6 +464,109 @@ async function scenarioCli() {
     && String(badZero.stderr).includes('--limit 需要是 1-100 的整数'), tail(badZero.stderr, 300));
 }
 
+async function scenarioReviewMetrics() {
+  const before = runCli(['trend', 'trend-review', '--config', reviewConfigPath, '--no-write']);
+  const beforeText = String(before.stdout ?? '');
+  record('复核指标未录入提示', before.status === 0
+    && beforeText.includes('复核指标：复核率 37.500%（3/8 单元）')
+    && beforeText.includes('每千次运行 750 个复核单元')
+    && beforeText.includes('Top：检查项结果未知（unknown）（2 次运行 / 3 条）')
+    && beforeText.includes('处置录入：未录入')
+    && beforeText.includes('假通过抽检：未抽检'), tail(beforeText, 800));
+
+  const t1 = runCli(['triage', 'trend-review-20261106-a', 'home', '--outcome', 'defect', '--note', '确认缺陷', '--config', reviewConfigPath]);
+  record('triage 录入单元处置', t1.status === 0
+    && String(t1.stdout).includes('已记录处置：trend-review-20261106-a · home → 真实缺陷')
+    && String(t1.stdout).includes('共 1 条'), tail(t1.stdout + t1.stderr, 300));
+  const triageFile = await readJson(path.join(runsDir, 'trend-review-20261106-a', 'triage.json'));
+  record('triage 产物落盘', triageFile.schema === 'eyeguard.triage/1'
+    && triageFile.runId === 'trend-review-20261106-a'
+    && triageFile.entries.length === 1
+    && triageFile.entries[0].unit === 'home'
+    && triageFile.entries[0].outcome === 'defect'
+    && triageFile.entries[0].note === '确认缺陷', JSON.stringify(triageFile.entries));
+
+  const t2 = runCli(['triage', 'trend-review-20261107-b', 'alpha', '--outcome', 'false_positive', '--config', reviewConfigPath]);
+  const t3 = runCli(['triage', 'trend-review-20261108-c', '--outcome', 'audit_pass', '--config', reviewConfigPath]);
+  const t4 = runCli(['triage', 'trend-review-20261109-d', '--outcome', 'audit_missed_defect', '--config', reviewConfigPath]);
+  record('triage 录入运行级抽检', t2.status === 0 && t3.status === 0 && t4.status === 0,
+    tail(`${t2.stderr}${t3.stderr}${t4.stderr}`, 300));
+
+  const badUnit = runCli(['triage', 'trend-review-20261106-a', 'beta', '--outcome', 'defect', '--config', reviewConfigPath]);
+  record('triage 拒绝非需复核单元', badUnit.status === 2
+    && String(badUnit.stderr).includes('只有需复核（needs_review）单元可录入处置结论'), tail(badUnit.stderr, 300));
+  const badUnknown = runCli(['triage', 'trend-review-20261106-a', 'ghost', '--outcome', 'defect', '--config', reviewConfigPath]);
+  record('triage 拒绝未知单元', badUnknown.status === 2
+    && String(badUnknown.stderr).includes('不在本次运行的复核单元中'), tail(badUnknown.stderr, 300));
+  const badAudit = runCli(['triage', 'trend-review-20261106-a', '--outcome', 'audit_pass', '--config', reviewConfigPath]);
+  record('triage 拒绝在非 pass 运行抽检', badAudit.status === 2
+    && String(badAudit.stderr).includes('只适用于可发布（pass）运行'), tail(badAudit.stderr, 300));
+  const badOutcome = runCli(['triage', 'trend-review-20261106-a', 'home', '--outcome', 'maybe', '--config', reviewConfigPath]);
+  record('triage 拒绝未知结论', badOutcome.status === 2
+    && String(badOutcome.stderr).includes('不支持的处置结论'), tail(badOutcome.stderr, 300));
+  const missingOutcome = runCli(['triage', 'trend-review-20261106-a', 'home', '--config', reviewConfigPath]);
+  record('triage 拒绝缺少结论', missingOutcome.status === 2
+    && String(missingOutcome.stderr).includes('缺少 --outcome'), tail(missingOutcome.stderr, 300));
+  const badRun = runCli(['triage', '../escape', '--outcome', 'audit_pass', '--config', reviewConfigPath]);
+  record('triage 拒绝非法运行 ID', badRun.status === 2
+    && String(badRun.stderr).includes('运行 ID 不合法'), tail(badRun.stderr, 300));
+
+  const after = runCli(['trend', 'trend-review', '--config', reviewConfigPath]);
+  const afterText = String(after.stdout ?? '');
+  record('复核指标处置与抽检', after.status === 0
+    && afterText.includes('处置录入：已处置 2 个单元（真实缺陷 1 / 误报 1 / 预期 0 / 无法复现 0） · 真实缺陷占比 50.000% · 误报率 50.000%')
+    && afterText.includes('假通过抽检：已抽检 2 次 pass 运行 · 漏检 1 次 · 假通过率 50.000%'), tail(afterText, 900));
+
+  const report = await readJson(path.join(trendsDir, 'trend-review.json'));
+  record('复核指标 JSON 聚合', report.schema === 'eyeguard.trend/1'
+    && report.review?.schema === 'eyeguard.review-metrics/1'
+    && report.review.project === 'trend-review'
+    && report.review.window.runs === 4
+    && report.review.units.total === 8
+    && report.review.units.needsReview === 3
+    && report.review.units.passed === 5
+    && Math.abs(report.review.reviewRate - 0.375) < 1e-9
+    && report.review.reviewsPerThousandRuns === 750, JSON.stringify(report.review?.window ?? null));
+  record('复核指标处置统计', report.review.triage.entries === 4
+    && report.review.triage.triagedUnits === 2
+    && report.review.triage.defect === 1
+    && report.review.triage.falsePositive === 1
+    && report.review.triage.defectShare === 0.5
+    && report.review.triage.falsePositiveRate === 0.5
+    && report.review.triage.auditedPassRuns === 2
+    && report.review.triage.missedDefectRuns === 1
+    && report.review.triage.falsePassRate === 0.5, JSON.stringify(report.review?.triage ?? null));
+  record('复核指标聚类窗口聚合', report.review.clusters.length === 2
+    && report.review.clusters[0].code === 'check-unknown'
+    && report.review.clusters[0].runs === 2
+    && report.review.clusters[0].hits === 3
+    && report.review.clusters[1].code === 'diff-threshold', JSON.stringify(report.review?.clusters ?? []));
+  record('复核指标序列数据来源', report.review.series.length === 4
+    && report.review.series.every((point) => point.reviewSource === 'review')
+    && report.review.series.map((point) => point.triageEntries).join(',') === '1,1,1,1',
+  JSON.stringify(report.review?.series ?? []));
+
+  const reviewMarkdown = await readFile(path.join(trendsDir, 'trend-review.md'), 'utf8');
+  record('复核指标 Markdown', reviewMarkdown.includes('## 复核指标')
+    && reviewMarkdown.includes('复核率：37.500%（3/8 个单元）')
+    && reviewMarkdown.includes('真实缺陷占比 50.000%')
+    && reviewMarkdown.includes('假通过率 50.000%')
+    && reviewMarkdown.includes('| 原因 | 类别 | 运行 | 命中 | 可自动化 |')
+    && reviewMarkdown.includes('检查项结果未知（unknown）（check-unknown）'), tail(reviewMarkdown, 800));
+
+  const legacy = runCli(['trend', '--config', configPath, '--no-write']);
+  const legacyText = String(legacy.stdout ?? '');
+  record('复核指标旧数据回退', legacy.status === 0
+    && legacyText.includes('注：窗口内 5 次运行没有归因数据（旧版本），复核率按场景级 summary 近似。'),
+  tail(legacyText, 500));
+  const legacyReport = await readJson(trendJson);
+  record('复核指标旧数据 JSON', legacyReport.review.units.total === 10
+    && legacyReport.review.units.needsReview === 3
+    && legacyReport.review.reviewsPerThousandRuns === 600
+    && legacyReport.review.series.every((point) => point.reviewSource === 'summary_fallback'),
+  JSON.stringify(legacyReport.review.units));
+}
+
 async function scenarioMcp() {
   const before = await readFile(trendJson, 'utf8');
   const transport = new StdioClientTransport({
@@ -389,6 +585,7 @@ async function scenarioMcp() {
     const tools = await client.listTools();
     const names = tools.tools.map((tool) => tool.name);
     record('MCP 暴露 get_trend', names.includes('get_trend'), names.join(', '));
+    record('MCP 暴露 triage_review', names.includes('triage_review'), names.join(', '));
 
     const trend = await callJson(client, 'get_trend');
     record('MCP 趋势 schema 与窗口', trend.schema === 'eyeguard.trend/1'
@@ -427,6 +624,39 @@ async function scenarioMcp() {
       && limited.summary.blocked_runs === 1
       && limited.summary.needs_review_runs === 1, JSON.stringify(limited.window));
 
+    const triage = await callJson(client, 'triage_review', {
+      run_id: 'trend-review-20261107-b',
+      unit: 'home',
+      outcome: 'by_design',
+      note: '设计如此',
+    });
+    record('MCP triage 录入', triage.run_id === 'trend-review-20261107-b'
+      && triage.entries.length === 2
+      && triage.entries.some((entry) => entry.unit === 'home' && entry.outcome === 'by_design')
+      && String(triage.note ?? '').includes('不改变本次运行的三态结论'), JSON.stringify(triage.entries));
+    const badTriage = await client.callTool({
+      name: 'triage_review',
+      arguments: { run_id: 'trend-review-20261106-a', unit: 'ghost', outcome: 'defect' },
+    });
+    record('MCP triage 拒绝未知单元', badTriage.isError === true
+      && String(badTriage.content?.[0]?.text ?? '').includes('不在本次运行的复核单元中'),
+    String(badTriage.content?.[0]?.text ?? ''));
+
+    const reviewTrend = await callJson(client, 'get_trend', { project: reviewConfigPath });
+    record('MCP 复核指标', reviewTrend.review_metrics?.units?.total === 8
+      && Math.abs(reviewTrend.review_metrics.review_rate - 0.375) < 1e-9
+      && reviewTrend.review_metrics.reviews_per_thousand_runs === 750
+      && reviewTrend.review_metrics.triage.triaged_units === 3
+      && reviewTrend.review_metrics.triage.defect === 1
+      && reviewTrend.review_metrics.triage.false_positive === 1
+      && reviewTrend.review_metrics.triage.by_design === 1
+      && Math.abs(reviewTrend.review_metrics.triage.defect_share - 1 / 3) < 1e-9
+      && reviewTrend.review_metrics.triage.audited_pass_runs === 2
+      && reviewTrend.review_metrics.triage.missed_defect_runs === 1
+      && Math.abs(reviewTrend.review_metrics.triage.false_pass_rate - 0.5) < 1e-9
+      && reviewTrend.review_metrics.clusters[0].code === 'check-unknown'
+      && reviewTrend.review_metrics.fallback_runs === 0, JSON.stringify(reviewTrend.review_metrics));
+
     const empty = await callJson(client, 'get_trend', { project: emptyConfigPath });
     record('MCP 趋势空项目', empty.project === 'trend-empty'
       && empty.window.runs === 0
@@ -444,13 +674,18 @@ async function main() {
   await mkdir(runsDir, { recursive: true });
   await writeFile(configPath, configYaml(), 'utf8');
   await writeFile(emptyConfigPath, emptyConfigYaml(), 'utf8');
+  await writeFile(reviewConfigPath, reviewConfigYaml(), 'utf8');
   for (const run of buildRuns()) {
+    await writeRun(run);
+  }
+  for (const run of buildReviewRuns()) {
     await writeRun(run);
   }
   await mkdir(path.join(runsDir, 'broken-run'), { recursive: true });
   await writeFile(path.join(runsDir, 'broken-run', 'result.json'), '{ not-json', 'utf8');
 
   await scenarioCli();
+  await scenarioReviewMetrics();
   await scenarioMcp();
 
   console.log('');

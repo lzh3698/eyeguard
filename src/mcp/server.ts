@@ -25,6 +25,7 @@ import {
 } from '../probe/engines.js';
 import { bugHistoryPath, readBugHistory } from '../history/bugs.js';
 import { buildTrend } from '../trend/trend.js';
+import { recordTriage, triagePath } from '../report/triage.js';
 import {
   loadStrategyProfiles,
   prepareStrategy,
@@ -1236,6 +1237,30 @@ export async function startMcpServer(options: { configPath: string; allowedConfi
             avg_perf_p95_ms: report.summary.avgPerfP95Ms ?? null,
             drift_alerts: report.summary.driftAlerts,
           },
+          review_metrics: report.review
+            ? {
+                schema: report.review.schema,
+                units: report.review.units,
+                review_rate: report.review.reviewRate,
+                reviews_per_thousand_runs: Math.round(report.review.reviewsPerThousandRuns),
+                triage: {
+                  entries: report.review.triage.entries,
+                  triaged_units: report.review.triage.triagedUnits,
+                  defect: report.review.triage.defect,
+                  false_positive: report.review.triage.falsePositive,
+                  by_design: report.review.triage.byDesign,
+                  not_reproducible: report.review.triage.notReproducible,
+                  defect_share: report.review.triage.defectShare ?? null,
+                  false_positive_rate: report.review.triage.falsePositiveRate ?? null,
+                  audited_pass_runs: report.review.triage.auditedPassRuns,
+                  missed_defect_runs: report.review.triage.missedDefectRuns,
+                  false_pass_rate: report.review.triage.falsePassRate ?? null,
+                },
+                clusters: report.review.clusters.slice(0, 5),
+                fallback_runs: report.review.series.filter((point) => point.reviewSource === 'summary_fallback').length,
+                notes: report.review.notes,
+              }
+            : null,
           latest: report.latest
             ? {
                 run_id: report.latest.runId,
@@ -1310,6 +1335,38 @@ export async function startMcpServer(options: { configPath: string; allowedConfi
           empty_reason: report.emptyReason ?? null,
           notes: report.notes,
           note: '只读聚合，不写入趋势产物；需要落盘可用 eyeguard trend 命令。趋势不改变单次运行的三态结论。',
+        });
+      } catch (error) {
+        return toolError(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    'triage_review',
+    {
+      title: '录入人工复核处置',
+      description: '为某次运行的需复核（needs_review）单元录入人工处置结论：defect（真实缺陷）/ false_positive（误报）/ by_design（预期行为）/ not_reproducible（无法复现）；或为 pass 运行录入抽检结论 audit_pass / audit_missed_defect。写入 runs/<run_id>/triage.json，get_trend 的真实缺陷占比、误报率与假通过率由此计算。处置只记录人工判断，不改变三态结论。',
+      inputSchema: {
+        run_id: z.string().describe('运行 ID（eyeguard list 可查看）'),
+        outcome: z.enum(['defect', 'false_positive', 'by_design', 'not_reproducible', 'audit_pass', 'audit_missed_defect'])
+          .describe('单元级：defect / false_positive / by_design / not_reproducible；运行级抽检：audit_pass / audit_missed_defect'),
+        unit: z.string().optional().describe('复核单元名：场景名 / 联合:<名称> / 探索；单元级结论必填，运行级抽检留空'),
+        note: z.string().optional().describe('备注（可选，最多 500 字）'),
+      },
+    },
+    async ({ run_id, outcome, unit, note }) => {
+      try {
+        const { result, runDir } = await readRunResult(defaultConfig, run_id);
+        const file = await recordTriage(runDir, result, { unit, outcome, note });
+        return toolText({
+          run_id: result.runId,
+          project: result.project,
+          verdict: result.verdict,
+          entries: file.entries,
+          updated_at: file.updatedAt,
+          file: triagePath(runDir),
+          note: '处置只记录人工判断，不改变本次运行的三态结论；复核指标用 get_trend 查看。',
         });
       } catch (error) {
         return toolError(error);

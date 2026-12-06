@@ -2,6 +2,7 @@ import { readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Config, RunResult, RunSummary, Verdict } from '../types.js';
 import { ensureDir, fileExists, formatPercent, readJson, safeSegment, writeJson } from '../util.js';
+import { buildReviewMetrics, type ReviewMetrics } from '../report/metrics.js';
 
 export const TREND_SCHEMA = 'eyeguard.trend/1';
 const DEFAULT_LIMIT = 10;
@@ -101,6 +102,7 @@ export interface TrendReport {
   hotspots: TrendSceneHotspot[];
   alerts: TrendAlert[];
   notes: string[];
+  review?: ReviewMetrics;
   emptyReason?: string;
   artifacts?: {
     json: string;
@@ -394,6 +396,7 @@ export async function buildTrend(config: Config, options: TrendOptions = {}): Pr
     '问题数 = 确定性失败 + 视觉冲突 + 自主探索/混沌发现 + 探针/遍历/协议/指标/API/CLI/库/性能/嵌入式/HIL 失败。',
     '成本仅统计已配置单价的跨系统因果调用；未配置单价时显示为不统计。',
   ];
+  const review = await buildReviewMetrics(config, { project, limit });
   const base: TrendReport = {
     schema: TREND_SCHEMA,
     project,
@@ -414,6 +417,7 @@ export async function buildTrend(config: Config, options: TrendOptions = {}): Pr
     hotspots: [],
     alerts: [],
     notes,
+    review,
   };
 
   const runsDir = path.resolve(config.configDir, '.eyeguard', 'runs');
@@ -519,6 +523,31 @@ export function renderTrendConsole(report: TrendReport): string {
   lines.push(`窗口：最近 ${report.window.runs} 次运行（匹配 ${report.window.scanned} 次 / 上限 ${report.window.limit}） · ${report.window.firstAt} ~ ${report.window.lastAt}`);
   lines.push(`结论分布：可发布 ${report.summary.passedRuns} · 需复核 ${report.summary.needsReviewRuns} · 阻断 ${report.summary.blockedRuns}${report.summary.currentBlockedStreak > 1 ? ` · 连续阻断 ${report.summary.currentBlockedStreak} 次` : ''}`);
   lines.push(`问题：最近 ${report.summary.latestIssues} 个 · 窗口合计 ${report.summary.totalIssues} 个 · 新增 Bug ${report.summary.totalNewBugs} 个`);
+  const review = report.review;
+  if (review && !review.emptyReason && review.window.runs > 0) {
+    const top = review.clusters[0];
+    lines.push(`复核指标：复核率 ${formatPercent(review.reviewRate)}（${review.units.needsReview}/${review.units.total} 单元）· 每千次运行 ${review.reviewsPerThousandRuns.toFixed(0)} 个复核单元${top ? ` · Top：${top.label}（${top.runs} 次运行 / ${top.hits} 条）` : ''}`);
+    const triage = review.triage;
+    if (triage.triagedUnits > 0) {
+      const parts = [
+        `已处置 ${triage.triagedUnits} 个单元（真实缺陷 ${triage.defect} / 误报 ${triage.falsePositive} / 预期 ${triage.byDesign} / 无法复现 ${triage.notReproducible}）`,
+      ];
+      if (triage.defectShare !== undefined) parts.push(`真实缺陷占比 ${formatPercent(triage.defectShare)}`);
+      if (triage.falsePositiveRate !== undefined) parts.push(`误报率 ${formatPercent(triage.falsePositiveRate)}`);
+      lines.push(`处置录入：${parts.join(' · ')}`);
+    } else {
+      lines.push('处置录入：未录入（用 eyeguard triage <run_id> <unit> --outcome <结论> 录入后计算真实缺陷占比与误报率）');
+    }
+    if (triage.auditedPassRuns > 0 && triage.falsePassRate !== undefined) {
+      lines.push(`假通过抽检：已抽检 ${triage.auditedPassRuns} 次 pass 运行 · 漏检 ${triage.missedDefectRuns} 次 · 假通过率 ${formatPercent(triage.falsePassRate)}`);
+    } else {
+      lines.push('假通过抽检：未抽检（pass 运行可用 triage --outcome audit_pass / audit_missed_defect 录入）');
+    }
+    const fallbackRuns = review.series.filter((point) => point.reviewSource === 'summary_fallback').length;
+    if (fallbackRuns > 0) {
+      lines.push(`注：窗口内 ${fallbackRuns} 次运行没有归因数据（旧版本），复核率按场景级 summary 近似。`);
+    }
+  }
   if (report.summary.totalCostUsd !== undefined) {
     lines.push(`因果模型成本：窗口合计 $${report.summary.totalCostUsd.toFixed(6)}`);
   }
@@ -593,6 +622,52 @@ export function renderTrendMarkdown(report: TrendReport): string {
     + (report.summary.avgPerfP95Ms !== undefined ? ` · p95 均值 ${report.summary.avgPerfP95Ms.toFixed(0)}ms` : '')
     + ` · 漂移告警 ${report.summary.driftAlerts}`);
   lines.push('');
+  const review = report.review;
+  if (review && !review.emptyReason && review.window.runs > 0) {
+    lines.push('## 复核指标');
+    lines.push('');
+    lines.push(`- 复核率：${formatPercent(review.reviewRate)}（${review.units.needsReview}/${review.units.total} 个单元）· 每千次运行 ${review.reviewsPerThousandRuns.toFixed(0)} 个复核单元`);
+    const triage = review.triage;
+    if (triage.triagedUnits > 0) {
+      const parts = [
+        `已处置 ${triage.triagedUnits} 个单元（真实缺陷 ${triage.defect} / 误报 ${triage.falsePositive} / 预期 ${triage.byDesign} / 无法复现 ${triage.notReproducible}）`,
+      ];
+      if (triage.defectShare !== undefined) parts.push(`真实缺陷占比 ${formatPercent(triage.defectShare)}`);
+      if (triage.falsePositiveRate !== undefined) parts.push(`误报率 ${formatPercent(triage.falsePositiveRate)}`);
+      lines.push(`- 处置录入：${parts.join(' · ')}`);
+    } else {
+      lines.push('- 处置录入：未录入（真实缺陷占比与误报率不可计算；用 `eyeguard triage` 或 MCP `triage_review` 录入处置）');
+    }
+    if (triage.auditedPassRuns > 0 && triage.falsePassRate !== undefined) {
+      lines.push(`- 假通过抽检：已抽检 ${triage.auditedPassRuns} 次 pass 运行 · 漏检 ${triage.missedDefectRuns} 次 · 假通过率 ${formatPercent(triage.falsePassRate)}`);
+    } else {
+      lines.push('- 假通过抽检：未抽检（假通过率不可计算；pass 运行可用 `audit_pass` / `audit_missed_defect` 录入）');
+    }
+    lines.push('');
+    lines.push('| 运行 | 时间 | 结论 | 单元 | 复核 | 复核率 | 数据来源 | 处置条目 |');
+    lines.push('| --- | --- | --- | ---: | ---: | ---: | --- | ---: |');
+    for (const point of review.series) {
+      const source = point.reviewSource === 'review' ? '归因' : '场景级近似';
+      lines.push(`| ${point.runId} | ${point.createdAt} | ${point.verdictLabel} | ${point.unitCount} | ${point.needsReview} | ${formatPercent(point.reviewRate)} | ${source} | ${point.triageEntries} |`);
+    }
+    lines.push('');
+    if (review.clusters.length > 0) {
+      lines.push('复核 Top 原因（窗口聚合）：');
+      lines.push('');
+      lines.push('| 原因 | 类别 | 运行 | 命中 | 可自动化 |');
+      lines.push('| --- | --- | ---: | ---: | --- |');
+      for (const cluster of review.clusters.slice(0, 5)) {
+        lines.push(`| ${cluster.label}（${cluster.code}） | ${cluster.category} | ${cluster.runs} | ${cluster.hits} | ${cluster.deterministicizable ? '是' : '否'} |`);
+      }
+      lines.push('');
+    }
+    lines.push('复核口径：');
+    lines.push('');
+    for (const note of review.notes) {
+      lines.push(`- ${note}`);
+    }
+    lines.push('');
+  }
   if (report.alerts.length > 0) {
     lines.push('## 提示');
     lines.push('');

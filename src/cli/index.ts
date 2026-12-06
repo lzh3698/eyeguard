@@ -26,6 +26,8 @@ import { bugHistoryPath, readBugHistory } from '../history/bugs.js';
 import { parseBudgetDuration } from '../explore/budget.js';
 import { chaosSafetyError } from '../explore/safety.js';
 import { buildTrend, renderTrendConsole, saveTrendReport } from '../trend/trend.js';
+import { recordTriage, TRIAGE_LABELS, TRIAGE_OUTCOMES, triagePath, type TriageOutcome } from '../report/triage.js';
+import { resolveRunDir } from '../baseline/run-store.js';
 import {
   loadSoakReport,
   parseSoakDuration,
@@ -654,6 +656,28 @@ async function main(): Promise<void> {
           console.log(`数据：${artifacts.json}`);
           console.log(`报告：${artifacts.markdown}`);
         }
+      });
+    });
+
+  program
+    .command('triage <runId> [unit]')
+    .description('为需复核单元录入人工处置结论，或为 pass 运行录入抽检结论；写入 runs/<run_id>/triage.json，供 trend 复核指标计算')
+    .option('-c, --config <path>', '配置文件路径', 'eyguard.yaml')
+    .option('-o, --outcome <outcome>', `处置结论：${TRIAGE_OUTCOMES.join(' | ')}`)
+    .option('-n, --note <text>', '备注（可选）')
+    .action(async (runId: string, unit: string | undefined, options: { config: string; outcome?: string; note?: string }) => {
+      await guard(async () => {
+        const config = await loadConfig(options.config);
+        if (!options.outcome) {
+          throw new Error(`缺少 --outcome（可用：${TRIAGE_OUTCOMES.join(' / ')}）。`);
+        }
+        const runDir = resolveRunDir(config, runId);
+        const result = await readRunResult(runDir);
+        const file = await recordTriage(runDir, result, { unit, outcome: options.outcome, note: options.note });
+        const label = TRIAGE_LABELS[options.outcome as TriageOutcome] ?? options.outcome;
+        console.log(`已记录处置：${result.runId}${unit ? ` · ${unit}` : ''} → ${label}`);
+        console.log(`处置记录：${triagePath(runDir)}（共 ${file.entries.length} 条）`);
+        console.log('口径：处置只记录人工判断，不改变本次运行的三态结论；复核指标在 eyeguard trend 中汇总。');
       });
     });
 
