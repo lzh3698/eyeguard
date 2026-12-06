@@ -178,10 +178,18 @@
 
 ### L2 范围内零假通过（可做到，需形式化输入）
 
-#### OPT-L2-1 契约 / 不变量 / 状态机模板
+#### OPT-L2-1 契约 / 不变量 / 状态机模板（已完成，2026-12-06）
 
 - 待办：提供 OpenAPI / Protobuf 契约导入、业务不变量模板（金额守恒、幂等、顺序无关）、状态机模型（合法/非法转移、恢复路径）；把常见 `needs_review` 业务判断转成确定性断言。
 - 完成标准：模板接入 API/joint/CLI 适配器；示例项目把至少 3 类业务判断从人工复核转为自动判定。
+- 实现（2026-12-06）：
+  - 场景级 `templates[]` 判别联合（`src/types.ts`、`src/config/load.ts`）：`contract`（spec 路径）、`sum_conservation`（array_path/field_path/total_path|expected/tolerance）、`idempotent`（method/url/request 过滤）、`state_machine`（state_path/transitions/initial/source）。仅 api / cli 适配器可用：web 等类型声明模板直接配置错误；cli 仅允许 `state_machine` 且 `source` 只能是 stdout（api 反之只能 body）；联合场景通道复用同一校验与 `runAdapterScene` 执行路径。
+  - 模板评估器 `src/templates/evaluate.ts`：contract 逐请求匹配 OpenAPI 3.x（JSON/YAML，本地 `$ref` 指针解析、循环检测）——未声明操作/无可判定 schema/未支持关键字（oneOf/anyOf/allOf/not/additionalProperties 等 20 项）→ `unknown`；未声明状态码/schema 不符 → `fail`；`format` 只标注不强制并在 detail 披露。sum_conservation 逐响应校验明细之和与总额（相对容差）。idempotent 按「方法 + 完整 URL」分组，重复组内比较状态码与响应体（要求至少 2 次，否则 unknown）。state_machine 按动作顺序观测状态，起始状态不符或出现非法转移 → fail；非字符串/未声明状态/无法解析 → unknown。
+  - 零静默接线（`src/adapters/run.ts`）：场景执行失败时模板输出 `not_run` 可见检查；正常路径评估异常兜底为 `unknown`（id `tpl-error`）；模板检查带 `source: 'template'` 进入三态引擎、覆盖率与报告（Markdown 检查表 source 列为 `template`），协议型模板失败走既有 `blocked` 路径。
+  - 共享 schema 校验扩展（`src/adapters/evaluate.ts`）：`schemaError` 导出并支持 `nullable`、`pattern`（非法正则报错）、`minItems`/`maxItems`/`uniqueItems`，表达式 `matchesSchema` 与契约模板同口径。
+  - 示例与夹具：`examples/api-demo/server.mjs` 新增购物车汇总（`?bug=sum`）、订单状态流转（`?bug=transition` 放行非法转移）、备注 PUT（`?bug=note` 重复提交漂移）；新增 `openapi.yaml`、`openapi.unsupported.yaml` 与三份配置（通过 / 注入 bug / 契约范围外）；CLI `task-cli.mjs` 新增 `--json` 模式（reset/add/done 输出 `{"state": ...}`，`BUG=state-lie` 让 add 谎报 complete），新增两份 CLI 状态机配置；joint-demo 增 `openapi.yaml` 并给联合 API 通道场景挂 contract 模板。
+- 验收：`acceptance-adapters` **180/180**（新增 5 个模板场景与 5 条配置拒绝用例：API 四类模板全过、四类注入 bug 全阻断、未声明接口与 oneOf 关键字 → `unknown` + `gate.allow_unknown=false` 阻断；CLI 状态机通过/谎报阻断；web 声明模板、cli 声明 contract、未知 kind、sum 双源冲突、api state_machine source=stdout 均配置错误）。`acceptance-p3h` **48/48**（联合 API 通道 `tpl-1-create` contract 通过，联合场景/通道/提取计数不变）。`acceptance-p0` 17/17、`acceptance-p1` 22/22、`tsc` 构建通过。
+- 边界：contract 仅 OpenAPI 3.x（Protobuf 未实现）；未支持 schema 关键字一律 `unknown` 并给出坐标，不猜测语义；请求操作未声明同样 `unknown`；`sum_conservation` 只验结构守恒、`idempotent` 只验一致性，不推断业务正确性；顺序无关 / 往返一致等变形关系留给 OPT-L2-2；模板只消费场景内证据，跨场景/跨运行不变量需要 L3 规格审批配合。
 
 #### OPT-L2-2 property-based 与 metamorphic 测试
 

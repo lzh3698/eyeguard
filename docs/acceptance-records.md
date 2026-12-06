@@ -929,3 +929,22 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 改动文件：`src/security/dynamic.ts`、`src/critic/rules.ts`、`src/critic/judge.ts`、`src/security/runner.ts`、`src/security/external.ts`、`src/security/sarif.ts`、`src/security/supply-chain.ts`、`src/coverage/engine.ts`、`src/report/summary.ts`、`src/report/markdown.ts`、`src/report/html.ts`、`src/runner/start-command.ts`、`src/assertions/deterministic.ts`、`src/config/load.ts`、`scripts/acceptance-security.mjs`、`scripts/acceptance-p1.mjs`、`scripts/acceptance-p2c.mjs`、`README.md`、`docs/optimization-backlog.md`。
 
 边界：零静默只覆盖当前已枚举的降级路径，新增降级/回退分支必须同步补一条可见性断言；覆盖率与风险预算未配置仍不阻断（只记录），材料性失败（fuzz 阈值、OSV 实时覆盖缺失、扫描器 error）按既有门禁语义处理；OPT-P2-6 的代码侧清理已完成；用户自有规划文档（`P5-录屏与视觉时序提升计划.md`、`项目规划-最终版.txt`）的状态同步已于 2026-12-06 按用户确认执行——P5 计划顶部改为「已完成」，项目规划更新第 20/21/22 节过时结论并新增第 23 节「真实引擎与外部验证状态」。
+
+### 业务模板：契约 / 金额守恒 / 幂等 / 状态机（OPT-L2-1，2026-12-06）
+
+问题：API/CLI 场景里大量业务判断此前只能写成手写 `expr` 或留给人看——响应是否仍符合对外契约、明细金额是否守恒、重复写请求是否真的幂等、订单状态有没有被非法转移，都缺少可复用的确定性判定语言，人工复核率难以下降。
+
+实现（`src/types.ts`、`src/config/load.ts`、`src/adapters/evaluate.ts`、`src/templates/evaluate.ts`、`src/adapters/run.ts`）：
+- 场景级 `templates[]` 支持四类判别联合：`contract`、`sum_conservation`、`idempotent`、`state_machine`。仅 api / cli 适配器可用（web 等类型声明模板直接配置错误）；cli 仅 `state_machine` 且 `source: stdout`，api 只能 `body`；联合场景通道复用同一套校验与执行路径。
+- `contract` 导入 OpenAPI 3.x（JSON/YAML，本地 `$ref` 解析与循环检测），按实际请求逐条匹配方法/路径，未声明操作、缺 schema、未支持关键字（`oneOf/anyOf/allOf/not/additionalProperties` 等 20 项）→ `unknown` 并写明坐标；未声明状态码或 schema 不符 → `fail`；`format` 只标注不强制、在 detail 披露。
+- `sum_conservation` 校验明细之和与总额（相对容差）；`idempotent` 按「方法 + 完整 URL」分组比较重复请求状态码与响应体；`state_machine` 按动作顺序观测状态，起始不符或非法转移 → `fail`，非字符串/未声明状态/无法解析 → `unknown`。
+- 零静默接线：场景执行失败时模板输出 `not_run` 可见检查；评估异常兜底 `unknown`（`tpl-error`）；模板检查 `source: 'template'` 进入三态引擎、覆盖率与报告，协议型模板失败直接 `blocked`。
+- 共享 schema 校验（`evaluate.ts#schemaError`）扩展 `nullable`、`pattern`（非法正则报错）、`minItems/maxItems/uniqueItems` 并导出，表达式 `matchesSchema` 与契约模板同口径。
+- 示例：`examples/api-demo` 新增购物车汇总 / 订单流转 / 备注 PUT 端点与 `openapi.yaml`、`openapi.unsupported.yaml`、三份配置（通过 / 注入 bug / 契约范围外）；`examples/cli-demo/tools/task-cli.mjs` 新增 `--json` 状态输出（`BUG=state-lie` 谎报 complete）与两份状态机配置；`examples/joint-demo` 增 `openapi.yaml` 并给联合 API 通道场景挂 contract 模板。
+
+验收（全部在最终构建上串行实跑）：
+- `acceptance-adapters` **180/180**：API 四类模板全过（契约 3 条逐请求 pass、`sum=479.7 total=479.7`、`created → paid → shipped`、PUT 备注重复 2 次一致）；bug 配置 4 场景全阻断（500 未声明、金额守恒破坏、`出现 1 条非法状态转移`、重复请求响应不一致）；契约范围外 `unknown` 2 条（未声明接口 / `$.oneOf`）在 `allow_unknown=false` 下阻断；CLI 状态机 pass（`empty → open → complete`，3 execs）与谎报 bug `出现 2 条非法状态转移` 阻断；新增 5 条配置拒绝（web 声明模板、cli 声明 contract、未知 kind、sum 双源冲突、api state_machine source=stdout）。
+- `acceptance-p3h` **48/48**：联合 API 通道 `tpl-1-create` contract 通过（`POST /api/products 返回 201，状态码与响应结构符合契约`），联合场景 2 / 通道 4 / 提取 5 / 联合检查 6 计数不变，脱敏与过滤/基线用例不受影响。
+- 回归：`acceptance-p0` **17/17**、`acceptance-p1` **22/22**、`tsc` 构建通过。
+
+边界：Protobuf 导入未实现（仅 OpenAPI 3.x）；未支持 schema 关键字不给结论（`unknown` + 坐标），不猜测语义；`sum_conservation` 只验结构守恒、`idempotent` 只验一致性，二者不推断业务正确性；顺序无关 / 往返一致等变形关系归 OPT-L2-2；模板只消费场景内证据，跨场景与跨运行不变量仍需 L3 规格审批配合。

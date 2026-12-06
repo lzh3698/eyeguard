@@ -651,6 +651,52 @@ rem 回读某次浸泡摘要
 
 浸泡报告最多展示 200 轮，控制台摘要最多展示 20 轮，完整轮次始终保留在 `soak.json`。报告只聚合本次浸泡内的证据，上一轮运行仍只是普通历史参考，不是批准基线。专项验收用 `npm run acceptance:p3m`（本地 5234/5235 端口，不依赖外部服务、真实模型或硬件）。
 
+### 1.24 跑业务模板（契约 / 不变量 / 状态机）演示（OPT-L2-1）
+
+API 与 CLI 适配器的场景可以声明 `templates`，把常见「人工复核」业务判断转为确定性判定。目前支持四类模板，模板失败按确定性检查阻断，模板无法下结论时给 `unknown`（计入 `gate.allow_unknown`）：
+
+```yaml
+scenes:
+  - name: cart-sum
+    actions:
+      - request:
+          name: cart
+          url: /api/carts/demo
+    templates:
+      - kind: contract            # OpenAPI 3.x 契约：逐请求比对状态码与响应结构
+        spec: openapi.yaml
+      - kind: sum_conservation    # 金额守恒：items[].amount 之和 == total（或 expected）
+        array_path: items
+        field_path: amount
+        total_path: total
+        tolerance: 0.01
+      - kind: idempotent          # 幂等：同方法同 URL 的重复请求状态与响应体一致
+        method: PUT
+        url: /api/orders/order-3/note
+      - kind: state_machine       # 状态机：按顺序观测状态并校验合法转移（API 读响应体，CLI 读 --json stdout）
+        state_path: status
+        initial: created
+        transitions: [[created, paid], [paid, shipped], [shipped, delivered]]
+```
+
+演示命令（用 `examples/api-demo` 与 `examples/cli-demo`）：
+
+```bat
+rem 四类模板全部通过：OpenAPI 契约 / 金额守恒 / 状态机 / 幂等
+.\eyeguard.cmd run api-demo-templates --config examples\api-demo\eyeguard.templates.yaml
+
+rem 注入 bug：未声明 500、总额不守恒、非法转移、重复请求漂移 → 阻断
+.\eyeguard.cmd run api-demo-templates-bug --config examples\api-demo\eyeguard.templates.bug.yaml
+
+rem 契约范围外：未声明接口与 oneOf 关键字 → unknown + 阻断（不会假装通过）
+.\eyeguard.cmd run api-demo-templates-unknown --config examples\api-demo\eyeguard.templates.unknown.yaml
+
+rem CLI 状态机：task-cli --json 输出 empty → open → complete
+.\eyeguard.cmd run cli-demo-templates --config examples\cli-demo\eyeguard.templates.yaml
+```
+
+边界：`contract` 仅支持 OpenAPI 3.x（JSON/YAML，本地 `$ref`），`oneOf/anyOf/allOf/not/additionalProperties` 等未实现关键字一律 `unknown` 并写明坐标；请求的操作未在契约中声明同样 `unknown`；`format` 只标注不强制（detail 中披露）。CLI 仅支持 `state_machine`（`source: stdout`，stdout 需为 JSON）。`sum_conservation` 与 `idempotent` 只做结构守恒/一致性，不推断业务正确性；顺序无关等变形关系留给 OPT-L2-2。联合场景的 api/cli 通道同样支持 `templates`（见 `examples/joint-demo`，`acceptance-p3h` 有断言）。
+
 ---
 
 ## 2. 命令
