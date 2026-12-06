@@ -1,6 +1,6 @@
 # 优化待办（2026-12-06）
 
-来源：2026-12-06 完成度审计的「建议优化」部分 + 同日「彻底消除」讨论。状态：**L1 与 L2-1 已完成；L2 其余与 L3+ 未动工**（2026-12-06：OPT-L1-1 采样充分性守卫、OPT-L1-2 抑制升级与证据、OPT-L1-3 未启用/未配置/回退路径可见、OPT-L1-4 零静默专项验收、OPT-L2-1 业务模板、OPT-P2-1~P2-5 全部完成；OPT-P2-6 完成（用户确认后已同步规划文档状态）；P1 环境项维持阻塞）。执行顺序与按需触发项见「〇、执行顺序」。
+来源：2026-12-06 完成度审计的「建议优化」部分 + 同日「彻底消除」讨论。状态：**L1、L2-1 与 L3-1 已完成；L2 其余与 L3 其余未动工**（2026-12-06：OPT-L1-1 采样充分性守卫、OPT-L1-2 抑制升级与证据、OPT-L1-3 未启用/未配置/回退路径可见、OPT-L1-4 零静默专项验收、OPT-L2-1 业务模板、OPT-L3-1 复核归因统计、OPT-P2-1~P2-5 全部完成；OPT-P2-6 完成（用户确认后已同步规划文档状态）；P1 环境项维持阻塞）。执行顺序与按需触发项见「〇、执行顺序」。
 
 总则：
 
@@ -16,7 +16,7 @@
 
 按「先测量再优化」原则与投入产出比，后续按以下顺序推进（每项独立增量，完成一项交付一项）：
 
-1. **OPT-L3-1 / OPT-L3-2（needs_review 归因统计 + 复核率指标）**——先测量人工复核都花在哪，再决定后续自动化优先级；为 L2-2/L2-4 的价值判断提供数据。
+1. **OPT-L3-1 / OPT-L3-2（needs_review 归因统计 + 复核率指标）**——先测量人工复核都花在哪，再决定后续自动化优先级；为 L2-2/L2-4 的价值判断提供数据。（2026-12-06：OPT-L3-1 已完成；OPT-L3-2 待做——多轮趋势与缺陷占比指标依赖 L3-1 的产物累计）
 2. **OPT-L2-2（property-based / metamorphic 测试）**——顺序无关、往返一致、缩放不变等 ≥3 类关系落地；适合有状态后端与业务流程类项目。
 3. **OPT-L2-4（多检测器共识与 fail-closed）**——视觉/安全/业务交叉投票。
 4. **OPT-L2-3（符号执行与形式化验证）**——投入产出比最低，放在最后或按需不做。
@@ -236,11 +236,17 @@
 
 ### L3 人工转移（把逐次复核变成一次审批 + 异常治理）
 
-#### OPT-L3-1 needs_review 归因统计与聚类
+#### OPT-L3-1 needs_review 归因统计与聚类（已完成，2026-12-06）
 
 - 待办：采集每轮 `needs_review` 的原因、来源、证据类型；按项目/适配器/检查类聚类；识别高频、重复、可确定性化的条目。
 - 定位：执行顺序第 1 位——先用真实数据回答「复核都花在哪」，再决定 L2-2/L2-4 与后续自动化的优先级。
 - 完成标准：输出「人工复核率」基线报告；Top 原因可下钻到证据。
+- 实现（2026-12-06）：
+  - 归因模块 `src/report/review.ts`：约 45 条原因模板规则（code/label/category/是否可自动化/建议），按「场景 / 联合场景 / 探索」三类单元统计 pass/needs_review/blocked，只对 needs_review 单元的原因聚类；同一 code 聚合命中数、涉及单元（>1 记 `repeated`）与证据（场景截图/图像/请求与执行产物/录屏视频，联合场景用 `@scene:name` 锚点，探索用 `@explore`）；未匹配原因计入 `unmatchedHits` 并保留样本，不静默丢弃。
+  - 产物与类型（`src/types.ts`、`src/run.ts`）：`RunResult.review`（可选字段，schemaVersion 不变）与 `review.json`（`eyeguard.review/1`：复核率、单元计数、聚类、Top code、未归因统计、边界声明）。
+  - 报告接线：Markdown「人工复核归因」段（复核率、Top 原因、聚类表、可自动化建议、未归因警告、边界）；HTML 同名段与统计卡片「人工复核率」；控制台摘要行「人工复核：N/M 个单元（复核率 X%）· Top：…」；MCP `run_check`/`get_report` 返回 `review` 摘要（含 Top 5 code、未归因数、review.json 路径）。
+- 验收：`acceptance-adapters` **191/191**（新增 `scenarioApiReviewAttribution`：unknown 模板配置在 `gate.allow_unknown=true` 下产出 needs_review，断言复核率 2/2=100%、Top code `check-unknown` 涉及两场景且 `repeated=true`、证据可下钻到 `scenes/<scene>/requests/*.json`、`unmatchedHits=0`、`review.json` 与结果一致、Markdown/HTML/控制台均有归因输出；原 `allow_unknown=false` 阻断用例保持通过）。`acceptance-p0` 17/17、`acceptance-p1` 22/22、`acceptance-p2b` 62/62、`acceptance-p3h` 48/48、`tsc` 构建通过。
+- 边界：归因基于原因模板文本匹配与场景上下文（基线/差异状态），不推断业务语义；`deterministicizable` 是建议性标记（如 `check-unknown` 指向 L2-1 模板固化），不代表已自动修复；blocked 单元只计数不聚类（阻断原因已由 gate 显式解释）；多轮趋势对比、误报率/假通过率等指标留给 OPT-L3-2。
 
 #### OPT-L3-2 人工复核率指标
 

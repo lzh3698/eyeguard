@@ -936,7 +936,7 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 
 实现（`src/types.ts`、`src/config/load.ts`、`src/adapters/evaluate.ts`、`src/templates/evaluate.ts`、`src/adapters/run.ts`）：
 - 场景级 `templates[]` 支持四类判别联合：`contract`、`sum_conservation`、`idempotent`、`state_machine`。仅 api / cli 适配器可用（web 等类型声明模板直接配置错误）；cli 仅 `state_machine` 且 `source: stdout`，api 只能 `body`；联合场景通道复用同一套校验与执行路径。
-- `contract` 导入 OpenAPI 3.x（JSON/YAML，本地 `$ref` 解析与循环检测），按实际请求逐条匹配方法/路径，未声明操作、缺 schema、未支持关键字（`oneOf/anyOf/allOf/not/additionalProperties` 等 20 项）→ `unknown` 并写明坐标；未声明状态码或 schema 不符 → `fail`；`format` 只标注不强制、在 detail 披露。
+- `contract` 导入 OpenAPI 3.x（JSON/YAML，本地 `$ref` 解析与循环检测），按实际请求逐条匹配方法/路径，未声明操作、缺 schema、未支持关键字（`oneOf/anyOf/allOf/not/additionalProperties` 等 18 项）→ `unknown` 并写明坐标；未声明状态码或 schema 不符 → `fail`；`format` 只标注不强制、在 detail 披露。
 - `sum_conservation` 校验明细之和与总额（相对容差）；`idempotent` 按「方法 + 完整 URL」分组比较重复请求状态码与响应体；`state_machine` 按动作顺序观测状态，起始不符或非法转移 → `fail`，非字符串/未声明状态/无法解析 → `unknown`。
 - 零静默接线：场景执行失败时模板输出 `not_run` 可见检查；评估异常兜底 `unknown`（`tpl-error`）；模板检查 `source: 'template'` 进入三态引擎、覆盖率与报告，协议型模板失败直接 `blocked`。
 - 共享 schema 校验（`evaluate.ts#schemaError`）扩展 `nullable`、`pattern`（非法正则报错）、`minItems/maxItems/uniqueItems` 并导出，表达式 `matchesSchema` 与契约模板同口径。
@@ -948,3 +948,20 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 - 回归：`acceptance-p0` **17/17**、`acceptance-p1` **22/22**、`tsc` 构建通过。
 
 边界：Protobuf 导入未实现（仅 OpenAPI 3.x）；未支持 schema 关键字不给结论（`unknown` + 坐标），不猜测语义；`sum_conservation` 只验结构守恒、`idempotent` 只验一致性，二者不推断业务正确性；顺序无关 / 往返一致等变形关系归 OPT-L2-2；模板只消费场景内证据，跨场景与跨运行不变量仍需 L3 规格审批配合。
+
+### 人工复核归因与复核率基线（OPT-L3-1，2026-12-06）
+
+问题：`needs_review` 此前只有自由文本原因，人工无法快速回答「复核都花在哪、哪些原因反复出现、哪些值得自动化」；原因是字符串拼接，天然存在新增原因没有归因分类的缝隙。
+
+实现（`src/types.ts`、`src/report/review.ts`、`src/run.ts`、`src/report/markdown.ts`、`src/report/html.ts`、`src/report/summary.ts`、`src/mcp/server.ts`）：
+- 新模块 `src/report/review.ts`：约 45 条原因模板规则（code / label / 类别 / 是否可自动化 / 处理建议），覆盖检查编译、视觉三态、unknown 检查项、Critic 各状态、录屏、帧间、视觉时序（采样不足/未完成/部分失败/抑制升级/异常）、探针、重放、剧本、游历、diff 与基线（结合场景 `diff.status` / `baseline.status` 上下文）、探索（自主/混沌/预算/失败）。规则按声明顺序匹配，diff 类先于基线类、混沌探索先于通用探索。
+- 统计单元 = 场景 + 联合场景（`联合:<name>`）+ 探索；只对 `needs_review` 单元的原因聚类，`pass` / `blocked` 只计数。复核率 = needs_review / 单元总数。同一 code 聚合命中数、涉及单元（>1 记 `repeated`）与证据链（截图/图像/请求与执行产物/录屏；联合场景输出 `@scene:name` 锚点、探索输出 `@explore`），聚类按「涉及单元数 → 命中数 → code」排序，Top 5 code。
+- 零静默：未命中任何规则的原因计入 `unmatchedHits` 并保留前 10 条样本（截断 300 字），报告显式提示「未归因原因 N 条（需扩展归因规则，不得静默丢弃）」。
+- 产物与接口：`result.json` 新增可选 `review` 字段（schemaVersion 不变，仍 `eyeguard.p2-adapters/10`）；新增 `review.json`（schema `eyguard.review/1`，含 `boundary` 声明）；Markdown / HTML 报告新增「人工复核归因」段（复核率、Top 原因、聚类表、可自动化建议、未归因警告、边界）；HTML 统计区新增「人工复核率」卡片；控制台摘要新增「人工复核：N/M 个单元（复核率 X%）· Top：… · 未归因 N 条」；MCP `run_check` / `get_report` 返回 `review` 摘要（units/needs_review/blocked/review_rate、Top 5 code 与建议、未归因数、`review.json` 路径）。
+- 验收用例：`scripts/acceptance-adapters.mjs` 新增 `scenarioApiReviewAttribution`——复用契约范围外示例配置并把 `allow_unknown` 改为 `true`（unknown 检查项从「门禁阻断」降为「需复核」），断言退出码 1 / 结论 `needs_review`、`review.unitCount=2`、`needsReview=2`、`reviewRate=1`、Top code `check-unknown` 覆盖两场景（`repeated=true`、`deterministicizable=false`、建议含 OPT-L2-1）、证据包含 `scenes/undeclared-endpoint/requests/01-legacy.json` 与 `scenes/unsupported-keyword/requests/01-health.json`、`unmatchedHits=0`、`review.json` 与结果对象逐字节一致、Markdown 含「## 人工复核归因」与「复核率：2/2 个单元（100.000%）」、HTML 含归因段与控制台含「人工复核：2/2」。
+
+验收（全部在最终构建上串行实跑）：`acceptance-adapters` **191/191**（新增归因场景 11 项断言）；回归 `acceptance-p0` **17/17**、`acceptance-p1` **22/22**、`acceptance-p2b` **62/62**、`acceptance-p3h` **48/48**；`tsc` 构建通过。
+
+改动文件：`src/types.ts`、`src/report/review.ts`（新增）、`src/run.ts`、`src/report/markdown.ts`、`src/report/html.ts`、`src/report/summary.ts`、`src/mcp/server.ts`、`scripts/acceptance-adapters.mjs`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
+
+边界：归因基于原因模板文本与场景上下文匹配，不推断业务语义；`deterministicizable` 只是建议标记，具体自动化仍由 L2-1 模板 / L2-2 / L2-4 承接；`blocked` 单元不聚类（阻断原因已有 gate 显式解释）；复核率是「本次运行内 needs_review 单元占比」，不是真实缺陷占比；跨运行趋势、误报率、假通过率与「needs_review 中真实缺陷占比」留给 OPT-L3-2。
