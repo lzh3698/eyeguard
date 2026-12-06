@@ -1,0 +1,36 @@
+# 火眼 EyeGuard OPT-L2-1「契约范围外」演示（预期 blocked，unknown 计入门禁）
+# 运行：node dist/cli/index.js run api-demo-templates-unknown --config examples/api-demo/eyeguard.templates.unknown.yaml
+# 1) 请求未在契约中声明的接口；2) 契约使用暂不支持的 oneOf。两种情况都必须给 unknown 而不是假装通过。
+project: api-demo-templates-unknown
+type: api
+api:
+  base_url: http://127.0.0.1:5204
+  timeout_ms: 10000
+start_command: node server.mjs
+ready_wait_ms: 15000
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+scenes:
+  - name: undeclared-endpoint
+    actions:
+      - request:
+          name: legacy
+          url: /api/legacy/status
+    templates:
+      - kind: contract
+        description: 商品目录响应符合 OpenAPI 契约
+        spec: openapi.yaml
+
+  - name: unsupported-keyword
+    actions:
+      - request:
+          name: health
+          url: /health
+    templates:
+      - kind: contract
+        description: 健康检查响应符合 oneOf 契约
+        spec: openapi.unsupported.yaml

@@ -1,0 +1,103 @@
+# 火眼 EyeGuard OPT-L2-1 业务模板演示（预期 pass）
+# 运行：node dist/cli/index.js run api-demo-templates --config examples/api-demo/eyeguard.templates.yaml
+# 四类业务判断改为自动判定：OpenAPI 契约、金额守恒、订单状态机、重复请求幂等。
+project: api-demo-templates
+type: api
+api:
+  base_url: http://127.0.0.1:5204
+  timeout_ms: 10000
+start_command: node server.mjs
+ready_wait_ms: 15000
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+scenes:
+  - name: contract-catalog
+    actions:
+      - request:
+          name: health
+          url: /health
+      - request:
+          name: list
+          url: /api/products
+      - request:
+          name: product
+          url: /api/products/p-1
+    templates:
+      - kind: contract
+        description: 商品目录响应符合 OpenAPI 契约
+        spec: openapi.yaml
+
+  - name: cart-sum
+    actions:
+      - request:
+          name: cart
+          url: /api/carts/demo
+    templates:
+      - kind: sum_conservation
+        description: 购物车金额守恒（明细之和等于总额）
+        array_path: items
+        field_path: amount
+        total_path: total
+        tolerance: 0.01
+
+  - name: order-flow
+    actions:
+      - request:
+          name: create
+          method: POST
+          url: /api/orders
+          json:
+            sku: p-1
+            qty: 1
+      - request:
+          name: to-paid
+          method: POST
+          url: /api/orders/order-2/transition
+          json:
+            to: paid
+      - request:
+          name: to-shipped
+          method: POST
+          url: /api/orders/order-2/transition
+          json:
+            to: shipped
+    templates:
+      - kind: state_machine
+        description: 订单状态按 created → paid → shipped 合法推进
+        state_path: status
+        initial: created
+        transitions:
+          - [created, paid]
+          - [paid, shipped]
+          - [shipped, delivered]
+
+  - name: note-idempotent
+    actions:
+      - request:
+          name: create
+          method: POST
+          url: /api/orders
+          json:
+            sku: p-3
+            qty: 1
+      - request:
+          name: note-first
+          method: PUT
+          url: /api/orders/order-3/note
+          json:
+            note: 验收备注
+      - request:
+          name: note-second
+          method: PUT
+          url: /api/orders/order-3/note
+          json:
+            note: 验收备注
+    templates:
+      - kind: idempotent
+        description: 订单备注重复提交结果一致
+        method: PUT
+        url: /api/orders/order-3/note

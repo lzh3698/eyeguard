@@ -41,6 +41,7 @@ import {
   writeEmbeddedResult,
 } from './embedded.js';
 import { evaluateAdapterExpr, getPath, matchesSchema, p95 } from './evaluate.js';
+import { describeTemplateChecks, evaluateTemplates } from '../templates/evaluate.js';
 
 function baseCheck(check: CompiledCheck): CheckResult {
   return {
@@ -358,6 +359,7 @@ export async function runAdapterScene(
   const start = Date.now();
   const actions: ActionTrace[] = [];
   const requests: ApiRequestRecord[] = [];
+  const apiOutcomes: ApiRequestOutcome[] = [];
   const executions: CliExecRecord[] = [];
   const libraryRuns: LibraryRunRecord[] = [];
   const perfLoads: PerfLoadRecord[] = [];
@@ -393,6 +395,7 @@ export async function runAdapterScene(
           index: index + 1,
         });
         requests.push(outcome.record);
+        apiOutcomes.push(outcome);
         latestApi = outcome;
         actions.push({
           index: index + 1,
@@ -654,6 +657,8 @@ export async function runAdapterScene(
 
   const compiled = compileScene(scene);
   const checks: CheckResult[] = [];
+  const templates = scene.templates ?? [];
+  const templateType: 'api' | 'cli' = config.type === 'cli' ? 'cli' : 'api';
   if (sceneError) {
     for (const check of compiled) {
       checks.push({
@@ -663,6 +668,9 @@ export async function runAdapterScene(
           ? (check.reason ?? '无法编译')
           : '场景执行失败，检查项未执行',
       });
+    }
+    if (templates.length > 0) {
+      checks.push(...describeTemplateChecks(templates, templateType));
     }
   } else {
     const apiContext = buildApiContext(latestApi, requests);
@@ -777,6 +785,26 @@ export async function runAdapterScene(
           timing.count > 0,
           `count=${timing.count}，min=${timing.minRttMs}ms，p50=${timing.p50RttMs}ms，p95=${timing.p95RttMs}ms，max=${timing.maxRttMs}ms，jitter=${timing.jitterMs}ms`,
         ));
+      }
+    }
+    if (templates.length > 0) {
+      try {
+        checks.push(...await evaluateTemplates(templates, {
+          type: templateType,
+          configDir: config.configDir,
+          requests: apiOutcomes,
+          executions,
+        }));
+      } catch (error) {
+        checks.push({
+          id: 'tpl-error',
+          source: 'template',
+          type: 'deterministic',
+          kind: 'invariant',
+          description: '模板断言评估异常',
+          status: 'unknown',
+          detail: `模板评估异常：${(error as Error).message ?? String(error)}`,
+        });
       }
     }
   }

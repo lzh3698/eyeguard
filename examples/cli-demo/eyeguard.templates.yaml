@@ -1,0 +1,37 @@
+# 火眼 EyeGuard OPT-L2-1 CLI 状态机模板演示（预期 pass）
+# 运行：node dist/cli/index.js run cli-demo-templates --config examples/cli-demo/eyeguard.templates.yaml
+# CLI 的 --json 模式输出机器可读状态，state_machine 模板把「状态流转是否合法」转为自动判定。
+project: cli-demo-templates
+type: cli
+cli:
+  cwd: .
+  timeout_ms: 15000
+  watch_files:
+    - data/tasks.json
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+scenes:
+  - name: task-state-machine
+    actions:
+      - exec:
+          name: reset-state
+          command: node tools/task-cli.mjs reset --json
+      - exec:
+          name: add-state
+          command: node tools/task-cli.mjs add --json write-report
+      - exec:
+          name: done-state
+          command: node tools/task-cli.mjs done --json 1
+    templates:
+      - kind: state_machine
+        description: 任务状态按 empty → open → complete 推进
+        source: stdout
+        state_path: state
+        initial: empty
+        transitions:
+          - [empty, open]
+          - [open, complete]

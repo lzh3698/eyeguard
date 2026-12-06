@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { access, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { access, cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -202,6 +202,7 @@ async function prepareConfigs() {
   main.project = 'p3h-joint';
   main.start_command = serverCommand();
   await writeConfig(configs.main, main);
+  await cp(path.join(root, 'examples', 'joint-demo', 'openapi.yaml'), path.join(configDir, 'openapi.yaml'));
 
   await writeConfig(configs.topScenes, jointConfig('p3h-invalid-top-scenes', [
     apiChannel(),
@@ -324,6 +325,11 @@ async function scenarioVersionAndMainRun() {
     && !uiScene.actions[0].action.includes('{{'), uiScene?.actions?.[0]?.action);
   record('提取变量进入表达式', uiScene?.checks?.every((check) => check.status === 'pass')
     && apiScene?.verdict === 'pass' && cliScene?.verdict === 'pass');
+  const contractCheck = apiScene?.checks?.find((check) => check.source === 'template');
+  record('联合通道契约模板', contractCheck?.id === 'tpl-1-create'
+    && contractCheck.status === 'pass'
+    && contractCheck.type === 'protocol'
+    && String(contractCheck.detail).includes('符合契约'), JSON.stringify(contractCheck ?? null));
 
   const sensitive = result.joint.scenarios[0].channels
     .flatMap((channel) => channel.extracts)

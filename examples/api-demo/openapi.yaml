@@ -1,0 +1,172 @@
+# 火眼 EyeGuard OPT-L2-1 契约模板演示用 OpenAPI 3.0 文档
+# 覆盖 api-demo/server.mjs 暴露的接口；contract 模板按实际请求逐条比对状态码与响应结构。
+openapi: 3.0.3
+info:
+  title: EyeGuard API Demo
+  version: 1.0.0
+  description: 与 examples/api-demo/server.mjs 对应的契约子集
+paths:
+  /health:
+    get:
+      responses:
+        '200':
+          description: 服务健康
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, version]
+                properties:
+                  status:
+                    type: string
+                  version:
+                    type: string
+  /api/products:
+    get:
+      responses:
+        '200':
+          description: 商品列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    minItems: 1
+                    items:
+                      type: object
+                      required: [id, name, price]
+                      properties:
+                        id:
+                          type: string
+                        name:
+                          type: string
+                        price:
+                          type: number
+                        stock:
+                          type: integer
+                  total:
+                    type: number
+  /api/products/{id}:
+    get:
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 商品详情
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, name, price]
+                properties:
+                  id:
+                    type: string
+                  name:
+                    type: string
+                  price:
+                    type: number
+        '404':
+          description: 商品不存在
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+  /api/orders:
+    post:
+      responses:
+        '201':
+          description: 订单创建成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, sku, qty, status, total]
+                properties:
+                  id:
+                    type: string
+                  sku:
+                    type: string
+                  qty:
+                    type: integer
+                  status:
+                    type: string
+                  total:
+                    type: number
+        '400':
+          description: 参数错误
+  /api/orders/{id}:
+    get:
+      responses:
+        '200':
+          description: 订单详情
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, sku, qty, status]
+    delete:
+      responses:
+        '204':
+          description: 删除成功
+        '404':
+          description: 订单不存在
+  /api/carts/demo:
+    get:
+      responses:
+        '200':
+          description: 购物车汇总
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [sku, amount]
+                      properties:
+                        sku:
+                          type: string
+                        qty:
+                          type: integer
+                        amount:
+                          type: number
+                  total:
+                    type: number
+  /api/orders/{id}/transition:
+    post:
+      responses:
+        '200':
+          description: 状态流转成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status]
+        '409':
+          description: 非法状态转移
+  /api/orders/{id}/note:
+    put:
+      responses:
+        '200':
+          description: 备注已写入
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, note]
+                properties:
+                  id:
+                    type: string
+                  note:
+                    type: string

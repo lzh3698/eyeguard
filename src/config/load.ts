@@ -50,6 +50,7 @@ import type {
   SecurityScannerId,
   SecuritySeverity,
   StrategyMigrationConfig,
+  TemplateConfig,
   TemporalConfig,
   TimelineConfig,
   Viewport,
@@ -1945,6 +1946,87 @@ function parseCheck(raw: unknown, index: number): CheckConfig {
   };
 }
 
+function parseTemplate(raw: unknown, index: number): TemplateConfig {
+  const label = `scenes.templates[${index}]`;
+  const obj = asObject(raw, label);
+  const kind = asString(obj.kind, `${label}.kind`);
+  const description = optionalString(obj.description, `${label}.description`);
+  const base = description ? { description } : {};
+  const request = optionalString(obj.request, `${label}.request`);
+  if (kind === 'contract') {
+    return { kind, ...base, spec: asString(obj.spec, `${label}.spec`) };
+  }
+  if (kind === 'sum_conservation') {
+    const arrayPath = asString(obj.array_path, `${label}.array_path`);
+    const fieldPath = asString(obj.field_path, `${label}.field_path`);
+    const totalPath = optionalString(obj.total_path, `${label}.total_path`);
+    const expected = obj.expected === undefined ? undefined : asNumber(obj.expected, `${label}.expected`);
+    if ((totalPath === undefined) === (expected === undefined)) {
+      throw new ConfigError(`${label} 必须且只能提供 total_path 或 expected 之一`);
+    }
+    let tolerance: number | undefined;
+    if (obj.tolerance !== undefined) {
+      tolerance = asNumber(obj.tolerance, `${label}.tolerance`);
+      if (tolerance < 0) throw new ConfigError(`${label}.tolerance 不能为负数`);
+    }
+    return {
+      kind,
+      ...base,
+      ...(request ? { request } : {}),
+      array_path: arrayPath,
+      field_path: fieldPath,
+      ...(totalPath ? { total_path: totalPath } : {}),
+      ...(expected !== undefined ? { expected } : {}),
+      ...(tolerance !== undefined ? { tolerance } : {}),
+    };
+  }
+  if (kind === 'idempotent') {
+    const method = optionalString(obj.method, `${label}.method`);
+    const url = optionalString(obj.url, `${label}.url`);
+    return {
+      kind,
+      ...base,
+      ...(request ? { request } : {}),
+      ...(method ? { method: method.toUpperCase() } : {}),
+      ...(url ? { url } : {}),
+    };
+  }
+  if (kind === 'state_machine') {
+    const statePath = asString(obj.state_path, `${label}.state_path`);
+    if (!Array.isArray(obj.transitions) || obj.transitions.length === 0) {
+      throw new ConfigError(`${label}.transitions 必须是非空数组`);
+    }
+    const transitions = obj.transitions.map((item, pairIndex) => {
+      if (!Array.isArray(item) || item.length !== 2) {
+        throw new ConfigError(`${label}.transitions[${pairIndex}] 必须是 [from, to] 两个状态的数组`);
+      }
+      return [
+        asString(item[0], `${label}.transitions[${pairIndex}][0]`),
+        asString(item[1], `${label}.transitions[${pairIndex}][1]`),
+      ] as [string, string];
+    });
+    let source: 'body' | 'stdout' | undefined;
+    if (obj.source !== undefined) {
+      const rawSource = asString(obj.source, `${label}.source`);
+      if (rawSource !== 'body' && rawSource !== 'stdout') {
+        throw new ConfigError(`${label}.source 仅支持 body 或 stdout`);
+      }
+      source = rawSource;
+    }
+    const initial = optionalString(obj.initial, `${label}.initial`);
+    return {
+      kind,
+      ...base,
+      ...(request ? { request } : {}),
+      ...(source ? { source } : {}),
+      state_path: statePath,
+      transitions,
+      ...(initial ? { initial } : {}),
+    };
+  }
+  throw new ConfigError(`${label}.kind 不支持：${kind}（可用 contract / sum_conservation / idempotent / state_machine）`);
+}
+
 function validateSceneName(name: string): void {
   if (!name || name === '.' || name === '..' || /[\\/]/.test(name)) {
     throw new ConfigError(`场景名不合法：${name}`);
@@ -1958,12 +2040,17 @@ function parseScene(raw: unknown, index: number): SceneConfig {
   validateSceneName(name);
   const actionsRaw = obj.actions === undefined ? [] : obj.actions;
   const checksRaw = obj.checks === undefined ? [] : obj.checks;
+  const templatesRaw = obj.templates === undefined ? [] : obj.templates;
   if (!Array.isArray(actionsRaw)) throw new ConfigError(`${label}.actions 必须是数组`);
   if (!Array.isArray(checksRaw)) throw new ConfigError(`${label}.checks 必须是数组`);
+  if (!Array.isArray(templatesRaw)) throw new ConfigError(`${label}.templates 必须是数组`);
   return {
     name,
     actions: actionsRaw.map((item, i) => parseAction(item, i)),
     checks: checksRaw.map((item, i) => parseCheck(item, i)),
+    ...(templatesRaw.length > 0
+      ? { templates: templatesRaw.map((item, i) => parseTemplate(item, i)) }
+      : {}),
   };
 }
 
@@ -1997,8 +2084,35 @@ function rawSection(raw: unknown, key: string): unknown {
   return isObject(raw) ? raw[key] : undefined;
 }
 
+function validateTemplateScenes(type: ProjectType, scenes: SceneConfig[]): void {
+  for (const scene of scenes) {
+    const templates = scene.templates ?? [];
+    if (templates.length === 0) continue;
+    if (type !== 'api' && type !== 'cli') {
+      throw new ConfigError(
+        `场景「${scene.name}」声明了 templates，仅 api / cli 适配器支持（当前 type: ${type}）`,
+      );
+    }
+    templates.forEach((template, index) => {
+      const where = `场景「${scene.name}」的模板 ${index + 1}`;
+      if (type === 'cli' && template.kind !== 'state_machine') {
+        throw new ConfigError(`${where}（${template.kind}）不支持 cli 适配器；cli 仅支持 state_machine（source: stdout）`);
+      }
+      if (template.kind === 'state_machine') {
+        if (type === 'cli' && template.source === 'body') {
+          throw new ConfigError(`${where} 的 state_machine.source 在 cli 适配器只能是 stdout`);
+        }
+        if (type === 'api' && template.source === 'stdout') {
+          throw new ConfigError(`${where} 的 state_machine.source 在 api 适配器只能是 body`);
+        }
+      }
+    });
+  }
+}
+
 function validateAdapterScenes(type: ProjectType, scenes: SceneConfig[]): void {
   const isBrowser = BROWSER_TYPES.includes(type);
+  validateTemplateScenes(type, scenes);
   for (const scene of scenes) {
     scene.actions.forEach((action, index) => {
       const where = `场景「${scene.name}」的动作 ${index + 1}`;
@@ -2258,6 +2372,7 @@ function buildJointChannelConfig(
     }
   }
 
+  validateTemplateScenes(type, scenes);
   const config: Config = {
     project: base.project,
     profile: base.profile,

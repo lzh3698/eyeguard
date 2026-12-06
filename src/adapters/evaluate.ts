@@ -47,7 +47,7 @@ function valueType(value: unknown): string {
   return typeof value;
 }
 
-function schemaError(value: unknown, schema: unknown, path: string): string | null {
+export function schemaError(value: unknown, schema: unknown, path: string): string | null {
   if (schema === true) return null;
   if (schema === false) return `${path} 不允许任何值`;
   if (typeof schema !== 'object' || schema === null || Array.isArray(schema)) {
@@ -55,6 +55,8 @@ function schemaError(value: unknown, schema: unknown, path: string): string | nu
   }
   const spec = schema as Record<string, unknown>;
   const actual = valueType(value);
+
+  if (value === null && spec.nullable === true) return null;
 
   if (spec.type !== undefined) {
     const allowed = Array.isArray(spec.type)
@@ -90,12 +92,43 @@ function schemaError(value: unknown, schema: unknown, path: string): string | nu
     if (typeof spec.maxLength === 'number' && text.length > spec.maxLength) {
       return `${path} 长度应 <= ${spec.maxLength}`;
     }
+    if (typeof spec.pattern === 'string') {
+      let regex: RegExp;
+      try {
+        regex = new RegExp(spec.pattern);
+      } catch {
+        return `${path} 的 pattern 不是合法正则：${spec.pattern}`;
+      }
+      if (!regex.test(text)) return `${path} 不匹配 pattern：${spec.pattern}`;
+    }
   }
 
-  if (actual === 'array' && spec.items !== undefined) {
-    for (const [index, item] of (value as unknown[]).entries()) {
-      const error = schemaError(item, spec.items, `${path}[${index}]`);
-      if (error) return error;
+  if (actual === 'array') {
+    const items = value as unknown[];
+    if (typeof spec.minItems === 'number' && items.length < spec.minItems) {
+      return `${path} 元素数应 >= ${spec.minItems}，实际为 ${items.length}`;
+    }
+    if (typeof spec.maxItems === 'number' && items.length > spec.maxItems) {
+      return `${path} 元素数应 <= ${spec.maxItems}，实际为 ${items.length}`;
+    }
+    if (spec.uniqueItems === true) {
+      const seen = new Set<string>();
+      for (const item of items) {
+        let key: string;
+        try {
+          key = JSON.stringify(item) ?? String(item);
+        } catch {
+          key = String(item);
+        }
+        if (seen.has(key)) return `${path} 存在重复元素`;
+        seen.add(key);
+      }
+    }
+    if (spec.items !== undefined) {
+      for (const [index, item] of items.entries()) {
+        const error = schemaError(item, spec.items, `${path}[${index}]`);
+        if (error) return error;
+      }
     }
   }
 

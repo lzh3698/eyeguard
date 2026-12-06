@@ -92,12 +92,13 @@ async function writeConfig(name, yaml) {
   return file;
 }
 
-async function demoConfig(sourceRel, project, name, apiDemo = false) {
+async function demoConfig(sourceRel, project, name, apiDemo = false, rewrites = []) {
   let yaml = await readFile(path.join(root, sourceRel), 'utf8');
   yaml = yaml.replace(/^project: .*$/m, `project: ${project}`);
   if (apiDemo) {
     yaml = yaml.replace('start_command: node server.mjs', 'start_command: node ../../examples/api-demo/server.mjs');
   }
+  for (const [from, to] of rewrites) yaml = yaml.split(from).join(to);
   return writeConfig(name, yaml);
 }
 
@@ -271,6 +272,123 @@ async function scenarioApiBug() {
   record('API bug 证据落盘', await exists(path.join(runDir, 'scenes/broken-catalog/requests/01-failing-list.json')));
   record('API bug 控制台摘要', output.includes('结论：阻断') && output.includes('问题：2 项'),
     tail(output, 300));
+}
+
+const apiTemplateSpecRewrites = [
+  ['spec: openapi.unsupported.yaml', 'spec: ../../examples/api-demo/openapi.unsupported.yaml'],
+  ['spec: openapi.yaml', 'spec: ../../examples/api-demo/openapi.yaml'],
+];
+
+async function scenarioApiTemplatesPass() {
+  const config = await demoConfig(
+    'examples/api-demo/eyeguard.templates.yaml',
+    'adapters-api-templates',
+    'api-templates.yaml',
+    true,
+    apiTemplateSpecRewrites,
+  );
+  const run = await runConfig('adapters-api-templates', config);
+  if (!recordBasics('API 模板通过', run, { exit: 0, verdict: 'pass' })) return;
+  const { result, runDir, output } = run;
+  record('API 模板四个场景通过', result.scenes?.length === 4
+    && result.scenes.every((scene) => scene.verdict === 'pass'),
+  (result.scenes ?? []).map((scene) => `${scene.name}:${scene.verdict}`).join(','));
+  record('API 模板摘要计数', result.summary.protocolChecks === 4
+    && result.summary.protocolFailures === 0
+    && result.summary.metricChecks === 0
+    && result.summary.apiRequests === 10
+    && result.summary.apiRequestFailures === 0
+    && result.summary.deterministicFailures === 0
+    && result.summary.unknown === 0, JSON.stringify({
+    protocol: result.summary.protocolChecks,
+    requests: result.summary.apiRequests,
+    unknown: result.summary.unknown,
+  }));
+  const contractScene = sceneOf(run, 'contract-catalog');
+  const contractChecks = contractScene?.checks ?? [];
+  record('API 契约模板逐请求判定', contractChecks.length === 3
+    && contractChecks.every((check) => check.source === 'template' && check.type === 'protocol' && check.status === 'pass')
+    && contractChecks.map((check) => check.id).join(',') === 'tpl-1-health,tpl-1-list,tpl-1-product'
+    && String(contractChecks[0]?.detail).includes('符合契约'), JSON.stringify(contractChecks.map((check) => check.id)));
+  const cartCheck = sceneOf(run, 'cart-sum')?.checks?.find((check) => check.id === 'tpl-1-cart');
+  record('API 金额守恒模板', cartCheck?.status === 'pass'
+    && cartCheck?.type === 'deterministic'
+    && String(cartCheck?.detail).includes('sum=479.7 total=479.7'), JSON.stringify(cartCheck ?? null));
+  const stateCheck = sceneOf(run, 'order-flow')?.checks?.find((check) => check.id === 'tpl-1-statemachine');
+  record('API 状态机模板', stateCheck?.status === 'pass'
+    && String(stateCheck?.detail).includes('created → paid → shipped'), JSON.stringify(stateCheck ?? null));
+  const idempotentCheck = sceneOf(run, 'note-idempotent')?.checks
+    ?.find((check) => String(check.id).startsWith('tpl-1-'));
+  record('API 幂等模板', idempotentCheck?.status === 'pass'
+    && String(idempotentCheck?.detail).includes('共 2 次'), JSON.stringify(idempotentCheck ?? null));
+  record('API 模板产物清单', (result.artifacts?.requests ?? []).length === 10);
+  const md = await readFile(path.join(runDir, 'report.md'), 'utf8');
+  record('API 模板报告', md.includes('tpl-1-statemachine') && md.includes('tpl-1-cart')
+    && md.includes('| template |'));
+  record('API 模板控制台摘要', output.includes('结论：可发布')
+    && output.includes('API 请求：10 次（失败 0）'), tail(output, 400));
+}
+
+async function scenarioApiTemplatesBug() {
+  const config = await demoConfig(
+    'examples/api-demo/eyeguard.templates.bug.yaml',
+    'adapters-api-templates-bug',
+    'api-templates-bug.yaml',
+    true,
+    apiTemplateSpecRewrites,
+  );
+  const run = await runConfig('adapters-api-templates-bug', config);
+  if (!recordBasics('API 模板 bug', run, { exit: 2, verdict: 'blocked' })) return;
+  const { result } = run;
+  record('API 模板 bug 四个场景阻断', result.scenes?.length === 4
+    && result.scenes.every((scene) => scene.verdict === 'blocked'),
+  (result.scenes ?? []).map((scene) => scene.verdict).join(','));
+  record('API 模板 bug 摘要计数', result.summary.protocolFailures === 2
+    && result.summary.deterministicFailures === 4
+    && result.summary.apiRequests === 7
+    && result.summary.unknown === 0, JSON.stringify({
+    protocol: result.summary.protocolFailures,
+    failures: result.summary.deterministicFailures,
+    requests: result.summary.apiRequests,
+  }));
+  const contractCheck = sceneOf(run, 'contract-broken')?.checks?.find((check) => check.id === 'tpl-1-list-broken');
+  record('API 契约模板返回未声明状态码', contractCheck?.status === 'fail'
+    && String(contractCheck?.detail).includes('返回 500，未在契约中声明'), JSON.stringify(contractCheck ?? null));
+  const cartCheck = sceneOf(run, 'cart-sum-broken')?.checks?.find((check) => check.id === 'tpl-1-cart-broken');
+  record('API 金额守恒模板阻断', cartCheck?.status === 'fail'
+    && String(cartCheck?.detail).includes('金额守恒被破坏'), JSON.stringify(cartCheck ?? null));
+  const stateCheck = sceneOf(run, 'transition-illegal')?.checks?.find((check) => check.id === 'tpl-1-statemachine');
+  record('API 状态机模板阻断', stateCheck?.status === 'fail'
+    && String(stateCheck?.detail).includes('出现 1 条非法状态转移'), JSON.stringify(stateCheck ?? null));
+  const idempotentCheck = sceneOf(run, 'note-not-idempotent')?.checks
+    ?.find((check) => String(check.id).startsWith('tpl-1-'));
+  record('API 幂等模板阻断', idempotentCheck?.status === 'fail'
+    && String(idempotentCheck?.detail).includes('响应不一致'), JSON.stringify(idempotentCheck ?? null));
+  record('API 模板 bug 结论原因', result.reasons.some((reason) => reason.includes('协议/指标/确定性检查失败')),
+    result.reasons.join('；'));
+}
+
+async function scenarioApiTemplatesUnknown() {
+  const config = await demoConfig(
+    'examples/api-demo/eyeguard.templates.unknown.yaml',
+    'adapters-api-templates-unknown',
+    'api-templates-unknown.yaml',
+    true,
+    apiTemplateSpecRewrites,
+  );
+  const run = await runConfig('adapters-api-templates-unknown', config);
+  if (!recordBasics('API 模板范围外', run, { exit: 2, verdict: 'blocked' })) return;
+  const { result } = run;
+  record('API 模板范围外计数', result.summary.unknown === 2
+    && result.summary.apiRequests === 2, JSON.stringify({ unknown: result.summary.unknown }));
+  const legacyCheck = sceneOf(run, 'undeclared-endpoint')?.checks?.find((check) => check.id === 'tpl-1-legacy');
+  record('API 未声明接口给 unknown', legacyCheck?.status === 'unknown'
+    && String(legacyCheck?.detail).includes('未在契约中声明'), JSON.stringify(legacyCheck ?? null));
+  const keywordCheck = sceneOf(run, 'unsupported-keyword')?.checks?.find((check) => check.id === 'tpl-1-health');
+  record('API 不支持关键字给 unknown', keywordCheck?.status === 'unknown'
+    && String(keywordCheck?.detail).includes('暂不支持的校验关键字'), JSON.stringify(keywordCheck ?? null));
+  record('API 范围外门禁阻断', result.reasons.some((reason) => reason.includes('allow_unknown=false')),
+    result.reasons.join('；'));
 }
 
 async function scenarioApiManual() {
@@ -464,6 +582,49 @@ async function scenarioCliBug() {
     tail(output, 300));
 }
 
+async function scenarioCliTemplatesPass() {
+  const config = await demoConfig('examples/cli-demo/eyeguard.templates.yaml', 'adapters-cli-templates', 'cli-templates.yaml');
+  const run = await runConfig('adapters-cli-templates', config);
+  if (!recordBasics('CLI 模板通过', run, { exit: 0, verdict: 'pass' })) return;
+  const { result } = run;
+  record('CLI 模板摘要计数', result.scenes?.length === 1
+    && result.scenes.every((scene) => scene.verdict === 'pass')
+    && result.summary.protocolChecks === 1
+    && result.summary.protocolFailures === 0
+    && result.summary.deterministicFailures === 0
+    && result.summary.cliExecs === 3
+    && result.summary.unknown === 0, JSON.stringify({
+    scenes: result.scenes?.length,
+    execs: result.summary.cliExecs,
+    unknown: result.summary.unknown,
+  }));
+  const scene = sceneOf(run, 'task-state-machine');
+  const stateCheck = scene?.checks?.find((check) => check.id === 'tpl-1-statemachine');
+  record('CLI 状态机模板', stateCheck?.status === 'pass'
+    && stateCheck?.source === 'template'
+    && String(stateCheck?.detail).includes('empty → open → complete'), JSON.stringify(stateCheck ?? null));
+  record('CLI 状态机观测来源', (scene?.executions ?? []).map((item) => item.name).join(',') === 'reset-state,add-state,done-state',
+    (scene?.executions ?? []).map((item) => item.name).join(','));
+}
+
+async function scenarioCliTemplatesBug() {
+  const config = await demoConfig('examples/cli-demo/eyeguard.templates.bug.yaml', 'adapters-cli-templates-bug', 'cli-templates-bug.yaml');
+  const run = await runConfig('adapters-cli-templates-bug', config);
+  if (!recordBasics('CLI 模板 bug', run, { exit: 2, verdict: 'blocked' })) return;
+  const { result } = run;
+  record('CLI 模板 bug 摘要', result.summary.cliExecs === 3
+    && result.summary.protocolFailures === 1
+    && result.summary.deterministicFailures === 1, JSON.stringify({
+    execs: result.summary.cliExecs,
+    protocol: result.summary.protocolFailures,
+  }));
+  const stateCheck = sceneOf(run, 'false-state')?.checks?.find((check) => check.id === 'tpl-1-statemachine');
+  record('CLI 状态机模板阻断', stateCheck?.status === 'fail'
+    && String(stateCheck?.detail).includes('出现 2 条非法状态转移'), JSON.stringify(stateCheck ?? null));
+  record('CLI 模板 bug 结论原因', result.reasons.some((reason) => reason.includes('协议/指标/确定性检查失败')),
+    result.reasons.join('；'));
+}
+
 async function scenarioCliManual() {
   const config = await demoConfig('examples/cli-demo/eyeguard.review.yaml', 'adapters-cli-manual', 'cli-manual.yaml');
   const run = await runConfig('adapters-cli-manual', config);
@@ -622,6 +783,43 @@ scenes:
       yaml: baseCli.replace('type: cli\n', `type: cli\ncli:\n  watch_files:\n${Array.from({ length: 21 }, (_, index) => `    - data/f${index}.json`).join('\n')}\n`),
       expect: 'cli.watch_files 最多 20 项',
     },
+    {
+      name: 'web-template-rejected',
+      yaml: baseApi.replace('type: api', 'type: web').replace(
+        '    checks:',
+        '    templates:\n      - kind: contract\n        spec: openapi.yaml\n    checks:',
+      ),
+      expect: '仅 api / cli 适配器支持',
+    },
+    {
+      name: 'cli-template-contract',
+      yaml: baseCli.replace(
+        '    checks:',
+        '    templates:\n      - kind: contract\n        spec: openapi.yaml\n    checks:',
+      ),
+      expect: '不支持 cli 适配器',
+    },
+    {
+      name: 'api-template-unknown-kind',
+      yaml: baseApi.replace('    checks:', '    templates:\n      - kind: machine\n    checks:'),
+      expect: 'kind 不支持：machine',
+    },
+    {
+      name: 'api-template-sum-conflict',
+      yaml: baseApi.replace(
+        '    checks:',
+        '    templates:\n      - kind: sum_conservation\n        array_path: items\n        field_path: amount\n        total_path: total\n        expected: 1\n    checks:',
+      ),
+      expect: '必须且只能提供 total_path 或 expected 之一',
+    },
+    {
+      name: 'api-template-state-stdout',
+      yaml: baseApi.replace(
+        '    checks:',
+        '    templates:\n      - kind: state_machine\n        state_path: status\n        source: stdout\n        transitions:\n          - [a, b]\n    checks:',
+      ),
+      expect: '只能是 body',
+    },
   ];
   for (const item of cases) {
     const file = await writeConfig(`invalid-${item.name}.yaml`, item.yaml);
@@ -636,9 +834,14 @@ async function scenarioShippedDemos() {
     'examples/api-demo/eyeguard.yaml',
     'examples/api-demo/eyeguard.bug.yaml',
     'examples/api-demo/eyeguard.review.yaml',
+    'examples/api-demo/eyeguard.templates.yaml',
+    'examples/api-demo/eyeguard.templates.bug.yaml',
+    'examples/api-demo/eyeguard.templates.unknown.yaml',
     'examples/cli-demo/eyeguard.yaml',
     'examples/cli-demo/eyeguard.bug.yaml',
     'examples/cli-demo/eyeguard.review.yaml',
+    'examples/cli-demo/eyeguard.templates.yaml',
+    'examples/cli-demo/eyeguard.templates.bug.yaml',
   ];
   for (const config of configs) {
     const proc = runCli(['list', '--config', config], 60000);
@@ -748,11 +951,16 @@ async function main() {
     await scenarioRegistry();
     await scenarioApiPass();
     await scenarioApiBug();
+    await scenarioApiTemplatesPass();
+    await scenarioApiTemplatesBug();
+    await scenarioApiTemplatesUnknown();
     await scenarioApiManual();
     await scenarioApiUncompiledReview();
     await scenarioApiUnreachable();
     await scenarioCliPass();
     await scenarioCliBug();
+    await scenarioCliTemplatesPass();
+    await scenarioCliTemplatesBug();
     await scenarioCliManual();
     await scenarioCliTimeout();
     await scenarioConfigErrors();

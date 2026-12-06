@@ -256,7 +256,10 @@ export type CheckKind =
   | 'probe_expr'
   | 'vision_pending'
   | 'subjective_manual'
-  | 'uncompiled';
+  | 'uncompiled'
+  | 'contract'
+  | 'invariant'
+  | 'state_machine';
 
 export interface IgnoreRegion {
   name?: string;
@@ -1690,10 +1693,52 @@ export interface CheckConfig {
   description?: string;
 }
 
+export interface ContractTemplateConfig {
+  kind: 'contract';
+  description?: string;
+  spec: string;
+}
+
+export interface SumConservationTemplateConfig {
+  kind: 'sum_conservation';
+  description?: string;
+  request?: string;
+  array_path: string;
+  field_path: string;
+  total_path?: string;
+  expected?: number;
+  tolerance?: number;
+}
+
+export interface IdempotentTemplateConfig {
+  kind: 'idempotent';
+  description?: string;
+  request?: string;
+  method?: string;
+  url?: string;
+}
+
+export interface StateMachineTemplateConfig {
+  kind: 'state_machine';
+  description?: string;
+  request?: string;
+  source?: 'body' | 'stdout';
+  state_path: string;
+  transitions: Array<[string, string]>;
+  initial?: string;
+}
+
+export type TemplateConfig =
+  | ContractTemplateConfig
+  | SumConservationTemplateConfig
+  | IdempotentTemplateConfig
+  | StateMachineTemplateConfig;
+
 export interface SceneConfig {
   name: string;
   actions: ActionConfig[];
   checks: CheckConfig[];
+  templates?: TemplateConfig[];
 }
 
 export interface JointExtractConfig {
@@ -1770,7 +1815,7 @@ export interface CompiledCheck {
 
 export interface CheckResult {
   id: string;
-  source: 'check' | 'action';
+  source: 'check' | 'action' | 'template';
   type: CheckType;
   kind: CheckKind;
   description: string;

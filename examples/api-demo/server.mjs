@@ -13,6 +13,14 @@ const orders = new Map([
 ]);
 let nextOrder = 2;
 let requestSeq = 0;
+const noteApplies = new Map();
+
+const TRANSITIONS = {
+  created: ['paid'],
+  paid: ['shipped'],
+  shipped: ['delivered'],
+  delivered: [],
+};
 
 function json(response, status, payload, headers = {}) {
   const text = JSON.stringify(payload, null, 2);
@@ -92,6 +100,19 @@ const server = createServer(async (request, response) => {
     return;
   }
 
+  if (request.method === 'GET' && url.pathname === '/api/carts/demo') {
+    const items = [
+      { sku: 'p-1', qty: 1, amount: 299.9 },
+      { sku: 'p-3', qty: 2, amount: 179.8 },
+    ];
+    const sum = Math.round(items.reduce((acc, item) => acc + item.amount, 0) * 100) / 100;
+    json(response, 200, {
+      items,
+      total: bug === 'sum' ? Math.round((sum + 10) * 100) / 100 : sum,
+    });
+    return;
+  }
+
   const productMatch = /^\/api\/products\/([^/]+)$/.exec(url.pathname);
   if (request.method === 'GET' && productMatch) {
     const id = decodeURIComponent(productMatch[1]);
@@ -165,6 +186,66 @@ const server = createServer(async (request, response) => {
       response.end();
       return;
     }
+  }
+
+  const transitionMatch = /^\/api\/orders\/([^/]+)\/transition$/.exec(url.pathname);
+  if (request.method === 'POST' && transitionMatch) {
+    const id = decodeURIComponent(transitionMatch[1]);
+    const order = orders.get(id);
+    if (!order) {
+      json(response, 404, { error: 'not_found', id });
+      return;
+    }
+    let payload;
+    try {
+      payload = await readJsonBody(request);
+    } catch (error) {
+      json(response, 400, { error: error.message });
+      return;
+    }
+    const to = payload && typeof payload.to === 'string' ? payload.to : undefined;
+    if (!to) {
+      json(response, 400, { error: 'invalid_payload', expected: { to: 'string' } });
+      return;
+    }
+    const allowed = TRANSITIONS[order.status] ?? [];
+    if (bug !== 'transition' && !allowed.includes(to)) {
+      json(response, 409, { error: 'illegal_transition', from: order.status, to });
+      return;
+    }
+    order.status = to;
+    json(response, 200, order);
+    return;
+  }
+
+  const noteMatch = /^\/api\/orders\/([^/]+)\/note$/.exec(url.pathname);
+  if (request.method === 'PUT' && noteMatch) {
+    const id = decodeURIComponent(noteMatch[1]);
+    const order = orders.get(id);
+    if (!order) {
+      json(response, 404, { error: 'not_found', id });
+      return;
+    }
+    let payload;
+    try {
+      payload = await readJsonBody(request);
+    } catch (error) {
+      json(response, 400, { error: error.message });
+      return;
+    }
+    if (!payload || typeof payload.note !== 'string' || payload.note.trim() === '') {
+      json(response, 400, { error: 'invalid_payload', expected: { note: 'string' } });
+      return;
+    }
+    if (bug === 'note') {
+      const applies = (noteApplies.get(id) ?? 0) + 1;
+      noteApplies.set(id, applies);
+      order.note = `${payload.note}#${applies}`;
+    } else {
+      order.note = payload.note;
+    }
+    json(response, 200, order);
+    return;
   }
 
   json(response, 404, { error: 'route_not_found', method: request.method, path: url.pathname });

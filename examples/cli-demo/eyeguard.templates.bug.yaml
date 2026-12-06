@@ -1,0 +1,39 @@
+# 火眼 EyeGuard OPT-L2-1 CLI 状态机注入 bug 演示（预期 blocked）
+# 运行：node dist/cli/index.js run cli-demo-templates-bug --config examples/cli-demo/eyeguard.templates.bug.yaml
+# 注入：add 的 --json 输出把 open 谎报为 complete，状态机模板应判定非法转移。
+project: cli-demo-templates-bug
+type: cli
+cli:
+  cwd: .
+  timeout_ms: 15000
+  watch_files:
+    - data/tasks.json
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+scenes:
+  - name: false-state
+    actions:
+      - exec:
+          name: reset-state
+          command: node tools/task-cli.mjs reset --json
+      - exec:
+          name: add-state
+          command: node tools/task-cli.mjs add --json silent-report
+          env:
+            BUG: state-lie
+      - exec:
+          name: done-state
+          command: node tools/task-cli.mjs done --json 1
+    templates:
+      - kind: state_machine
+        description: 任务状态按 empty → open → complete 推进
+        source: stdout
+        state_path: state
+        initial: empty
+        transitions:
+          - [empty, open]
+          - [open, complete]

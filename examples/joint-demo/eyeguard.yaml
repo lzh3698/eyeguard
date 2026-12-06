@@ -56,6 +56,10 @@ joint:
                 - type: protocol
                   expr: "status === 201 && body.title === '火眼联调商品' && body.price === 268"
                   description: "创建商品返回 201 与正确字段"
+              templates:
+                - kind: contract
+                  description: 创建商品响应符合 OpenAPI 契约
+                  spec: openapi.yaml
           extracts:
             - name: productId
               expr: body.id

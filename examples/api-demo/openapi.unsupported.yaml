@@ -1,0 +1,20 @@
+# 火眼 EyeGuard OPT-L2-1「契约范围外」演示：响应 schema 使用火眼暂不支持的 oneOf。
+# contract 模板遇到未支持关键字必须给出 unknown（不下结论），而不是假装通过。
+openapi: 3.0.3
+info:
+  title: EyeGuard API Demo（不支持关键字变体）
+  version: 1.0.0
+paths:
+  /health:
+    get:
+      responses:
+        '200':
+          description: 服务健康
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [status]
+                  - type: object
+                    required: [error]

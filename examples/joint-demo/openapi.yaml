@@ -1,0 +1,26 @@
+# 火眼 EyeGuard OPT-L2-1 联合场景契约演示
+# 联合通道里的 api 场景同样支持 contract 模板（模板随场景执行，判定计入该通道场景）。
+openapi: 3.0.3
+info:
+  title: EyeGuard Joint Demo
+  version: 1.0.0
+paths:
+  /api/products:
+    post:
+      responses:
+        '201':
+          description: 商品创建成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, title, price]
+                properties:
+                  id:
+                    type: string
+                  title:
+                    type: string
+                  price:
+                    type: number
+        '400':
+          description: 参数错误
