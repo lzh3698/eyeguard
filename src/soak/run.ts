@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { readFile, rename, realpath, rm, writeFile } from 'node:fs/promises';
+import { performance } from 'node:perf_hooks';
 import path from 'node:path';
 import { runProject } from '../run.js';
 import type { Config, RunResult, Verdict } from '../types.js';
@@ -212,10 +213,11 @@ async function atomicWrite(filePath: string, content: string): Promise<void> {
   }
 }
 
-async function persist(configDir: string, report: SoakReport): Promise<void> {
+async function persist(configDir: string, report: SoakReport, startMark?: number): Promise<void> {
   report.summary = aggregate(report.rounds);
   report.verdict = aggregateVerdict(report.summary);
-  report.durationMs = Math.max(0, Date.now() - Date.parse(report.startedAt));
+  // 时长与预算判定统一用单调时钟，避免虚拟机/NTP 墙钟偏差让「等待后未到预算、轮后却超预算」
+  report.durationMs = Math.max(0, startMark === undefined ? Date.now() - Date.parse(report.startedAt) : performance.now() - startMark);
   await validateSoakDirectory(configDir, report.artifacts);
   await atomicWrite(report.artifacts.json, `${JSON.stringify(report, null, 2)}\n`);
   await atomicWrite(report.artifacts.markdown, renderSoakMarkdown(report));
@@ -238,9 +240,20 @@ function wait(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+// 等到性能时钟的绝对目标点：定时器在锁存循环时间上仲裁，可能比 performance.now() 早亚毫秒返回，
+// 这里以小步 await 兜底，保证返回时目标点已被越过，时长预检不再有竞态
+async function waitUntil(target: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return;
+  const remaining = target - performance.now();
+  if (remaining > 0) await wait(remaining, signal);
+  while (!signal?.aborted && performance.now() < target) {
+    await wait(1, signal);
+  }
+}
+
 async function executeRound(config: Config, plan: SoakPlan, index: number, onProgress?: (message: string) => void): Promise<SoakRound> {
   const startedAt = nowIso();
-  const started = Date.now();
+  const started = performance.now();
   onProgress?.(`开始第 ${index} 轮`);
   try {
     const { result, runDir } = await runProject(config, {
@@ -252,7 +265,7 @@ async function executeRound(config: Config, plan: SoakPlan, index: number, onPro
       execution: 'completed',
       startedAt,
       finishedAt: nowIso(),
-      durationMs: Math.max(0, Date.now() - started),
+      durationMs: Math.max(0, performance.now() - started),
       runId: result.runId,
       verdict: result.verdict,
       sceneCount: result.summary.sceneCount,
@@ -275,7 +288,7 @@ async function executeRound(config: Config, plan: SoakPlan, index: number, onPro
       execution: 'error',
       startedAt,
       finishedAt: nowIso(),
-      durationMs: Math.max(0, Date.now() - started),
+      durationMs: Math.max(0, performance.now() - started),
       sceneCount: 0,
       passedScenes: 0,
       needsReviewScenes: 0,
@@ -318,6 +331,7 @@ export async function runSoak(config: Config, options: SoakOptions = {}): Promis
     rounds: [],
     artifacts: artifactsFor(config, soakId),
   };
+  const startMark = performance.now();
   await persist(config.configDir, report);
 
   try {
@@ -326,7 +340,7 @@ export async function runSoak(config: Config, options: SoakOptions = {}): Promis
         finish(report, 'interrupted', 'signal');
         break;
       }
-      const elapsed = Date.now() - Date.parse(startedAt);
+      const elapsed = performance.now() - startMark;
       if (report.rounds.length > 0 && plan.maxRuns !== null && report.rounds.length >= plan.maxRuns) {
         finish(report, 'completed', 'max_runs');
         break;
@@ -338,14 +352,14 @@ export async function runSoak(config: Config, options: SoakOptions = {}): Promis
 
       const round = await executeRound(runConfig, plan, report.rounds.length + 1, options.onProgress);
       report.rounds.push(round);
-      await persist(config.configDir, report);
+      await persist(config.configDir, report, startMark);
       options.onProgress?.(`第 ${round.index} 轮完成：${round.verdict ?? '执行异常'} · 已写入 soak.json`);
 
       if (round.execution === 'error') {
         finish(report, 'failed', 'run_error', round.error);
         break;
       }
-      const elapsedAfterRun = Date.now() - Date.parse(startedAt);
+      const elapsedAfterRun = performance.now() - startMark;
       if (plan.maxRuns !== null && report.rounds.length >= plan.maxRuns) {
         finish(report, 'completed', 'max_runs');
         break;
@@ -355,7 +369,7 @@ export async function runSoak(config: Config, options: SoakOptions = {}): Promis
           report,
           'stopped',
           'duration',
-          `时间预算 ${plan.durationMs}ms 已在当前轮执行期间耗尽；本轮完成后停止，实际总耗时 ${elapsedAfterRun}ms`,
+          `时间预算 ${plan.durationMs}ms 已在当前轮执行期间耗尽；本轮完成后停止，实际总耗时 ${Math.round(elapsedAfterRun)}ms`,
         );
         break;
       }
@@ -368,14 +382,17 @@ export async function runSoak(config: Config, options: SoakOptions = {}): Promis
         finish(report, 'interrupted', 'signal');
         break;
       }
-      const remaining = plan.durationMs === null ? plan.intervalMs : Math.max(0, plan.durationMs - elapsedAfterRun);
-      await wait(Math.min(plan.intervalMs, remaining), options.signal);
+      if (plan.durationMs !== null) {
+        await waitUntil(Math.min(startMark + plan.durationMs, performance.now() + plan.intervalMs), options.signal);
+      } else {
+        await wait(plan.intervalMs, options.signal);
+      }
     }
   } catch (error) {
     finish(report, 'failed', 'internal_error', truncate((error as Error)?.message ?? String(error), 1000));
   } finally {
     if (report.status === 'running') finish(report, 'failed', 'internal_error', 'soak 编排意外退出');
-    await persist(config.configDir, report);
+    await persist(config.configDir, report, startMark);
   }
   return report;
 }
