@@ -1194,3 +1194,24 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 改动文件：`src/types.ts`、`src/run.ts`、`scripts/acceptance-game-visual.mjs`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
 
 边界：ROI 裁剪后仍缩放到 10×6 块网格，是原生像素裁剪 + 浏览器缩放采样，不是逐像素面积平均；小 ROI 可提高有效分辨率，但不承诺捕获小于块中心间距的缺陷。视频复核是异常时刻接触表，不是全片逐帧模型推理；显示器/PWM/GPU 层与任意低帧率通道仍不在包络内。
+
+## OPT-L4-5 模型与外部服务稳定性（2026-12-07）
+
+问题：视觉投票已要求至少两个 provider，但缺少「单个 provider 故障」的独立验收；同时需要明确是否做自动回退、跨场景熔断，以及自建/本地模型与离线镜像的边界。
+
+审计与实现：
+
+- 多 provider：`vision.enabled=true` / `critic.enabled=true` 时至少两个 provider；投票要求可用 provider ≥2。单个故障时该项 `unknown`，整体进入需复核（`allow_unknown=false` 且未被评估时为阻断）；全部失败时 `all_failed` 并列出每 provider 错误。**有意不做自动回退**：不拿另一个 provider 顶成第二票，避免破坏交叉验证语义。
+- 自建/本地模型：`base_url` 支持任意 http(s) OpenAI 兼容端点，`api_key_env` 可省略；离线镜像/代理属部署侧。
+- digest 锁定：内置容器扫描器与沙箱镜像要求 `@sha256:` 固定 digest，可变标签在配置加载时拒绝（已有实现）。
+- 健康/熔断：HTTP 3 次尝试、429 `Retry-After` 退避、解析失败重试一次、每 provider 超时；不做跨场景熔断（避免静默跳过 provider）。错误、次数、耗时与残余风险进入 `vision.outputs`、`result.json`、Markdown/HTML 与摘要。
+- 验收加固（`scripts/acceptance-p1.mjs`）：新增 `one-provider-error` 场景——mock provider A 返回 HTTP 500、provider B 正常。
+
+验收（2026-12-07，本机最终构建）：
+
+- `acceptance-p1` **25/25**（新增 3 项）：投票 `availableProviders=1` / `unknown`，整体 `needs_review`（退出码 1），`providerErrors=1`，报告写出「可用视觉模型不足 2 个（1）」与 provider-a 错误。
+- 既有全部失败阻断、`allow_unknown=true` 降需复核、冲突、429 退避、JSON 重试、缓存成本与 MCP 用例全部保持通过。
+
+改动文件：`scripts/acceptance-p1.mjs`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
+
+边界：不做自动回退与跨运行熔断是有意选择；持续故障时每个场景仍会等待超时。第三方全部不可用只能给出 `blocked`/`needs_review` 与错误明细，不能替代人工判断；离线镜像、网络代理与配额需部署方保证。

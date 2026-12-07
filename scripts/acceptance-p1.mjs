@@ -382,6 +382,32 @@ async function main() {
       `exit=${errorAllowed.output.status}, verdict=${errorAllowed.result.verdict}`,
     );
 
+    // OPT-L4-5：单个 provider 故障不得被另一个 provider 的 pass 掩盖（不按多数放行）
+    await control('error', 'pass');
+    const oneErrorRun = await runScene('one-provider-error', { project: 'acceptance-p1', cache: false, allowUnknown: false });
+    const oneErrorScene = oneErrorRun.result.scenes[0];
+    const oneErrorVote = oneErrorScene.vision?.votes?.[0];
+    record(
+      '单个 provider 失败时不按多数放行',
+      oneErrorRun.output.status === 1
+        && oneErrorRun.result.verdict === 'needs_review'
+        && oneErrorVote?.availableProviders === 1
+        && oneErrorVote?.verdict === 'unknown',
+      `exit=${oneErrorRun.output.status}, verdict=${oneErrorRun.result.verdict}, available=${oneErrorVote?.availableProviders}, vote=${oneErrorVote?.verdict}`,
+    );
+    record(
+      '单个 provider 失败残留可见',
+      oneErrorRun.result.vision.providerErrors === 1
+        && (oneErrorScene.vision?.outputs ?? []).some((output) => output.provider === 'provider-a' && output.status === 'error'),
+      `providerErrors=${oneErrorRun.result.vision.providerErrors}`,
+    );
+    const oneErrorMd = await readFile(path.join(oneErrorRun.runDir, 'report.md'), 'utf8');
+    record(
+      '单个 provider 失败写入报告',
+      oneErrorMd.includes('可用视觉模型不足 2 个（1）') && oneErrorMd.includes('provider-a'),
+      oneErrorMd.slice(-200),
+    );
+
     await control('retry-pass', 'pass');
     const retryRun = await runScene('retry', { project: 'acceptance-p1', cache: false });
     const retryStats = await mockStats();

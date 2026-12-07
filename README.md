@@ -1574,6 +1574,8 @@ actions:
 - `require_agreement: true` 时，只要有 provider 调用失败，即使其余全部通过也判 `unknown`；
 - 视觉结论只针对截图可见的内容，模型被要求“不确定就返回 unknown”，不允许编造不可见证据；
 - 失败项会记录 issue 类型、严重度与描述，进入报告的视觉对照表。
+- **不做自动 provider 回退**：某个 provider 失败时不会拿另一个 provider 的结果顶成第二票（那会把同一意见伪装成独立交叉验证），该项只会是 `unknown`；全部失败时列出每个 provider 的错误，残余风险在 `vision.outputs` 与报告中可见。
+- `base_url` 接受任意 OpenAI 兼容端点（含本地/自建服务），`api_key_env` 可省略以接入无鉴权的本地模型；离线镜像、网络代理与配额由部署方保证。HTTP 层已有 3 次尝试、429 `Retry-After` 退避、解析失败重试一次与每 provider 超时；未做跨场景熔断，持续故障会逐场景等待超时，这是为了避免静默跳过 provider 改变结论语义。
 
 ### 4.1 Critic 界面评审（P2-C）
 
@@ -2334,7 +2336,7 @@ security:
 
 历轮验收的完整记录（2026-11-22 起：各轮回归数字、失败分类与修复、CI 修复与外部实证）见 **`docs/acceptance-records.md`**。
 
-当前口径（2026-12-07）：master push/手动触发/夜间全量由 `acceptance-shard` 的 5 个 windows 分片承担（每片内部串行），`security-smoke` 承担安全专项、真实容器与真仓历史；PR/非 master 分支只跑核心冒烟与受影响套件。最近一次单机全量复验为 35 个断言套件 **2465/2465**、安全专项 **132/132 用例（784 断言）**，0 失败；其中 consensus **36/36**、spec **36/36**、exceptions **27/27**。OPT-L4-1 后受影响的 `game-visual` 为 **212/212**、`screencast` 为 **58/58**，分片全量计数待 CI 重跑。另有 `unit` job（ubuntu-latest）运行 `npm test`，对八个纯逻辑模块执行 **52 个单测 + 行覆盖 ≥80% 门禁**（当前 86.65%），与全量验收并行作为快速反馈，不替代检出能力验收。
+当前口径（2026-12-07）：master push/手动触发/夜间全量由 `acceptance-shard` 的 5 个 windows 分片承担（每片内部串行），`security-smoke` 承担安全专项、真实容器与真仓历史；PR/非 master 分支只跑核心冒烟与受影响套件。最近一次单机全量复验为 35 个断言套件 **2465/2465**、安全专项 **132/132 用例（784 断言）**，0 失败；其中 consensus **36/36**、spec **36/36**、exceptions **27/27**。OPT-L4-1 后受影响的 `game-visual` 为 **212/212**、`screencast` 为 **58/58**；OPT-L4-5 后 `p1` 为 **25/25**（新增单 provider 故障 3 项），分片全量计数待 CI 重跑。另有 `unit` job（ubuntu-latest）运行 `npm test`，对八个纯逻辑模块执行 **52 个单测 + 行覆盖 ≥80% 门禁**（当前 86.65%），与全量验收并行作为快速反馈，不替代检出能力验收。
 
 ---
 
