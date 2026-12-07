@@ -1261,3 +1261,29 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 改动文件：`src/monitor/types.ts`、`src/monitor/run.ts`、`src/monitor/report.ts`、`src/cli/index.ts`、`scripts/acceptance-monitor.mjs`、`test/monitor.test.ts`、`scripts/acceptance-runner.mjs`、`package.json`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
 
 边界：本项只提供合成监控这一条运行时链路，不含 RASP/WAF、自动回滚或缺陷自动关闭；采样间隔外的瞬时缺陷、生产数据/依赖差异、第三方故障与零日仍需专门手段和人工判断。监控报告不能替代生产 SLO 平台，也不把“运行中未再出现”当作已修复。
+
+## OPT-L4-4 运行时闭环（由 OPT-G2 承载，2026-12-07）
+
+结论：OPT-L4-4 的「至少 1 条运行时监控链路与回灌流程」由 OPT-G2 的 `monitor` 完成，不另建重复链路。产品边界明确为「发布前门禁 + 可选部署后采样」：不含 canary、影子流量、全量可观测性平台或自动回滚；不自动修改基线、不自动关闭缺陷，也不把采样间隔外的“未再出现”当作已修复。该边界写入 `docs/optimization-backlog.md` 与 README 第 14 节。
+
+## OPT-G3 不可消除项签署台账与 HMAC 校验（机制完成，实际签署待责任人，2026-12-07）
+
+问题：L5 的未知漏洞、主观审美、未形式化业务语义、绝对证明与真实生产容量无法通过工程消除，但此前没有统一位置记录「谁接受残余风险、接受到何时」。例外与规格审批已有 HMAC/到期/审计，缺的是不可消除项本身的人工接受台账。
+
+实现：
+
+- `docs/irreducible-items.json`（schema `eyguard.governance/1`）：固定五项，每项包含范围、缓解手段、残余风险与责任角色；`REQUIRED_IRREDUCIBLE_IDS` 锁定覆盖，缺项、重复 id、空字段直接失败。
+- `src/governance/ledger.ts`：条目内容 sha256 + HMAC-SHA256 签署；密钥优先 `EYGUARD_GOVERNANCE_KEY`（≥32 字节），否则首次签署生成 `.eyguard/governance/<project>.key`；签署追加到 `.eyguard/governance/<project>.signoffs.jsonl`，记录签署人、角色、签署时间、到期、备注、条目哈希与密钥来源。
+- 状态：`valid` / `unsigned` / `expired` / `changed` / `invalid`；台账条目变化 → `changed`，签署人或到期被改 → `invalid`，到期 → `expired`。损坏行计数、台账外签署条目单独列出，不静默丢弃。
+- CLI：`governance-status [--ledger] [--json]` 汇总五项并给出待签署命令，未全部有效时退出 1；`governance-sign <item> --by <name> [--role] --expires <time>` 追加签署，签署后仍按整体进度退出。
+- 例外治理沿用 OPT-L3-4（HMAC、到期、撤销、自动关闭），规格审批沿用 OPT-L3-3（签名与审批日志）；G3 只补 L5 台账与签署记录。
+
+验收（2026-12-07，本机最终构建）：
+
+- 新增 `acceptance-governance` **14/14**：未签署时退出 1、五项可见、输出签署命令与边界；拒绝过去到期时间；逐项签署并追加审计行（含签名、条目哈希、到期、密钥来源）；全部签署后 `complete=true`、退出 0；篡改签署人 → `invalid` 且不冒充完成；台账条目变化 → `changed`、既有签署失效；按变更后台账重新签署恢复完成；完成文案明确「人工签署不等于缺陷已修复」。
+- `node --test` **68/68**（新增 4 个治理用例，8 套），`claims:check` **9/9**，行覆盖保持 **86.65%**，`tsc -p tsconfig.json` 通过；`acceptance-runner --check` 通过（5 分片覆盖 37 套件，governance 加入分片 5）。
+- 验收中的签署发生在 `.tmp/acceptance-governance` 临时项目，使用测试签署人「张三」和本地临时密钥，只证明机制；不写入仓库台账，也不冒充真实产品责任人。
+
+改动文件：`docs/irreducible-items.json`、`src/governance/ledger.ts`、`src/governance/report.ts`、`src/cli/index.ts`、`scripts/acceptance-governance.mjs`、`test/governance.test.ts`、`scripts/acceptance-runner.mjs`、`package.json`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
+
+边界：仓库台账当前没有真实签署，真实项目上 `governance-status` 应退出 1；完成标准「每个不可消除项都有签署人与到期时间」需由责任人在目标项目执行五次 `governance-sign` 后才满足，不能由验收脚本代替。签署是人工接受残余风险，不是缺陷已修复；本地密钥只提供篡改证据，强认证应使用环境密钥；签署文件与本地密钥不应提交仓库。

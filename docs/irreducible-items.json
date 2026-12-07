@@ -1,0 +1,53 @@
+{
+  "schema": "eyguard.governance/1",
+  "updated": "2026-12-07",
+  "title": "不可消除项人工签署台账",
+  "boundary": "本台账只记录 L5 不可消除项的残余风险由谁、在什么角色下、接受至何时。签署不等于缺陷已修复，也不把未知风险变成已覆盖；台账内容或条目变化会使既有签署失效，必须重新签署。",
+  "items": [
+    {
+      "id": "unknown-vulnerabilities",
+      "title": "未知漏洞 / 零日",
+      "category": "security",
+      "scope": "依赖、运行时、第三方服务与攻击面中的未知漏洞和零日。",
+      "mitigation": "固定依赖与镜像 digest、静态/动态/供应链扫描、运行时合成监控、安全响应流程。",
+      "residualRisk": "任何扫描与监控都只能覆盖已知模式与采样时刻，不能证明不存在未知漏洞。",
+      "requiredRole": "安全负责人"
+    },
+    {
+      "id": "subjective-aesthetics",
+      "title": "主观审美 / 品牌标准",
+      "category": "product",
+      "scope": "视觉美感、品牌一致性、文案语气与设计取舍。",
+      "mitigation": "品牌规则规格、视觉模型交叉评审、人工终审与设计系统约束。",
+      "residualRisk": "审美与品牌判断不可形式化，模型评分只能提示分歧，不能替代品牌负责人。",
+      "requiredRole": "产品/品牌负责人"
+    },
+    {
+      "id": "unformalized-business-semantics",
+      "title": "未形式化业务语义",
+      "category": "business",
+      "scope": "尚未写成可执行断言的业务规则、跨系统约定与组织流程。",
+      "mitigation": "契约测试、模板化检查、跨运行差异与人工复核归因。",
+      "residualRisk": "没有形式化的语义无法被自动证明，检测通过不等于业务正确。",
+      "requiredRole": "业务负责人"
+    },
+    {
+      "id": "absolute-proof",
+      "title": "零缺陷 / 万无一失的证明",
+      "category": "epistemics",
+      "scope": "对任意输入、任意环境、任意时刻的绝对正确性承诺。",
+      "mitigation": "有界承诺清单、检测器包络、包络外 unknown/no_claim、可审计证据。",
+      "residualRisk": "有限采样与有限检测器无法构成绝对证明；只能声明已验证范围与残余风险。",
+      "requiredRole": "质量负责人"
+    },
+    {
+      "id": "production-capacity",
+      "title": "真实生产容量",
+      "category": "operations",
+      "scope": "生产数据规模、真实网络、第三方配额、机器资源与故障组合下的容量结论。",
+      "mitigation": "隔离压测、性能基线、SLO 告警与容量评审。",
+      "residualRisk": "测试环境与合成流量不能代表生产容量，容量结论必须由生产观测与容量负责人确认。",
+      "requiredRole": "运维/容量负责人"
+    }
+  ]
+}

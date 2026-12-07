@@ -42,6 +42,8 @@ import {
 import { renderSoakConsole } from '../soak/report.js';
 import { monitorExitCode, parseMonitorAlertOn, runMonitor } from '../monitor/run.js';
 import { renderMonitorConsole } from '../monitor/report.js';
+import { governanceExitCode, governanceStatus, signGovernanceItem } from '../governance/ledger.js';
+import { renderGovernanceStatus } from '../governance/report.js';
 import {
   exportStrategyProfile,
   importStrategyProfile,
@@ -496,6 +498,64 @@ async function main(): Promise<void> {
           process.removeListener('SIGINT', onSignal);
           process.removeListener('SIGTERM', onSignal);
         }
+      });
+    });
+
+  program
+    .command('governance-status')
+    .description('查看不可消除项的人工签署、到期与失效状态（OPT-G3）')
+    .option('-c, --config <path>', '配置文件路径', 'eyeguard.yaml')
+    .option('--ledger <path>', '不可消除项台账路径（相对当前工作目录）', 'docs/irreducible-items.json')
+    .option('--json', '输出机器可读 JSON')
+    .action(async (options: { config: string; ledger: string; json?: boolean }) => {
+      await guard(async () => {
+        const config = await loadConfig(options.config);
+        const status = await governanceStatus(config, { ledgerPath: options.ledger });
+        if (options.json) console.log(JSON.stringify(status, null, 2));
+        else console.log(renderGovernanceStatus(status));
+        process.exitCode = governanceExitCode(status);
+      });
+    });
+
+  program
+    .command('governance-sign <item>')
+    .description('人工签署某个不可消除项的残余风险，并写入可审计的签署记录（OPT-G3）')
+    .requiredOption('--by <name>', '签署人')
+    .option('--role <role>', '签署人角色（默认使用台账中的责任角色）')
+    .requiredOption('--expires <time>', '签署到期时间（如 2027-12-31 或 ISO 时间）')
+    .option('-n, --note <text>', '签署备注')
+    .option('-c, --config <path>', '配置文件路径', 'eyeguard.yaml')
+    .option('--ledger <path>', '不可消除项台账路径（相对当前工作目录）', 'docs/irreducible-items.json')
+    .action(async (item: string, options: {
+      by: string;
+      role?: string;
+      expires: string;
+      note?: string;
+      config: string;
+      ledger: string;
+    }) => {
+      await guard(async () => {
+        const config = await loadConfig(options.config);
+        const signed = await signGovernanceItem(config, item, {
+          signer: options.by,
+          ...(options.role ? { role: options.role } : {}),
+          expiresAt: options.expires,
+          ...(options.note ? { note: options.note } : {}),
+          ledgerPath: options.ledger,
+        });
+        console.log(`已签署不可消除项：${signed.item.id} · ${signed.item.title}`);
+        console.log(`签署人：${signed.signoff.signer}（${signed.signoff.role}）`);
+        console.log(`签署时间：${signed.signoff.signedAt}`);
+        console.log(`到期时间：${signed.signoff.expiresAt}`);
+        console.log(`台账条目哈希：${signed.signoff.itemHash}`);
+        console.log(`密钥来源：${signed.keySource}${signed.keySource === 'local' ? '（请勿把本地密钥文件提交到仓库）' : ''}`);
+        console.log(`签署记录：${signed.signoffsPath}`);
+        if (signed.signoff.role !== signed.item.requiredRole) {
+          console.log(`注意：签署角色「${signed.signoff.role}」与台账责任角色「${signed.item.requiredRole}」不一致，审计时应确认授权。`);
+        }
+        const status = await governanceStatus(config, { ledgerPath: options.ledger });
+        console.log(`当前进度：${status.valid}/${status.items.length} 有效 · 未签署 ${status.unsigned} · 到期 ${status.expired} · 变更 ${status.changed} · 无效 ${status.invalid}`);
+        process.exitCode = governanceExitCode(status);
       });
     });
 
