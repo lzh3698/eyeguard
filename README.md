@@ -25,6 +25,7 @@
 - 人工复核归因（L3-1，2026-12-06）：每轮运行把 `needs_review` 单元（场景 / 联合场景 / 探索）的原因按模板聚类（约 45 类，标注类别、是否可自动化与处理建议），统计复核率基线（needs_review / 全部单元）与 Top 原因，每个条目可下钻到场景证据（截图/图像/请求与执行产物/录屏；联合场景用 `@scene:name` 锚点、探索用 `@explore`）；未能归因的原因显式计数并保留样本（`unmatchedHits`，不静默丢弃）。产物 `review.json`（schema `eyguard.review/1`），Markdown / HTML 报告新增「人工复核归因」段，控制台摘要给出复核率与 Top，MCP `run_check` / `get_report` 返回 `review` 摘要。归因只基于原因模板文本与场景上下文，不推断业务语义，不替代人工判断；
 - 人工复核率指标（L3-2，2026-12-06）：用 `triage` 命令把人工处置结论录入本次运行——单元级 `defect`（真实缺陷）/ `false_positive`（误报）/ `by_design`（预期行为）/ `not_reproducible`（无法复现），运行级（仅 pass 运行）`audit_pass`（抽检通过）/ `audit_missed_defect`（抽检发现漏检），存 `runs/<run_id>/triage.json`（schema `eyguard.triage/1`）；`trend` 聚合窗口内每千次运行的复核单元数、`needs_review` 中真实缺陷占比、误报率与假通过率（抽检漏检的 pass 运行占比），输出 `eyguard.review-metrics/1` 指标块与「复核指标」报告段，MCP `get_trend` 返回 `review_metrics`、`triage_review` 可录入处置。未录入处置/未抽检时比率保持「未计算」而不猜测；旧运行没有归因数据时按场景级 summary 近似并显式注记。处置只记录人工判断，不改变本次运行的三态结论；
 - 变形关系模板（L2-2，2026-12-06）：API 场景的 `templates` 新增 `kind: metamorphic`，用没有 oracle 的变形关系判定业务正确性——`order_independence`（同一请求集合正向/反向各跑一遍，重置后终态必须一致）、`round_trip`（produce → consume 以 produce 响应为载荷 → 二次 produce 结果一致）、`scale_invariance`（同一计划重复两种规模，终态一致）；关系请求在场景动作后自动重放并逐条落盘 `requests/NN-*.json` 证据与动作留痕。失败输出最小反例：两个分支/往返前后的终态、首个差异路径（如 `$.total`、`$.theme`、`$.tags[1]`）与双方取值；重置或终态读取非 2xx、请求失败、载荷不可解析一律 `unknown`（结果不完整），不猜测通过。仅 api 适配器可用（cli 仍只支持 state_machine），模板失败按确定性检查阻断；
+- 多检测器共识（L2-4，2026-12-07）：`consensus` 配置块把同一属性的多个检测器编成 2~8 个检测器的显式分组（场景检查项 id、该场景界面评审、运行级安全发现的 `ruleId` 或 `fingerprint`），要求全员通过才通过——任一检测器失败即失败；结论互相矛盾（有 fail 有 pass）记为冲突，`on_conflict` 默认升级为需复核、可配置为阻断；缺失、`unknown`、`manual`、未运行、未启用的检测器一律按证据不完整 fail-closed（`gate.allow_unknown: false` 时直接阻断），**不做少数服从多数**。默认关闭，不改变任何既有判定；开启后共识只影响本次运行的三态结论并写入场景原因。产物 `consensus.json`（schema `eyeguard.consensus/1`），Markdown / HTML / 控制台摘要与人工复核归因（`consensus-conflict` / `consensus-incomplete` / `consensus-fail`）均可下钻；
 - 低频漂移检测（P5-2）：`timeline` 对每块亮度做 1 秒滑窗最小二乘线性回归，`|斜率|×窗跨度` ≥ `drift_min_delta`（默认 10，声明检出线 ≥12/秒）且 R² ≥ `drift_min_r2`（默认 0.6）判为 `drift`，被漂移命中的块不再重复报 jitter；默认 `drift_scope: local` 只报局部漂移，全局同向慢变（≥50% 块同窗同号越过一半阈值，典型如全局曝光渐变、场景过渡）计入 `suppressed` 不告警，`drift_scope: all` 解除抑制；严重度按 2×`drift_min_delta` 分档，描述含窗口秒数、方向与累计幅度，最高只进需复核；
 - 色度闪烁检测（P5-1）：`temporal.timeline.channels: luma_chroma` 时采样器在每块亮度之外追加 Cb/Cr 色度均值，对色度残差做协方差主轴投影（保留有符号振荡、避免频率翻倍）后复用零交叉 + 128 点 FFT 频率链路，仅周期性与幅度同时达标才报 `color_flicker`——等亮度红↔绿色闪（亮度不变）也能检出，非周期色度变化（移动彩色物体等）不产出色度候选；异常最高只进需复核，描述含频率、色差幅度与最强帧；
 - 噪声自适应阈值（P5-6）：`temporal.timeline.adaptive_threshold: true`（默认关闭）时按运行内噪声底自动抬高有效门限——逐块残差 MAD 估 σ、跨块取中位数得 noiseFloor，有效幅度/抖动门限 = `max(用户门限, 3×noiseFloor)`（只升不降，故不会放宽任何既有告警面）；`timeline.json` 的 `thresholds` 记录 `adaptive_threshold`、`runs[].adaptive` 记录当次 noiseFloor 与 effective 值便于解释。实测：σ2/σ3 白噪声 0 误报、峰峰 ≥6 闪烁在 σ2/σ3 下既有检出全部保留；`motion_filter: false` + σ4~6 强噪声的噪声抖动告警由 6→0/0/1 条。默认关闭时行为与固定门限逐项一致（校准数字不变）；开启后低于 `3×噪声底` 的弱信号会被主动忽略，属预期取舍；
@@ -1620,6 +1621,42 @@ Critic 是独立于 `vision` 检查项的界面评审层，只看当前场景的
 - 每次采样的帧与异常写入 `scenes/<scene>/temporal.json`（schema `eyeguard.temporal/1`）。
 - 检测器按 2 像素步长抽样比较，追求低误报与可解释性，不用于精确动画帧率或颜色测量；周期/瞬态细粒度异常（微闪、抖动、漂移、卡顿）请用 `timeline` 时序动作（`raf`/`step`/`screencast` 通道）。`local_change` 只报整屏未达阈值时最强分区；整屏达阈值时只报 `sudden_change`，不重复报局部。
 
+### 4.3 多检测器共识（OPT-L2-4）
+
+视觉双模型投票解决的是「同一视觉问题两个模型是否一致」；`consensus` 解决的是「不同来源的检测器对同一属性是否都认为通过」。它默认关闭，开启后也不改变任何检测器自身的结论，只新增一层显式分组的联合门禁。
+
+```yaml
+consensus:
+  enabled: true
+  on_conflict: needs_review   # 检测器结论矛盾时：needs_review（默认）或 blocked
+  groups:
+    - id: checkout-total
+      description: 购物车总额展示与计算
+      detectors:              # 2~8 个检测器
+        - scene: checkout
+          check: c2           # 场景检查项 id：c1..cN = checks 顺序，a1.. = assert 动作，tpl-* = 模板
+        - scene: checkout
+          critic: true        # 该场景的界面评审结论
+        - security: semantics.eval   # 安全发现的 ruleId 或 fingerprint（运行级证据）
+```
+
+判定语义：
+
+| 分组状态 | 条件 | 对三态的影响 |
+| --- | --- | --- |
+| `pass` | 所有检测器都通过 | 无 |
+| `fail` | 至少一个检测器失败，且没有检测器通过 | 涉及场景升为需复核（各检测器原有门禁语义仍独立生效，如确定性失败仍可阻断） |
+| `conflict` | 同一分组内既有通过又有失败 | `on_conflict`：`needs_review`（默认）或 `blocked`，绝不按多数放行 |
+| `unknown` | 无失败，但存在 `unknown` / `manual` / 缺失检查项 / 未启用 Critic / 未启用安全审查 / 扫描器错误 | `gate.allow_unknown: true` → 需复核；`false` → 阻断 |
+
+边界：
+
+- 只比对显式引用的检测器，不自动推断两个检测器是否在验证同一属性；分组需由配置者声明。
+- 检查项 id 是位置性的（`checks` 第 1 项为 `c1`，`assert` 动作第 1 项为 `a1`，模板为 `tpl-*`），调整配置顺序后必须同步更新分组引用；找不到 id 会按「证据不完整」处理而不是忽略。
+- 安全检测器按开放发现判定：匹配到开放发现 → 失败；匹配发现均已接受/误报 → 通过；未匹配且扫描器有错误 → 未知；未启用安全审查 → 缺失。
+- 共识只影响本次运行、不落盘为长期规格；「一次审批 + 运行期自动比对」属于 OPT-L3-3。
+- 联合场景暂不支持 `consensus`；启用 `joint` 时配置会直接报错。
+
 ---
 
 ## 5. 自主探索（P2-A）
@@ -1870,8 +1907,8 @@ API 提取上下文还提供 `requests`、`lastRequest`、`request(name)` 与 `b
 | 结论 | 触发条件 |
 | --- | --- |
 | **可发布** | 确定性检查全过；协议与指标检查全过；API 请求全部成功；CLI 退出码与文件变更符合预期；探针检查全过；游历无高严重度发现且可走格子全部访问；视觉检查全部一致通过；无控制台/网络错误；基线已批准（Web）；差异未超阈值（Web）；无 unknown/uncompiled；界面评审已完成且无中高严重度问题、无低分、无评分冲突；覆盖率达标；未超风险预算；探索正常结束且无确定性发现；因果假设未启用、无证据或全部待验证且无生成异常 |
-| **需复核** | 首次运行的候选基线（Web）；差异超阈值（Web）；基线不一致或缺失（Web）；未采集截图（Web）；视觉低/中严重度失败；视觉冲突或模型 unknown；`allow_unknown: true` 时无法评估的检查；界面评审低分、评分冲突、仅规则层、模型全部失败或无截图；探索有自主发现；探索预算耗尽或探索失败；混沌发现；混沌预算耗尽、被安全策略拒绝或执行异常；游历步数耗尽但仍有可走格子未访问；视觉时序异常（`flicker` / `jitter` / `stutter`，含高严重度）；视觉时序采样不足（包络外：帧数 <6、有效帧率低于 2.5×频带下限、时长不足 2 个周期、静态页单帧或噪声底抬高门限）；有据的跨系统因果假设或因果假设生成异常；联合场景中的通道为需复核 |
-| **阻断** | 确定性断言失败；协议或指标断言失败；API 请求失败/超时/可达性错误；CLI 动作失败/超时/退出码不符；探针检查失败；游历发现 `stuck` / `inside_wall` / `out_of_map` / `waypoint_blocked` / `probe_error`；视觉高严重度失败；控制台错误/未捕获异常；网络失败/4xx/5xx；uncompiled 检查项；`allow_unknown: false` 时无法评估的检查；覆盖率不达标；风险预算超限；场景执行失败；探索发现确定性异常或不变式违反；Bug 历史索引写入失败；联合场景中的通道阻断、变量提取失败或联合检查失败。界面评审本身永不进入此列 |
+| **需复核** | 首次运行的候选基线（Web）；差异超阈值（Web）；基线不一致或缺失（Web）；未采集截图（Web）；视觉低/中严重度失败；视觉冲突或模型 unknown；`allow_unknown: true` 时无法评估的检查；界面评审低分、评分冲突、仅规则层、模型全部失败或无截图；探索有自主发现；探索预算耗尽或探索失败；混沌发现；混沌预算耗尽、被安全策略拒绝或执行异常；游历步数耗尽但仍有可走格子未访问；视觉时序异常（`flicker` / `jitter` / `stutter`，含高严重度）；视觉时序采样不足（包络外：帧数 <6、有效帧率低于 2.5×频带下限、时长不足 2 个周期、静态页单帧或噪声底抬高门限）；有据的跨系统因果假设或因果假设生成异常；多检测器共识冲突、全员失败，或 `allow_unknown: true` 时共识证据不完整；联合场景中的通道为需复核 |
+| **阻断** | 确定性断言失败；协议或指标断言失败；API 请求失败/超时/可达性错误；CLI 动作失败/超时/退出码不符；探针检查失败；游历发现 `stuck` / `inside_wall` / `out_of_map` / `waypoint_blocked` / `probe_error`；视觉高严重度失败；控制台错误/未捕获异常；网络失败/4xx/5xx；uncompiled 检查项；`allow_unknown: false` 时无法评估的检查；多检测器共识证据不完整且 `allow_unknown: false`，或 `on_conflict: blocked` 的共识冲突；覆盖率不达标；风险预算超限；场景执行失败；探索发现确定性异常或不变式违反；Bug 历史索引写入失败；联合场景中的通道阻断、变量提取失败或联合检查失败。界面评审本身永不进入此列 |
 
 `subjective` 主观项永远列为「人工」，不参与自动通过，也不单独阻断。API/CLI 不支持视觉与探针，相关检查项标为 `not_applicable`，不进入上述任何结论。
 
@@ -2019,6 +2056,7 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
     risk.json                    # 风险预算
     review.json                  # L3-1 人工复核归因统计（schema eyeguard.review/1）
     triage.json                  # L3-2 人工处置结论（schema eyguard.triage/1，triage 命令写入）
+    consensus.json               # L2-4 多检测器共识分组结论（schema eyeguard.consensus/1，启用时）
     report.md
     report.html
     causal.json                  # P3-C 跨系统因果假设（schema eyeguard.causal/1）
@@ -2215,7 +2253,7 @@ security:
 
 历轮验收的完整记录（2026-11-22 起：各轮回归数字、失败分类与修复、CI 修复与外部实证）见 **`docs/acceptance-records.md`**。
 
-当前口径（2026-12-05）：主链 33 套串行验收由 GitHub Actions `acceptance` job 承担（windows-latest，约 36 分钟）；安全专项 126 个不重复用例 / 753 条断言；本机按受影响套件复验 screencast **56/56**、video-evidence **55/55**。
+当前口径（2026-12-07）：主链 34 套串行验收由 GitHub Actions `acceptance` job 承担（windows-latest，约 36 分钟）；本机最终构建复验 33 个断言套件 **2402/2402**、安全专项 **132/132 用例（784 断言）**，0 失败；其中新增 consensus **36/36**。
 
 ---
 

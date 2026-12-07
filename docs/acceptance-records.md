@@ -1000,3 +1000,28 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 改动文件：`src/types.ts`、`src/adapters/metamorphic.ts`（新增）、`src/adapters/run.ts`、`src/templates/evaluate.ts`、`src/config/load.ts`、`examples/api-demo/server.mjs`、`examples/api-demo/eyeguard.metamorphic.yaml`（新增）、`examples/api-demo/eyeguard.metamorphic.bug.yaml`（新增）、`examples/api-demo/eyeguard.metamorphic.unknown.yaml`（新增）、`scripts/acceptance-adapters.mjs`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
 
 边界：仅 api 适配器；要求服务能通过 reset 回到干净状态或终态本身幂等；最小反例只证明「该关系被破坏」，不定位根因；`scale_invariance` 的规模是同一计划的重复次数，不是任意参数化数据放大；`round_trip` 载荷固定取自 produce 响应、不支持字段映射；非 2xx/不可解析一律 `unknown`（fail-closed）；本项不含 property-based 纯函数单测（依赖 OPT-P3-1 的 `npm test` 与覆盖率基建）。
+
+## OPT-L2-4 多检测器共识与 fail-closed（2026-12-07）
+
+实现：
+
+- 配置 `consensus`（默认关闭）：`groups[].detectors` 声明 2~8 个检测器，三选一——`{ scene, check }`（场景检查项 id `c1..cN` / `a1..aN` / `tpl-*`）、`{ scene, critic: true }`、`{ security }`（安全发现的 `ruleId` 或 `fingerprint`，运行级）。校验覆盖分组 id 唯一/字符集、场景存在、选择器互斥、`critic` 只能为 true、`security` 不接受 scene、`on_conflict` 仅两值、联合场景拒绝。
+- 评估器 `src/consensus/engine.ts`：检查项归一为 pass/fail/unknown/absent（`manual` 计 unknown，`uncompiled`/`not_run`/`not_applicable` 计缺失）；Critic 按完成度、中高严重度、低分与评分冲突判定；安全按匹配发现的开放/已接受/误报与扫描器错误判定。分组状态：全通过 `pass`、有失败有通过 `conflict`、全员失败 `fail`、存在缺失/未知 `unknown`。影响：`conflict → on_conflict`（默认需复核，可阻断）、`fail → 需复核`、`unknown → allow_unknown ? 需复核 : 阻断`；任何情况都不按多数票放行。
+- 接线：安全审查后、汇总前评估；影响场景升级并追加共识原因（进入复核归因），整体结论按影响合并；产物 `consensus.json`（`eyeguard.consensus/1`），Markdown/HTML 新增「多检测器共识」段，控制台新增「共识：N 组…」，复核归因新增 `consensus-conflict` / `consensus-incomplete` / `consensus-fail`。
+
+验收（最终构建上串行实跑）：
+
+- 新增 `acceptance-consensus` **36/36**：引擎级 12 条（禁用、全通过、2 通过 1 失败判冲突、缺检查项 → 证据不完整、`allow_unknown:false` → 阻断、全员失败、`unknown`/`manual`、Critic 未完成、安全开放发现 → 冲突、误报 → 通过、安全未启用 → 缺失）；配置拒绝 9 条（空 groups、单检测器、重复 id、未知场景、多选择器、security 带 scene、critic=false、启用与禁用状态下非法 on_conflict）；端到端 API 演示 3 组 15 条（证据不完整 → 需复核/退出码 1，`consensus.json`、场景原因、Markdown/HTML 段、复核归因、控制台摘要一致；`allow_unknown:false` → 阻断/退出码 2；3 检测器 2 通过 1 失败 → 冲突且整体阻断，另有全员失败组，摘要计数同步）。
+- 回归：`acceptance-p0` **17/17**、`acceptance-p1` **22/22**、`acceptance-adapters` **224/224**、`acceptance-p2c` **112/112**、`acceptance-p3e` **71/71**、`acceptance-p3h` **48/48**；`tsc` 构建通过。
+
+改动文件：`src/types.ts`、`src/consensus/engine.ts`（新增）、`src/config/load.ts`、`src/run.ts`、`src/report/markdown.ts`、`src/report/html.ts`、`src/report/summary.ts`、`src/report/review.ts`、`scripts/acceptance-consensus.mjs`（新增）、`package.json`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
+
+边界：分组为显式声明，不自动推断检测器是否针对同一属性；检查项 id 为位置性引用，调整顺序需同步更新；`fail` 只升到需复核，不覆盖各检测器原有阻断语义；共识只影响本次运行，不形成长期规格（属于 OPT-L3-3）；联合场景暂不支持 `consensus`；`security` 检测器在安全审查未启用或扫描器有错误时按证据不完整处理，不把「未发现」当作通过。
+
+全量回归（2026-12-07，最终构建，34 套串行分两段）：
+
+- 首段：`acceptance-p0` 17/17、`acceptance-p1` 22/22、`acceptance-p2a` 91/91、`acceptance-p2b` 62/62、`acceptance-p2c` 112/112、`acceptance-p2d` 140/140。
+- 第二段：`acceptance-adapters` 224/224、`acceptance-consensus` 36/36、`acceptance-desktop-game3d` 88/88、`acceptance-p2f` 104/104、`acceptance-p2g` 51/51、`acceptance-p2h` 66/66、`acceptance-p2i` 50/50、`acceptance-p3a` 64/64、`acceptance-p3b` 64/64、`acceptance-p3c` 102/102、`acceptance-p3d` 78/78、`acceptance-p3e` 71/71、`acceptance-p3f` 46/46、`acceptance-p3g` 71/71、`acceptance-p3h` 48/48、`acceptance-p3i` 64/64、`acceptance-p3j` 56/56、`acceptance-p3k` 59/59、`acceptance-p3l` 48/48、`acceptance-p3m` 25/25、`acceptance-game-visual` 191/191、`acceptance-screencast` 58/58、`acceptance-calibration` 49/49、`acceptance-probe-series` 47/47、`acceptance-security` 132/132 用例（784 断言）、`acceptance-video-evidence` 55/55、`acceptance-replay-evidence` 16/16。
+- 补跑：首段在 p2d 中断后续跑时漏掉的 `acceptance-p2e` 127/127 单独补跑通过。
+- 合计：33 个断言套件 **2402/2402**，安全专项 **132/132 用例（784 断言）**，0 失败。两段日志分别在 `.tmp/full-acceptance.log` 与 `.tmp/full-acceptance-rest.log`。
+- 环境说明：本轮 p2d 首跑 102/140，原因是本机 Playwright ffmpeg 缓存（`ms-playwright/ffmpeg-1013`）被清理；用 `node node_modules/playwright/cli.js install ffmpeg` 恢复依赖后 p2d 140/140、p2i 50/50，未改产品代码。该依赖不是仓库产物，换机或清理缓存后需重新安装。
