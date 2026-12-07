@@ -994,6 +994,7 @@ async function runScene(
         cols: config.temporal.timeline.blockCols,
         rows: config.temporal.timeline.blockRows,
       },
+      region: config.temporal.timeline.region,
       anomalies,
       suppressed,
       ...(suppressed > 0
@@ -1016,6 +1017,7 @@ async function runScene(
       schema_version: 'eyeguard.timeline/1',
       scene: scene.name,
       blocks: visualTimeline.blocks,
+      region: visualTimeline.region ?? null,
       coverage: visualTimeline.coverage ?? null,
       suppression: visualTimeline.suppression ?? null,
       thresholds: {

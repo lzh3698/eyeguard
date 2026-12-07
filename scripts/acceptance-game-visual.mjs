@@ -966,6 +966,130 @@ async function scenarioSubBlock() {
   JSON.stringify({ sub_block: artifact.thresholds?.sub_block, sub_block_min_amplitude: artifact.thresholds?.sub_block_min_amplitude }));
 }
 
+function roiConfigYaml(project) {
+  return `project: ${project}
+type: game3d
+base_url: http://127.0.0.1:${sitePort}
+start_command: node ../../examples/game-visual-site/server.mjs
+ready_wait_ms: 20000
+browser: msedge
+headless: true
+viewport:
+  width: 1280
+  height: 720
+baseline:
+  dir: .eyeguard/baselines
+  require_approval: false
+  drift_alert_runs: 3
+diff:
+  pixel_threshold: 0.001
+  pixelmatch_threshold: 0.1
+  ignore_regions: []
+capture:
+  console_errors: true
+  network_failures: true
+  ignore_network_patterns: []
+  full_page: false
+  stabilize: true
+  timeout_ms: 30000
+temporal:
+  timeline:
+    mode: raf
+    fps: 60
+    duration_ms: 2000
+    block_cols: 10
+    block_rows: 6
+    selector: canvas
+    # 只采样画布下半部分（y≥0.3）。注入的 8Hz 闪烁只改天花板（顶部 90px，约 y<0.225），
+    # 因此该 ROI 必须零告警；同时产物 region 必须如实记录，避免「配置了但没生效」静默。
+    region: { x: 0, y: 0.3, w: 1, h: 0.7 }
+    channels: luma
+    flicker_min_hz: 3
+    flicker_max_hz: 50
+    flicker_min_amplitude: 4
+    flicker_min_cycles: 2
+    jitter_std: 4
+engine:
+  kind: custom
+  probe_timeout_ms: 2000
+game:
+  dimension: 3d
+  probe_checks: []
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+vision:
+  enabled: false
+  providers: []
+critic:
+  enabled: false
+scenes:
+  - name: roi-flicker-outside
+    actions:
+      - goto: /?bug=flicker
+      - wait_ms: 500
+      - timeline: { duration_ms: 2000 }
+      - screenshot: final
+    checks:
+      - type: deterministic
+        expr: "document.title.includes('视觉')"
+        description: "视觉演示页已渲染"
+      - type: deterministic
+        text: "无控制台 error"
+  - name: roi-normal
+    actions:
+      - goto: /
+      - wait_ms: 500
+      - timeline: { duration_ms: 2000 }
+      - screenshot: final
+    checks:
+      - type: deterministic
+        expr: "document.title.includes('视觉')"
+        description: "视觉演示页已渲染"
+      - type: deterministic
+        text: "无控制台 error"
+`;
+}
+
+async function scenarioRoi() {
+  const run = await runProject(
+    'game-visual-roi',
+    'acceptance-game-visual-roi',
+    roiConfigYaml('acceptance-game-visual-roi'),
+  );
+  if (!run) return;
+  const { result, runDir, proc } = run;
+
+  record('ROI 运行通过', proc.status === 0, `实际 ${proc.status}；${tail(proc.stderr, 200)}`);
+  record('ROI 总结论通过', result.verdict === 'pass', String(result.verdict));
+  record('ROI 场景数 2', (result.scenes ?? []).length === 2, String((result.scenes ?? []).length));
+
+  for (const name of ['roi-flicker-outside', 'roi-normal']) {
+    const scene = sceneByName(result, name);
+    const timeline = scene?.visualTimeline;
+    record(`${name} 通过零误报`, scene?.verdict === 'pass'
+      && (timeline?.anomalies ?? []).length === 0,
+    `verdict=${scene?.verdict} anomalies=${JSON.stringify((timeline?.anomalies ?? []).map((item) => item.kind))}`);
+    record(`${name} ROI 已生效并可见`, timeline?.status === 'checked'
+      && timeline?.region?.x === 0 && timeline?.region?.y === 0.3
+      && timeline?.region?.w === 1 && timeline?.region?.h === 0.7,
+    JSON.stringify(timeline?.region ?? null));
+    record(`${name} 块网格与 ROI 独立`, timeline?.blocks?.cols === 10 && timeline?.blocks?.rows === 6,
+      JSON.stringify(timeline?.blocks ?? null));
+  }
+
+  const flicker = sceneByName(result, 'roi-flicker-outside');
+  const artifact = JSON.parse(
+    await readFile(path.join(runDir, flicker?.visualTimeline?.artifact ?? 'missing'), 'utf8'),
+  );
+  record('ROI 产物记录区域', artifact.region?.x === 0 && artifact.region?.y === 0.3
+    && artifact.region?.w === 1 && artifact.region?.h === 0.7,
+  JSON.stringify(artifact.region ?? null));
+  record('ROI 排除顶部后无闪烁', (artifact.runs ?? []).every((item) => (item.anomalies ?? []).length === 0),
+    JSON.stringify((artifact.runs ?? []).map((item) => (item.anomalies ?? []).length)));
+}
+
 function scriptedConfigYaml(project) {
   return `project: ${project}
 type: game3d
@@ -1457,6 +1581,7 @@ async function main() {
   await scenarioReplayRun();
   await scenarioMotionFilter();
   await scenarioSubBlock();
+  await scenarioRoi();
   await scenarioScriptedRun();
   await scenarioConfigErrors();
   await scenarioReplayConfigErrors();

@@ -464,6 +464,7 @@ export interface TimelineResult {
   frames: number;
   durationMs: number;
   blocks: { cols: number; rows: number };
+  region?: { x: number; y: number; w: number; h: number };
   anomalies: TemporalAnomaly[];
   suppressed?: number;
   suppression?: TimelineSuppressionSummary;

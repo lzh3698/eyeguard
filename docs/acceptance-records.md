@@ -1174,3 +1174,23 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 改动文件：`.github/workflows/security.yml`、`scripts/acceptance-runner.mjs`（新增）、`package.json`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
 
 边界：分片是「按套件列表串行」而不是按测试用例动态调度；PR 受影响映射是基于路径的保守规则，漏配时回退核心冒烟而不是全量，跨模块回归仍由 master/夜间全量兜底。重试只针对已知环境抖动套件，仍可能让真实间歇性缺陷在第二次侥幸通过；首次失败注解与日志保留供复核，门禁口径不放宽。
+
+## OPT-L4-1 视觉采样到人眼极限（2026-12-07）
+
+问题：高频锚点、亚块与视频拼图已分别落地，但 ROI（`temporal.timeline.region`）只有配置拒绝用例，没有正向端到端断言，也没有把实际生效区域写进结果/产物；读者无法确认「配置了 region 到底有没有生效」。同时需要明确 ROI 与全片模型复核的能力边界。
+
+实现（`src/types.ts`、`src/run.ts`、`scripts/acceptance-game-visual.mjs`）：
+
+- `TimelineResult` 增加可选 `region`，`timeline.json` 增加顶层 `region`，与 `blocks` 并列。采样仍由 `temporal.timeline.region` 控制：源画布按原生像素裁剪后送入块网格。
+- `acceptance-game-visual` 新增独立 ROI 运行：`region {x:0,y:0.3,w:1,h:0.7}`（排除顶部 90px 的 8Hz 天花板闪烁），两个场景（`?bug=flicker` 与正常页）都必须 `pass`、零时序异常；同时断言 `visualTimeline.region`、`timeline.json.region` 与配置一致，块网格仍为 10×6。默认全区运行仍保留 8Hz/12Hz 命中，形成「全区检出 + ROI 排除」对照。
+- 视频多帧复核沿用现有接触表：异常时刻最多 6 格拼图作为视觉模型的第 2 张图；`acceptance-video-evidence` 已断言「视觉收到 2 张图」「提示词含拼图帧号映射」。本轮不新增整段视频逐帧模型推理。
+
+验收（2026-12-07，本机最终构建）：
+
+- `acceptance-game-visual` **212/212**（较上轮 201 增加 11 项：ROI 运行退出码/结论/场景数、两个场景的零误报/区域可见/块网格、产物 region 与 runs 无异常）。
+- 默认全区：8Hz 命中 5 块、12Hz step 240fps 命中 5 块且 `coverage.complete=true`；ROI 下半区：两个场景零异常、`region` 在结果与产物中一致。
+- `tsc -p tsconfig.json` 通过（仅新增可选字段与产物字段，未改判定口径）。
+
+改动文件：`src/types.ts`、`src/run.ts`、`scripts/acceptance-game-visual.mjs`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
+
+边界：ROI 裁剪后仍缩放到 10×6 块网格，是原生像素裁剪 + 浏览器缩放采样，不是逐像素面积平均；小 ROI 可提高有效分辨率，但不承诺捕获小于块中心间距的缺陷。视频复核是异常时刻接触表，不是全片逐帧模型推理；显示器/PWM/GPU 层与任意低帧率通道仍不在包络内。
