@@ -85,10 +85,10 @@ export async function recordTriage(
 
   if (unitLevel) {
     if (!unit) throw new Error('单元级处置必须提供单元名（场景名 / 联合:<名称> / 探索）。');
-    const ref = reviewUnitRefs(result.scenes, result.joint?.scenarios, result.explore)
+    const ref = reviewUnitRefs(result.scenes, result.joint?.scenarios, result.explore, result.spec)
       .find((item) => item.name === unit);
     if (!ref) {
-      throw new Error(`单元「${unit}」不在本次运行的复核单元中（可用：${reviewUnitRefs(result.scenes, result.joint?.scenarios, result.explore).map((item) => item.name).join(' / ') || '无'}）。`);
+      throw new Error(`单元「${unit}」不在本次运行的复核单元中（可用：${reviewUnitRefs(result.scenes, result.joint?.scenarios, result.explore, result.spec).map((item) => item.name).join(' / ') || '无'}）。`);
     }
     if (ref.verdict !== 'needs_review') {
       throw new Error(`单元「${unit}」的结论是 ${ref.verdict}，只有需复核（needs_review）单元可录入处置结论。`);

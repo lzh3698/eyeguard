@@ -275,6 +275,19 @@ function summarizeRun(result: RunResult, runDir: string): Record<string, unknown
           artifact: path.join(runDir, 'consensus.json'),
         }
       : null,
+    spec: result.spec
+      ? {
+          status: result.spec.status,
+          rules_hash: result.spec.rulesHash ?? null,
+          approved_hash: result.spec.approvedHash ?? null,
+          changed_sections: result.spec.changedSections,
+          approved_by: result.spec.approvedBy ?? null,
+          approved_at: result.spec.approvedAt ?? null,
+          expires_at: result.spec.expiresAt ?? null,
+          reason: result.spec.reason ?? null,
+          artifact: path.join(runDir, 'spec.json'),
+        }
+      : null,
     joint: result.joint
       ? {
           scenarios: result.joint.scenarios.length,

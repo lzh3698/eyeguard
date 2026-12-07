@@ -625,6 +625,29 @@ function renderProbesAndTraversals(scene: SceneResult): string {
   return parts.length > 0 ? parts.join('') : '<p class="muted">本场景没有探针或游历数据。</p>';
 }
 
+function renderSpec(result: RunResult): string {
+  const spec = result.spec;
+  if (!spec || !spec.enabled) return '';
+  const chip = spec.status === 'approved' ? 'ok' : 'warn';
+  const changed = spec.changedSections.length > 0
+    ? `<p>变更 section：${spec.changedSections.map((name) => `<code>${escapeHtml(name)}</code>`).join('、')}</p>`
+    : '';
+  return `<section class="scene">
+    <div class="scene-head"><div><h2>验证规格审批</h2><p>规则变更才需要重新审批；运行期只比对规则哈希，不重新执行历史证据。</p></div><span class="chip ${chip}">${escapeHtml(spec.status)}</span></div>
+    <div class="facts">
+      <div><span class="label">规则哈希</span><span class="mono">${escapeHtml(spec.rulesHash ?? '-')}</span></div>
+      <div><span class="label">已批准哈希</span><span class="mono">${escapeHtml(spec.approvedHash ?? '-')}</span></div>
+      <div><span class="label">审批</span><span>${escapeHtml(spec.approvedBy ?? '-')} · ${escapeHtml(spec.approvedAt ?? '-')}</span></div>
+      <div><span class="label">过期</span><span>${escapeHtml(spec.expiresAt ?? '未设置')}</span></div>
+    </div>
+    ${changed}
+    ${spec.reason ? `<p class="muted">原因：${escapeHtml(spec.reason)}</p>` : ''}
+    <p class="muted">边界：${escapeHtml(spec.boundary)}</p>
+    <p class="muted">审批命令：<code>eyeguard spec-approve &lt;project&gt; --config &lt;配置&gt; --by &lt;审批人&gt;</code></p>
+    <p class="muted">产物：<a href="${escapeHtml(result.artifacts.specJson ?? 'spec.json')}">spec.json</a></p>
+  </section>`;
+}
+
 function renderConsensus(result: RunResult): string {
   const consensus = result.consensus;
   if (!consensus || !consensus.enabled) return '';
@@ -1797,6 +1820,7 @@ footer p{margin:6px 0}
   <section class="stats">${statCards}</section>
   ${renderSecurity(result)}
   ${renderConsensus(result)}
+  ${renderSpec(result)}
   ${renderGates(result)}
   ${reasons}
   ${renderReview(result)}

@@ -86,6 +86,11 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
       `共识：${result.consensus.groups.length} 组 · 通过 ${result.consensus.passed} / 失败 ${result.consensus.failed} / 冲突 ${result.consensus.conflicts} / 证据不完整 ${result.consensus.incomplete} · 门禁 ${result.consensus.verdictImpact}`,
     );
   }
+  if (result.spec) {
+    lines.push(
+      `验证规格：${result.spec.status}${result.spec.changedSections.length > 0 ? ` · 变更 ${result.spec.changedSections.join('、')}` : ''}`,
+    );
+  }
   if (result.summary.perfLoads > 0) {
     const p95 = result.summary.perfP95Ms === undefined ? '-' : `${result.summary.perfP95Ms}ms`;
     const baselineNotes: string[] = [];

@@ -54,6 +54,7 @@ import type {
   SecuritySandboxConfig,
   SecurityScannerId,
   SecuritySeverity,
+  SpecConfig,
   StrategyMigrationConfig,
   TemplateConfig,
   TemporalConfig,
@@ -2317,8 +2318,7 @@ function emptyJoint(): JointConfig {
   return { enabled: false, scenarios: [] };
 }
 
-function parseConsensus(value: unknown, sceneNames: Set<string>, jointRequested: boolean): ConsensusConfig {
-  const obj = value === undefined || value === null ? {} : asObject(value, 'consensus');
+function parseConsensus(value: unknown, sceneNames: Set<string>, jointRequested: boolean): ConsensusConfig {  const obj = value === undefined || value === null ? {} : asObject(value, 'consensus');
   let onConflict: ConsensusConfig['onConflict'] = 'needs_review';
   if (obj.on_conflict !== undefined) {
     const raw = asString(obj.on_conflict, 'consensus.on_conflict');
@@ -2385,6 +2385,17 @@ function parseConsensus(value: unknown, sceneNames: Set<string>, jointRequested:
     return { id, ...(description ? { description } : {}), detectors };
   });
   return { enabled: true, onConflict, groups };
+}
+
+function parseSpec(value: unknown): SpecConfig {
+  const obj = value === undefined || value === null ? {} : asObject(value, 'spec');
+  const enabled = obj.enabled === undefined ? false : asBool(obj.enabled, 'spec.enabled');
+  const dir = optionalString(obj.dir, 'spec.dir') ?? '.eyeguard/specs';
+  const keyEnv = optionalString(obj.key_env, 'spec.key_env') ?? 'EYEGUARD_SPEC_KEY';
+  if (path.isAbsolute(dir)) {
+    throw new ConfigError('spec.dir 必须是相对配置目录的路径');
+  }
+  return { enabled, dir, keyEnv };
 }
 
 function parseJointExtracts(
@@ -2594,6 +2605,7 @@ function buildJointChannelConfig(
     causal: parseCausal(undefined),
     joint: emptyJoint(),
     consensus: { enabled: false, onConflict: 'needs_review', groups: [] },
+    spec: { enabled: false, dir: '.eyeguard/specs', keyEnv: 'EYEGUARD_SPEC_KEY' },
     scenes,
     configPath: base.configPath,
     configDir: base.configDir,
@@ -2926,6 +2938,7 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
   const vision = parseVision(raw.vision);
   const critic = parseCritic(raw.critic, vision.providers);
   const consensus = parseConsensus(raw.consensus, names, jointRequested);
+  const spec = parseSpec(raw.spec);
   const jointScenes = jointRequested && isObject(raw.joint) && Array.isArray(raw.joint.scenarios)
     ? raw.joint.scenarios
     : [];
@@ -2968,6 +2981,7 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
     causal,
     joint: emptyJoint(),
     consensus,
+    spec,
     scenes,
     configPath,
     configDir,
@@ -3215,6 +3229,11 @@ consensus:
   #         critic: true      # 该场景的界面评审结论
   #       - security: semantics.eval   # 安全发现的 ruleId 或 fingerprint（运行级）
   # 语义：全部检测器通过才算通过；任一失败即失败；缺证据/未知不通过，绝不多数表决放行
+
+spec:
+  enabled: false              # L3-3 验证规则一次性审批；默认关闭，不改变既有判定
+  dir: .eyeguard/specs        # 相对配置目录；存放审批快照、审批日志与本地签名密钥
+  key_env: EYEGUARD_SPEC_KEY  # 环境变量名；未设置（或少于 32 字节）时自动生成本地密钥文件
 
 explorer:
   enabled: false              # 开启后可以不写 scenes，直接用 eyeguard explore

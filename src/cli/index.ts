@@ -7,6 +7,7 @@ import { runProject } from '../run.js';
 import { runSecurityReview } from '../security/runner.js';
 import { approveSceneBaseline } from '../baseline/approve.js';
 import { approvePerfBaseline } from '../baseline/perf.js';
+import { approveSpec, specStatus } from '../spec/engine.js';
 import {
   analyzeBaselineImpact,
   auditBaselines,
@@ -463,6 +464,89 @@ async function main(): Promise<void> {
         console.log(`批准时间：${approved.meta.approvedAt}`);
         console.log(`基线文件：${baselineImagePath(config, sceneName)}`);
         console.log(`最新影响：${approved.latestImpactArtifact}`);
+      });
+    });
+
+  program
+    .command('spec-approve')
+    .description('一次性批准当前验证规则规格（场景/阈值/门禁/安全策略等），规则变更后需重新审批（L3-3）')
+    .requiredOption('--by <name>', '审批人')
+    .option('-c, --config <path>', '配置文件路径', 'eyeguard.yaml')
+    .option('--expires <time>', '审批过期时间（如 2027-01-31 或 ISO 时间）')
+    .option('-n, --note <text>', '审批备注')
+    .option('--reference <text>', '审批依据/工单引用')
+    .option('-f, --force', '规则未变化时也重新签名')
+    .option('--dry-run', '只显示当前状态与规则哈希，不写入审批')
+    .action(async (options: {
+      by: string;
+      config: string;
+      expires?: string;
+      note?: string;
+      reference?: string;
+      force?: boolean;
+      dryRun?: boolean;
+    }) => {
+      await guard(async () => {
+        const config = await loadConfig(options.config);
+        if (options.dryRun) {
+          const status = await specStatus(config);
+          console.log(`项目：${config.project}`);
+          console.log(`规则哈希：${status.snapshot.rulesHash}`);
+          console.log(`审批状态：${status.comparison.status}${status.comparison.reason ? `（${status.comparison.reason}）` : ''}`);
+          if (status.comparison.changedSections.length > 0) {
+            console.log(`变更 section：${status.comparison.changedSections.join('、')}`);
+          }
+          console.log(`审批文件：${status.approvalPath}`);
+          console.log('未写入：dry-run 只显示状态。');
+          return;
+        }
+        const approved = await approveSpec(config, {
+          approvedBy: options.by,
+          ...(options.expires ? { expiresAt: options.expires } : {}),
+          ...(options.note ? { note: options.note } : {}),
+          ...(options.reference ? { approvalReference: options.reference } : {}),
+          ...(options.force ? { force: true } : {}),
+        });
+        if (approved.unchanged) {
+          console.log(`规格未变化，沿用现有审批：${approved.path}`);
+          console.log(`审批人：${approved.approval.approvedBy} · ${approved.approval.approvedAt}`);
+          return;
+        }
+        console.log(`已批准验证规格：${config.project}`);
+        console.log(`规则哈希：${approved.approval.rulesHash}`);
+        console.log(`覆盖 section：${approved.approval.sections.map((section) => section.name).join('、')}`);
+        console.log(`审批人：${approved.approval.approvedBy}`);
+        console.log(`审批时间：${approved.approval.approvedAt}`);
+        if (approved.approval.expiresAt) console.log(`过期时间：${approved.approval.expiresAt}`);
+        console.log(`密钥来源：${approved.approval.keySource}${approved.approval.keySource === 'local' ? '（请勿把本地密钥文件提交到仓库）' : ''}`);
+        console.log(`审批文件：${approved.path}`);
+        console.log(`审批日志：${approved.log}`);
+      });
+    });
+
+  program
+    .command('spec-status')
+    .description('查看验证规则规格的审批状态与变更 section（L3-3）')
+    .option('-c, --config <path>', '配置文件路径', 'eyeguard.yaml')
+    .action(async (options: { config: string }) => {
+      await guard(async () => {
+        const config = await loadConfig(options.config);
+        const status = await specStatus(config);
+        console.log(`项目：${config.project}（${config.type}/${config.profile}）`);
+        console.log(`规则哈希：${status.snapshot.rulesHash}`);
+        console.log(`审批状态：${status.comparison.status}`);
+        if (status.comparison.reason) console.log(`原因：${status.comparison.reason}`);
+        if (status.comparison.changedSections.length > 0) {
+          console.log(`变更 section：${status.comparison.changedSections.join('、')}`);
+        }
+        const approval = status.comparison.approval;
+        if (approval) {
+          console.log(`审批人：${approval.approvedBy} · ${approval.approvedAt}${approval.expiresAt ? ` · 过期 ${approval.expiresAt}` : ''}`);
+        }
+        console.log(`审批文件：${status.approvalPath}`);
+        console.log(`密钥文件：${status.keyPath}${status.hasKey ? '' : '（不存在）'}`);
+        console.log(`审批日志：${status.logPath}`);
+        console.log(`启用运行期检查：${config.spec.enabled ? '是' : '否（spec.enabled=false）'}`);
       });
     });
 

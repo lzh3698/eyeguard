@@ -1864,6 +1864,53 @@ export interface ConsensusReport {
   boundary: string;
 }
 
+export interface SpecConfig {
+  enabled: boolean;
+  dir: string;
+  keyEnv: string;
+}
+
+export interface SpecSection {
+  name: string;
+  hash: string;
+}
+
+export interface SpecSnapshot {
+  schema: 'eyeguard.spec/1';
+  project: string;
+  type: ProjectType;
+  rulesHash: string;
+  sections: SpecSection[];
+}
+
+export interface SpecApproval {
+  schema: 'eyeguard.spec-approval/1';
+  project: string;
+  rulesHash: string;
+  sections: SpecSection[];
+  approvedBy: string;
+  approvedAt: string;
+  expiresAt?: string;
+  note?: string;
+  approvalReference?: string;
+  keySource: 'env' | 'local';
+  signature: string;
+}
+
+export interface SpecRunResult {
+  enabled: boolean;
+  status: 'disabled' | 'approved' | 'missing' | 'changed' | 'expired' | 'invalid';
+  reason?: string;
+  rulesHash?: string;
+  approvedHash?: string;
+  changedSections: string[];
+  approvedBy?: string;
+  approvedAt?: string;
+  expiresAt?: string;
+  artifact?: string;
+  boundary: string;
+}
+
 export interface Config {
   project: string;
   profile: GateProfile;
@@ -1895,6 +1942,7 @@ export interface Config {
   causal: CausalConfig;
   joint: JointConfig;
   consensus: ConsensusConfig;
+  spec: SpecConfig;
   scenes: SceneConfig[];
   configPath: string;
   configDir: string;
@@ -2532,6 +2580,7 @@ export interface RunSummary {
   consensusGroups?: number;
   consensusConflicts?: number;
   consensusIncomplete?: number;
+  specStatus?: string;
 }
 
 export interface RunEnvironment {
@@ -2562,6 +2611,7 @@ export interface RunArtifacts {
   chaosTracesJson?: string;
   criticJson?: string;
   consensusJson?: string;
+  specJson?: string;
   securityJson?: string;
   securitySarif?: string;
   sbomJson?: string;
@@ -2593,6 +2643,7 @@ export type ReviewCategory =
   | 'baseline'
   | 'diff'
   | 'consensus'
+  | 'spec'
   | 'explore';
 
 export interface ReviewCluster {
@@ -2649,6 +2700,7 @@ export interface RunResult {
   joint?: JointRunResult;
   security?: SecurityRunResult;
   consensus?: ConsensusReport;
+  spec?: SpecRunResult;
   environment: RunEnvironment;
   artifacts: RunArtifacts;
 }

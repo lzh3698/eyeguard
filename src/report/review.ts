@@ -6,6 +6,7 @@ import type {
   ReviewCluster,
   ReviewReport,
   SceneResult,
+  SpecRunResult,
   Verdict,
 } from '../types.js';
 import { truncate } from '../util.js';
@@ -335,6 +336,41 @@ const RULES: ReviewRule[] = [
     test: (reason) => reason.includes('多检测器共识失败'),
   },
   {
+    code: 'spec-missing',
+    label: '验证规格未审批',
+    category: 'spec',
+    deterministicizable: true,
+    suggestion: '执行 eyeguard spec-approve <project> --config <配置> --by <审批人>（OPT-L3-3）',
+    test: (reason) => reason.includes('未找到规格审批'),
+  },
+  {
+    code: 'spec-changed',
+    label: '验证规格已变更',
+    category: 'spec',
+    deterministicizable: true,
+    suggestion: '核对外置规则变更后重新审批；变更 section 已列出',
+    test: (reason) => reason.includes('验证规格已变更'),
+  },
+  {
+    code: 'spec-expired',
+    label: '验证规格审批过期',
+    category: 'spec',
+    deterministicizable: true,
+    suggestion: '重新审批并设置新的过期时间',
+    test: (reason) => reason.includes('规格审批已过期'),
+  },
+  {
+    code: 'spec-invalid',
+    label: '验证规格审批无效',
+    category: 'spec',
+    deterministicizable: false,
+    suggestion: '检查审批文件完整性与签名密钥后重新审批',
+    test: (reason) => (reason.includes('规格审批') || reason.includes('规格签名密钥')) && (
+      reason.includes('签名') || reason.includes('不是合法 JSON') || reason.includes('schema')
+      || reason.includes('密钥') || reason.includes('检查失败')
+    ),
+  },
+  {
     code: 'explore-chaos-budget',
     label: '混沌探索预算耗尽',
     category: 'explore',
@@ -398,17 +434,19 @@ export interface ReviewUnitRef {
   verdict: Verdict;
 }
 
-// 与 buildReviewReport 的单元命名保持一致：场景名 / 联合:<名称> / 探索
+// 与 buildReviewReport 的单元命名保持一致：场景名 / 联合:<名称> / 探索 / 规格审批
 export function reviewUnitRefs(
   scenes: SceneResult[],
   jointScenarios?: JointScenarioResult[],
   explore?: ExploreResult,
+  spec?: SpecRunResult,
 ): ReviewUnitRef[] {
   const refs: ReviewUnitRef[] = scenes.map((scene) => ({ name: scene.name, verdict: scene.verdict }));
   for (const scenario of jointScenarios ?? []) {
     refs.push({ name: `联合:${scenario.name}`, verdict: scenario.verdict });
   }
   if (explore) refs.push({ name: '探索', verdict: explore.verdict });
+  if (spec?.enabled && spec.status !== 'approved') refs.push({ name: '规格审批', verdict: 'needs_review' });
   return refs;
 }
 
@@ -465,6 +503,7 @@ export interface ReviewAttributionInput {
   scenes: SceneResult[];
   jointScenarios?: JointScenarioResult[];
   explore?: ExploreResult;
+  spec?: SpecRunResult;
 }
 
 export function buildReviewReport(input: ReviewAttributionInput): ReviewReport {
@@ -492,6 +531,18 @@ export function buildReviewReport(input: ReviewAttributionInput): ReviewReport {
       verdict: input.explore.verdict,
       reasons: input.explore.reasons,
       evidence: exploreEvidence(input.explore),
+    });
+  }
+  if (input.spec?.enabled && input.spec.status !== 'approved') {
+    units.push({
+      name: '规格审批',
+      verdict: 'needs_review',
+      reasons: [input.spec.reason ?? `验证规格审批状态：${input.spec.status}`],
+      evidence: [
+        `规格审批状态：${input.spec.status}`,
+        ...(input.spec.changedSections.length > 0 ? [`变更 section：${input.spec.changedSections.join('、')}`] : []),
+        ...(input.spec.artifact ? [`审批文件：${input.spec.artifact}`] : []),
+      ],
     });
   }
 

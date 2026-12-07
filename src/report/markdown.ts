@@ -530,6 +530,24 @@ function renderConsensus(result: RunResult): string {
   return lines.join('\n');
 }
 
+function renderSpec(result: RunResult): string {
+  const spec = result.spec;
+  if (!spec || !spec.enabled) return '';
+  const lines: string[] = [];
+  lines.push('## 验证规格审批（L3-3）');
+  lines.push('');
+  lines.push(`- 状态：${spec.status}${spec.status === 'approved' ? '（规则与已批准规格一致）' : '（未通过，需复核）'}`);
+  lines.push(`- 规则哈希：${spec.rulesHash ? `\`${spec.rulesHash}\`` : '-'}${spec.approvedHash ? ` · 已批准 \`${spec.approvedHash}\`` : ''}`);
+  if (spec.approvedBy) lines.push(`- 审批：${markdownCell(spec.approvedBy)} · ${spec.approvedAt ?? '-'}${spec.expiresAt ? ` · 过期 ${spec.expiresAt}` : ''}`);
+  if (spec.changedSections.length > 0) lines.push(`- 变更 section：${spec.changedSections.join('、')}`);
+  if (spec.reason) lines.push(`- 原因：${markdownCell(spec.reason)}`);
+  lines.push(`- 边界：${markdownCell(spec.boundary)}`);
+  lines.push(`- 审批命令：\`eyeguard spec-approve <project> --config <配置> --by <审批人>\``);
+  lines.push(`- JSON：\`${result.artifacts.specJson ?? 'spec.json'}\``);
+  lines.push('');
+  return lines.join('\n');
+}
+
 function renderGates(result: RunResult): string {  const lines: string[] = [];
   lines.push('## 覆盖率与风险预算');
   lines.push('');
@@ -1226,6 +1244,9 @@ export function renderMarkdown(result: RunResult): string {
   if (result.consensus) {
     lines.push(`- 多检测器共识：${result.consensus.groups.length} 组（通过 ${result.consensus.passed} / 失败 ${result.consensus.failed} / 冲突 ${result.consensus.conflicts} / 证据不完整 ${result.consensus.incomplete}）· 门禁 ${result.consensus.verdictImpact}`);
   }
+  if (result.spec) {
+    lines.push(`- 验证规格：${result.spec.status}${result.spec.changedSections.length > 0 ? `（变更 ${result.spec.changedSections.join('、')}）` : ''}`);
+  }
   if (result.summary.perfLoads > 0) {
     const baselineNotes: string[] = [];
     if (result.summary.perfBaselineMissing > 0) {
@@ -1396,6 +1417,8 @@ export function renderMarkdown(result: RunResult): string {
   if (securitySection) lines.push(securitySection);
   const consensusSection = renderConsensus(result);
   if (consensusSection) lines.push(consensusSection);
+  const specSection = renderSpec(result);
+  if (specSection) lines.push(specSection);
   lines.push(renderGates(result));
   const exploreSection = renderExplore(result);
   if (exploreSection) lines.push(exploreSection);

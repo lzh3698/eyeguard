@@ -11,8 +11,7 @@ import type {
   CompiledCheck,
   Config,
   ConsensusReport,
-  CriticIssue,
-  CriticResult,
+  CriticIssue,  CriticResult,
   DesktopAttemptInfo,
   DesktopLogInfo,
   DiffResult,
@@ -33,6 +32,7 @@ import type {
   ScriptedCheckResult,
   ScriptedExpectationResult,
   SecurityRunResult,
+  SpecRunResult,
   TemporalAnomaly,
   TemporalResult,
   TemporalSample,
@@ -63,6 +63,7 @@ import { startProjectServer, type ServerHandle } from './runner/start-command.js
 import { executeAction, describeAction } from './runner/actions.js';
 import { combineVerdicts, evaluateSceneVerdict } from './verdict/engine.js';
 import { evaluateConsensus } from './consensus/engine.js';
+import { evaluateSpec, SPEC_BOUNDARY } from './spec/engine.js';
 import { judgeSceneVision } from './vision/judge.js';
 import { evaluateCoverage } from './coverage/engine.js';
 import { evaluateRiskBudget } from './risk/engine.js';
@@ -2368,6 +2369,24 @@ export async function runProject(
   const coverage = evaluateCoverage(config, sceneResults, explore, jointChecks);
   if (explore) explore.coverage = coverage;
 
+  let spec: SpecRunResult | undefined;
+  if (config.spec.enabled) {
+    try {
+      spec = await evaluateSpec(config);
+    } catch (error) {
+      spec = {
+        enabled: true,
+        status: 'invalid',
+        reason: `规格审批检查失败：${(error as Error).message ?? String(error)}`,
+        changedSections: [],
+        boundary: SPEC_BOUNDARY,
+      };
+    }
+    if (spec) {
+      options.onProgress?.(`验证规格：${spec.status}${spec.changedSections.length > 0 ? `（变更：${spec.changedSections.join('、')}）` : ''}`);
+    }
+  }
+
   const verdictInputs = sceneResults.map((scene) => scene.verdict);
   if (explore) verdictInputs.push(explore.verdict);
   if (joint) verdictInputs.push(...joint.scenarios.map((scenario) => scenario.verdict));
@@ -2380,6 +2399,10 @@ export async function runProject(
   if (consensus && consensus.verdictImpact !== 'none') {
     overallVerdict = mergeSecurityVerdict(overallVerdict, consensus.verdictImpact);
     gateReasons.push(...consensus.reasons.map((reason) => `[共识] ${reason}`));
+  }
+  if (spec && spec.status !== 'approved') {
+    overallVerdict = mergeSecurityVerdict(overallVerdict, 'needs_review');
+    gateReasons.push(`[规格] ${spec.reason ?? `规格审批状态：${spec.status}`}`);
   }
   if (!coverage.passed) {
     const parts: string[] = [];
@@ -2727,6 +2750,7 @@ export async function runProject(
         consensusIncomplete: consensus.incomplete,
       }
       : {}),
+    ...(spec ? { specStatus: spec.status } : {}),
   };
 
   const review = buildReviewReport({
@@ -2735,6 +2759,7 @@ export async function runProject(
     scenes: sceneResults,
     jointScenarios: joint?.scenarios,
     explore,
+    spec,
   });
 
   const reasons: string[] = [...fatalReasons, ...gateReasons];
@@ -2789,6 +2814,7 @@ export async function runProject(
     joint,
     security,
     consensus,
+    spec,
     environment: {
       node: process.version,
       platform: `${process.platform}-${process.arch}`,
@@ -2807,6 +2833,7 @@ export async function runProject(
       riskJson: 'risk.json',
       reviewJson: 'review.json',
       ...(consensus ? { consensusJson: 'consensus.json' } : {}),
+      ...(spec ? { specJson: 'spec.json' } : {}),
       ...(config.critic.enabled ? { criticJson: 'critic.json' } : {}),
       ...(causal ? { causalJson: 'causal.json' } : {}),
       ...(adapterDiff ? { adapterDiffJson: 'adapter-diffs.json' } : {}),
@@ -2912,6 +2939,9 @@ export async function runProject(
   await writeJson(path.join(runDir, 'review.json'), review);
   if (consensus) {
     await writeJson(path.join(runDir, 'consensus.json'), consensus);
+  }
+  if (spec) {
+    await writeJson(path.join(runDir, 'spec.json'), spec);
   }
   if (joint) {
     await writeJson(path.join(runDir, 'joint.json'), {
