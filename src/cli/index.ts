@@ -40,6 +40,8 @@ import {
   soakExitCode,
 } from '../soak/run.js';
 import { renderSoakConsole } from '../soak/report.js';
+import { monitorExitCode, parseMonitorAlertOn, runMonitor } from '../monitor/run.js';
+import { renderMonitorConsole } from '../monitor/report.js';
 import {
   exportStrategyProfile,
   importStrategyProfile,
@@ -425,6 +427,71 @@ async function main(): Promise<void> {
           });
           console.log(renderSoakConsole(report));
           process.exitCode = soakExitCode(report);
+        } finally {
+          process.removeListener('SIGINT', onSignal);
+          process.removeListener('SIGTERM', onSignal);
+        }
+      });
+    });
+
+  program
+    .command('monitor <project>')
+    .description('对已部署环境做运行时合成监控：重复运行、告警与回归种子回灌')
+    .option('-c, --config <path>', '配置文件路径', 'eyeguard.yaml')
+    .option('--target <url>', '覆盖 base_url 的已部署目标（http/https）')
+    .option('--runs <n>', '监控轮数（1～1000）', '1')
+    .option('--interval <duration>', '轮间间隔，如 0、30s、5m（0～24 小时）', '0')
+    .option('--alert-on <list>', '触发告警的结论：needs_review,blocked 或 none', 'needs_review,blocked')
+    .option('--slo-p95 <ms>', '性能 p95 超过该毫秒数时告警')
+    .option('--webhook <url>', '告警 Webhook（POST JSON，http/https）')
+    .option('--no-regression', '不写入项目级回归种子')
+    .option('-s, --scene <name>', '只监控指定场景（联合配置下为联合场景名）')
+    .action(async (project: string, options: {
+      config: string;
+      target?: string;
+      runs?: string;
+      interval?: string;
+      alertOn?: string;
+      sloP95?: string;
+      webhook?: string;
+      regression?: boolean;
+      scene?: string;
+    }) => {
+      await guard(async () => {
+        const config = await loadConfig(options.config);
+        if (project !== config.project) {
+          throw new Error(`配置中的 project 是「${config.project}」，与命令参数「${project}」不一致`);
+        }
+        const runs = Number(options.runs ?? '1');
+        if (!Number.isInteger(runs) || runs < 1 || runs > 1000) {
+          throw new Error('--runs 必须是 1~1000 的整数');
+        }
+        const sloP95Ms = options.sloP95 === undefined ? undefined : Number(options.sloP95);
+        if (sloP95Ms !== undefined && (!Number.isFinite(sloP95Ms) || sloP95Ms <= 0)) {
+          throw new Error('--slo-p95 必须是正数毫秒');
+        }
+        const controller = new AbortController();
+        const onSignal = (): void => {
+          console.log('收到停止信号：完成当前轮后停止，并保留已有监控证据。');
+          controller.abort();
+        };
+        process.once('SIGINT', onSignal);
+        process.once('SIGTERM', onSignal);
+        try {
+          const report = await runMonitor(config, {
+            target: options.target,
+            maxRuns: runs,
+            intervalMs: parseSoakInterval(options.interval ?? '0'),
+            alertOn: parseMonitorAlertOn(options.alertOn ?? 'needs_review,blocked'),
+            sloP95Ms,
+            webhook: options.webhook,
+            scene: options.scene,
+            writeRegressionSeeds: options.regression !== false,
+            signal: controller.signal,
+            onProgress: (message) => console.log(`· ${message}`),
+          });
+          console.log(renderMonitorConsole(report));
+          process.exitCode = monitorExitCode(report);
         } finally {
           process.removeListener('SIGINT', onSignal);
           process.removeListener('SIGTERM', onSignal);

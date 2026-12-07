@@ -495,11 +495,11 @@ P2-G 导航网格游历成功演示（`examples/game3d-site/eyeguard.navmesh.yam
 npm run acceptance
 ```
 
-（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`、`npm run acceptance:p2c`、`npm run acceptance:p2d`、`npm run acceptance:p2e`、`npm run acceptance:adapters`、`npm run acceptance:desktop-game3d`、`npm run acceptance:p2f`、`npm run acceptance:p2g`、`npm run acceptance:p2h`、`npm run acceptance:p2i`、`npm run acceptance:p3a`、`npm run acceptance:p3b`、`npm run acceptance:p3c`、`npm run acceptance:p3d`、`npm run acceptance:p3e`、`npm run acceptance:p3f`、`npm run acceptance:p3g`、`npm run acceptance:p3h`、`npm run acceptance:p3i`、`npm run acceptance:p3j`、`npm run acceptance:p3k`、`npm run acceptance:p3l`、`npm run acceptance:p3m`、`npm run acceptance:security`。
+（`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`、`npm run acceptance:p2c`、`npm run acceptance:p2d`、`npm run acceptance:p2e`、`npm run acceptance:adapters`、`npm run acceptance:desktop-game3d`、`npm run acceptance:p2f`、`npm run acceptance:p2g`、`npm run acceptance:p2h`、`npm run acceptance:p2i`、`npm run acceptance:p3a`、`npm run acceptance:p3b`、`npm run acceptance:p3c`、`npm run acceptance:p3d`、`npm run acceptance:p3e`、`npm run acceptance:p3f`、`npm run acceptance:p3g`、`npm run acceptance:p3h`、`npm run acceptance:p3i`、`npm run acceptance:p3j`、`npm run acceptance:p3k`、`npm run acceptance:p3l`、`npm run acceptance:p3m`、`npm run acceptance:monitor`、`npm run acceptance:security`。
 
-`acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` / `acceptance:p2h` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`；P2-H 端口 5208，并驱动真实 WinForms 桌面窗口），`acceptance:p2e` 使用游戏演示站点与本地 mock 探针服务（`scripts/mock-probe-server.mjs`），`acceptance:adapters` 使用 API 演示服务（端口 5204）与临时 CLI 工作目录，`acceptance:desktop-game3d` 使用 Windows UI Automation 桌面演示、3D/2D 游戏站点（端口 5206 / 5184）与 `.tmp` 临时副本，`acceptance:p2f` 把库 / 性能 / 嵌入式的演示复制到 `.tmp` 后串行运行（性能 5212、嵌入式 5213），`acceptance:p3a` 使用 HIL 夹具与设备模拟器（设备 5311、夹具 5312），`acceptance:p3b` 使用探索演示站点与本地 mock 决策服务（站点 5331、决策 5332）验证跨运行 Bug 历史，`acceptance:p3c` 复用 API/CLI/性能演示与本地 mock 因果服务（主端口 5333，另用 5342/5344/5345/5346 覆盖契约漂移、无失败证据与生成异常）验证跨系统因果假设，`acceptance:p2g` 使用 3D 导航网格演示站点（端口 5206）与 `.tmp` 临时副本，`acceptance:p2i` 使用真实 WinForms 桌面窗口与本地 mock 决策服务（端口 5209）验证桌面场景与探索录屏，`acceptance:p3d` 使用本地静态基线演示站点（端口 5380）在三种页面状态下验证影响分析、漂移、损坏与审计，`acceptance:p3e` 用临时目录中的合成运行记录验证趋势聚合、CLI/MCP 与产物（无端口、无模型调用），`acceptance:p3g` 使用探索演示站点（站点 5188）与本地 mock 决策服务（决策 5221）验证策略档案、跨项目迁移提示、导出/导入清洗与 MCP 只读视图，`acceptance:p3f` 使用 `.tmp` 中的 `late-app.ps1` 与四份临时配置验证桌面窗口晚出现/控件晚加载的重试与诊断，`acceptance:p3h` 使用 `examples/joint-demo` 的本地 API+UI 服务（端口 5219）验证联合场景、模板变量、脱敏、覆盖率与 MCP，`acceptance:p3i` 使用 3D 导航网格站点（端口 5206）与本地 mock VLM（端口 5207）验证目标选择、无效/不连通目标、解析重试、撞墙阻断、成本与 MCP，`acceptance:p3j` 使用性能演示（5214/5215）与本地 mock 视觉服务（5216）验证性能基线生命周期、阻断场景审批、成本预算熔断、未配置单价的诚实标记与缓存条目上限，`acceptance:p3k` 使用本地 mock 引擎服务（5217）验证 7 种引擎桥包、HTTP 端点、Three.js 浏览器页面探针、标记策略与 CLI/MCP，`acceptance:p3l` 使用本地 HTTP 5231 与 TCP 5232 夹具验证 API/CLI/协议帧跨运行差异、脱敏、截断、证据路径与结构、损坏历史、全部移除与门禁隔离，`acceptance:security` 使用临时目录中的 clean/vulnerable 夹具与本地 HTTP 服务验证安全扫描、授权边界、动态正反例、脱敏指纹、失败闭合和门禁，都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
+`acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` / `acceptance:p2h` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`；P2-H 端口 5208，并驱动真实 WinForms 桌面窗口），`acceptance:p2e` 使用游戏演示站点与本地 mock 探针服务（`scripts/mock-probe-server.mjs`），`acceptance:adapters` 使用 API 演示服务（端口 5204）与临时 CLI 工作目录，`acceptance:desktop-game3d` 使用 Windows UI Automation 桌面演示、3D/2D 游戏站点（端口 5206 / 5184）与 `.tmp` 临时副本，`acceptance:p2f` 把库 / 性能 / 嵌入式的演示复制到 `.tmp` 后串行运行（性能 5212、嵌入式 5213），`acceptance:p3a` 使用 HIL 夹具与设备模拟器（设备 5311、夹具 5312），`acceptance:p3b` 使用探索演示站点与本地 mock 决策服务（站点 5331、决策 5332）验证跨运行 Bug 历史，`acceptance:p3c` 复用 API/CLI/性能演示与本地 mock 因果服务（主端口 5333，另用 5342/5344/5345/5346 覆盖契约漂移、无失败证据与生成异常）验证跨系统因果假设，`acceptance:p2g` 使用 3D 导航网格演示站点（端口 5206）与 `.tmp` 临时副本，`acceptance:p2i` 使用真实 WinForms 桌面窗口与本地 mock 决策服务（端口 5209）验证桌面场景与探索录屏，`acceptance:p3d` 使用本地静态基线演示站点（端口 5380）在三种页面状态下验证影响分析、漂移、损坏与审计，`acceptance:p3e` 用临时目录中的合成运行记录验证趋势聚合、CLI/MCP 与产物（无端口、无模型调用），`acceptance:p3g` 使用探索演示站点（站点 5188）与本地 mock 决策服务（决策 5221）验证策略档案、跨项目迁移提示、导出/导入清洗与 MCP 只读视图，`acceptance:p3f` 使用 `.tmp` 中的 `late-app.ps1` 与四份临时配置验证桌面窗口晚出现/控件晚加载的重试与诊断，`acceptance:p3h` 使用 `examples/joint-demo` 的本地 API+UI 服务（端口 5219）验证联合场景、模板变量、脱敏、覆盖率与 MCP，`acceptance:p3i` 使用 3D 导航网格站点（端口 5206）与本地 mock VLM（端口 5207）验证目标选择、无效/不连通目标、解析重试、撞墙阻断、成本与 MCP，`acceptance:p3j` 使用性能演示（5214/5215）与本地 mock 视觉服务（5216）验证性能基线生命周期、阻断场景审批、成本预算熔断、未配置单价的诚实标记与缓存条目上限，`acceptance:p3k` 使用本地 mock 引擎服务（5217）验证 7 种引擎桥包、HTTP 端点、Three.js 浏览器页面探针、标记策略与 CLI/MCP，`acceptance:p3l` 使用本地 HTTP 5231 与 TCP 5232 夹具验证 API/CLI/协议帧跨运行差异、脱敏、截断、证据路径与结构、损坏历史、全部移除与门禁隔离，`acceptance:security` 使用临时目录中的 clean/vulnerable 夹具与本地 HTTP 服务验证安全扫描、授权边界、动态正反例、脱敏指纹、失败闭合和门禁，`acceptance:monitor` 使用本地临时站点（5391/5392）验证目标覆盖、重复运行、Webhook、告警抑制与回归种子，都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
 
-单测快速反馈与上面的验收分开：`npm test` 先把 `src/` 与 `test/` 编译到 `.tmp/test-build`（`tsconfig.test.json`），再跑 `node --test`。当前 6 套、**60 个用例**，覆盖 temporal（FFT / 帧间检测 / 时序闪烁、漂移、色度、子块、噪声自适应、抑制）、security（脱敏、指纹、SARIF、版本比较、CVSS、例外与门禁）、verdict 三态矩阵与检测器包络声明；对 `fft/detector/flicker/common/model/redact/sarif/engine` 设**行覆盖 ≥80%**，当前 **86.65%**。CI 的 `unit` job 独立执行该命令（ubuntu-latest，15 分钟超时），只做纯逻辑回归，不替代全量验收、真实容器/引擎/硬件专项，也不改变三态判定口径。
+单测快速反馈与上面的验收分开：`npm test` 先把 `src/` 与 `test/` 编译到 `.tmp/test-build`（`tsconfig.test.json`），再跑 `node --test`。当前 7 套、**64 个用例**，覆盖 temporal（FFT / 帧间检测 / 时序闪烁、漂移、色度、子块、噪声自适应、抑制）、security（脱敏、指纹、SARIF、版本比较、CVSS、例外与门禁）、verdict 三态矩阵、检测器包络声明与监控告警分级；对 `fft/detector/flicker/common/model/redact/sarif/engine` 设**行覆盖 ≥80%**，当前 **86.65%**。CI 的 `unit` job 独立执行该命令（ubuntu-latest，15 分钟超时），只做纯逻辑回归，不替代全量验收、真实容器/引擎/硬件专项，也不改变三态判定口径。
 
 检测器包络的机器可读清单在 `docs/detector-envelopes.json`（schema `eyeguard.claims/1`），用 `npm run claims:check` 校验：已交付检测器不得缺包络、不覆盖清单不得为空、验收套件必须真实存在、README 必须能查到每个检测器，并拒绝「万无一失」「零缺陷」等绝对声明（否定上下文不算）。采样/平台条件不足时结论必须是 `unknown`；信号幅度/频率/噪声超出校准带时统一标为 `no_claim`（不作检出承诺），清单不会把未覆盖伪装成已覆盖。
 
@@ -743,6 +743,32 @@ rem 终态不可读：state 端点 404 → unknown，allow_unknown=false 下阻�
 
 边界：`contract` 支持 OpenAPI 3.x 与 Swagger 2.0（JSON/YAML，本地 `$ref`）；Swagger 2.0 会在加载时按内置规则转换为 OpenAPI 3.x 结构（`definitions`→`components.schemas`、根 `parameters`/`responses`→`components`、响应 `schema`→`content.<media>.schema`、`type:file`/`x-nullable` 等关键字），并在每条检查 detail 末尾标注「Swagger 2.0 已按内置规则转换为 OpenAPI 3.x」；转换只做结构映射，不改变阈值或判定口径。`oneOf/anyOf/allOf/not/additionalProperties` 等未实现关键字一律 `unknown` 并写明坐标；仅声明非 JSON 媒体时同样 `unknown`（不假装通过）；请求的操作未在契约中声明同样 `unknown`；`format` 只标注不强制（detail 中披露）。CLI 仅支持 `state_machine`（`source: stdout`，stdout 需为 JSON）。`sum_conservation` 与 `idempotent` 只做结构守恒/一致性，不推断业务正确性。`metamorphic`（L2-2）只在 api 适配器可用，要求场景能通过 `reset` 请求回到干净状态（或终态本身幂等）；`order_independence` 需要 2~20 个请求并按正向/反向两种顺序执行，`scale_invariance` 需要两个不同规模（1~1000），`round_trip` 的 `consume` 必须显式声明方法且载荷固定取自 `produce` 响应（不能自带 body）；重置/终态读取非 2xx、请求失败或载荷不可解析一律 `unknown`，不做猜测；最小反例只表明「该关系被破坏」，不定位缺陷根因。联合场景的 api/cli 通道同样支持 `templates`（见 `examples/joint-demo`，`acceptance-p3h` 有断言）。
 
+### 1.25 运行时合成监控（OPT-G2）
+
+`monitor` 把发布前门禁延伸为一条可落地的运行时兜底链路：对已部署目标重复运行同一份配置，按最新三态结论触发告警，并把非通过场景写入项目级回归种子（`--no-regression` 只关闭写入，本次报告仍保留这些场景）。它不替代 RASP/WAF，也不自动回滚或自动关闭缺陷。
+
+```bat
+rem 对生产目标跑 1 轮并输出报告（默认 --runs 1）
+.\eyeguard.cmd monitor my-project --config .\eyeguard.yaml --target https://prod.example.com
+
+rem 每 5 分钟跑一次，连续观察 12 次；阻断/需复核都会触发 Webhook
+.\eyeguard.cmd monitor my-project --config .\eyeguard.yaml --target https://prod.example.com ^
+  --runs 12 --interval 5m --webhook https://hooks.example.com/eyeguard
+
+rem 只看性能和阻断，不发送通知；退出码仍按真实结论返回
+.\eyeguard.cmd monitor my-project --config .\eyeguard.yaml --alert-on blocked ^
+  --slo-p95 800 --no-regression
+```
+
+- **目标覆盖**：`--target` 只覆盖本次监控的 `base_url`，不改配置文件；报告记录目标与 `targetOverridden`。未提供时使用配置中的 `base_url`。
+- **告警**：`--alert-on` 支持 `needs_review,blocked`（默认）或 `none`；`--webhook` 以 POST JSON 发送 `eyeguard.monitor.alert/1`，每条告警带项目、目标、轮次、结论、`run_id`、严重度与时间。送达失败只记录在报告中，不掩盖运行结论。
+- **SLO**：`--slo-p95 <ms>` 在性能场景的 p95 超过阈值时追加 `slo` 告警（仅当本次运行采集到 `perfP95Ms`）。
+- **退出码**：由监控结论决定，`pass=0`、`needs_review=1`、`blocked/执行异常/中断=2`；`--alert-on none` 只关闭通知，不会把阻断伪装成成功。
+- **回灌**：非通过场景写入 `.eyguard/monitor/regression-seeds.json`（schema `eyeguard.monitor.regression/1`），按场景去重并累计出现次数、最近原因、最近 `run_id` 与来源监控；可直接作为回归场景补充输入，但不会自动修改基线或既有场景。
+- **产物**：`.eyguard/monitor/<monitor_id>/monitor.json` 与 `monitor.md`，逐轮记录 `run_id`、三态、耗时、问题数、证据目录、告警与送达状态；单次运行的既有三态结论不变。
+
+边界：运行时监控只能证明被采样时刻、目标环境与本次配置覆盖范围内没有出现已声明缺陷。**预发通过 ≠ 生产无问题**：采样间隔外的瞬时缺陷、生产数据/依赖差异、第三方故障、未知漏洞与零日仍需专门手段和人工判断；本功能不包含 RASP/WAF、不自动回滚、不自动关闭缺陷，也不把“运行中未再出现”当作已修复。
+
 ---
 
 ## 2. 命令
@@ -757,6 +783,7 @@ rem 终态不可读：state 端点 404 → unknown，allow_unknown=false 下阻�
 | `eyeguard explore <project> [--budget 10m] [--max-steps 20] [--max-tokens 200000] [--chaos]` | AI 自主探索 Web 页面或 Windows 桌面应用；Web 可选 Composer / 混沌探索，输出状态图、Bug 单与报告 |
 | `eyeguard soak <project> [--config <path>] [--runs <n>] [--duration <time>] [--interval <time>] [--stop-on needs_review\|block] [--scene <name>]` | 长时浸泡现有运行链路，汇总逐轮三态、成本、性能与 RSS，保留独立运行证据与检查点 |
 | `eyeguard soak-report <soak_id>` | 回读并打印某次浸泡的汇总摘要与报告路径 |
+| `eyeguard monitor <project> [--target <url>] [--runs <n>] [--interval <time>] [--alert-on needs_review,blocked\|none] [--slo-p95 <ms>] [--webhook <url>] [--no-regression] [--scene <name>]` | 对已部署环境做运行时合成监控：重复运行、告警、SLO 与回归种子回灌；退出码按真实结论返回 |
 | `eyeguard bugs [--config <path>]` | 查看当前配置的跨运行 Bug 历史索引：指纹、开放/未再出现、出现次数、首见/最近运行与证据链 |
 | `eyeguard causal <run_id> [--config <path>]` | 查看某次运行的跨系统因果假设：证据清单、接缝覆盖、有据/待验证假设、被拒绝候选与用量 |
 | `eyeguard approve <run_id> <scene> [-n\|--dry-run] [--force]` | 人工把某次运行的截图批准为新基线；`--dry-run` 只输出影响分析、不写文件，`--force` 可覆盖阻断场景 |
@@ -2338,7 +2365,7 @@ security:
 
 历轮验收的完整记录（2026-11-22 起：各轮回归数字、失败分类与修复、CI 修复与外部实证）见 **`docs/acceptance-records.md`**。
 
-当前口径（2026-12-07）：master push/手动触发/夜间全量由 `acceptance-shard` 的 5 个 windows 分片承担（每片内部串行），`security-smoke` 承担安全专项、真实容器与真仓历史；PR/非 master 分支只跑核心冒烟与受影响套件。最近一次单机全量复验为 35 个断言套件 **2465/2465**、安全专项 **132/132 用例（784 断言）**，0 失败；其中 consensus **36/36**、spec **36/36**、exceptions **27/27**。OPT-L4-1 后受影响的 `game-visual` 为 **212/212**、`screencast` 为 **58/58**；OPT-L4-5 后 `p1` 为 **25/25**（新增单 provider 故障 3 项），分片全量计数待 CI 重跑。另有 `unit` job（ubuntu-latest）运行 `npm test`，对八个纯逻辑模块执行 **52 个单测 + 行覆盖 ≥80% 门禁**（当前 86.65%），与全量验收并行作为快速反馈，不替代检出能力验收。
+当前口径（2026-12-07）：master push/手动触发/夜间全量由 `acceptance-shard` 的 5 个 windows 分片承担（每片内部串行），`security-smoke` 承担安全专项、真实容器与真仓历史；PR/非 master 分支只跑核心冒烟与受影响套件。最近一次单机全量复验为 35 个断言套件 **2465/2465**、安全专项 **132/132 用例（784 断言）**，0 失败；其中 consensus **36/36**、spec **36/36**、exceptions **27/27**。OPT-L4-1 后受影响的 `game-visual` 为 **212/212**、`screencast` 为 **58/58**；OPT-L4-5 后 `p1` 为 **25/25**（新增单 provider 故障 3 项）；OPT-G2 新增 `monitor` 套件 **15/15**，因此当前共 **36 个断言套件**，其余套件未重跑，分片全量计数待 CI 重跑。另有 `unit` job（ubuntu-latest）运行 `npm test` 与 `claims:check`，对八个纯逻辑模块执行 **64 个单测 + 行覆盖 ≥80% 门禁**（当前 86.65%），与全量验收并行作为快速反馈，不替代检出能力验收。
 
 ---
 
@@ -2449,6 +2476,8 @@ P3-L 能做到：把 API 响应、CLI 执行与 TCP 协议帧放进同一种跨�
 
 P3-M 能做到：按轮数或时长重复现有验收链路，区分配置了启动命令的逐轮冷启动与外部常驻服务两种生命周期；逐轮留下独立 `run_id`、三态、耗时、问题、成本、性能 p95、编排进程 RSS 和证据路径，汇总结论切换、恢复与最长连续非通过轮数。浸泡支持上限、轮间间隔、按结论提前停止与优雅中断，逐轮及最终 JSON/Markdown/HTML 报告使用原子检查点；CLI `soak` 执行、`soak-report` 回读，且不回写单次结论或批准基线。
 
+OPT-G2 能做到：把同一套发布前门禁接到一条运行时合成监控链路——`monitor` 可覆盖已部署 `base_url`、重复运行、按三态或性能 p95 SLO 触发告警、向 Webhook 发送结构化告警，并把非通过场景写成项目级回归种子（`--no-regression` 只关闭回灌，不隐藏本次报告中的非通过场景）；监控退出码始终按真实结论返回，`--alert-on none` 只关闭通知。它不包含 RASP/WAF、不自动回滚、不自动关闭缺陷，也不把“运行中未再出现”当作已修复。
+
 当前不能做到：替代人工审美终审；在规格写错时给出正确结论；保证截图在任意动态页面上零误报；保证 API 断言覆盖业务语义；保证 CLI/库测试不受本地化、环境污染或测试本身质量影响；保证自主探索或混沌策略覆盖所有分支；保证所有 Bug 都能在动态环境中重放；保证 LLM 假设一定命中真实缺陷；保证 Critic 的规则层覆盖 Canvas、背景图或 iframe 内容；保证帧间检测捕获极短（小于采样间隔）的闪烁或局部小面积动画；保证桌面录屏覆盖被遮挡、最小化或移出屏幕的窗口；保证探针契约与真实游戏状态完全一致；保证原生引擎桥在真实工程中开箱即用或已被对应引擎编译；保证带标记的快照不可伪造；保证浏览器桥在严格 CSP、iframe、跨域或混淆对象下仍能采集；保证桥能捕获所有帧间瞬时状态；保证随机或脚本游历穷尽所有地图分支；保证 3D 导航节点图与真实碰撞体完全一致；保证 VLM 对目标节点的语义判断总是正确、保证单帧截图能代表完整场景状态；保证桌面控件在任意无障碍实现下都可发现、可操作；保证桌面探索覆盖所有窗口与对话框、保证纯视觉问题可自动判定；保证 3D 探针字段与引擎内部真实状态完全一致；保证压测结果代表生产容量；保证仿真设备与真实硬件时序一致；保证 Bug 指纹在描述文案变化后仍命中同一问题；保证「未再出现」等于已修复；保证跨机器或并发运行的 Bug 索引一致；保证因果假设正确或完整、保证接缝覆盖等于因果关系成立、保证模型能发现所有跨系统缺陷；保证趋势阈值（连续阻断、问题增加、性能回退 20%、成本上涨 50%）适配所有项目；保证趋势推断能区分代码回退与环境波动；保证模型对“美观”的判断与你的品牌标准一致；保证编排进程 RSS 等于整套被测系统总内存；保证短时浸泡证明长期稳定性。
 
 P2-E 能做到：确定性回归高置信、控制台/网络/资源错误可阻断、基线差异可追踪、视觉缺陷可交叉验证、模型冲突不冒充通过、覆盖率与风险预算可硬约束、MCP 可被 Agent 直接调用、AI 可自主走通未知路径并给出状态图与可复现 Bug 单、组合动作与混沌策略能在预算内暴露重复提交/状态竞争、Critic 能用规则层抓可量化的布局问题并用多模型评分暴露低分与分歧、录屏与连续采帧能抓住稳定截图看不到的瞬时闪白/突变、引擎探针能对游戏内部状态做确定性断言、2D 网格游历能发现卡死/穿墙/出界并给出证据与覆盖率，且这些主观信号永远不会单独阻断发布。
@@ -2481,6 +2510,7 @@ src/
   baseline/       基线存储、批准、影响分析、完整性校验、漂移提示、项目审计、历史与审批日志
   trend/          跨运行趋势：窗口筛选、汇总编排、升降对比、场景热点、治理提示与报告
   soak/           长时浸泡：轮数/时长编排、生命周期、检查点、汇总指标与 JSON/Markdown/HTML 报告
+  monitor/        运行时合成监控：目标覆盖、告警/Webhook、SLO、回归种子与监控报告
   vision/         Prompt、JSON 校验、provider、缓存、投票
   critic/         界面评审：设计规则、评分 prompt、JSON 校验、缓存、双模型合成
   record/         ffmpeg 探测、录屏保存、关键帧抽取
@@ -2524,6 +2554,7 @@ scripts/
   acceptance-p3k.mjs   七引擎探针桥、配置校验、端点/页面通路与标记策略验收
   acceptance-p3l.mjs   API/CLI/协议帧跨运行差异、脱敏、截断、证据与门禁隔离验收
   acceptance-p3m.mjs   长时浸泡编排、生命周期、停止/中断、汇总、报告路径与进程回收验收
+  acceptance-monitor.mjs  运行时合成监控：目标覆盖、Webhook、告警抑制、回归种子与退出码验收（含 --no-regression）
   acceptance-security.mjs  安全配置、模型、沙箱、静态/供应链/动态、OSV 实时源、CLI/MCP 与报告专项验收
   acceptance-video-evidence.mjs  时序异常片段、多帧拼图与视觉证据映射验收
   acceptance-replay-evidence.mjs  多次重放每轮视频片段、拼图与报告映射验收

@@ -1237,3 +1237,27 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 改动文件：`src/claims/envelope.ts`、`test/claims.test.ts`、`scripts/check-claims.mjs`、`docs/detector-envelopes.json`、`package.json`、`.github/workflows/security.yml`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
 
 边界：清单锁定当前已交付检测器；新增检测器必须同步扩展 `REQUIRED_DETECTOR_IDS` 与清单，否则 CI 失败。`no_claim` 是诚实边界：低于可检门限的信号不会被承诺检出，也不会被写成 `unknown`；README 的检测率仍是受控校准结果，不外推为生产环境或任意页面。包络清单不覆盖业务语义、审美与零日等 L5 不可消除项。
+
+## OPT-G2 运行时合成监控与告警回灌（2026-12-07）
+
+问题：发布前门禁无法回答“部署后现在是否还好”；`soak` 是长稳编排，`trend` 是事后聚合，二者都没有面向已部署目标的告警链路，也没有把运行时非通过场景回灌为回归输入。需要至少一条运行时兜底链路，并明确“预发通过 ≠ 生产无问题”。
+
+实现：
+
+- 新增 `eyeguard monitor <project>`（`src/monitor/`）：复用 `runProject` 对已部署目标重复运行；`--target` 只覆盖本次监控的 `base_url`，不改配置文件，报告记录 `target` 与 `targetOverridden`。
+- `--runs 1~1000`、`--interval 0~24h`；每轮记录 `run_id`、三态、耗时、问题数、性能 p95 与证据目录。
+- 告警：`--alert-on needs_review,blocked|none`；`--webhook <url>` 以 POST JSON 发送 `eyeguard.monitor.alert/1`（项目、目标、轮次、结论、`run_id`、严重度、时间）。送达失败只写入报告，不改变运行结论；`--alert-on none` 只关闭通知，退出码仍按真实结论返回。
+- SLO：`--slo-p95 <ms>` 在采集到 `perfP95Ms` 且超过阈值时追加 `slo` 告警。
+- 退出码：`pass=0`、`needs_review=1`、`blocked/执行异常/中断=2`。
+- 回灌：非通过场景写入 `.eyguard/monitor/regression-seeds.json`（schema `eyeguard.monitor.regression/1`），按场景去重并累计次数、最近原因、最近 `run_id` 与来源监控；不自动修改基线、不自动关闭缺陷。
+- 产物：`.eyguard/monitor/<monitor_id>/monitor.json` 与 `monitor.md`；README 新增 1.25 节并在第 14 节声明“预发通过 ≠ 生产无问题”。
+
+验收（2026-12-07，本机最终构建）：
+
+- 新增 `acceptance-monitor` **15/15**：健康目标 2 轮 `pass`、退出码 0、无告警、无回归种子；`--target` 覆盖与产物字段可见；失败场景 1 轮 `blocked`、退出码 2、Webhook 收到结构化告警、回归种子落盘并在项目级文件累计；`--alert-on none` 关闭通知后仍返回 2 且 `summary.blocked=1`，不伪造通过；`--no-regression` 下本次报告仍记录非通过场景，但产物不含项目级回归种子路径、不写入项目文件。
+- `node --test` **64/64**（新增 4 个监控用例，7 套），行覆盖保持 **86.65%**；`acceptance-runner --check` 通过（5 分片覆盖 36 套件，monitor 加入分片 5）。
+- 既有机器人/浏览器套件未因新增命令改动；本轮只新增 `src/monitor/`、CLI 子命令与验收脚本。
+
+改动文件：`src/monitor/types.ts`、`src/monitor/run.ts`、`src/monitor/report.ts`、`src/cli/index.ts`、`scripts/acceptance-monitor.mjs`、`test/monitor.test.ts`、`scripts/acceptance-runner.mjs`、`package.json`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
+
+边界：本项只提供合成监控这一条运行时链路，不含 RASP/WAF、自动回滚或缺陷自动关闭；采样间隔外的瞬时缺陷、生产数据/依赖差异、第三方故障与零日仍需专门手段和人工判断。监控报告不能替代生产 SLO 平台，也不把“运行中未再出现”当作已修复。
