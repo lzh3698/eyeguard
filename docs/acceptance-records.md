@@ -1215,3 +1215,25 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 改动文件：`scripts/acceptance-p1.mjs`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
 
 边界：不做自动回退与跨运行熔断是有意选择；持续故障时每个场景仍会等待超时。第三方全部不可用只能给出 `blocked`/`needs_review` 与错误明细，不能替代人工判断；离线镜像、网络代理与配额需部署方保证。
+
+## OPT-G1 有界承诺与检测器包络清单（2026-12-07）
+
+问题：README 与验收记录里已有大量检测率、频率带与不覆盖说明，但它们是分散的自然语言；没有机器可校验的清单，新增检测器可能悄悄缺少包络，绝对化措辞也可能重新混入。此外「包络外一律 unknown」在信号低于可检门限时无法诚实成立——检测器无法区分「没有信号」与「信号太弱」。
+
+实现：
+
+- `docs/detector-envelopes.json`（schema `eyeguard.claims/1`）：覆盖 10 个检测器（`sudden_change` / `local_change` / `flash_white` / `flash_black` / `solid_frame` / `flicker` / `color_flicker` / `jitter` / `drift` / `stutter`），每项含幅度、频率、噪声、帧率、平台、不覆盖清单、验收套件与 README 引用。
+- `src/claims/envelope.ts`：纯逻辑校验与绝对声明扫描；`REQUIRED_DETECTOR_IDS` 锁定已交付检测器，缺一项即失败。
+- `scripts/check-claims.mjs`（`npm run claims:check`）：校验结构、检测器覆盖、验收套件文件真实存在、README 可检索性，并扫描清单与 README 中的「万无一失」「零缺陷」「绝对安全」等绝对声明；否定上下文（如「不能做到万无一失」）不算违规。
+- 包络外口径拆成两类并写进清单：采样帧数/有效帧率/时长/平台不足 → `unknown`（沿用 L1-1）；信号幅度/频率/噪声超出校准带 → `no_claim`（明确不作检出承诺）。`no_claim` 不是通过结论，也不伪造 `unknown`。
+- CI `unit` job 在 `npm test` 后执行 `npm run claims:check`；README 第 14 节与 1.15 节引用清单与命令。
+
+验收（2026-12-07，本机最终构建）：
+
+- `node scripts/check-claims.mjs` **9/9**：10 个检测器、8 条禁用绝对声明，清单结构、覆盖、验收套件、README 引用与否定上下文扫描全部通过。
+- `node --test` **60/60**（新增 8 个声明校验用例，6 套）；行覆盖保持 **86.65%**，`tsc -p tsconfig.json` 通过。
+- 官方清单校验用例直接读取 `docs/detector-envelopes.json`，保证文档与校验器不脱节。
+
+改动文件：`src/claims/envelope.ts`、`test/claims.test.ts`、`scripts/check-claims.mjs`、`docs/detector-envelopes.json`、`package.json`、`.github/workflows/security.yml`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
+
+边界：清单锁定当前已交付检测器；新增检测器必须同步扩展 `REQUIRED_DETECTOR_IDS` 与清单，否则 CI 失败。`no_claim` 是诚实边界：低于可检门限的信号不会被承诺检出，也不会被写成 `unknown`；README 的检测率仍是受控校准结果，不外推为生产环境或任意页面。包络清单不覆盖业务语义、审美与零日等 L5 不可消除项。

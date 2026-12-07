@@ -10,6 +10,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "build:test": "tsc -p tsconfig.test.json",
+    "claims:check": "npm run build && node scripts/check-claims.mjs",
     "test": "npm run build:test && node --test --experimental-test-coverage --test-coverage-lines=80 --test-coverage-include=\".tmp/test-build/src/temporal/fft.js\" --test-coverage-include=\".tmp/test-build/src/temporal/detector.js\" --test-coverage-include=\".tmp/test-build/src/temporal/flicker.js\" --test-coverage-include=\".tmp/test-build/src/security/common.js\" --test-coverage-include=\".tmp/test-build/src/security/model.js\" --test-coverage-include=\".tmp/test-build/src/security/redact.js\" --test-coverage-include=\".tmp/test-build/src/security/sarif.js\" --test-coverage-include=\".tmp/test-build/src/verdict/engine.js\" \".tmp/test-build/test/*.test.js\"",
     "dev": "tsx src/cli/index.ts",
     "start": "node dist/cli/index.js",

@@ -27,6 +27,8 @@ jobs:
         run: npm ci
       - name: Unit tests and coverage gate
         run: npm test
+      - name: Detector envelope claims check
+        run: npm run claims:check
 
   # PR 与非 master 分支：只跑核心冒烟 + 受影响套件；依赖/类型/运行器变化回退全量。
   pr-acceptance:

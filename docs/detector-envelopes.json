@@ -1,0 +1,316 @@
+{
+  "schema": "eyeguard.claims/1",
+  "updated": "2026-12-07",
+  "policy": {
+    "outsideEnvelope": "unknown",
+    "forbiddenClaims": [
+      "万无一失",
+      "零缺陷",
+      "绝对安全",
+      "绝对可靠",
+      "永不误报",
+      "保证无漏洞",
+      "100% 安全",
+      "完全消除"
+    ]
+  },
+  "detectors": [
+    {
+      "id": "sudden_change",
+      "name": "整屏帧间突变",
+      "channel": "frames / timeline / video",
+      "claim": "相邻帧整屏变化像素占比达到 temporal.change_threshold（默认 0.45）时判为整屏突变",
+      "envelope": {
+        "amplitude": "整屏变化像素占比 ≥0.45；≥85% 记 high，其余 medium",
+        "frequency": "相邻帧单次事件；至少需要 2 帧才能比较",
+        "noise": "截图尺寸必须一致；压缩噪声与动态内容可能误报，需人工复核",
+        "frameRate": "frames 默认 8 帧 / 150ms；timeline 按 raf/step/screencast 各自帧率",
+        "platform": "Web Canvas、任意 Web 截图与 Windows 桌面窗口截图"
+      },
+      "outsideEnvelope": {
+        "sampling": "unknown",
+        "signal": "no_claim",
+        "note": "帧数不足或尺寸不一致 → unknown；低于变化阈值或渐变 → 不承诺检出，不伪造 unknown"
+      },
+      "notCovered": [
+        "小于变化阈值或缓慢渐变",
+        "小于采样间隔的瞬时事件",
+        "动态内容与压缩噪声造成的误报"
+      ],
+      "acceptance": [
+        "acceptance-p2d",
+        "acceptance-screencast",
+        "acceptance-game-visual",
+        "acceptance-video-evidence"
+      ],
+      "reference": "README.md 4.2 录屏与帧间检查"
+    },
+    {
+      "id": "local_change",
+      "name": "局部帧间突变",
+      "channel": "frames / timeline / video",
+      "claim": "整屏未达阈值时，4×4 单元中任一单元变化占比 ≥50% 时判为局部突变",
+      "envelope": {
+        "amplitude": "单单元变化像素占比 ≥50%",
+        "frequency": "相邻帧单次事件；至少需要 2 帧",
+        "noise": "动态内容与压缩噪声可能误报；只在整屏未达阈值时补充告警",
+        "frameRate": "frames 默认 8 帧 / 150ms；timeline 按模式采样",
+        "platform": "Web Canvas、任意 Web 截图与 Windows 桌面窗口截图"
+      },
+      "outsideEnvelope": {
+        "sampling": "unknown",
+        "signal": "no_claim",
+        "note": "采样不足 → unknown；低于单单元阈值 → 不承诺检出"
+      },
+      "notCovered": [
+        "小于 4×4 单元或低于 50% 的局部变化",
+        "整屏已越阈值时不再重复报局部突变",
+        "小于采样间隔的瞬时事件"
+      ],
+      "acceptance": [
+        "acceptance-p2d",
+        "acceptance-screencast",
+        "acceptance-game-visual",
+        "acceptance-video-evidence"
+      ],
+      "reference": "README.md 4.2 录屏与帧间检查"
+    },
+    {
+      "id": "flash_white",
+      "name": "大面积闪白",
+      "channel": "frames / timeline / video",
+      "claim": "当前帧白色像素占比 ≥85% 且上一帧 <50% 时判为闪白",
+      "envelope": {
+        "amplitude": "当前帧白色像素占比 ≥85%，上一帧 <50%",
+        "frequency": "相邻帧单次事件",
+        "noise": "大面积白色 UI 的正常切换可能触发，需人工复核",
+        "frameRate": "frames 默认 8 帧 / 150ms；timeline 按模式采样",
+        "platform": "Web Canvas、任意 Web 截图与 Windows 桌面窗口截图"
+      },
+      "outsideEnvelope": {
+        "sampling": "unknown",
+        "signal": "no_claim",
+        "note": "采样不足 → unknown；白色占比未达阈值 → 不承诺检出"
+      },
+      "notCovered": [
+        "白色占比 <85% 或上一帧已 ≥50% 的渐变",
+        "小于采样间隔的闪白",
+        "大面积白色 UI 的正常状态切换"
+      ],
+      "acceptance": [
+        "acceptance-p2d",
+        "acceptance-screencast",
+        "acceptance-game-visual",
+        "acceptance-video-evidence"
+      ],
+      "reference": "README.md 4.2 录屏与帧间检查"
+    },
+    {
+      "id": "flash_black",
+      "name": "大面积闪黑",
+      "channel": "frames / timeline / video",
+      "claim": "当前帧黑色像素占比 ≥90% 且上一帧 <50% 时判为闪黑",
+      "envelope": {
+        "amplitude": "当前帧黑色像素占比 ≥90%，上一帧 <50%",
+        "frequency": "相邻帧单次事件",
+        "noise": "大面积黑色 UI 的正常切换可能触发，需人工复核",
+        "frameRate": "frames 默认 8 帧 / 150ms；timeline 按模式采样",
+        "platform": "Web Canvas、任意 Web 截图与 Windows 桌面窗口截图"
+      },
+      "outsideEnvelope": {
+        "sampling": "unknown",
+        "signal": "no_claim",
+        "note": "采样不足 → unknown；黑色占比未达阈值 → 不承诺检出"
+      },
+      "notCovered": [
+        "黑色占比 <90% 或上一帧已 ≥50% 的渐变",
+        "小于采样间隔的闪黑",
+        "大面积黑色 UI 的正常状态切换"
+      ],
+      "acceptance": [
+        "acceptance-p2d",
+        "acceptance-screencast",
+        "acceptance-game-visual",
+        "acceptance-video-evidence"
+      ],
+      "reference": "README.md 4.2 录屏与帧间检查"
+    },
+    {
+      "id": "solid_frame",
+      "name": "纯色帧 / 缺块",
+      "channel": "frames / timeline / video",
+      "claim": "当前帧单一颜色占比 ≥98% 且上一帧 <90% 时判为疑似缺块或贴图异常",
+      "envelope": {
+        "amplitude": "当前帧单一颜色占比 ≥98%，上一帧 <90%",
+        "frequency": "相邻帧单次事件",
+        "noise": "大面积纯色 UI 的正常状态可能触发，需人工复核",
+        "frameRate": "frames 默认 8 帧 / 150ms；timeline 按模式采样",
+        "platform": "Web Canvas、任意 Web 截图与 Windows 桌面窗口截图"
+      },
+      "outsideEnvelope": {
+        "sampling": "unknown",
+        "signal": "no_claim",
+        "note": "采样不足 → unknown；未达单一颜色阈值 → 不承诺检出"
+      },
+      "notCovered": [
+        "单一颜色占比 <98% 或上一帧已 ≥90%",
+        "多色缺块与小面积贴图错误",
+        "小于采样间隔的瞬时纯色帧"
+      ],
+      "acceptance": [
+        "acceptance-p2d",
+        "acceptance-screencast",
+        "acceptance-game-visual",
+        "acceptance-video-evidence"
+      ],
+      "reference": "README.md 4.2 录屏与帧间检查"
+    },
+    {
+      "id": "flicker",
+      "name": "周期性亮度闪烁",
+      "channel": "timeline.luma",
+      "claim": "峰峰幅度 ≥6 灰度级、频率 3~50Hz、块内噪声 σ≤2 的周期性亮度变化",
+      "envelope": {
+        "amplitude": "峰峰 ≥6 灰度级（≥8 更稳；峰峰 4 实测 66.7%，不作承诺）",
+        "frequency": "3~50Hz；采样率 ≥2.5×频率，且每周期建议 ≥4 样本",
+        "noise": "块内噪声 σ≤2；σ≥4 会进入 jitter 通道",
+        "frameRate": "raf/step 有效帧率 ≥2.5×频率；screencast 本机约 60fps、CI runner 更低且不承诺同等帧率",
+        "platform": "Web Canvas（raf/step）与任意 Web 页面（screencast）；Windows/Linux CI 浏览器；桌面窗口不承诺该通道"
+      },
+      "outsideEnvelope": {
+        "sampling": "unknown",
+        "signal": "no_claim",
+        "note": "帧数/帧率/时长不足或噪声把门限抬过可靠线 → unknown；峰峰 4、>50Hz、Nyquist 以上或显示器/PWM 层 → 不承诺检出"
+      },
+      "notCovered": [
+        "峰峰 <6 灰度级或低于 3Hz、高于 50Hz 的周期变化",
+        "高于采样率一半（Nyquist）的频闪",
+        "亚像素或小于块中心间距的微瑕",
+        "显示器/PWM/GPU 层造成的闪烁"
+      ],
+      "acceptance": [
+        "acceptance-calibration",
+        "acceptance-game-visual",
+        "acceptance-screencast",
+        "acceptance-video-evidence"
+      ],
+      "reference": "README.md 视觉时序量化声明"
+    },
+    {
+      "id": "color_flicker",
+      "name": "周期性色度闪烁",
+      "channel": "timeline.luma_chroma",
+      "claim": "等亮度红↔绿 / 蓝↔黄正弦、色差峰峰 ≥6、3~20Hz、Cb/Cr 噪声 σ≤2 的周期性色度变化",
+      "envelope": {
+        "amplitude": "色差峰峰 ≥6（Cb/Cr 口径；峰值 6/12/20 各 18/18）",
+        "frequency": "3~20Hz",
+        "noise": "Cb/Cr 噪声 σ≤2，且亮度保持恒定",
+        "frameRate": "raf/step 有效帧率 ≥2.5×频率；screencast 本机约 60fps、CI 更低",
+        "platform": "Web Canvas（raf/step）与任意 Web 页面（screencast）；需启用 luma_chroma 通道"
+      },
+      "outsideEnvelope": {
+        "sampling": "unknown",
+        "signal": "no_claim",
+        "note": "采样不足 → unknown；非周期色变、色差 <6、>20Hz 或亮度同时变化 → 不作色闪检出承诺"
+      },
+      "notCovered": [
+        "移动彩色物体、颜色渐变等非周期色度变化",
+        "色差峰峰 <6 或超出 3~20Hz 的色闪",
+        "亮度同时大幅变化时的色度归因"
+      ],
+      "acceptance": [
+        "acceptance-calibration",
+        "acceptance-game-visual",
+        "acceptance-screencast"
+      ],
+      "reference": "README.md 视觉时序量化声明"
+    },
+    {
+      "id": "jitter",
+      "name": "非周期亮度抖动 / 单帧阴影",
+      "channel": "timeline.luma",
+      "claim": "单帧脉冲幅度 ≥8 灰度级、块内噪声 σ≤1 的非周期亮度抖动",
+      "envelope": {
+        "amplitude": "单帧脉冲 ≥8 灰度级（≥15 更稳；σ2 下 15/30 脉冲 40/40）",
+        "frequency": "非周期，持续 1~2 帧",
+        "noise": "σ≤1；高幅度样本 σ≤2",
+        "frameRate": "raf/step 连续采帧；frames 默认 8 帧 / 150ms；screencast 只能捕获出帧时刻",
+        "platform": "Web Canvas、任意 Web 截图与 Windows 桌面窗口（frames 通道）"
+      },
+      "outsideEnvelope": {
+        "sampling": "unknown",
+        "signal": "no_claim",
+        "note": "采样不足 → unknown；低于 8 灰度级、持续 >2 帧的慢变或运动传播 → 不承诺按 jitter 检出"
+      },
+      "notCovered": [
+        "低于 8 灰度级或持续多帧的缓慢变化",
+        "被 motion_filter 判为全局位移/运动传播的同向事件",
+        "小于采样间隔的瞬时抖动"
+      ],
+      "acceptance": [
+        "acceptance-calibration",
+        "acceptance-game-visual",
+        "acceptance-screencast",
+        "acceptance-video-evidence"
+      ],
+      "reference": "README.md 视觉时序量化声明"
+    },
+    {
+      "id": "drift",
+      "name": "局部缓慢漂移",
+      "channel": "timeline.luma",
+      "claim": "单块 1 秒滑窗线性拟合 R²≥0.6 且窗内累计变化 ≥12 灰度级的缓慢变亮/变暗",
+      "envelope": {
+        "amplitude": "1 秒窗累计变化 ≥12 灰度级（默认 drift_min_delta 10）",
+        "frequency": "持续 ≥1 秒且窗内近线性；<12/秒 不作承诺",
+        "noise": "窗内最小二乘 R²≥0.6；全局同向 ≥50% 块默认按慢变抑制",
+        "frameRate": "raf/step 需 ≥1 秒有效帧；screencast 非均匀帧用等跨度时间窗",
+        "platform": "Web Canvas（raf/step）与任意 Web 页面（screencast）"
+      },
+      "outsideEnvelope": {
+        "sampling": "unknown",
+        "signal": "no_claim",
+        "note": "有效帧不足或窗口 <1 秒 → unknown；<12/秒、非线性渐变或全局同向慢变 → 不承诺按局部 drift 检出"
+      },
+      "notCovered": [
+        "低于 drift_min_delta（约 <12/秒）的缓慢变化",
+        "持续不足 1 秒窗或窗内非线性渐变",
+        "默认被全局慢变抑制的 ≥50% 块同向变化（需 drift_scope: all 复核）"
+      ],
+      "acceptance": [
+        "acceptance-calibration",
+        "acceptance-game-visual",
+        "acceptance-screencast"
+      ],
+      "reference": "README.md 视觉时序量化声明"
+    },
+    {
+      "id": "stutter",
+      "name": "帧间隔卡顿",
+      "channel": "timeline.raf",
+      "claim": "raf 模式下 ≥8% 帧出现 ≥50ms 帧间隔（60fps 基准）时判为卡顿",
+      "envelope": {
+        "amplitude": "N/A（以帧间隔衡量）",
+        "frequency": "raf 模式下 ≥8% 帧出现 ≥50ms 间隔（60fps 基准）",
+        "noise": "掉帧与系统调度会影响结果；CI runner 不承诺与本地同等帧率",
+        "frameRate": "仅 raf；step 虚拟时间与 screencast 不检测帧间隔卡顿",
+        "platform": "本地与 CI 浏览器 raf 通道；桌面/游戏页面需走 raf canvas 采样"
+      },
+      "outsideEnvelope": {
+        "sampling": "unknown",
+        "signal": "no_claim",
+        "note": "非 raf 模式或有效帧不足 → unknown / 不适用；低于 8% 或 <50ms 的间隔 → 不承诺检出"
+      },
+      "notCovered": [
+        "step 虚拟时间与 screencast 通道的帧间隔",
+        "<8% 帧或 <50ms 的轻微卡顿",
+        "真实掉帧与合成器抖动之外的系统级卡顿归因"
+      ],
+      "acceptance": [
+        "acceptance-calibration",
+        "acceptance-game-visual"
+      ],
+      "reference": "README.md 视觉时序量化声明"
+    }
+  ]
+}

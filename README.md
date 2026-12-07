@@ -499,7 +499,9 @@ npm run acceptance
 
 `acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` / `acceptance:p2h` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`；P2-H 端口 5208，并驱动真实 WinForms 桌面窗口），`acceptance:p2e` 使用游戏演示站点与本地 mock 探针服务（`scripts/mock-probe-server.mjs`），`acceptance:adapters` 使用 API 演示服务（端口 5204）与临时 CLI 工作目录，`acceptance:desktop-game3d` 使用 Windows UI Automation 桌面演示、3D/2D 游戏站点（端口 5206 / 5184）与 `.tmp` 临时副本，`acceptance:p2f` 把库 / 性能 / 嵌入式的演示复制到 `.tmp` 后串行运行（性能 5212、嵌入式 5213），`acceptance:p3a` 使用 HIL 夹具与设备模拟器（设备 5311、夹具 5312），`acceptance:p3b` 使用探索演示站点与本地 mock 决策服务（站点 5331、决策 5332）验证跨运行 Bug 历史，`acceptance:p3c` 复用 API/CLI/性能演示与本地 mock 因果服务（主端口 5333，另用 5342/5344/5345/5346 覆盖契约漂移、无失败证据与生成异常）验证跨系统因果假设，`acceptance:p2g` 使用 3D 导航网格演示站点（端口 5206）与 `.tmp` 临时副本，`acceptance:p2i` 使用真实 WinForms 桌面窗口与本地 mock 决策服务（端口 5209）验证桌面场景与探索录屏，`acceptance:p3d` 使用本地静态基线演示站点（端口 5380）在三种页面状态下验证影响分析、漂移、损坏与审计，`acceptance:p3e` 用临时目录中的合成运行记录验证趋势聚合、CLI/MCP 与产物（无端口、无模型调用），`acceptance:p3g` 使用探索演示站点（站点 5188）与本地 mock 决策服务（决策 5221）验证策略档案、跨项目迁移提示、导出/导入清洗与 MCP 只读视图，`acceptance:p3f` 使用 `.tmp` 中的 `late-app.ps1` 与四份临时配置验证桌面窗口晚出现/控件晚加载的重试与诊断，`acceptance:p3h` 使用 `examples/joint-demo` 的本地 API+UI 服务（端口 5219）验证联合场景、模板变量、脱敏、覆盖率与 MCP，`acceptance:p3i` 使用 3D 导航网格站点（端口 5206）与本地 mock VLM（端口 5207）验证目标选择、无效/不连通目标、解析重试、撞墙阻断、成本与 MCP，`acceptance:p3j` 使用性能演示（5214/5215）与本地 mock 视觉服务（5216）验证性能基线生命周期、阻断场景审批、成本预算熔断、未配置单价的诚实标记与缓存条目上限，`acceptance:p3k` 使用本地 mock 引擎服务（5217）验证 7 种引擎桥包、HTTP 端点、Three.js 浏览器页面探针、标记策略与 CLI/MCP，`acceptance:p3l` 使用本地 HTTP 5231 与 TCP 5232 夹具验证 API/CLI/协议帧跨运行差异、脱敏、截断、证据路径与结构、损坏历史、全部移除与门禁隔离，`acceptance:security` 使用临时目录中的 clean/vulnerable 夹具与本地 HTTP 服务验证安全扫描、授权边界、动态正反例、脱敏指纹、失败闭合和门禁，都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
 
-单测快速反馈与上面的验收分开：`npm test` 先把 `src/` 与 `test/` 编译到 `.tmp/test-build`（`tsconfig.test.json`），再跑 `node --test`。当前 5 套、**52 个用例**，覆盖 temporal（FFT / 帧间检测 / 时序闪烁、漂移、色度、子块、噪声自适应、抑制）、security（脱敏、指纹、SARIF、版本比较、CVSS、例外与门禁）与 verdict 三态矩阵；对 `fft/detector/flicker/common/model/redact/sarif/engine` 设**行覆盖 ≥80%**，当前 **86.65%**。CI 的 `unit` job 独立执行该命令（ubuntu-latest，15 分钟超时），只做纯逻辑回归，不替代全量验收、真实容器/引擎/硬件专项，也不改变三态判定口径。
+单测快速反馈与上面的验收分开：`npm test` 先把 `src/` 与 `test/` 编译到 `.tmp/test-build`（`tsconfig.test.json`），再跑 `node --test`。当前 6 套、**60 个用例**，覆盖 temporal（FFT / 帧间检测 / 时序闪烁、漂移、色度、子块、噪声自适应、抑制）、security（脱敏、指纹、SARIF、版本比较、CVSS、例外与门禁）、verdict 三态矩阵与检测器包络声明；对 `fft/detector/flicker/common/model/redact/sarif/engine` 设**行覆盖 ≥80%**，当前 **86.65%**。CI 的 `unit` job 独立执行该命令（ubuntu-latest，15 分钟超时），只做纯逻辑回归，不替代全量验收、真实容器/引擎/硬件专项，也不改变三态判定口径。
+
+检测器包络的机器可读清单在 `docs/detector-envelopes.json`（schema `eyeguard.claims/1`），用 `npm run claims:check` 校验：已交付检测器不得缺包络、不覆盖清单不得为空、验收套件必须真实存在、README 必须能查到每个检测器，并拒绝「万无一失」「零缺陷」等绝对声明（否定上下文不算）。采样/平台条件不足时结论必须是 `unknown`；信号幅度/频率/噪声超出校准带时统一标为 `no_claim`（不作检出承诺），清单不会把未覆盖伪装成已覆盖。
 
 真实外部专项与上面的 mock 主链分开执行，结果不混算：
 
@@ -2426,6 +2428,8 @@ security:
 ---
 
 ## 14. 可信边界
+
+每个检测器的幅度/频率/噪声/帧率/平台包络、不覆盖清单与验收套件都写在 [`docs/detector-envelopes.json`](docs/detector-envelopes.json)（schema `eyeguard.claims/1`），由 `npm run claims:check` 机器校验；本节的「能做到 / 不能做到」是同一份承诺的人类可读版本。**包络外不静默通过**：采样帧数、有效帧率、时长或平台不足以评估时沿用 L1-1 守卫输出 `unknown` 并升为需复核；信号幅度/频率/噪声超出校准带时清单标为 `no_claim`，明确「不作检出承诺」，不会把未覆盖写成通过或已覆盖。
 
 P0 适配器能做到：用同一套三态门禁处理 Web 页面、HTTP 接口与 CLI 命令；每个适配器明确声明能力、限制、判定可靠性与人工介入点；API 请求序列、状态码、响应结构、延迟与 CLI 退出码、文件哈希变更、幂等性可做确定性断言并阻断发布；请求/执行证据可追溯且默认不落敏感头与环境变量值。
 
