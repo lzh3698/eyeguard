@@ -1,6 +1,6 @@
 # 优化待办（2026-12-06）
 
-来源：2026-12-06 完成度审计的「建议优化」部分 + 同日「彻底消除」讨论。状态：**L1、L2-1、L2-2、L2-4、L2-5、L3-1、L3-2、L3-3（规则规格 + 基线绑定）与 L3-4 已完成；L2-3、L2-6 与 L4 未动工**（2026-12-07：OPT-L2-4 多检测器共识、OPT-L2-5 Swagger 2.0 契约兼容、OPT-L3-3 验证规则一次性签名审批与截图/性能基线绑定、OPT-L3-4 签名例外与自动关闭完成）。执行顺序与按需触发项见「〇、执行顺序」。
+来源：2026-12-06 完成度审计的「建议优化」部分 + 同日「彻底消除」讨论。状态：**L1、L2-1、L2-2、L2-4、L2-5、L3-1、L3-2、L3-3（规则规格 + 基线绑定）与 L3-4 已完成；OPT-P3-1 单测与覆盖率门槛已完成；L2-3、L2-6 与 L4 未动工**（2026-12-07：OPT-L2-4 多检测器共识、OPT-L2-5 Swagger 2.0 契约兼容、OPT-L3-3 验证规则一次性签名审批与截图/性能基线绑定、OPT-L3-4 签名例外与自动关闭、OPT-P3-1 纯逻辑单测与覆盖率门禁完成）。执行顺序与按需触发项见「〇、执行顺序」。
 
 总则：
 
@@ -110,13 +110,10 @@
 #### OPT-P3-1 单测与覆盖率门槛
 
 - 现状：仓库无 `*.test.ts`、无 `npm test`、无覆盖率门禁与 lint；验证依赖 33 套 mjs 验收（约 36 分钟串行）。
-- 待办：为纯逻辑模块补 node:test 单测：
-  - `src/temporal/`：检测器、FFT、去趋势、motion_filter；
-  - `src/security/`：版本比较、SARIF/OSV 解析、CVSS、指纹；
-  - `src/config/`：校验与默认值；
-  - `src/verdict/`：三态矩阵。
-- 完成标准：新增 `npm test` 与最低覆盖率门槛（建议先对上述目录设行覆盖 ≥80%，逐步提高）；CI 增加快速 job。
-- 注意：单测不替代验收，检出能力仍以 calibration / game-visual / security 为准。
+- 完成（2026-12-07）：新增 `test/` 下 5 个 `node:test` 套件（52 个用例），覆盖 `src/temporal/`（FFT / 帧间检测 / 时序闪烁、漂移、色度、子块、噪声自适应、抑制）、`src/security/`（版本比较、CVSS、SARIF 输出、脱敏、指纹、例外、门禁汇总）、`src/verdict/`（三态矩阵与主要归因分支）。
+- 完成（2026-12-07）：新增 `npm test`（`tsc -p tsconfig.test.json` + `node --test --experimental-test-coverage`），对 `fft/detector/flicker/common/model/redact/sarif/engine` 设 **行覆盖 ≥80%**，当前 **86.65%**（52/52 通过）；CI 新增 `unit` 快速 job（ubuntu-latest，15 分钟超时）。
+- 待办（后续增量）：`src/config/load.ts` 的校验与默认值、`supply-chain` 的 OSV/SARIF 解析、`external` 的 CVSS 全分支体量较大，尚未纳入覆盖率门禁；`property-based` 纯函数单测可在本基建上继续补。
+- 注意：单测不替代验收，检出能力仍以 calibration / game-visual / security 为准；`npm test` 只做快速逻辑回归，不改变三态判定口径与量化声明。
 
 #### OPT-P3-2 CI 分片、夜间全量与抖动治理
 

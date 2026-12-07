@@ -499,6 +499,8 @@ npm run acceptance
 
 `acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` / `acceptance:p2h` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`；P2-H 端口 5208，并驱动真实 WinForms 桌面窗口），`acceptance:p2e` 使用游戏演示站点与本地 mock 探针服务（`scripts/mock-probe-server.mjs`），`acceptance:adapters` 使用 API 演示服务（端口 5204）与临时 CLI 工作目录，`acceptance:desktop-game3d` 使用 Windows UI Automation 桌面演示、3D/2D 游戏站点（端口 5206 / 5184）与 `.tmp` 临时副本，`acceptance:p2f` 把库 / 性能 / 嵌入式的演示复制到 `.tmp` 后串行运行（性能 5212、嵌入式 5213），`acceptance:p3a` 使用 HIL 夹具与设备模拟器（设备 5311、夹具 5312），`acceptance:p3b` 使用探索演示站点与本地 mock 决策服务（站点 5331、决策 5332）验证跨运行 Bug 历史，`acceptance:p3c` 复用 API/CLI/性能演示与本地 mock 因果服务（主端口 5333，另用 5342/5344/5345/5346 覆盖契约漂移、无失败证据与生成异常）验证跨系统因果假设，`acceptance:p2g` 使用 3D 导航网格演示站点（端口 5206）与 `.tmp` 临时副本，`acceptance:p2i` 使用真实 WinForms 桌面窗口与本地 mock 决策服务（端口 5209）验证桌面场景与探索录屏，`acceptance:p3d` 使用本地静态基线演示站点（端口 5380）在三种页面状态下验证影响分析、漂移、损坏与审计，`acceptance:p3e` 用临时目录中的合成运行记录验证趋势聚合、CLI/MCP 与产物（无端口、无模型调用），`acceptance:p3g` 使用探索演示站点（站点 5188）与本地 mock 决策服务（决策 5221）验证策略档案、跨项目迁移提示、导出/导入清洗与 MCP 只读视图，`acceptance:p3f` 使用 `.tmp` 中的 `late-app.ps1` 与四份临时配置验证桌面窗口晚出现/控件晚加载的重试与诊断，`acceptance:p3h` 使用 `examples/joint-demo` 的本地 API+UI 服务（端口 5219）验证联合场景、模板变量、脱敏、覆盖率与 MCP，`acceptance:p3i` 使用 3D 导航网格站点（端口 5206）与本地 mock VLM（端口 5207）验证目标选择、无效/不连通目标、解析重试、撞墙阻断、成本与 MCP，`acceptance:p3j` 使用性能演示（5214/5215）与本地 mock 视觉服务（5216）验证性能基线生命周期、阻断场景审批、成本预算熔断、未配置单价的诚实标记与缓存条目上限，`acceptance:p3k` 使用本地 mock 引擎服务（5217）验证 7 种引擎桥包、HTTP 端点、Three.js 浏览器页面探针、标记策略与 CLI/MCP，`acceptance:p3l` 使用本地 HTTP 5231 与 TCP 5232 夹具验证 API/CLI/协议帧跨运行差异、脱敏、截断、证据路径与结构、损坏历史、全部移除与门禁隔离，`acceptance:security` 使用临时目录中的 clean/vulnerable 夹具与本地 HTTP 服务验证安全扫描、授权边界、动态正反例、脱敏指纹、失败闭合和门禁，都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
 
+单测快速反馈与上面的验收分开：`npm test` 先把 `src/` 与 `test/` 编译到 `.tmp/test-build`（`tsconfig.test.json`），再跑 `node --test`。当前 5 套、**52 个用例**，覆盖 temporal（FFT / 帧间检测 / 时序闪烁、漂移、色度、子块、噪声自适应、抑制）、security（脱敏、指纹、SARIF、版本比较、CVSS、例外与门禁）与 verdict 三态矩阵；对 `fft/detector/flicker/common/model/redact/sarif/engine` 设**行覆盖 ≥80%**，当前 **86.65%**。CI 的 `unit` job 独立执行该命令（ubuntu-latest，15 分钟超时），只做纯逻辑回归，不替代全量验收、真实容器/引擎/硬件专项，也不改变三态判定口径。
+
 真实外部专项与上面的 mock 主链分开执行，结果不混算：
 
 | 专项 | 命令 | 本机结果 | 边界 |
@@ -2330,7 +2332,7 @@ security:
 
 历轮验收的完整记录（2026-11-22 起：各轮回归数字、失败分类与修复、CI 修复与外部实证）见 **`docs/acceptance-records.md`**。
 
-当前口径（2026-12-07）：主链 36 套串行验收由 GitHub Actions `acceptance` job 承担（windows-latest，约 45 分钟）；本机最终构建复验 35 个断言套件 **2465/2465**、安全专项 **132/132 用例（784 断言）**，0 失败；其中新增 consensus **36/36**、spec **36/36**、exceptions **27/27**。
+当前口径（2026-12-07）：主链 36 套串行验收由 GitHub Actions `acceptance` job 承担（windows-latest，约 45 分钟）；本机最终构建复验 35 个断言套件 **2465/2465**、安全专项 **132/132 用例（784 断言）**，0 失败；其中新增 consensus **36/36**、spec **36/36**、exceptions **27/27**。另有 `unit` job（ubuntu-latest）运行 `npm test`，对八个纯逻辑模块执行 **52 个单测 + 行覆盖 ≥80% 门禁**（当前 86.65%），与全量验收并行作为快速反馈，不替代检出能力验收。
 
 ---
 

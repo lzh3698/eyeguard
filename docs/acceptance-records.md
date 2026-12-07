@@ -1104,3 +1104,24 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 改动文件：`src/templates/evaluate.ts`、`examples/api-demo/swagger.yaml`（新增）、`scripts/acceptance-adapters.mjs`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
 
 边界：内置转换只做结构映射，不改变阈值/判定口径，也不证明 Swagger 规格本身与实现一致；远程 URL 规格仍未支持；Protobuf/gRPC 属 OPT-L2-6，仍未实现（按需触发）。
+
+## OPT-P3-1 纯逻辑单测与覆盖率门槛（2026-12-07）
+
+问题：仓库此前没有 `*.test.ts`、`npm test` 与覆盖率门禁，所有验证都依赖约 36 分钟的 33+ 套 mjs 验收；纯逻辑模块（FFT、帧间检测、时序检测、脱敏、指纹、SARIF、三态矩阵）缺少秒级回归，修改时只能靠全量验收兜底。
+
+实现（`test/` 新增 5 套、`tsconfig.test.json`、`package.json`、`.github/workflows/security.yml`）：
+
+- `tsconfig.test.json` 以 `tsconfig.json` 为基础，将 `src/**/*.ts` 与 `test/**/*.ts` 编译到 `.tmp/test-build`（`.tmp/` 已在 `.gitignore`），不影响正式 `dist` 构建。
+- 新增 5 个 `node:test` 套件、**52 个用例**：`temporal-fft`（重采样、10Hz 谱峰、边界与低采样率）、`temporal-detector`（帧解码失败、尺寸不一致、整屏突变、闪白/闪黑、局部区域、异常上限）、`temporal-flicker`（采样充分性、闪烁、漂移、色度闪烁、子块、噪声自适应、全局漂移抑制）、`security-pure`（文件清单、严重度、指纹、安全例外与 HMAC、门禁汇总、脱敏、SARIF、版本比较、CVSS）、`verdict-engine`（三态矩阵、确定性/视觉/unknown/Critic/录屏/时序/探针/2D-3D/基线与差异分支）。
+- `npm test` = `tsc -p tsconfig.test.json` + `node --test --experimental-test-coverage`，对 `fft/detector/flicker/common/model/redact/sarif/engine` 八个模块设 **行覆盖 ≥80%**；当前 **86.65% 行覆盖、52/52 通过**（分支 80.03%、函数 88.28%，仅行覆盖作为门禁）。
+- CI 新增 `unit` job：`ubuntu-latest`、15 分钟超时、`npm ci` 后执行 `npm test`，与既有 Windows 全量验收/安全 smoke 并行，作为快速反馈。
+- 单测只覆盖纯逻辑，不替代 calibration / game-visual / security 等检出能力验收；默认判定口径、阈值与量化声明均未改动。
+
+验收（最终构建上串行）：
+
+- `npm test` 等价命令（便携 Node 24）：**52/52 通过**，`all files` 行覆盖 **86.65%**，退出码 0。
+- `tsc -p tsconfig.json` 正式构建通过（未改产品源码）。
+
+改动文件：`test/temporal-fft.test.ts`、`test/temporal-detector.test.ts`、`test/temporal-flicker.test.ts`、`test/security-pure.test.ts`、`test/verdict-engine.test.ts`（均新增）、`tsconfig.test.json`（新增）、`package.json`、`.github/workflows/security.yml`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
+
+边界：覆盖率门禁只包含上述八个纯逻辑模块；`src/config/load.ts` 的校验/默认值、`supply-chain` 的 OSV/SARIF 解析与 `external` 的 CVSS 全分支体量较大，尚未计入；`property-based` 纯函数测试可基于本基建继续补。覆盖率数字是单测口径，不改变验收检查项计数与三态判定结论。
