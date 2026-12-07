@@ -8,6 +8,7 @@ import { runSecurityReview } from '../security/runner.js';
 import { approveSceneBaseline } from '../baseline/approve.js';
 import { approvePerfBaseline } from '../baseline/perf.js';
 import { approveSpec, specStatus } from '../spec/engine.js';
+import { summarizeBaselineBindings } from '../spec/baselines.js';
 import { addException, exceptionFilePath, revokeException, validateExceptions } from '../review-exceptions/engine.js';
 import {
   analyzeBaselineImpact,
@@ -465,6 +466,10 @@ async function main(): Promise<void> {
         console.log(`批准时间：${approved.meta.approvedAt}`);
         console.log(`基线文件：${baselineImagePath(config, sceneName)}`);
         console.log(`最新影响：${approved.latestImpactArtifact}`);
+        if (config.spec.enabled) {
+          console.log('');
+          console.log(`注意：规格绑定已启用，截图基线已变更；请执行 eyeguard spec-approve ${config.project} --config ${options.config} --by <审批人> 重新绑定，否则后续运行会因规格变更进入需复核。`);
+        }
       });
     });
 
@@ -476,7 +481,7 @@ async function main(): Promise<void> {
     .option('--expires <time>', '审批过期时间（如 2027-01-31 或 ISO 时间）')
     .option('-n, --note <text>', '审批备注')
     .option('--reference <text>', '审批依据/工单引用')
-    .option('-f, --force', '规则未变化时也重新签名')
+    .option('-f, --force', '规则未变化时也重新签名；并允许在基线绑定损坏时明确接受')
     .option('--dry-run', '只显示当前状态与规则哈希，不写入审批')
     .action(async (options: {
       by: string;
@@ -516,6 +521,10 @@ async function main(): Promise<void> {
         console.log(`已批准验证规格：${config.project}`);
         console.log(`规则哈希：${approved.approval.rulesHash}`);
         console.log(`覆盖 section：${approved.approval.sections.map((section) => section.name).join('、')}`);
+        if (approved.approval.baselines) {
+          const binding = summarizeBaselineBindings(approved.approval.baselines);
+          console.log(`基线绑定：截图 ${binding.screenshots} 个（已验证 ${binding.verifiedScreenshots}）· 性能 ${binding.perf} 个`);
+        }
         console.log(`审批人：${approved.approval.approvedBy}`);
         console.log(`审批时间：${approved.approval.approvedAt}`);
         if (approved.approval.expiresAt) console.log(`过期时间：${approved.approval.expiresAt}`);
@@ -535,6 +544,10 @@ async function main(): Promise<void> {
         const status = await specStatus(config);
         console.log(`项目：${config.project}（${config.type}/${config.profile}）`);
         console.log(`规则哈希：${status.snapshot.rulesHash}`);
+        const binding = summarizeBaselineBindings(status.snapshot.baselines);
+        console.log(`基线绑定：截图 ${binding.screenshots} 个（已验证 ${binding.verifiedScreenshots}）· 性能 ${binding.perf} 个`);
+        if (binding.scenes.length > 0) console.log(`  截图场景：${binding.scenes.join('、')}`);
+        if (binding.perfRefs.length > 0) console.log(`  性能基线：${binding.perfRefs.join('、')}`);
         console.log(`审批状态：${status.comparison.status}`);
         if (status.comparison.reason) console.log(`原因：${status.comparison.reason}`);
         if (status.comparison.changedSections.length > 0) {
@@ -664,6 +677,9 @@ async function main(): Promise<void> {
         console.log(`基线文件：${approved.path}`);
         console.log(`审批记录：${approved.approvalsLog}`);
         if (approved.archivedTo) console.log(`归档旧基线：${approved.archivedTo}`);
+        if (config.spec.enabled) {
+          console.log(`注意：规格绑定已启用，性能基线已变更；请执行 eyeguard spec-approve ${config.project} --config ${options.config} --by <审批人> 重新绑定，否则后续运行会因规格变更进入需复核。`);
+        }
         console.log('');
         console.log('口径：新运行按容差比较 p95/p99 与错误率；回退、缺基线或环境不一致只降到需复核，不直接阻断。');
       });

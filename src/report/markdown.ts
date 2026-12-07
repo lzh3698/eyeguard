@@ -539,6 +539,11 @@ function renderSpec(result: RunResult): string {
   lines.push(`- 状态：${spec.status}${spec.status === 'approved' ? '（规则与已批准规格一致）' : '（未通过，需复核）'}`);
   lines.push(`- 规则哈希：${spec.rulesHash ? `\`${spec.rulesHash}\`` : '-'}${spec.approvedHash ? ` · 已批准 \`${spec.approvedHash}\`` : ''}`);
   if (spec.approvedBy) lines.push(`- 审批：${markdownCell(spec.approvedBy)} · ${spec.approvedAt ?? '-'}${spec.expiresAt ? ` · 过期 ${spec.expiresAt}` : ''}`);
+  if (spec.baselineBinding) {
+    lines.push(`- 基线绑定：截图 ${spec.baselineBinding.screenshots} 个（已验证 ${spec.baselineBinding.verifiedScreenshots}）· 性能 ${spec.baselineBinding.perf} 个`);
+    if (spec.baselineBinding.scenes.length > 0) lines.push(`  - 截图场景：${spec.baselineBinding.scenes.map((name) => markdownCell(name)).join('、')}`);
+    if (spec.baselineBinding.perfRefs.length > 0) lines.push(`  - 性能基线：${spec.baselineBinding.perfRefs.map((name) => markdownCell(name)).join('、')}`);
+  }
   if (spec.changedSections.length > 0) lines.push(`- 变更 section：${spec.changedSections.join('、')}`);
   if (spec.reason) lines.push(`- 原因：${markdownCell(spec.reason)}`);
   lines.push(`- 边界：${markdownCell(spec.boundary)}`);

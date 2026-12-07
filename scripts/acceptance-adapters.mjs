@@ -391,6 +391,60 @@ async function scenarioApiTemplatesUnknown() {
     result.reasons.join('；'));
 }
 
+async function scenarioApiTemplatesSwagger() {
+  let yaml = await readFile(path.join(root, 'examples/api-demo/eyeguard.templates.yaml'), 'utf8');
+  yaml = yaml
+    .replace(/^project: .*$/m, 'project: adapters-api-templates-swagger')
+    .replace('start_command: node server.mjs', 'start_command: node ../../examples/api-demo/server.mjs')
+    .replace('spec: openapi.yaml', 'spec: ../../examples/api-demo/swagger.yaml');
+  // 额外补一条 404 请求，覆盖 Swagger 2.0 根 responses 与 $ref 映射。
+  yaml += `
+  - name: contract-not-found
+    actions:
+      - request:
+          name: missing
+          url: /api/products/does-not-exist
+    templates:
+      - kind: contract
+        description: 商品不存在响应符合契约
+        spec: ../../examples/api-demo/swagger.yaml
+`;
+  const config = await writeConfig('api-templates-swagger.yaml', yaml);
+  const run = await runConfig('adapters-api-templates-swagger', config);
+  if (!recordBasics('API 模板 Swagger 2.0 通过', run, { exit: 0, verdict: 'pass' })) return;
+  const { result } = run;
+  record('Swagger 2.0 四个模板场景通过', result.scenes?.slice(0, 4).every((scene) => scene.verdict === 'pass'),
+    (result.scenes ?? []).map((scene) => `${scene.name}:${scene.verdict}`).join(','));
+  const contractChecks = sceneOf(run, 'contract-catalog')?.checks ?? [];
+  record('Swagger 2.0 契约判定与 OpenAPI 3.x 一致', contractChecks.length === 3
+    && contractChecks.every((check) => check.source === 'template' && check.type === 'protocol' && check.status === 'pass')
+    && contractChecks.map((check) => check.id).join(',') === 'tpl-1-health,tpl-1-list,tpl-1-product',
+  JSON.stringify(contractChecks.map((check) => `${check.id}:${check.status}`)));
+  record('Swagger 2.0 转换在证据中可见', contractChecks.length > 0
+    && contractChecks.every((check) => String(check.detail).includes('Swagger 2.0 已按内置规则转换为 OpenAPI 3.x')),
+  String(contractChecks[0]?.detail));
+  const notFound = sceneOf(run, 'contract-not-found')?.checks?.[0];
+  record('Swagger 2.0 根 responses/$ref 映射生效', notFound?.status === 'pass'
+    && String(notFound?.detail).includes('返回 404，状态码与响应结构符合契约')
+    && String(notFound?.detail).includes('Swagger 2.0'), JSON.stringify(notFound ?? null));
+}
+
+async function scenarioApiTemplatesSwaggerBug() {
+  const config = await demoConfig(
+    'examples/api-demo/eyeguard.templates.bug.yaml',
+    'adapters-api-templates-swagger-bug',
+    'api-templates-swagger-bug.yaml',
+    true,
+    [['spec: openapi.yaml', 'spec: ../../examples/api-demo/swagger.yaml']],
+  );
+  const run = await runConfig('adapters-api-templates-swagger-bug', config);
+  if (!recordBasics('API 模板 Swagger 2.0 bug', run, { exit: 2, verdict: 'blocked' })) return;
+  const contractCheck = sceneOf(run, 'contract-broken')?.checks?.find((check) => check.id === 'tpl-1-list-broken');
+  record('Swagger 2.0 未声明状态码同样阻断', contractCheck?.status === 'fail'
+    && String(contractCheck?.detail).includes('返回 500，未在契约中声明')
+    && String(contractCheck?.detail).includes('Swagger 2.0'), JSON.stringify(contractCheck ?? null));
+}
+
 async function scenarioApiMetamorphic() {
   const config = await demoConfig(
     'examples/api-demo/eyeguard.metamorphic.yaml',
@@ -1140,6 +1194,8 @@ async function main() {
     await scenarioApiTemplatesPass();
     await scenarioApiTemplatesBug();
     await scenarioApiTemplatesUnknown();
+    await scenarioApiTemplatesSwagger();
+    await scenarioApiTemplatesSwaggerBug();
     await scenarioApiMetamorphic();
     await scenarioApiReviewAttribution();
     await scenarioApiManual();

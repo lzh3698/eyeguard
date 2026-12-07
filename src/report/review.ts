@@ -344,6 +344,14 @@ const RULES: ReviewRule[] = [
     test: (reason) => reason.includes('未找到规格审批'),
   },
   {
+    code: 'spec-baseline-changed',
+    label: '已绑定基线变更未重新审批',
+    category: 'spec',
+    deterministicizable: true,
+    suggestion: '先核对基线审批记录（eyeguard baseline / approve-perf），再执行 eyeguard spec-approve <project> --config <配置> --by <审批人> 重新绑定',
+    test: (reason) => reason.includes('已绑定基线已变更'),
+  },
+  {
     code: 'spec-changed',
     label: '验证规格已变更',
     category: 'spec',

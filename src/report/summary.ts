@@ -88,7 +88,7 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
   }
   if (result.spec) {
     lines.push(
-      `验证规格：${result.spec.status}${result.spec.changedSections.length > 0 ? ` · 变更 ${result.spec.changedSections.join('、')}` : ''}`,
+      `验证规格：${result.spec.status}${result.spec.changedSections.length > 0 ? ` · 变更 ${result.spec.changedSections.join('、')}` : ''}${result.spec.baselineBinding ? ` · 基线 截图 ${result.spec.baselineBinding.screenshots}/性能 ${result.spec.baselineBinding.perf}` : ''}`,
     );
   }
   if (result.reviewExceptions) {

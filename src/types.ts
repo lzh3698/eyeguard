@@ -1875,12 +1875,48 @@ export interface SpecSection {
   hash: string;
 }
 
+export interface ScreenshotBaselineBinding {
+  scene: string;
+  status: 'approved' | 'missing' | 'missing_image' | 'missing_meta' | 'invalid_meta' | 'sha_mismatch' | 'unreadable';
+  imageSha256: string | null;
+  metaSha256: string | null;
+  approvedAt: string | null;
+  approvedBy: string | null;
+  runId: string | null;
+  viewport: [number, number] | null;
+}
+
+export interface PerfBaselineBinding {
+  scene: string;
+  load: string;
+  status: 'present' | 'invalid' | 'unreadable';
+  sha256: string | null;
+  approvedAt: string | null;
+  approvedBy: string | null;
+  runId: string | null;
+  metrics: PerfBaselineMetrics | null;
+}
+
+export interface SpecBaselineBindings {
+  screenshots: ScreenshotBaselineBinding[];
+  perf: PerfBaselineBinding[];
+}
+
+export interface SpecBaselineBindingSummary {
+  screenshots: number;
+  verifiedScreenshots: number;
+  perf: number;
+  scenes: string[];
+  perfRefs: string[];
+}
+
 export interface SpecSnapshot {
   schema: 'eyeguard.spec/1';
   project: string;
   type: ProjectType;
   rulesHash: string;
   sections: SpecSection[];
+  baselines: SpecBaselineBindings;
 }
 
 export interface SpecApproval {
@@ -1888,6 +1924,7 @@ export interface SpecApproval {
   project: string;
   rulesHash: string;
   sections: SpecSection[];
+  baselines?: SpecBaselineBindings;
   approvedBy: string;
   approvedAt: string;
   expiresAt?: string;
@@ -1904,6 +1941,7 @@ export interface SpecRunResult {
   rulesHash?: string;
   approvedHash?: string;
   changedSections: string[];
+  baselineBinding?: SpecBaselineBindingSummary;
   approvedBy?: string;
   approvedAt?: string;
   expiresAt?: string;

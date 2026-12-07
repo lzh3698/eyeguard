@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { access, copyFile, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -354,6 +355,174 @@ scenes:
     && beforeScenes === afterScenes
     && after.sections.find((section) => section.name === 'contracts') !== undefined,
   JSON.stringify({ beforeContracts, afterContracts, beforeScenes, afterScenes }));
+}
+
+// ---------- 截图基线绑定（L3-3 阶段二） ----------
+{
+  const file = await writeConfig('baseline-bind.yaml', baseYaml('spec-baseline', true));
+  const loaded = await loadConfig(file);
+  await approveSpec(loaded, { approvedBy: 'baseline-tester', force: true });
+  record('基线绑定：无基线时审批通过', (await compareSpecApproval(loaded)).status === 'approved');
+
+  const sceneDir = path.join(tempDir, '.eyeguard', 'baselines', 'spec-baseline', 'catalog');
+  const imagePath = path.join(sceneDir, 'baseline.png');
+  const metaPath = path.join(sceneDir, 'meta.json');
+  const imageV1 = Buffer.from('eyeguard-baseline-v1', 'utf8');
+  const imageV2 = Buffer.from('eyeguard-baseline-v2', 'utf8');
+  const shaV1 = createHash('sha256').update(imageV1).digest('hex');
+  await mkdir(sceneDir, { recursive: true });
+  await writeFile(imagePath, imageV1);
+  const meta = {
+    project: 'spec-baseline',
+    scene: 'catalog',
+    viewport: [800, 600],
+    approvedAt: new Date().toISOString(),
+    approvedBy: 'qa',
+    runId: 'run-1',
+    sha256: shaV1,
+  };
+  await writeFile(metaPath, `${JSON.stringify(meta, null, 2)}\n`, 'utf8');
+
+  const added = await compareSpecApproval(loaded);
+  record('新增截图基线 → changed 且定位 screenshot_baselines', added.status === 'changed'
+    && added.changedSections.includes('screenshot_baselines')
+    && added.reason.includes('已绑定基线已变更'), JSON.stringify({ status: added.status, changed: added.changedSections }));
+
+  const reapprove = runCli(['spec-approve', '--config', file, '--by', 'baseline-tester']);
+  record('基线变更后重新审批并输出绑定计数', reapprove.status === 0
+    && String(reapprove.stdout).includes('基线绑定：截图 1 个（已验证 1）· 性能 0 个'), tail(reapprove.stdout, 700));
+  const approval = await readJson(specApprovalPath(loaded));
+  record('审批文件签名记录基线明细', approval.baselines?.screenshots?.[0]?.status === 'approved'
+    && approval.baselines.screenshots[0].imageSha256 === shaV1
+    && approval.baselines.screenshots[0].approvedBy === 'qa'
+    && /^[a-f0-9]{64}$/.test(approval.signature),
+  JSON.stringify(approval.baselines?.screenshots?.[0]));
+
+  await mkdir(path.join(sceneDir, 'history'), { recursive: true });
+  await writeFile(path.join(sceneDir, 'history', 'old.png'), 'old-version');
+  record('基线历史版本不计入绑定哈希', (await compareSpecApproval(loaded)).status === 'approved');
+
+  await writeFile(imagePath, imageV2);
+  const tampered = await compareSpecApproval(loaded);
+  record('基线图片被外部修改 → 需重新审批', tampered.status === 'changed'
+    && tampered.changedSections.includes('screenshot_baselines')
+    && tampered.reason.includes('已绑定基线已变更'), String(tampered.reason));
+
+  const run = await runConfig('spec-baseline', file);
+  const runReviewCodes = (run.result?.review?.clusters ?? []).map((cluster) => cluster.code);
+  record('基线漂移运行需复核并归因 spec-baseline-changed', run.proc.status === 1
+    && run.result?.verdict === 'needs_review'
+    && run.result?.spec?.status === 'changed'
+    && run.result?.spec?.changedSections.includes('screenshot_baselines')
+    && runReviewCodes.includes('spec-baseline-changed'),
+  JSON.stringify({ status: run.proc.status, spec: run.result?.spec?.status, codes: runReviewCodes }));
+  record('报告展示基线绑定与变更 section', (await readFile(path.join(run.runDir, 'report.md'), 'utf8')).includes('基线绑定：截图 1 个')
+    && (await readFile(path.join(run.runDir, 'report.md'), 'utf8')).includes('screenshot_baselines')
+    && (await readFile(path.join(run.runDir, 'report.html'), 'utf8')).includes('基线绑定'));
+
+  await writeFile(imagePath, imageV1);
+  const restored = runCli(['spec-approve', '--config', file, '--by', 'baseline-tester']);
+  record('恢复基线并重新审批 → approved', restored.status === 0
+    && (await compareSpecApproval(loaded)).status === 'approved');
+
+  const stored = await readJson(specApprovalPath(loaded));
+  await writeFile(specApprovalPath(loaded), `${JSON.stringify({
+    ...stored,
+    baselines: { ...stored.baselines, screenshots: [] },
+  }, null, 2)}\n`, 'utf8');
+  const forged = await compareSpecApproval(loaded);
+  record('篡改审批中的基线明细 → 签名无效', forged.status === 'invalid'
+    && forged.reason.includes('签名校验失败'), String(forged.reason));
+  await approveSpec(loaded, { approvedBy: 'baseline-tester', force: true });
+  record('重新签名后恢复 approved', (await compareSpecApproval(loaded)).status === 'approved');
+
+  await rm(metaPath);
+  const damaged = runCli(['spec-approve', '--config', file, '--by', 'baseline-tester']);
+  record('基线元数据缺失时拒绝批准规格', damaged.status !== 0
+    && `${damaged.stdout}\n${damaged.stderr}`.includes('已绑定基线存在损坏'), tail(`${damaged.stdout}\n${damaged.stderr}`, 500));
+  const forced = runCli(['spec-approve', '--config', file, '--by', 'baseline-tester', '--force']);
+  record('--force 明确接受损坏基线并记录', forced.status === 0
+    && (await readJson(specApprovalPath(loaded))).baselines.screenshots[0].status === 'missing_meta',
+  tail(forced.stdout, 500));
+  await writeFile(metaPath, `${JSON.stringify(meta, null, 2)}\n`, 'utf8');
+  await approveSpec(loaded, { approvedBy: 'baseline-tester', force: true });
+}
+
+// ---------- 性能基线绑定（L3-3 阶段二） ----------
+{
+  const yaml = `project: spec-perf
+type: perf
+api:
+  timeout_ms: 5000
+base_url: http://127.0.0.1:5299
+perf:
+  isolated: true
+spec:
+  enabled: true
+  dir: .eyeguard/specs-perf
+scenes:
+  - name: fast-load
+    actions: []
+    checks: []
+`;
+  const file = await writeConfig('perf-baseline.yaml', yaml);
+  const loaded = await loadConfig(file);
+  await approveSpec(loaded, { approvedBy: 'perf-tester', force: true });
+
+  const dir = path.join(tempDir, '.eyeguard', 'perf-baselines', 'spec-perf', 'fast-load');
+  const basePath = path.join(dir, 'fast.json');
+  await mkdir(dir, { recursive: true });
+  const entry = {
+    schema: 'eyguard.perf-baseline/1',
+    project: 'spec-perf',
+    scene: 'fast-load',
+    load: 'fast',
+    approvedAt: new Date().toISOString(),
+    approvedBy: 'perf-qa',
+    runId: 'perf-run-1',
+    isolated: true,
+    tolerancePct: 10,
+    metrics: { avgMs: 10, p95Ms: 12, p99Ms: 15, errorRate: 0, rps: 100 },
+  };
+  await writeFile(basePath, `${JSON.stringify(entry, null, 2)}\n`, 'utf8');
+
+  const added = await compareSpecApproval(loaded);
+  record('新增性能基线 → changed 且定位 perf_baselines', added.status === 'changed'
+    && added.changedSections.includes('perf_baselines')
+    && added.reason.includes('已绑定基线已变更'), JSON.stringify({ status: added.status, changed: added.changedSections }));
+
+  const reapprove = runCli(['spec-approve', '--config', file, '--by', 'perf-tester']);
+  record('性能基线重新审批并记录指标', reapprove.status === 0
+    && String(reapprove.stdout).includes('基线绑定：截图 1 个（已验证 0）· 性能 1 个'), tail(reapprove.stdout, 700));
+  const approval = await readJson(specApprovalPath(loaded));
+  record('审批文件签名记录性能基线指标', approval.baselines?.perf?.[0]?.status === 'present'
+    && approval.baselines.perf[0].load === 'fast'
+    && approval.baselines.perf[0].metrics?.p95Ms === 12
+    && approval.baselines.perf[0].approvedBy === 'perf-qa',
+  JSON.stringify(approval.baselines?.perf?.[0]));
+
+  await mkdir(path.join(dir, 'history'), { recursive: true });
+  await writeFile(path.join(dir, 'history', 'old.json'), '{"legacy":true}\n', 'utf8');
+  record('性能基线历史版本不计入绑定哈希', (await compareSpecApproval(loaded)).status === 'approved');
+
+  await writeFile(basePath, `${JSON.stringify({ ...entry, metrics: { ...entry.metrics, p95Ms: 99 } }, null, 2)}\n`, 'utf8');
+  const changedMetrics = await compareSpecApproval(loaded);
+  record('性能基线指标变化 → 需重新审批', changedMetrics.status === 'changed'
+    && changedMetrics.changedSections.includes('perf_baselines'), String(changedMetrics.reason));
+
+  await writeFile(basePath, '{not-json\n', 'utf8');
+  const corrupt = runCli(['spec-approve', '--config', file, '--by', 'perf-tester']);
+  record('性能基线文件损坏时拒绝批准规格', corrupt.status !== 0
+    && `${corrupt.stdout}\n${corrupt.stderr}`.includes('已绑定基线存在损坏'), tail(`${corrupt.stdout}\n${corrupt.stderr}`, 500));
+  const forced = runCli(['spec-approve', '--config', file, '--by', 'perf-tester', '--force']);
+  record('--force 明确接受损坏性能基线并记录', forced.status === 0
+    && (await readJson(specApprovalPath(loaded))).baselines.perf[0].status === 'invalid');
+
+  await writeFile(basePath, `${JSON.stringify(entry, null, 2)}\n`, 'utf8');
+  const final = runCli(['spec-approve', '--config', file, '--by', 'perf-tester']);
+  record('恢复性能基线并重新审批 → approved', final.status === 0
+    && (await compareSpecApproval(loaded)).status === 'approved'
+    && (await readJson(specApprovalPath(loaded))).baselines.perf[0].status === 'present');
 }
 
 // ---------- 汇总 ----------

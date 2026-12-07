@@ -1,6 +1,6 @@
 # 优化待办（2026-12-06）
 
-来源：2026-12-06 完成度审计的「建议优化」部分 + 同日「彻底消除」讨论。状态：**L1、L2-1、L2-2、L2-4、L3-1、L3-2、L3-3（规则规格审批核心）与 L3-4 已完成；L2-3、L2-5、L2-6、L3-3 的基线绑定与 L4 未动工**（2026-12-07：OPT-L2-4 多检测器共识、OPT-L3-3 验证规则一次性签名审批、OPT-L3-4 签名例外与自动关闭完成；基线图/性能基线仍走各自审批）。执行顺序与按需触发项见「〇、执行顺序」。
+来源：2026-12-06 完成度审计的「建议优化」部分 + 同日「彻底消除」讨论。状态：**L1、L2-1、L2-2、L2-4、L2-5、L3-1、L3-2、L3-3（规则规格 + 基线绑定）与 L3-4 已完成；L2-3、L2-6 与 L4 未动工**（2026-12-07：OPT-L2-4 多检测器共识、OPT-L2-5 Swagger 2.0 契约兼容、OPT-L3-3 验证规则一次性签名审批与截图/性能基线绑定、OPT-L3-4 签名例外与自动关闭完成）。执行顺序与按需触发项见「〇、执行顺序」。
 
 总则：
 
@@ -20,7 +20,7 @@
 2. **OPT-L2-2（property-based / metamorphic 测试）**——顺序无关、往返一致、缩放不变等 ≥3 类关系落地；适合有状态后端与业务流程类项目。（2026-12-06：已完成——三类 metamorphic 关系（顺序无关 / 往返一致 / 缩放不变）作为 `kind: metamorphic` 模板进入验收，失败输出最小反例；property-based 纯函数单测依赖 OPT-P3-1 的单测基建，本项未覆盖）
 3. **OPT-L2-4（多检测器共识与 fail-closed）**——视觉/安全/业务交叉投票。（2026-12-07：已完成——显式分组的检查项 / Critic / 安全发现全员通过才通过，冲突与缺证据一律不放行，不做多数表决；默认关闭，既有判定不变）
 4. **OPT-L2-3（符号执行与形式化验证）**——投入产出比最低，放在最后或按需不做。
-5. **OPT-L2-5 / OPT-L2-6（Swagger 2.0 / Protobuf 契约）**——不排期，按真实目标项目触发：目标项目使用老 Swagger 2.0 规格时才做 L2-5（用户侧可先用 `swagger2openapi` 一次性转换）；出现 gRPC 后端审查需求时才做 L2-6。
+5. **OPT-L2-5 / OPT-L2-6（Swagger 2.0 / Protobuf 契约）**——原计划按需触发；2026-12-07 已内置 Swagger 2.0 → OpenAPI 3.x 转换并纳入验收，L2-5 完成。Protobuf/gRPC 仍按真实目标项目触发。
 6. **P1 环境项**（Unreal 真编译、HIL 台架）等待外部条件；P2/P3 加固项穿插执行。
 
 当前边界备忘：L2-1 模板只验证单场景内「已声明、可验证」的规则——顺序相关缺陷（换序后状态不同）要等 L2-2；跨场景/跨运行不变量（场景 A 建的数据在场景 B 的可见性、跨运行基线漂移）要等 L3-3 的规格审批机制。二者都不阻塞现在使用，未覆盖处输出 `unknown` 转人工。
@@ -197,12 +197,12 @@
 - 完成标准：模板接入 API/joint/CLI 适配器；示例项目把至少 3 类业务判断从人工复核转为自动判定。
 - 实现（2026-12-06）：
   - 场景级 `templates[]` 判别联合（`src/types.ts`、`src/config/load.ts`）：`contract`（spec 路径）、`sum_conservation`（array_path/field_path/total_path|expected/tolerance）、`idempotent`（method/url/request 过滤）、`state_machine`（state_path/transitions/initial/source）。仅 api / cli 适配器可用：web 等类型声明模板直接配置错误；cli 仅允许 `state_machine` 且 `source` 只能是 stdout（api 反之只能 body）；联合场景通道复用同一校验与 `runAdapterScene` 执行路径。
-  - 模板评估器 `src/templates/evaluate.ts`：contract 逐请求匹配 OpenAPI 3.x（JSON/YAML，本地 `$ref` 指针解析、循环检测）——未声明操作/无可判定 schema/未支持关键字（oneOf/anyOf/allOf/not/additionalProperties 等 18 项）→ `unknown`；未声明状态码/schema 不符 → `fail`；`format` 只标注不强制并在 detail 披露。sum_conservation 逐响应校验明细之和与总额（相对容差）。idempotent 按「方法 + 完整 URL」分组，重复组内比较状态码与响应体（要求至少 2 次，否则 unknown）。state_machine 按动作顺序观测状态，起始状态不符或出现非法转移 → fail；非字符串/未声明状态/无法解析 → unknown。
+  - 模板评估器 `src/templates/evaluate.ts`：contract 逐请求匹配 OpenAPI 3.x / Swagger 2.0（JSON/YAML，本地 `$ref` 指针解析、循环检测；Swagger 2.0 加载时结构转换为 OpenAPI 3.x）——未声明操作/无可判定 schema/未支持关键字（oneOf/anyOf/allOf/not/additionalProperties 等 18 项）→ `unknown`；未声明状态码/schema 不符 → `fail`；`format` 只标注不强制并在 detail 披露。sum_conservation 逐响应校验明细之和与总额（相对容差）。idempotent 按「方法 + 完整 URL」分组，重复组内比较状态码与响应体（要求至少 2 次，否则 unknown）。state_machine 按动作顺序观测状态，起始状态不符或出现非法转移 → fail；非字符串/未声明状态/无法解析 → unknown。
   - 零静默接线（`src/adapters/run.ts`）：场景执行失败时模板输出 `not_run` 可见检查；正常路径评估异常兜底为 `unknown`（id `tpl-error`）；模板检查带 `source: 'template'` 进入三态引擎、覆盖率与报告（Markdown 检查表 source 列为 `template`），协议型模板失败走既有 `blocked` 路径。
   - 共享 schema 校验扩展（`src/adapters/evaluate.ts`）：`schemaError` 导出并支持 `nullable`、`pattern`（非法正则报错）、`minItems`/`maxItems`/`uniqueItems`，表达式 `matchesSchema` 与契约模板同口径。
   - 示例与夹具：`examples/api-demo/server.mjs` 新增购物车汇总（`?bug=sum`）、订单状态流转（`?bug=transition` 放行非法转移）、备注 PUT（`?bug=note` 重复提交漂移）；新增 `openapi.yaml`、`openapi.unsupported.yaml` 与三份配置（通过 / 注入 bug / 契约范围外）；CLI `task-cli.mjs` 新增 `--json` 模式（reset/add/done 输出 `{"state": ...}`，`BUG=state-lie` 让 add 谎报 complete），新增两份 CLI 状态机配置；joint-demo 增 `openapi.yaml` 并给联合 API 通道场景挂 contract 模板。
 - 验收：`acceptance-adapters` **180/180**（新增 5 个模板场景与 5 条配置拒绝用例：API 四类模板全过、四类注入 bug 全阻断、未声明接口与 oneOf 关键字 → `unknown` + `gate.allow_unknown=false` 阻断；CLI 状态机通过/谎报阻断；web 声明模板、cli 声明 contract、未知 kind、sum 双源冲突、api state_machine source=stdout 均配置错误）。`acceptance-p3h` **48/48**（联合 API 通道 `tpl-1-create` contract 通过，联合场景/通道/提取计数不变）。`acceptance-p0` 17/17、`acceptance-p1` 22/22、`tsc` 构建通过。
-- 边界：contract 仅 OpenAPI 3.x（Swagger 2.0 见 OPT-L2-5，Protobuf/gRPC 见 OPT-L2-6，均按需触发）；未支持 schema 关键字一律 `unknown` 并给出坐标，不猜测语义；请求操作未声明同样 `unknown`；`sum_conservation` 只验结构守恒、`idempotent` 只验一致性，不推断业务正确性；顺序无关 / 往返一致等变形关系留给 OPT-L2-2；模板只消费场景内证据，跨场景/跨运行不变量需要 L3 规格审批配合（见 OPT-L3-3「承接」）。
+- 边界：contract 支持 OpenAPI 3.x 与 Swagger 2.0（L2-5 已内置结构转换）；未支持 schema 关键字一律 `unknown` 并给出坐标，不猜测语义；仅声明非 JSON 媒体同样 `unknown`；请求操作未声明同样 `unknown`；`sum_conservation` 只验结构守恒、`idempotent` 只验一致性，不推断业务正确性；顺序无关 / 往返一致等变形关系留给 OPT-L2-2；模板只消费场景内证据，跨场景/跨运行不变量需要 L3 规格审批配合（见 OPT-L3-3「承接」）。
 
 #### OPT-L2-2 property-based 与 metamorphic 测试（已完成，2026-12-06）
 
@@ -233,12 +233,15 @@
 - 验收：新增 `acceptance-consensus` **36/36**（引擎级 12 条：禁用、全通过、2 通过 1 失败判冲突、缺检查项证据不完整、`allow_unknown:false` 阻断、全员失败、unknown/manual、Critic 未完成、安全开放/误报/未启用；配置拒绝 9 组：空 groups、单检测器、重复 id、未知场景、多选择器、security 带 scene、critic=false、启用/禁用状态下非法 on_conflict；端到端 API 演示 3 组 15 条：证据不完整 → 需复核（退出码 1）且 `consensus.json`/Markdown/HTML/归因/控制台一致；`allow_unknown:false` → 阻断（退出码 2）；3 检测器 2 通过 1 失败 → 冲突且整体阻断，另有一组全员失败、摘要计数同步）。回归（2026-12-07 最终构建，34 套串行）：33 个断言套件 **2402/2402**、安全专项 **132/132 用例（784 断言）**，0 失败；明细见 [验收记录](acceptance-records.md)。
 - 边界：共识分组是显式声明，不自动推断检测器是否针对同一属性；检查项 id 为位置性引用，调整顺序需同步更新；`fail` 只升到需复核，不覆盖各检测器原有的阻断语义（确定性失败仍阻断）；共识只影响本次运行，不形成长期规格（规格审批见 OPT-L3-3）；联合场景暂不支持。
 
-#### OPT-L2-5 Swagger 2.0 契约兼容（候选，按需触发）
+#### OPT-L2-5 Swagger 2.0 契约兼容（已完成，2026-12-07）
 
-- 现状：契约模板只接受 OpenAPI 3.x；Swagger 2.0 规格加载报错，不会误判通过。
-- 待办：内置 Swagger 2.0 → OpenAPI 3.x 转换，支持 `definitions` / `parameters` / `responses` 老结构映射。
-- 触发条件：目标项目仍在使用 Swagger 2.0 规格（老 Java/Spring 项目常见）；在此之前用户可先用 `swagger2openapi` 一次性转换规格，不阻塞审查。
-- 完成标准：一份 Swagger 2.0 夹具规格经转换后的判定结果与直写 OpenAPI 3.x 一致，并进入验收。
+- 现状：契约模板原生接受 Swagger 2.0；加载时按内置规则转换为 OpenAPI 3.x 结构，判定结果与直写 OpenAPI 3.x 一致，不再要求用户先跑 `swagger2openapi`。
+- 实现（`src/templates/evaluate.ts`、`examples/api-demo/swagger.yaml`）：
+  - 识别 `swagger: '2.x'` 后转换：`definitions` → `components.schemas`、根 `parameters` / `responses` / `securityDefinitions` → `components.*`，`$ref` 前缀同步改写；路径与 operation 级 `parameters` 拆分 body 参数为 `requestBody`（非 body 参数 `type/format/...` 收敛到 `schema`）；响应 `schema` → `content.<produces>.schema`，响应 `headers` 同步收敛；schema 关键字映射 `type:file` → `string/binary`、`x-nullable` → `nullable`、布尔 `exclusiveMinimum/Maximum`（false 丢弃、true 保留为不支持关键字以防误判）。
+  - 媒体类型取 operation → path → 根 `produces`；默认 `application/json`。若响应只声明非 JSON 媒体且带 schema，检查给 `unknown` 而不是「状态码在契约内」的假通过。
+  - 响应条目支持 `$ref`（根 responses）解析；每条 contract 检查 detail 末尾标注「Swagger 2.0 已按内置规则转换为 OpenAPI 3.x」，转换来源可见。
+  - 仅支持本地文件与 JSON/YAML；远程 Swagger/OpenAPI URL 仍未支持（与 L2-1 边界一致）。
+- 验收：`acceptance-adapters` **235/235**（新增 10 项：同一夹具 `swagger.yaml` 与 `openapi.yaml` 的三个契约请求判定完全一致且均 pass；转换标注可见；额外 404 场景验证根 `responses` + `$ref` 映射；bug 配置换用 Swagger 2.0 后未声明 500 同样 `fail`/阻断）。
 
 #### OPT-L2-6 Protobuf / gRPC 契约导入（候选，暂不做）
 
@@ -273,7 +276,7 @@
 - 验收：`acceptance-p3e` **71/71**（新增「复核指标」场景：4 个合成运行混合 review/summary 口径，依次断言未录入时的「未计算」文案 → CLI 录入 4 条处置（2 单元级 + 2 运行级抽检）→ 6 条错误路径（非需复核单元、未知单元、非 pass 抽检、未知 outcome、缺 outcome、非法 runId）→ 控制台复核率 3/8=37.500%、每千次 750、真实缺陷占比 50%、误报率 50%、假通过率 50% → JSON 全字段 → clusters Top1 `check-unknown`（2 次运行 / 3 条）→ series 4 条 → Markdown 段 → 旧数据回退为场景级 summary 且逐项注记；MCP 场景断言 `triage_review` 清单与录入、`get_trend` 的 `review_metrics` 全字段）。回归：`acceptance-p0` 17/17、`acceptance-p1` 22/22、`acceptance-adapters` 191/191、`acceptance-p2b` 62/62、`acceptance-p2c` 112/112、`acceptance-p2d` 140/140、`acceptance-p2e` 127/127、`acceptance-p3k` 59/59、`acceptance-p3l` 48/48、`acceptance-security` 132/132（784 assertions）；`tsc` 构建通过。
 - 边界：所有比率均由人工处置录入驱动——未录入、未抽检时保持「未计算」而非估算；`defectShare`/`falsePositiveRate` 是「已处置单元中」的比例，不推断未处置单元；假通过率只统计抽检过的 pass 运行；窗口口径是「按项目最近 N 次运行」而非时间区间，时间维度通过 `firstAt`/`lastAt` 展示；处置只记录人工判断，不改变本次运行的三态结论；旧运行以 summary 近似时逐项标 `reviewSource: summary_fallback` 并在 notes 说明，不与精确口径混同。
 
-#### OPT-L3-3 一次性规格 / 基线 / 品牌规则审批（规则规格核心已完成，2026-12-07）
+#### OPT-L3-3 一次性规格 / 基线 / 品牌规则审批（已完成，2026-12-07）
 
 - 待办：截图基线、性能基线、视觉品牌规则（间距、对比度、字体、布局栅格）、业务不变量一次人工批准；运行期自动比对；变更才重新审批。
 - 承接：L2-1 模板的跨场景/跨运行不变量（如场景 A 创建的数据在场景 B 的可见性、跨运行基线漂移）在此挂靠——规则随规格一起审批、运行期自动比对。
@@ -283,8 +286,14 @@
   - 规则快照 `src/spec/engine.ts`：24 个 section 归一化哈希——项目/类型/视口、场景（动作/检查项/模板）、联合场景、共识分组、门禁（覆盖率/风险预算）、基线策略（审批开关/漂移次数）、差异、采集、录屏策略、时序、引擎、游戏游历、API/CLI/库/性能/嵌入式/桌面检查参数、视觉/Critic/探索/因果配置、安全策略与外置扫描策略、契约 spec 文件内容（读取文件算 sha256）。`canonical` 对对象键排序、数组保序，等价配置重排不产生漂移。
   - 审批与签名：`eyeguard spec-approve --by <人> [--expires] [--note] [--reference] [--force] [--dry-run]`；HMAC-SHA256，优先 `EYEGUARD_SPEC_KEY`（≥32 字节），否则首次审批自动生成本地密钥文件；审批文件与 `approvals.jsonl` 追加日志；`eyeguard spec-status` 审计。篡改审批人/哈希即签名失败。
   - 运行期：`spec.enabled=true` 时比对规则哈希——`approved` 无影响；`missing` / `changed`（列出变更 section）/ `expired` / `invalid` 一律升为**需复核**（不阻断），原因写入 gate reasons 与「规格审批」复核单元；结果落 `spec.json`（`eyeguard.spec/1`），Markdown/HTML/控制台/MCP 同步。
-- 验收：新增 `acceptance-spec` **36/36**（禁用无产物；未审批 missing→需复核/退出码 1/报告/归因；审批签名与日志、重复审批幂等、显式改过期时间重新签名并保留备注；等价配置与审批 JSON 重排哈希/签名稳定；门禁变更定位 `gate` 且运行需复核；篡改审批人 invalid；过期 expired；环境密钥审批与无密钥 invalid；契约文件内容变化只影响 `contracts` section）。回归（2026-12-07 最终构建，35 套串行）：34 个断言套件 **2438/2438**、安全专项 **132/132 用例（784 断言）**，0 失败。
-- 边界：阶段一审批的是「规则本身」，不绑定具体截图/性能基线值（它们仍走 `approve` / `approve-perf` 的专用审批），也不覆盖 base_url、启动命令、密钥/环境变量、机器与外部服务；本地密钥文件与审批文件不应提交仓库；HMAC 本地密钥只提供篡改证据，强认证应使用 `EYEGUARD_SPEC_KEY`；例外签名、到期复核与已知模式自动关闭属 L3-4。
+- 验收（阶段一）：新增 `acceptance-spec` **36/36**（禁用无产物；未审批 missing→需复核/退出码 1/报告/归因；审批签名与日志、重复审批幂等、显式改过期时间重新签名并保留备注；等价配置与审批 JSON 重排哈希/签名稳定；门禁变更定位 `gate` 且运行需复核；篡改审批人 invalid；过期 expired；环境密钥审批与无密钥 invalid；契约文件内容变化只影响 `contracts` section）。回归（2026-12-07 最终构建，35 套串行）：34 个断言套件 **2438/2438**、安全专项 **132/132 用例（784 断言）**，0 失败。
+- 实现（2026-12-07，阶段二：基线绑定）：
+  - 新模块 `src/spec/baselines.ts`：按配置场景（含联合场景）收集截图基线 `baseline.png`/`meta.json` 的 sha256、批准人/时间/来源运行/视口与完整性状态（`approved` / `missing` / `missing_image` / `missing_meta` / `invalid_meta` / `sha_mismatch` / `unreadable`）；`type: perf` 时扫描 `.eyeguard/perf-baselines/<项目>/<场景>/*.json`，记录文件哈希、批准元数据与 p95 等指标。`history/` 档案不参与绑定。
+  - 规格快照新增 `screenshot_baselines` / `perf_baselines` 两个 section（总数 27），`baseline` section 补 `dir`；审批文件新增 `baselines` 明细并纳入 HMAC 签名（旧审批缺少该字段时按旧载荷校验，保持兼容）。运行期只比对 section 哈希：`changed` 时若变更仅由基线 section 引起，原因写「已绑定基线已变更」，复核归因新增 `spec-baseline-changed`。
+  - 安全阀：`spec-approve` 默认拒绝为损坏/未完成审批的基线签名（`missing_image`/`missing_meta`/`invalid_meta`/`sha_mismatch`/`unreadable` 或性能基线 `invalid`/`unreadable`），必须 `--force` 明确接受；`approve` / `approve-perf` 在 `spec.enabled=true` 时提示重新绑定。
+  - 报告接线：`spec.json` 与 Markdown/HTML/控制台显示基线绑定计数、场景与变更 section；`spec-status` 输出绑定计数与明细。
+- 验收（阶段二）：`acceptance-spec` **57/57**（新增 21 项：新增截图基线→changed 且只定位 `screenshot_baselines`；重新审批记录图片/meta 哈希与审批人、签名有效；历史版本不参与哈希；外部改图→需复核并在端到端运行中归因 `spec-baseline-changed`、报告可见；恢复后 approved；篡改审批中的基线明细→签名 invalid；缺 meta 时默认拒绝审批、`--force` 记录 `missing_meta`；性能基线新增/指标变化/损坏同样定位 `perf_baselines`、记录 p95 与审批人、历史版本不参与、损坏默认拒绝且 `--force` 记录 `invalid`、恢复后 approved）。回归：`tsc` 构建通过。
+- 边界：绑定只证明「审批时使用的是这一版基线」，不证明基线内容正确（仍由 `approve` 影响分析与人工判断负责）；基线每次刷新（含仅刷新审批时间）都会改变 meta 哈希并要求重新 `spec-approve`，这是有意的显式成本；绑定不覆盖 `base_url`、启动命令、密钥/环境变量、机器与外部服务；本地密钥文件、审批文件与例外文件不应提交仓库；HMAC 本地密钥只提供篡改证据，强认证应使用 `EYEGUARD_SPEC_KEY`；例外签名、到期复核与已知模式自动关闭属 L3-4。
 
 #### OPT-L3-4 已知模式自动关闭与例外治理（已完成，2026-12-07）
 

@@ -6,14 +6,21 @@ import type {
   ProjectType,
   SecurityConfig,
   SpecApproval,
+  SpecBaselineBindings,
   SpecRunResult,
   SpecSection,
   SpecSnapshot,
   VisionProviderConfig,
 } from '../types.js';
 import { fileExists, isPathInside, nowIso, safeSegment } from '../util.js';
+import {
+  baselineBindingSections,
+  collectBaselineBindings,
+  damagedBaselineBindings,
+  summarizeBaselineBindings,
+} from './baselines.js';
 
-export const SPEC_BOUNDARY = '规格审批覆盖验证规则本身：场景动作与检查项、模板、门禁/覆盖率/风险预算、差异与采集阈值、时序阈值、视觉/Critic/探索配置、安全策略与外置扫描策略、适配器检查参数。它不绑定具体截图/性能基线值（仍走各自审批），也不覆盖 base_url、启动命令、密钥与环境变量、机器资源或外部服务可用性。规则变化后必须重新审批；运行期只比对规则哈希，不重新执行历史证据。';
+export const SPEC_BOUNDARY = '规格审批覆盖验证规则本身：场景动作与检查项、模板、门禁/覆盖率/风险预算、差异与采集阈值、时序阈值、视觉/Critic/探索配置、安全策略与外置扫描策略、适配器检查参数，并绑定审批时刻的截图基线与性能基线版本（图片/元数据/指标文件哈希与审批元数据）。它不覆盖 base_url、启动命令、密钥与环境变量、机器资源或外部服务可用性。规则或已绑定基线变化后必须重新审批；运行期只比对规则与基线哈希，不重新执行历史证据。';
 
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical);
@@ -110,7 +117,11 @@ async function contractSpecFiles(config: Config): Promise<unknown[]> {
   return items;
 }
 
-export async function buildSpecSections(config: Config): Promise<SpecSection[]> {
+export async function buildSpecSections(
+  config: Config,
+  bindings?: SpecBaselineBindings,
+): Promise<SpecSection[]> {
+  const baselineBindings = bindings ?? await collectBaselineBindings(config);
   const values: Array<[string, unknown]> = [
     ['project', { project: config.project, type: config.type, profile: config.profile, viewport: config.viewport }],
     ['scenes', config.scenes],
@@ -126,7 +137,11 @@ export async function buildSpecSections(config: Config): Promise<SpecSection[]> 
     }))],
     ['consensus', config.consensus],
     ['gate', config.gate],
-    ['baseline', { requireApproval: config.baseline.requireApproval, driftAlertRuns: config.baseline.driftAlertRuns }],
+    ['baseline', {
+      dir: config.baseline.dir,
+      requireApproval: config.baseline.requireApproval,
+      driftAlertRuns: config.baseline.driftAlertRuns,
+    }],
     ['diff', config.diff],
     ['capture', config.capture],
     ['record', { video: config.record.video, keyframes: config.record.keyframes, desktop: config.record.desktop }],
@@ -174,18 +189,21 @@ export async function buildSpecSections(config: Config): Promise<SpecSection[]> 
       autoClose: config.reviewExceptions.autoClose,
     }],
     ['contracts', await contractSpecFiles(config)],
+    ...baselineBindingSections(baselineBindings),
   ];
   return values.map(([name, value]) => ({ name, hash: sha256(value) }));
 }
 
 export async function buildSpecSnapshot(config: Config): Promise<SpecSnapshot> {
-  const sections = await buildSpecSections(config);
+  const baselines = await collectBaselineBindings(config);
+  const sections = await buildSpecSections(config, baselines);
   return {
     schema: 'eyeguard.spec/1',
     project: config.project,
     type: config.type as ProjectType,
     rulesHash: sha256(sections),
     sections,
+    baselines,
   };
 }
 
@@ -240,7 +258,7 @@ export async function signingKey(config: Config, create: boolean): Promise<{ key
 }
 
 function signaturePayload(approval: Omit<SpecApproval, 'signature'>): string {
-  return JSON.stringify(canonical({
+  const payload: Record<string, unknown> = {
     version: 1,
     schema: approval.schema,
     project: approval.project,
@@ -252,7 +270,10 @@ function signaturePayload(approval: Omit<SpecApproval, 'signature'>): string {
     note: approval.note ?? null,
     approvalReference: approval.approvalReference ?? null,
     keySource: approval.keySource,
-  }));
+  };
+  // 旧审批文件没有 baselines 字段；保持旧载荷可验证，新审批才纳入签名。
+  if (approval.baselines !== undefined) payload.baselines = approval.baselines;
+  return JSON.stringify(canonical(payload));
 }
 
 function sign(approval: Omit<SpecApproval, 'signature'>, key: string): string {
@@ -346,12 +367,16 @@ export async function compareSpecApproval(config: Config): Promise<SpecCompariso
     if (current.get(name) !== approved.get(name)) changed.push(name);
   }
   if (approval.rulesHash !== snapshot.rulesHash || changed.length > 0) {
+    const baselineOnly = changed.length > 0
+      && changed.every((name) => name === 'screenshot_baselines' || name === 'perf_baselines');
     return {
       status: 'changed',
       snapshot,
       approval,
       changedSections: changed,
-      reason: `验证规格已变更（${approval.rulesHash.slice(0, 12)} → ${snapshot.rulesHash.slice(0, 12)}），涉及：${changed.join('、') || '未知'}；请重新审批`,
+      reason: baselineOnly
+        ? `已绑定基线已变更（${approval.rulesHash.slice(0, 12)} → ${snapshot.rulesHash.slice(0, 12)}），涉及：${changed.join('、')}；请确认基线审批记录后重新执行 spec-approve`
+        : `验证规格已变更（${approval.rulesHash.slice(0, 12)} → ${snapshot.rulesHash.slice(0, 12)}），涉及：${changed.join('、') || '未知'}；请重新审批`,
     };
   }
   return { status: 'approved', snapshot, approval, changedSections: [] };
@@ -381,6 +406,10 @@ export async function approveSpec(config: Config, options: ApproveSpecOptions): 
     if (expiry <= Date.now()) throw new Error('expiresAt 必须晚于当前时间');
   }
   const comparison = await compareSpecApproval(config);
+  const damaged = damagedBaselineBindings(comparison.snapshot.baselines);
+  if (damaged.length > 0 && !options.force) {
+    throw new Error(`已绑定基线存在损坏或未完成审批的条目，拒绝批准规格（可用 --force 明确接受并记录）：${damaged.join('；')}`);
+  }
   const existing = comparison.approval;
   if (!options.force && comparison.status === 'approved' && existing) {
     const requestedExpiry = options.expiresAt ? new Date(options.expiresAt).toISOString() : undefined;
@@ -409,6 +438,7 @@ export async function approveSpec(config: Config, options: ApproveSpecOptions): 
     project: config.project,
     rulesHash: comparison.snapshot.rulesHash,
     sections: comparison.snapshot.sections,
+    baselines: comparison.snapshot.baselines,
     approvedBy,
     approvedAt: nowIso(),
     ...(retainedExpiry ? { expiresAt: retainedExpiry } : {}),
@@ -441,6 +471,7 @@ export async function evaluateSpec(config: Config): Promise<SpecRunResult | unde
     ...(comparison.reason ? { reason: comparison.reason } : {}),
     rulesHash: comparison.snapshot.rulesHash,
     ...(approval ? { approvedHash: approval.rulesHash } : {}),
+    baselineBinding: summarizeBaselineBindings(comparison.snapshot.baselines),
     changedSections: comparison.changedSections,
     ...(approval ? { approvedBy: approval.approvedBy, approvedAt: approval.approvedAt } : {}),
     ...(approval?.expiresAt ? { expiresAt: approval.expiresAt } : {}),

@@ -660,6 +660,7 @@ function renderSpec(result: RunResult): string {
       <div><span class="label">已批准哈希</span><span class="mono">${escapeHtml(spec.approvedHash ?? '-')}</span></div>
       <div><span class="label">审批</span><span>${escapeHtml(spec.approvedBy ?? '-')} · ${escapeHtml(spec.approvedAt ?? '-')}</span></div>
       <div><span class="label">过期</span><span>${escapeHtml(spec.expiresAt ?? '未设置')}</span></div>
+      <div><span class="label">基线绑定</span><span>截图 ${spec.baselineBinding?.screenshots ?? 0} 个（已验证 ${spec.baselineBinding?.verifiedScreenshots ?? 0}）· 性能 ${spec.baselineBinding?.perf ?? 0} 个</span></div>
     </div>
     ${changed}
     ${spec.reason ? `<p class="muted">原因：${escapeHtml(spec.reason)}</p>` : ''}

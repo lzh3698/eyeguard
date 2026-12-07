@@ -341,10 +341,274 @@ interface ContractOperation {
   operation: Record<string, unknown>;
 }
 
+type ContractFormat = 'openapi-3' | 'swagger-2';
+
+const SWAGGER_REF_PREFIXES: Array<[string, string]> = [
+  ['#/definitions/', '#/components/schemas/'],
+  ['#/parameters/', '#/components/parameters/'],
+  ['#/responses/', '#/components/responses/'],
+  ['#/securityDefinitions/', '#/components/securitySchemes/'],
+];
+
+function rewriteSwaggerRef(ref: string): string {
+  for (const [from, to] of SWAGGER_REF_PREFIXES) {
+    if (ref.startsWith(from)) return `${to}${ref.slice(from.length)}`;
+  }
+  return ref;
+}
+
+function rewriteSwaggerRefs(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(rewriteSwaggerRefs);
+  if (!isObject(node)) return node;
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(node)) {
+    out[key] = key === '$ref' && typeof value === 'string'
+      ? rewriteSwaggerRef(value)
+      : rewriteSwaggerRefs(value);
+  }
+  return out;
+}
+
+// Swagger 2.0 的 schema 关键字与 OAS3 差异很小：type:file、x-nullable、布尔 exclusiveMinimum/Maximum。
+function convertSwaggerSchemaKeywords(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(convertSwaggerSchemaKeywords);
+  if (!isObject(node)) return node;
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(node)) {
+    if (key === 'type' && value === 'file') {
+      out.type = 'string';
+      out.format = 'binary';
+      continue;
+    }
+    if (key === 'x-nullable') {
+      out.nullable = value;
+      continue;
+    }
+    if ((key === 'exclusiveMinimum' || key === 'exclusiveMaximum') && typeof value === 'boolean') {
+      // OAS3 用数值表达；true 保留为不支持关键字以防误判，false 等价于未声明。
+      if (value) out[key] = true;
+      continue;
+    }
+    out[key] = convertSwaggerSchemaKeywords(value);
+  }
+  return out;
+}
+
+function mediaTypes(value: unknown, fallback: string[]): string[] {
+  if (Array.isArray(value)) {
+    const list = value.filter((item): item is string => typeof item === 'string' && item.trim() !== '');
+    if (list.length > 0) return list;
+  }
+  return [...fallback];
+}
+
+function preferredMedia(produces: string[]): string {
+  if (produces.length === 0) return 'application/json';
+  return produces.find((item) => item.toLowerCase() === 'application/json')
+    ?? produces.find((item) => item.toLowerCase().endsWith('+json'))
+    ?? produces[0]
+    ?? 'application/json';
+}
+
+const PARAMETER_SCHEMA_KEYS = [
+  'type', 'format', 'items', 'enum', 'default', 'minimum', 'maximum',
+  'exclusiveMinimum', 'exclusiveMaximum', 'minLength', 'maxLength', 'pattern',
+  'minItems', 'maxItems', 'uniqueItems', 'multipleOf',
+];
+
+function convertSwaggerParameter(param: unknown): unknown {
+  if (!isObject(param)) return param;
+  if (isObject(param.schema)) return param;
+  const out: Record<string, unknown> = { ...param };
+  const schema: Record<string, unknown> = {};
+  for (const key of PARAMETER_SCHEMA_KEYS) {
+    if (out[key] !== undefined) {
+      schema[key] = out[key];
+      delete out[key];
+    }
+  }
+  delete out.collectionFormat;
+  out.schema = schema;
+  return out;
+}
+
+function swaggerBodyParameterToRequestBody(param: Record<string, unknown>, consumes: string[]): Record<string, unknown> {
+  const body: Record<string, unknown> = {};
+  if (param.description !== undefined) body.description = param.description;
+  if (param.required === true) body.required = true;
+  body.content = {
+    [preferredMedia(consumes)]: { schema: isObject(param.schema) ? param.schema : {} },
+  };
+  return body;
+}
+
+function convertSwaggerHeader(header: unknown): unknown {
+  if (!isObject(header)) return header;
+  if (isObject(header.schema)) return header;
+  const out: Record<string, unknown> = { ...header };
+  const schema: Record<string, unknown> = {};
+  for (const key of PARAMETER_SCHEMA_KEYS) {
+    if (out[key] !== undefined) {
+      schema[key] = out[key];
+      delete out[key];
+    }
+  }
+  delete out.collectionFormat;
+  out.schema = schema;
+  return out;
+}
+
+function convertSwaggerResponse(entry: unknown, produces: string[]): unknown {
+  if (!isObject(entry)) return entry;
+  if (typeof entry.$ref === 'string') return entry;
+  const out: Record<string, unknown> = { ...entry };
+  if (out.schema !== undefined) {
+    const content = isObject(out.content) ? { ...out.content } : {};
+    const media = preferredMedia(produces);
+    if (!(media in content)) content[media] = { schema: out.schema };
+    out.content = content;
+    delete out.schema;
+  }
+  if (isObject(out.headers)) {
+    const headers: Record<string, unknown> = {};
+    for (const [name, header] of Object.entries(out.headers)) {
+      headers[name] = convertSwaggerHeader(header);
+    }
+    out.headers = headers;
+  }
+  delete out.examples;
+  return out;
+}
+
+function requestBodyRefFor(parameterRef: string): string {
+  return parameterRef.replace(/^#\/components\/parameters\//, '#/components/requestBodies/');
+}
+
+function convertSwaggerParameters(
+  params: unknown,
+  consumes: string[],
+  bodyParameterRefs: Set<string>,
+): { parameters?: unknown[]; requestBody?: Record<string, unknown> } {
+  if (!Array.isArray(params)) return {};
+  const parameters: unknown[] = [];
+  let requestBody: Record<string, unknown> | undefined;
+  for (const param of params) {
+    if (isObject(param) && typeof param.$ref === 'string' && bodyParameterRefs.has(param.$ref)) {
+      requestBody = requestBody ?? { $ref: requestBodyRefFor(param.$ref) };
+      continue;
+    }
+    if (isObject(param) && param.in === 'body') {
+      requestBody = requestBody ?? swaggerBodyParameterToRequestBody(param, consumes);
+      continue;
+    }
+    parameters.push(convertSwaggerParameter(param));
+  }
+  return {
+    ...(parameters.length > 0 ? { parameters } : {}),
+    ...(requestBody ? { requestBody } : {}),
+  };
+}
+
+function convertSwaggerDocument(input: Record<string, unknown>): Record<string, unknown> {
+  const raw = convertSwaggerSchemaKeywords(rewriteSwaggerRefs(input)) as Record<string, unknown>;
+  const rootProduces = mediaTypes(raw.produces, ['application/json']);
+  const rootConsumes = mediaTypes(raw.consumes, ['application/json']);
+
+  const bodyParameterRefs = new Set<string>();
+  const components: Record<string, unknown> = isObject(raw.components) ? { ...raw.components } : {};
+  if (isObject(raw.parameters)) {
+    const parameters: Record<string, unknown> = {};
+    const requestBodies: Record<string, unknown> = {};
+    for (const [name, value] of Object.entries(raw.parameters)) {
+      if (isObject(value) && value.in === 'body') {
+        requestBodies[name] = swaggerBodyParameterToRequestBody(value, rootConsumes);
+        bodyParameterRefs.add(`#/components/parameters/${name}`);
+      } else {
+        parameters[name] = convertSwaggerParameter(value);
+      }
+    }
+    if (Object.keys(parameters).length > 0) {
+      components.parameters = { ...(isObject(components.parameters) ? components.parameters : {}), ...parameters };
+    }
+    if (Object.keys(requestBodies).length > 0) {
+      components.requestBodies = { ...(isObject(components.requestBodies) ? components.requestBodies : {}), ...requestBodies };
+    }
+  }
+  if (isObject(raw.definitions)) components.schemas = raw.definitions;
+  if (isObject(raw.securityDefinitions)) components.securitySchemes = raw.securityDefinitions;
+  if (isObject(raw.responses)) {
+    const responses: Record<string, unknown> = {};
+    for (const [name, value] of Object.entries(raw.responses)) {
+      responses[name] = convertSwaggerResponse(value, rootProduces);
+    }
+    components.responses = responses;
+  }
+
+  const methods = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options'];
+  const paths: Record<string, unknown> = {};
+  if (isObject(raw.paths)) {
+    for (const [pathPattern, item] of Object.entries(raw.paths)) {
+      if (!isObject(item)) {
+        paths[pathPattern] = item;
+        continue;
+      }
+      const pathItem: Record<string, unknown> = { ...item };
+      const pathProduces = mediaTypes(item.produces, rootProduces);
+      const pathConsumes = mediaTypes(item.consumes, rootConsumes);
+      if (item.parameters !== undefined) {
+        const converted = convertSwaggerParameters(item.parameters, pathConsumes, bodyParameterRefs);
+        if (converted.parameters) pathItem.parameters = converted.parameters;
+        else delete pathItem.parameters;
+        if (converted.requestBody) pathItem.requestBody = converted.requestBody;
+      }
+      for (const method of methods) {
+        if (!isObject(item[method])) continue;
+        const operation: Record<string, unknown> = { ...item[method] };
+        const produces = mediaTypes(operation.produces, pathProduces);
+        const consumes = mediaTypes(operation.consumes, pathConsumes);
+        if (operation.parameters !== undefined) {
+          const converted = convertSwaggerParameters(operation.parameters, consumes, bodyParameterRefs);
+          if (converted.parameters) operation.parameters = converted.parameters;
+          else delete operation.parameters;
+          if (converted.requestBody) operation.requestBody = converted.requestBody;
+        }
+        if (isObject(operation.responses)) {
+          const responses: Record<string, unknown> = {};
+          for (const [status, response] of Object.entries(operation.responses)) {
+            responses[status] = convertSwaggerResponse(response, produces);
+          }
+          operation.responses = responses;
+        }
+        delete operation.produces;
+        delete operation.consumes;
+        pathItem[method] = operation;
+      }
+      delete pathItem.produces;
+      delete pathItem.consumes;
+      paths[pathPattern] = pathItem;
+    }
+  }
+
+  const out: Record<string, unknown> = {
+    ...raw,
+    openapi: '3.0.3',
+    paths,
+    components,
+  };
+  delete out.swagger;
+  delete out.definitions;
+  delete out.parameters;
+  delete out.responses;
+  delete out.securityDefinitions;
+  delete out.produces;
+  delete out.consumes;
+  return out;
+}
+
 async function loadOpenApi(
   configDir: string,
   spec: string,
-): Promise<{ doc?: Record<string, unknown>; error?: string }> {
+): Promise<{ doc?: Record<string, unknown>; format?: ContractFormat; error?: string }> {
   const abs = path.resolve(configDir, spec);
   let text: string;
   try {
@@ -359,10 +623,15 @@ async function loadOpenApi(
     return { error: `契约文件解析失败：${spec}（${truncate((error as Error).message, 200)}）` };
   }
   if (!isObject(doc)) return { error: `契约根节点必须是对象：${spec}` };
-  if (typeof doc.openapi !== 'string' || !doc.openapi.startsWith('3.')) {
-    return { error: `仅支持 OpenAPI 3.x 契约（当前 openapi=${String(doc.openapi)}）：${spec}` };
+  if (typeof doc.openapi === 'string' && doc.openapi.startsWith('3.')) {
+    return { doc, format: 'openapi-3' };
   }
-  return { doc };
+  if (typeof doc.swagger === 'string' && doc.swagger.startsWith('2.')) {
+    return { doc: convertSwaggerDocument(doc), format: 'swagger-2' };
+  }
+  return {
+    error: `仅支持 OpenAPI 3.x 或 Swagger 2.0 契约（当前 openapi=${String(doc.openapi)}，swagger=${String(doc.swagger)}）：${spec}`,
+  };
 }
 
 function compileOperations(doc: Record<string, unknown>): { operations: ContractOperation[]; error?: string } {
@@ -405,6 +674,7 @@ function evaluateContract(
   operations: ContractOperation[],
   input: TemplateEvaluationInput,
   templateIndex: number,
+  format: ContractFormat,
 ): CheckResult[] {
   const description = defaultDescription(template);
   const requestOutcomes = input.requests;
@@ -418,7 +688,7 @@ function evaluateContract(
       '场景没有执行任何 API 请求，契约未校验',
     )];
   }
-  return requestOutcomes.map((outcome, index) => {
+  const checks = requestOutcomes.map((outcome, index) => {
     const id = `tpl-${templateIndex}-${safeSegment(outcome.record.name || `request-${index + 1}`)}`;
     const method = outcome.record.method.toUpperCase();
     const pathname = responsePathname(outcome);
@@ -453,11 +723,19 @@ function evaluateContract(
       return templateResult(id, 'protocol', 'contract', description, 'fail',
         `${method} ${pathname} 返回 ${status}，未在契约中声明（已声明：${declaredKeys.join('、') || '无'}）`);
     }
-    if (!isObject(entry)) {
+    let responseEntry: unknown = entry;
+    if (isObject(entry) && typeof entry.$ref === 'string') {
+      const resolvedEntry = resolveRefs(doc, entry, new Set());
+      if (resolvedEntry.error) {
+        return templateResult(id, 'protocol', 'contract', description, 'unknown', resolvedEntry.error);
+      }
+      responseEntry = resolvedEntry.value;
+    }
+    if (!isObject(responseEntry)) {
       return templateResult(id, 'protocol', 'contract', description, 'unknown',
         `契约 ${method} ${matched.pathPattern} 的 ${status} 响应声明不是对象`);
     }
-    const content = isObject(entry.content) ? entry.content : undefined;
+    const content = isObject(responseEntry.content) ? responseEntry.content : undefined;
     let schemaNode: unknown;
     let declaredJson = false;
     if (content) {
@@ -466,6 +744,14 @@ function evaluateContract(
         declaredJson = true;
         const media = content[mediaKey];
         if (isObject(media) && media.schema !== undefined) schemaNode = media.schema;
+      } else {
+        const schemaMedia = Object.entries(content)
+          .filter(([, media]) => isObject(media) && media.schema !== undefined)
+          .map(([key]) => key);
+        if (schemaMedia.length > 0) {
+          return templateResult(id, 'protocol', 'contract', description, 'unknown',
+            `${method} ${pathname} 的 ${status} 响应仅声明非 JSON 媒体（${schemaMedia.join('、')}），未校验响应体结构`);
+        }
       }
     }
     if (schemaNode === undefined) {
@@ -497,6 +783,13 @@ function evaluateContract(
     return templateResult(id, 'protocol', 'contract', description, 'pass',
       `${method} ${pathname} 返回 ${status}，状态码与响应结构符合契约${formatNote}`);
   });
+  if (format === 'swagger-2') {
+    return checks.map((check) => ({
+      ...check,
+      detail: `${check.detail ?? ''}（Swagger 2.0 已按内置规则转换为 OpenAPI 3.x）`,
+    }));
+  }
+  return checks;
 }
 
 function evaluateSumConservation(
@@ -802,7 +1095,14 @@ export async function evaluateTemplates(
         ));
         continue;
       }
-      results.push(...evaluateContract(template, loaded.doc, compiled.operations, input, templateIndex));
+      results.push(...evaluateContract(
+        template,
+        loaded.doc,
+        compiled.operations,
+        input,
+        templateIndex,
+        loaded.format ?? 'openapi-3',
+      ));
       continue;
     }
     if (template.kind === 'sum_conservation') {

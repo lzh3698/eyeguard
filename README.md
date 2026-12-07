@@ -26,7 +26,7 @@
 - 人工复核率指标（L3-2，2026-12-06）：用 `triage` 命令把人工处置结论录入本次运行——单元级 `defect`（真实缺陷）/ `false_positive`（误报）/ `by_design`（预期行为）/ `not_reproducible`（无法复现），运行级（仅 pass 运行）`audit_pass`（抽检通过）/ `audit_missed_defect`（抽检发现漏检），存 `runs/<run_id>/triage.json`（schema `eyguard.triage/1`）；`trend` 聚合窗口内每千次运行的复核单元数、`needs_review` 中真实缺陷占比、误报率与假通过率（抽检漏检的 pass 运行占比），输出 `eyguard.review-metrics/1` 指标块与「复核指标」报告段，MCP `get_trend` 返回 `review_metrics`、`triage_review` 可录入处置。未录入处置/未抽检时比率保持「未计算」而不猜测；旧运行没有归因数据时按场景级 summary 近似并显式注记。处置只记录人工判断，不改变本次运行的三态结论；
 - 变形关系模板（L2-2，2026-12-06）：API 场景的 `templates` 新增 `kind: metamorphic`，用没有 oracle 的变形关系判定业务正确性——`order_independence`（同一请求集合正向/反向各跑一遍，重置后终态必须一致）、`round_trip`（produce → consume 以 produce 响应为载荷 → 二次 produce 结果一致）、`scale_invariance`（同一计划重复两种规模，终态一致）；关系请求在场景动作后自动重放并逐条落盘 `requests/NN-*.json` 证据与动作留痕。失败输出最小反例：两个分支/往返前后的终态、首个差异路径（如 `$.total`、`$.theme`、`$.tags[1]`）与双方取值；重置或终态读取非 2xx、请求失败、载荷不可解析一律 `unknown`（结果不完整），不猜测通过。仅 api 适配器可用（cli 仍只支持 state_machine），模板失败按确定性检查阻断；
 - 多检测器共识（L2-4，2026-12-07）：`consensus` 配置块把同一属性的多个检测器编成 2~8 个检测器的显式分组（场景检查项 id、该场景界面评审、运行级安全发现的 `ruleId` 或 `fingerprint`），要求全员通过才通过——任一检测器失败即失败；结论互相矛盾（有 fail 有 pass）记为冲突，`on_conflict` 默认升级为需复核、可配置为阻断；缺失、`unknown`、`manual`、未运行、未启用的检测器一律按证据不完整 fail-closed（`gate.allow_unknown: false` 时直接阻断），**不做少数服从多数**。默认关闭，不改变任何既有判定；开启后共识只影响本次运行的三态结论并写入场景原因。产物 `consensus.json`（schema `eyeguard.consensus/1`），Markdown / HTML / 控制台摘要与人工复核归因（`consensus-conflict` / `consensus-incomplete` / `consensus-fail`）均可下钻；
-- 验证规格一次性审批（L3-3，2026-12-07）：`spec` 配置启用后，把验证规则本身（场景动作/检查项/模板、门禁与覆盖率/风险预算、差异/采集/时序阈值、视觉/Critic/探索/因果配置、安全与外置扫描策略、适配器检查参数、契约 spec 文件内容）归一成 25 个 section 的规则哈希，用 `eyeguard spec-approve` 一次性签名审批（HMAC-SHA256；优先 `EYEGUARD_SPEC_KEY`，未设置时自动生成本地密钥文件）。运行期只比对哈希：未审批、已过期、签名无效或规则变更（列出变更 section）一律升级为**需复核**并进入「规格审批」复核单元，绝不阻断也不静默通过；规则未变化时沿用原审批，无需逐次确认。产物 `spec.json`（schema 见 `eyeguard.spec/1`）与审批文件/`approvals.jsonl` 日志；`spec-status` 可审计状态。具体基线图与性能基线仍走各自审批，本项不重复绑定；例外治理属于 L3-4；
+- 验证规格一次性审批（L3-3，2026-12-07；基线绑定 2026-12-07）：`spec` 配置启用后，把验证规则本身（场景动作/检查项/模板、门禁与覆盖率/风险预算、差异/采集/时序阈值、视觉/Critic/探索/因果配置、安全与外置扫描策略、适配器检查参数、契约 spec 文件内容）与**审批时刻的截图/性能基线版本**（图片、meta、性能指标文件的 sha256 与审批元数据）归一成 27 个 section 的规则哈希，用 `eyeguard spec-approve` 一次性签名审批（HMAC-SHA256；优先 `EYEGUARD_SPEC_KEY`，未设置时自动生成本地密钥文件）。运行期只比对哈希：未审批、已过期、签名无效、规则变更或已绑定基线变化（列出变更 section；基线变化归因为 `spec-baseline-changed`）一律升级为**需复核**并进入「规格审批」复核单元，绝不阻断也不静默通过；规则与基线都未变化时沿用原审批，无需逐次确认。批准基线（`approve` / `approve-perf`）后会提示重新执行 `spec-approve` 绑定新版本；基线损坏或未完成审批时默认拒绝批准规格，`--force` 才明确接受并记录。产物 `spec.json`、审批文件/`approvals.jsonl` 日志；`spec-status` 显示基线绑定计数与明细。例外治理属于 L3-4；
 - 签名例外与自动关闭（L3-4，2026-12-07）：`review_exceptions` 启用后，可用 `exception-add` 为指定复核单元（场景 / `联合:<名称>` / 探索）+ 原因类别（可选 `--match` 子串）签发 HMAC 例外，必须带审批人、原因与过期时间；`exception-list` 审计、`exception-revoke` 撤销。运行期只有**未过期、签名有效、单元与类别匹配**的例外才生效，且必须覆盖该单元全部 `needs_review` 原因才自动改为**可发布**（`auto_close` 默认 true；设为 false 只审计不关闭）。阻断单元、未归因原因、`规格审批` 单元、安全/共识/覆盖率/风险预算等运行级门禁不可被例外关闭；例外文件/签名无效时本次不关闭任何项并升为需复核（零静默）；过期条目可见但不生效。产物 `exceptions.json`，报告/控制台/MCP 与复核率同步；例外不是缺陷修复，必须到期复核；
 - 低频漂移检测（P5-2）：`timeline` 对每块亮度做 1 秒滑窗最小二乘线性回归，`|斜率|×窗跨度` ≥ `drift_min_delta`（默认 10，声明检出线 ≥12/秒）且 R² ≥ `drift_min_r2`（默认 0.6）判为 `drift`，被漂移命中的块不再重复报 jitter；默认 `drift_scope: local` 只报局部漂移，全局同向慢变（≥50% 块同窗同号越过一半阈值，典型如全局曝光渐变、场景过渡）计入 `suppressed` 不告警，`drift_scope: all` 解除抑制；严重度按 2×`drift_min_delta` 分档，描述含窗口秒数、方向与累计幅度，最高只进需复核；
 - 色度闪烁检测（P5-1）：`temporal.timeline.channels: luma_chroma` 时采样器在每块亮度之外追加 Cb/Cr 色度均值，对色度残差做协方差主轴投影（保留有符号振荡、避免频率翻倍）后复用零交叉 + 128 点 FFT 频率链路，仅周期性与幅度同时达标才报 `color_flicker`——等亮度红↔绿色闪（亮度不变）也能检出，非周期色度变化（移动彩色物体等）不产出色度候选；异常最高只进需复核，描述含频率、色差幅度与最强帧；
@@ -678,7 +678,7 @@ scenes:
           name: cart
           url: /api/carts/demo
     templates:
-      - kind: contract            # OpenAPI 3.x 契约：逐请求比对状态码与响应结构
+      - kind: contract            # OpenAPI 3.x / Swagger 2.0 契约：逐请求比对状态码与响应结构
         spec: openapi.yaml
       - kind: sum_conservation    # 金额守恒：items[].amount 之和 == total（或 expected）
         array_path: items
@@ -737,7 +737,7 @@ rem 终态不可读：state 端点 404 → unknown，allow_unknown=false 下阻�
 .\eyeguard.cmd run api-demo-metamorphic-unknown --config examples\api-demo\eyeguard.metamorphic.unknown.yaml
 ```
 
-边界：`contract` 仅支持 OpenAPI 3.x（JSON/YAML，本地 `$ref`），`oneOf/anyOf/allOf/not/additionalProperties` 等未实现关键字一律 `unknown` 并写明坐标；请求的操作未在契约中声明同样 `unknown`；`format` 只标注不强制（detail 中披露）。CLI 仅支持 `state_machine`（`source: stdout`，stdout 需为 JSON）。`sum_conservation` 与 `idempotent` 只做结构守恒/一致性，不推断业务正确性。`metamorphic`（L2-2）只在 api 适配器可用，要求场景能通过 `reset` 请求回到干净状态（或终态本身幂等）；`order_independence` 需要 2~20 个请求并按正向/反向两种顺序执行，`scale_invariance` 需要两个不同规模（1~1000），`round_trip` 的 `consume` 必须显式声明方法且载荷固定取自 `produce` 响应（不能自带 body）；重置/终态读取非 2xx、请求失败或载荷不可解析一律 `unknown`，不做猜测；最小反例只表明「该关系被破坏」，不定位缺陷根因。联合场景的 api/cli 通道同样支持 `templates`（见 `examples/joint-demo`，`acceptance-p3h` 有断言）。
+边界：`contract` 支持 OpenAPI 3.x 与 Swagger 2.0（JSON/YAML，本地 `$ref`）；Swagger 2.0 会在加载时按内置规则转换为 OpenAPI 3.x 结构（`definitions`→`components.schemas`、根 `parameters`/`responses`→`components`、响应 `schema`→`content.<media>.schema`、`type:file`/`x-nullable` 等关键字），并在每条检查 detail 末尾标注「Swagger 2.0 已按内置规则转换为 OpenAPI 3.x」；转换只做结构映射，不改变阈值或判定口径。`oneOf/anyOf/allOf/not/additionalProperties` 等未实现关键字一律 `unknown` 并写明坐标；仅声明非 JSON 媒体时同样 `unknown`（不假装通过）；请求的操作未在契约中声明同样 `unknown`；`format` 只标注不强制（detail 中披露）。CLI 仅支持 `state_machine`（`source: stdout`，stdout 需为 JSON）。`sum_conservation` 与 `idempotent` 只做结构守恒/一致性，不推断业务正确性。`metamorphic`（L2-2）只在 api 适配器可用，要求场景能通过 `reset` 请求回到干净状态（或终态本身幂等）；`order_independence` 需要 2~20 个请求并按正向/反向两种顺序执行，`scale_invariance` 需要两个不同规模（1~1000），`round_trip` 的 `consume` 必须显式声明方法且载荷固定取自 `produce` 响应（不能自带 body）；重置/终态读取非 2xx、请求失败或载荷不可解析一律 `unknown`，不做猜测；最小反例只表明「该关系被破坏」，不定位缺陷根因。联合场景的 api/cli 通道同样支持 `templates`（见 `examples/joint-demo`，`acceptance-p3h` 有断言）。
 
 ---
 
@@ -1661,7 +1661,7 @@ consensus:
 
 ### 4.4 验证规格一次性审批（OPT-L3-3）
 
-`spec` 默认关闭。启用后，运行前比对「当前规则」与「已批准规则」，规则未变则直接沿用审批，不再逐次确认阈值/检查项是否被改动；规则变化必须重新审批。
+`spec` 默认关闭。启用后，运行前比对「当前规则与已绑定基线」和「已批准版本」，均未变化则直接沿用审批，不再逐次确认阈值/检查项/基线是否被改动；规则或已绑定基线变化必须重新审批。
 
 ```yaml
 spec:
@@ -1676,7 +1676,14 @@ eyeguard spec-status --config eyeguard.yaml
 eyeguard run <project> --config eyeguard.yaml
 ```
 
-规则快照包含 25 个 section：项目/类型/视口、场景（动作/检查项/模板）、联合场景、共识分组、门禁（覆盖率/风险预算）、基线策略（审批开关/漂移次数）、差异、采集、录屏策略、时序、引擎、游戏游历、API/CLI/库/性能/嵌入式/桌面检查参数、视觉/ Critic /探索/因果配置、安全策略与外置扫描策略、签名例外开关、契约 spec 文件内容。**不覆盖** base_url、启动命令、密钥与环境变量、机器资源、外部服务可用性，也不绑定具体截图/性能基线值（它们仍走各自的批准流程）。
+规则快照包含 27 个 section：项目/类型/视口、场景（动作/检查项/模板）、联合场景、共识分组、门禁（覆盖率/风险预算）、基线策略（目录/审批开关/漂移次数）、差异、采集、录屏策略、时序、引擎、游戏游历、API/CLI/库/性能/嵌入式/桌面检查参数、视觉/ Critic /探索/因果配置、安全策略与外置扫描策略、签名例外开关、契约 spec 文件内容，以及 `screenshot_baselines` / `perf_baselines` 两个基线绑定 section（逐场景图片/meta/性能指标文件哈希与审批元数据）。审批文件同时保存基线明细并纳入 HMAC 签名；篡改明细即签名失效。**不覆盖** base_url、启动命令、密钥与环境变量、机器资源、外部服务可用性。
+
+基线绑定的操作口径：
+
+- `eyeguard approve` / `eyeguard approve-perf` 改变基线后，如 `spec.enabled=true`，命令会提示重新执行 `spec-approve`；未重新绑定前，后续运行因 `screenshot_baselines` / `perf_baselines` 变化进入**需复核**（归因 `spec-baseline-changed`）。
+- `spec-approve` 默认拒绝为「图片与 meta 哈希不一致 / meta 缺失或非法 / 性能基线文件损坏或不可读」的条目签名；确需记录现状时必须显式 `--force`，并在审批文件与运行结果中可见。
+- 基线的 `history/` 版本档案不参与绑定哈希；删除或新增历史版本不会触发重新审批。
+- 已绑定基线只证明「审批时使用的是这一版基线」，不代表该基线内容本身正确；基线正确性仍由 `approve` 的影响分析与人工判断负责。
 
 | 状态 | 含义 | 三态影响 |
 | --- | --- | --- |
@@ -2002,7 +2009,8 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 - 视口变化会判为基线不一致（需复核），不会拿不同尺寸的图硬比；
 - 漂移治理：最近连续的运行若差异都落在阈值一半到阈值之间，记为 `watch`；连续次数达到 `baseline.drift_alert_runs`（默认 3）记为 `alert`。漂移只提示治理、不单独改变三态结论，结果、报告、控制台与 MCP 都能看到；
 - `eyeguard baseline [scene]` 审计批准状态、meta/图片完整性、哈希一致性、历史与审批次数、漂移告警和基线根目录下的孤儿目录（schema 为 `eyeguard.baseline-audit/1`，仅 CLI 输出，不落盘）；
-- 基线按 `项目/场景/视口` 组织，`baseline.dir` 相对配置文件目录。
+- 基线按 `项目/场景/视口` 组织，`baseline.dir` 相对配置文件目录；
+- 启用 `spec` 后，截图与性能基线的当前版本会随规格一起签名绑定（L3-3 阶段二）：未重新 `spec-approve` 的基线变化进入需复核，基线损坏时默认拒绝规格审批；绑定只记录「审批的是哪一版」，不替代 `approve` 的人工影响判断。
 
 ---
 

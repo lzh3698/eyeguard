@@ -1,0 +1,217 @@
+# 火眼 EyeGuard OPT-L2-5 Swagger 2.0 契约演示
+# 与 openapi.yaml 等价的 Swagger 2.0 文档：使用 definitions / parameters / responses 老结构。
+# 火眼加载时按内置规则转换为 OpenAPI 3.x 结构后比对响应；检查详情会标注「Swagger 2.0 已按内置规则转换为 OpenAPI 3.x」。
+swagger: '2.0'
+info:
+  title: EyeGuard API Demo（Swagger 2.0 等价契约）
+  version: 1.0.0
+  description: 与 examples/api-demo/openapi.yaml 语义等价的 Swagger 2.0 子集
+basePath: /
+schemes:
+  - http
+produces:
+  - application/json
+consumes:
+  - application/json
+
+parameters:
+  ProductId:
+    name: id
+    in: path
+    required: true
+    type: string
+
+responses:
+  ProductNotFound:
+    description: 商品不存在
+    schema:
+      $ref: '#/definitions/Error'
+
+definitions:
+  Product:
+    type: object
+    required: [id, name, price]
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      price:
+        type: number
+      stock:
+        type: integer
+  ProductList:
+    type: object
+    required: [items, total]
+    properties:
+      items:
+        type: array
+        minItems: 1
+        items:
+          $ref: '#/definitions/Product'
+      total:
+        type: number
+  Error:
+    type: object
+    required: [error]
+    properties:
+      error:
+        type: string
+  Order:
+    type: object
+    required: [id, sku, qty, status, total]
+    properties:
+      id:
+        type: string
+      sku:
+        type: string
+      qty:
+        type: integer
+      status:
+        type: string
+      total:
+        type: number
+  OrderSummary:
+    type: object
+    required: [id, sku, qty, status]
+    properties:
+      id:
+        type: string
+      sku:
+        type: string
+      qty:
+        type: integer
+      status:
+        type: string
+  Cart:
+    type: object
+    required: [items, total]
+    properties:
+      items:
+        type: array
+        items:
+          type: object
+          required: [sku, amount]
+          properties:
+            sku:
+              type: string
+            qty:
+              type: integer
+            amount:
+              type: number
+      total:
+        type: number
+  Transition:
+    type: object
+    required: [id, status]
+    properties:
+      id:
+        type: string
+      status:
+        type: string
+  Note:
+    type: object
+    required: [id, note]
+    properties:
+      id:
+        type: string
+      note:
+        type: string
+
+paths:
+  /health:
+    get:
+      responses:
+        '200':
+          description: 服务健康
+          schema:
+            type: object
+            required: [status, version]
+            properties:
+              status:
+                type: string
+              version:
+                type: string
+  /api/products:
+    get:
+      responses:
+        '200':
+          description: 商品列表
+          schema:
+            $ref: '#/definitions/ProductList'
+  /api/products/{id}:
+    get:
+      parameters:
+        - $ref: '#/parameters/ProductId'
+      responses:
+        '200':
+          description: 商品详情
+          schema:
+            $ref: '#/definitions/Product'
+        '404':
+          $ref: '#/responses/ProductNotFound'
+  /api/orders:
+    post:
+      parameters:
+        - name: order
+          in: body
+          required: true
+          schema:
+            type: object
+            required: [sku, qty]
+            properties:
+              sku:
+                type: string
+              qty:
+                type: integer
+      responses:
+        '201':
+          description: 订单创建成功
+          schema:
+            $ref: '#/definitions/Order'
+        '400':
+          description: 参数错误
+  /api/orders/{id}:
+    get:
+      parameters:
+        - $ref: '#/parameters/ProductId'
+      responses:
+        '200':
+          description: 订单详情
+          schema:
+            $ref: '#/definitions/OrderSummary'
+    delete:
+      parameters:
+        - $ref: '#/parameters/ProductId'
+      responses:
+        '204':
+          description: 删除成功
+        '404':
+          description: 订单不存在
+  /api/carts/demo:
+    get:
+      responses:
+        '200':
+          description: 购物车汇总
+          schema:
+            $ref: '#/definitions/Cart'
+  /api/orders/{id}/transition:
+    post:
+      parameters:
+        - $ref: '#/parameters/ProductId'
+      responses:
+        '200':
+          description: 状态流转成功
+          schema:
+            $ref: '#/definitions/Transition'
+        '409':
+          description: 非法状态转移
+  /api/orders/{id}/note:
+    put:
+      parameters:
+        - $ref: '#/parameters/ProductId'
+      responses:
+        '200':
+          description: 备注已写入
+          schema:
+            $ref: '#/definitions/Note'

@@ -1063,3 +1063,44 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 边界：自动关闭只对已归因的复核原因生效；阻断、未归因与运行级门禁不可覆盖；例外不是缺陷修复，必须到期复核；本地密钥与例外文件不应提交仓库；强认证使用环境密钥。
 
 全量回归（2026-12-07，最终构建，36 套串行，日志 `.tmp/full-acceptance-l34.log`）：35 个断言套件 **2465/2465**、安全专项 **132/132 用例（784 断言）**，0 失败。分套：p0 17、p1 22、p2a 91、p2b 62、p2c 112、p2d 140、p2e 127、adapters 224、consensus 36、spec 36、exceptions 27、desktop-game3d 88、p2f 104、p2g 51、p2h 66、p2i 50、p3a 64、p3b 64、p3c 102、p3d 78、p3e 71、p3f 46、p3g 71、p3h 48、p3i 64、p3j 56、p3k 59、p3l 48、p3m 25、game-visual 191、screencast 58、calibration 49、probe-series 47、video-evidence 55、replay-evidence 16；security 132/132（784 断言）。
+
+## OPT-L3-3 阶段二：截图/性能基线绑定（2026-12-07）
+
+问题：阶段一只审批「规则本身」，截图基线与性能基线仍各自独立批准。基线文件被外部替换、meta 缺失或性能指标文件被改写时，运行期虽然可能走基线不一致/缺基线路径，但「当前基线是否就是审批时那一版」没有统一的可审计答案；也无法在规格审批里一次性回答「这套规则配这一版基线」。
+
+实现（`src/types.ts`、`src/spec/baselines.ts`（新增）、`src/spec/engine.ts`、`src/cli/index.ts`、`src/report/summary.ts`、`src/report/markdown.ts`、`src/report/html.ts`、`src/report/review.ts`）：
+
+- 基线清单：按配置场景（含联合场景）读取 `baseline.png` / `meta.json` 的 sha256、审批人/时间/来源运行/视口与完整性状态（`approved` / `missing` / `missing_image` / `missing_meta` / `invalid_meta` / `sha_mismatch` / `unreadable`）；`type: perf` 时扫描 `.eyeguard/perf-baselines/<项目>/<场景>/*.json`，记录文件哈希、审批元数据与 p95 等指标。`history/` 档案不参与绑定。
+- 规格快照新增 `screenshot_baselines` / `perf_baselines` 两个 section（27 个），`baseline` section 补 `dir`；审批文件新增 `baselines` 明细并纳入 HMAC 签名。为兼容旧审批，缺少 `baselines` 字段时按旧载荷校验；新增/删除历史档案不改变哈希。
+- 运行期：section 哈希变化且仅由基线 section 引起时，原因写「已绑定基线已变更」，复核归因新增 `spec-baseline-changed`；报告与控制台显示基线绑定计数，`spec-status` 输出场景/性能基线明细。
+- 安全阀：`spec-approve` 默认拒绝为损坏/未完成审批的基线签名（截图 `missing_image`/`missing_meta`/`invalid_meta`/`sha_mismatch`/`unreadable`，性能 `invalid`/`unreadable`），必须 `--force` 明确接受；`approve` / `approve-perf` 在 `spec.enabled=true` 时提示重新绑定。
+
+验收（最终构建上串行）：
+
+- `acceptance-spec` **57/57**（较阶段一 +21）：无基线审批通过；新增截图基线 → changed 且只定位 `screenshot_baselines`；重新审批记录图片/meta 哈希、审批人 `qa` 与有效签名；历史版本不参与哈希；外部改图 → 运行需复核/退出码 1，`spec.json.changedSections` 含 `screenshot_baselines`，复核归因 `spec-baseline-changed`，Markdown/HTML 显示基线绑定；恢复后重新审批 → approved；篡改审批中的基线明细 → 签名 invalid；缺 meta 时默认拒绝规格审批（错误含「已绑定基线存在损坏」），`--force` 记录 `missing_meta`；性能基线新增/指标变化/损坏均定位 `perf_baselines`，审批记录 p95 与审批人，历史版本不参与，损坏默认拒绝且 `--force` 记录 `invalid`，恢复后 approved。
+- `tsc` 构建通过。
+
+改动文件：`src/types.ts`、`src/spec/baselines.ts`（新增）、`src/spec/engine.ts`、`src/cli/index.ts`、`src/report/summary.ts`、`src/report/markdown.ts`、`src/report/html.ts`、`src/report/review.ts`、`scripts/acceptance-spec.mjs`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
+
+边界：绑定只证明「审批时使用的是这一版基线」，不证明基线内容正确（仍由 `approve` 影响分析与人工判断负责）；基线每次刷新（含仅刷新审批时间）都会改变 meta 哈希并要求重新 `spec-approve`，这是有意的显式成本；不覆盖 `base_url`、启动命令、密钥/环境变量、机器与外部服务；本地密钥、审批文件与例外文件不应提交仓库。
+
+## OPT-L2-5 Swagger 2.0 契约兼容（2026-12-07）
+
+问题：契约模板只接受 OpenAPI 3.x，老 Java/Spring 等项目仍在使用 Swagger 2.0 规格。此前加载直接报错（不会误判通过，但需要用户先手工跑 `swagger2openapi` 才能审查）。
+
+实现（`src/templates/evaluate.ts`、`examples/api-demo/swagger.yaml`）：
+
+- 加载期识别 `swagger: '2.x'` 并转换为 OpenAPI 3.x 结构：`definitions` → `components.schemas`，根 `parameters` / `responses` / `securityDefinitions` → `components.*`，所有 `$ref` 前缀同步改写；路径/operation 级 `parameters` 中 body 参数转为 `requestBody`，非 body 参数的类型字段收敛到 `schema`；响应 `schema` → `content.<produces>.schema`，响应 headers 同样收敛。
+- 媒体类型按 operation → path → 根 `produces` 解析，默认 `application/json`；响应只声明非 JSON 媒体且带 schema 时给 `unknown`（不再静默 pass）。
+- schema 关键字映射：`type:file` → `string/binary`、`x-nullable` → `nullable`、布尔 `exclusiveMinimum/Maximum`（false 丢弃、true 保留为暂不支持）；响应条目支持根 `responses` 的 `$ref` 解析。
+- 每条 contract 检查 detail 末尾标注「Swagger 2.0 已按内置规则转换为 OpenAPI 3.x」，转换来源在证据中可见；未支持关键字、未声明操作、非 JSON 媒体等仍按 L2-1 口径给 `unknown`。
+- 新增等价夹具 `examples/api-demo/swagger.yaml`（使用 `definitions`、根 `parameters`、根 `responses`、body 参数），与 `openapi.yaml` 对应。
+
+验收（最终构建上串行）：
+
+- `acceptance-adapters` **235/235**（较上轮 +10）：Swagger 2.0 夹具运行退出码 0 / pass，四个模板场景通过；三个契约请求 `tpl-1-health,tpl-1-list,tpl-1-product` 全 pass，与直写 OpenAPI 3.x 判定一致；detail 均含转换标注；额外 404 场景验证根 `responses` + `$ref` 映射；bug 配置换用 Swagger 2.0 后未声明 500 仍 fail 并阻断。
+- `tsc` 构建通过。
+
+改动文件：`src/templates/evaluate.ts`、`examples/api-demo/swagger.yaml`（新增）、`scripts/acceptance-adapters.mjs`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
+
+边界：内置转换只做结构映射，不改变阈值/判定口径，也不证明 Swagger 规格本身与实现一致；远程 URL 规格仍未支持；Protobuf/gRPC 属 OPT-L2-6，仍未实现（按需触发）。
