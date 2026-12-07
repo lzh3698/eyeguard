@@ -12,6 +12,9 @@ import type {
   CheckConfig,
   CliConfig,
   Config,
+  ConsensusConfig,
+  ConsensusDetectorConfig,
+  ConsensusGroupConfig,
   CoverageConfig,
   CriticConfig,
   CriticDesignRulesConfig,
@@ -2314,6 +2317,76 @@ function emptyJoint(): JointConfig {
   return { enabled: false, scenarios: [] };
 }
 
+function parseConsensus(value: unknown, sceneNames: Set<string>, jointRequested: boolean): ConsensusConfig {
+  const obj = value === undefined || value === null ? {} : asObject(value, 'consensus');
+  let onConflict: ConsensusConfig['onConflict'] = 'needs_review';
+  if (obj.on_conflict !== undefined) {
+    const raw = asString(obj.on_conflict, 'consensus.on_conflict');
+    if (raw !== 'needs_review' && raw !== 'blocked') {
+      throw new ConfigError('consensus.on_conflict 只支持 needs_review / blocked');
+    }
+    onConflict = raw;
+  }
+  const enabled = obj.enabled === undefined ? false : asBool(obj.enabled, 'consensus.enabled');
+  if (!enabled) {
+    return { enabled: false, onConflict, groups: [] };
+  }
+  if (jointRequested) {
+    throw new ConfigError('联合场景暂不支持 consensus；请在单个运行配置中使用');
+  }
+  const groupsRaw = obj.groups;
+  if (!Array.isArray(groupsRaw) || groupsRaw.length === 0) {
+    throw new ConfigError('consensus.groups 必须是非空数组（跨检测器投票至少需要一个分组）');
+  }
+  if (groupsRaw.length > 20) throw new ConfigError('consensus.groups 最多 20 个分组');
+  const seen = new Set<string>();
+  const groups = groupsRaw.map((item, index): ConsensusGroupConfig => {
+    const label = `consensus.groups[${index}]`;
+    const group = asObject(item, label);
+    const id = asString(group.id, `${label}.id`);
+    if (!/^[A-Za-z0-9_.-]{1,64}$/.test(id)) {
+      throw new ConfigError(`${label}.id 只允许 1~64 位字母、数字、下划线、点或短横线`);
+    }
+    if (seen.has(id)) throw new ConfigError(`consensus 分组 id 重复：${id}`);
+    seen.add(id);
+    const description = optionalString(group.description, `${label}.description`);
+    const detectorsRaw = group.detectors;
+    if (!Array.isArray(detectorsRaw) || detectorsRaw.length < 2 || detectorsRaw.length > 8) {
+      throw new ConfigError(`${label}.detectors 必须是 2~8 个检测器（交叉投票至少需要两个）`);
+    }
+    const detectors = detectorsRaw.map((detectorRaw, detectorIndex): ConsensusDetectorConfig => {
+      const detectorLabel = `${label}.detectors[${detectorIndex}]`;
+      const detector = asObject(detectorRaw, detectorLabel);
+      const hasSecurity = detector.security !== undefined;
+      const hasCheck = detector.check !== undefined;
+      const hasCritic = detector.critic !== undefined;
+      const selectors = [hasSecurity, hasCheck, hasCritic].filter(Boolean).length;
+      if (selectors !== 1) {
+        throw new ConfigError(`${detectorLabel} 必须且只能声明 check+scene、critic+scene 或 security 其中一种`);
+      }
+      if (hasSecurity) {
+        if (detector.scene !== undefined) {
+          throw new ConfigError(`${detectorLabel} 的 security 检测器不接受 scene（安全发现是运行级证据）`);
+        }
+        return { security: asString(detector.security, `${detectorLabel}.security`) };
+      }
+      const scene = asString(detector.scene, `${detectorLabel}.scene`);
+      if (!sceneNames.has(scene)) {
+        throw new ConfigError(`${detectorLabel}.scene 引用了不存在的场景「${scene}」`);
+      }
+      if (hasCritic) {
+        if (detector.critic !== true) {
+          throw new ConfigError(`${detectorLabel}.critic 只能为 true；不需要界面评审检测器时移除该字段`);
+        }
+        return { scene, critic: true };
+      }
+      return { scene, check: asString(detector.check, `${detectorLabel}.check`) };
+    });
+    return { id, ...(description ? { description } : {}), detectors };
+  });
+  return { enabled: true, onConflict, groups };
+}
+
 function parseJointExtracts(
   value: unknown,
   label: string,
@@ -2520,6 +2593,7 @@ function buildJointChannelConfig(
     explorer: parseExplorer(undefined, type),
     causal: parseCausal(undefined),
     joint: emptyJoint(),
+    consensus: { enabled: false, onConflict: 'needs_review', groups: [] },
     scenes,
     configPath: base.configPath,
     configDir: base.configDir,
@@ -2851,6 +2925,7 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
   }
   const vision = parseVision(raw.vision);
   const critic = parseCritic(raw.critic, vision.providers);
+  const consensus = parseConsensus(raw.consensus, names, jointRequested);
   const jointScenes = jointRequested && isObject(raw.joint) && Array.isArray(raw.joint.scenarios)
     ? raw.joint.scenarios
     : [];
@@ -2892,6 +2967,7 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
     explorer,
     causal,
     joint: emptyJoint(),
+    consensus,
     scenes,
     configPath,
     configDir,
@@ -3124,6 +3200,21 @@ critic:
     min_spacing_px: 8         # 相邻交互元素最小间距
     disallow_overlap: true
     disallow_overflow: true
+
+consensus:
+  enabled: false              # 多检测器共识（OPT-L2-4）；默认关闭，不改变既有判定
+  on_conflict: needs_review   # 检测器结论冲突：needs_review（默认）或 blocked
+  groups: []
+  # groups:
+  #   - id: checkout-total
+  #     description: 购物车总额展示与计算
+  #     detectors:            # 2~8 个检测器；跨检测器投票至少两个
+  #       - scene: checkout
+  #         check: c2         # 场景检查项 id（c1..cN = checks 顺序，a1.. = assert 动作，tpl-* = 模板）
+  #       - scene: checkout
+  #         critic: true      # 该场景的界面评审结论
+  #       - security: semantics.eval   # 安全发现的 ruleId 或 fingerprint（运行级）
+  # 语义：全部检测器通过才算通过；任一失败即失败；缺证据/未知不通过，绝不多数表决放行
 
 explorer:
   enabled: false              # 开启后可以不写 scenes，直接用 eyeguard explore

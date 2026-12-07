@@ -505,8 +505,32 @@ function renderSecurity(result: RunResult): string {
   return lines.join('\n');
 }
 
-function renderGates(result: RunResult): string {
+function renderConsensus(result: RunResult): string {
+  const consensus = result.consensus;
+  if (!consensus || !consensus.enabled) return '';
   const lines: string[] = [];
+  lines.push('## 多检测器共识');
+  lines.push('');
+  lines.push(`- 分组：${consensus.groups.length}（通过 ${consensus.passed} / 失败 ${consensus.failed} / 冲突 ${consensus.conflicts} / 证据不完整 ${consensus.incomplete}）· 门禁影响：${consensus.verdictImpact}`);
+  lines.push(`- 边界：${consensus.boundary}`);
+  for (const reason of consensus.reasons) lines.push(`- 原因：${markdownCell(reason)}`);
+  lines.push('');
+  lines.push('| 分组 | 检测器结论 | 状态 | 门禁影响 |');
+  lines.push('| --- | --- | --- | --- |');
+  for (const group of consensus.groups) {
+    const label = group.description ? `${group.id}（${group.description}）` : group.id;
+    const detectors = group.detectors
+      .map((item) => markdownCell(`${item.kind}${item.scene ? `@${item.scene}` : ''}:${item.ref}=${item.status}`))
+      .join('<br>');
+    lines.push(`| ${markdownCell(label)} | ${detectors} | ${group.status} | ${group.verdictImpact} |`);
+  }
+  lines.push('');
+  lines.push(`- JSON：\`${result.artifacts.consensusJson ?? 'consensus.json'}\``);
+  lines.push('');
+  return lines.join('\n');
+}
+
+function renderGates(result: RunResult): string {  const lines: string[] = [];
   lines.push('## 覆盖率与风险预算');
   lines.push('');
   const coverageConfigured = result.coverage.requiredScenes.length > 0
@@ -1199,6 +1223,9 @@ export function renderMarkdown(result: RunResult): string {
   if (result.security) {
     lines.push(`- 安全审查：${result.security.status} · 开放发现 ${result.security.summary.open} · 已接受 ${result.security.summary.accepted} · 扫描错误 ${result.security.summary.scannerErrors} · 门禁 ${result.security.verdictImpact}`);
   }
+  if (result.consensus) {
+    lines.push(`- 多检测器共识：${result.consensus.groups.length} 组（通过 ${result.consensus.passed} / 失败 ${result.consensus.failed} / 冲突 ${result.consensus.conflicts} / 证据不完整 ${result.consensus.incomplete}）· 门禁 ${result.consensus.verdictImpact}`);
+  }
   if (result.summary.perfLoads > 0) {
     const baselineNotes: string[] = [];
     if (result.summary.perfBaselineMissing > 0) {
@@ -1367,6 +1394,8 @@ export function renderMarkdown(result: RunResult): string {
 
   const securitySection = renderSecurity(result);
   if (securitySection) lines.push(securitySection);
+  const consensusSection = renderConsensus(result);
+  if (consensusSection) lines.push(consensusSection);
   lines.push(renderGates(result));
   const exploreSection = renderExplore(result);
   if (exploreSection) lines.push(exploreSection);

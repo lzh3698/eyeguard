@@ -10,6 +10,7 @@ import type {
   CheckResult,
   CompiledCheck,
   Config,
+  ConsensusReport,
   CriticIssue,
   CriticResult,
   DesktopAttemptInfo,
@@ -61,6 +62,7 @@ import { evaluateSceneDrift, pngSize } from './baseline/governance.js';
 import { startProjectServer, type ServerHandle } from './runner/start-command.js';
 import { executeAction, describeAction } from './runner/actions.js';
 import { combineVerdicts, evaluateSceneVerdict } from './verdict/engine.js';
+import { evaluateConsensus } from './consensus/engine.js';
 import { judgeSceneVision } from './vision/judge.js';
 import { evaluateCoverage } from './coverage/engine.js';
 import { evaluateRiskBudget } from './risk/engine.js';
@@ -2348,6 +2350,19 @@ export async function runProject(
     if (explore.verdict !== 'blocked') explore.verdict = 'needs_review';
   }
 
+  let consensus: ConsensusReport | undefined;
+  if (config.consensus.enabled) {
+    const outcome = evaluateConsensus(config, sceneResults, security);
+    consensus = outcome.report;
+    options.onProgress?.(`多检测器共识：${consensus.passed} 通过 / ${consensus.failed} 失败 / ${consensus.conflicts} 冲突 / ${consensus.incomplete} 证据不完整`);
+    for (const impact of outcome.sceneImpacts) {
+      const scene = sceneResults.find((item) => item.name === impact.scene);
+      if (!scene) continue;
+      scene.verdict = combineVerdicts([scene.verdict, impact.verdict], []);
+      if (!scene.reasons.includes(impact.reason)) scene.reasons.push(impact.reason);
+    }
+  }
+
   const visionSummary = summarizeVision(config, sceneResults);
   const jointChecks = joint?.scenarios.flatMap((scenario) => scenario.checks) ?? [];
   const coverage = evaluateCoverage(config, sceneResults, explore, jointChecks);
@@ -2361,6 +2376,10 @@ export async function runProject(
   if (security) {
     overallVerdict = mergeSecurityVerdict(overallVerdict, security.verdictImpact);
     gateReasons.push(...security.reasons.map((reason) => `[安全] ${reason}`));
+  }
+  if (consensus && consensus.verdictImpact !== 'none') {
+    overallVerdict = mergeSecurityVerdict(overallVerdict, consensus.verdictImpact);
+    gateReasons.push(...consensus.reasons.map((reason) => `[共识] ${reason}`));
   }
   if (!coverage.passed) {
     const parts: string[] = [];
@@ -2701,6 +2720,13 @@ export async function runProject(
         securityAccepted: security.summary.accepted,
       }
       : {}),
+    ...(consensus
+      ? {
+        consensusGroups: consensus.groups.length,
+        consensusConflicts: consensus.conflicts,
+        consensusIncomplete: consensus.incomplete,
+      }
+      : {}),
   };
 
   const review = buildReviewReport({
@@ -2762,6 +2788,7 @@ export async function runProject(
     adapterDiff,
     joint,
     security,
+    consensus,
     environment: {
       node: process.version,
       platform: `${process.platform}-${process.arch}`,
@@ -2779,6 +2806,7 @@ export async function runProject(
       coverageJson: 'coverage.json',
       riskJson: 'risk.json',
       reviewJson: 'review.json',
+      ...(consensus ? { consensusJson: 'consensus.json' } : {}),
       ...(config.critic.enabled ? { criticJson: 'critic.json' } : {}),
       ...(causal ? { causalJson: 'causal.json' } : {}),
       ...(adapterDiff ? { adapterDiffJson: 'adapter-diffs.json' } : {}),
@@ -2882,6 +2910,9 @@ export async function runProject(
   await writeJson(path.join(runDir, 'coverage.json'), coverage);
   await writeJson(path.join(runDir, 'risk.json'), risk);
   await writeJson(path.join(runDir, 'review.json'), review);
+  if (consensus) {
+    await writeJson(path.join(runDir, 'consensus.json'), consensus);
+  }
   if (joint) {
     await writeJson(path.join(runDir, 'joint.json'), {
       schema_version: 'eyeguard.joint/1',

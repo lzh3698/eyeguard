@@ -1798,6 +1798,72 @@ export interface JointConfig {
   scenarios: JointScenarioConfig[];
 }
 
+export interface ConsensusCheckDetectorConfig {
+  scene: string;
+  check: string;
+}
+
+export interface ConsensusCriticDetectorConfig {
+  scene: string;
+  critic: true;
+}
+
+export interface ConsensusSecurityDetectorConfig {
+  security: string;
+}
+
+export type ConsensusDetectorConfig =
+  | ConsensusCheckDetectorConfig
+  | ConsensusCriticDetectorConfig
+  | ConsensusSecurityDetectorConfig;
+
+export interface ConsensusGroupConfig {
+  id: string;
+  description?: string;
+  detectors: ConsensusDetectorConfig[];
+}
+
+export interface ConsensusConfig {
+  enabled: boolean;
+  onConflict: 'needs_review' | 'blocked';
+  groups: ConsensusGroupConfig[];
+}
+
+export type ConsensusDetectorStatus = 'pass' | 'fail' | 'unknown' | 'absent';
+
+export interface ConsensusDetectorResult {
+  kind: 'check' | 'critic' | 'security';
+  scene?: string;
+  ref: string;
+  status: ConsensusDetectorStatus;
+  detail: string;
+}
+
+export type ConsensusGroupStatus = 'pass' | 'fail' | 'conflict' | 'unknown';
+
+export interface ConsensusGroupResult {
+  id: string;
+  description?: string;
+  status: ConsensusGroupStatus;
+  verdictImpact: 'none' | 'needs_review' | 'blocked';
+  detectors: ConsensusDetectorResult[];
+  reason: string;
+}
+
+export interface ConsensusReport {
+  schema: 'eyeguard.consensus/1';
+  enabled: boolean;
+  status: 'evaluated' | 'disabled';
+  groups: ConsensusGroupResult[];
+  passed: number;
+  failed: number;
+  conflicts: number;
+  incomplete: number;
+  verdictImpact: 'none' | 'needs_review' | 'blocked';
+  reasons: string[];
+  boundary: string;
+}
+
 export interface Config {
   project: string;
   profile: GateProfile;
@@ -1828,6 +1894,7 @@ export interface Config {
   explorer: ExplorerConfig;
   causal: CausalConfig;
   joint: JointConfig;
+  consensus: ConsensusConfig;
   scenes: SceneConfig[];
   configPath: string;
   configDir: string;
@@ -2462,6 +2529,9 @@ export interface RunSummary {
   securityBlocking?: number;
   securityScannerErrors?: number;
   securityAccepted?: number;
+  consensusGroups?: number;
+  consensusConflicts?: number;
+  consensusIncomplete?: number;
 }
 
 export interface RunEnvironment {
@@ -2491,6 +2561,7 @@ export interface RunArtifacts {
   bugsDir?: string;
   chaosTracesJson?: string;
   criticJson?: string;
+  consensusJson?: string;
   securityJson?: string;
   securitySarif?: string;
   sbomJson?: string;
@@ -2521,6 +2592,7 @@ export type ReviewCategory =
   | 'traversal'
   | 'baseline'
   | 'diff'
+  | 'consensus'
   | 'explore';
 
 export interface ReviewCluster {
@@ -2576,6 +2648,7 @@ export interface RunResult {
   adapterDiff?: AdapterDiffReport;
   joint?: JointRunResult;
   security?: SecurityRunResult;
+  consensus?: ConsensusReport;
   environment: RunEnvironment;
   artifacts: RunArtifacts;
 }

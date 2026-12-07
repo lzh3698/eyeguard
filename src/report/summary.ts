@@ -81,6 +81,11 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
     if (result.artifacts.securitySarif) lines.push(`安全 SARIF：${path.join(runDir, result.artifacts.securitySarif)}`);
     if (result.artifacts.sbomJson) lines.push(`SBOM：${path.join(runDir, result.artifacts.sbomJson)}`);
   }
+  if (result.consensus) {
+    lines.push(
+      `共识：${result.consensus.groups.length} 组 · 通过 ${result.consensus.passed} / 失败 ${result.consensus.failed} / 冲突 ${result.consensus.conflicts} / 证据不完整 ${result.consensus.incomplete} · 门禁 ${result.consensus.verdictImpact}`,
+    );
+  }
   if (result.summary.perfLoads > 0) {
     const p95 = result.summary.perfP95Ms === undefined ? '-' : `${result.summary.perfP95Ms}ms`;
     const baselineNotes: string[] = [];

@@ -625,6 +625,33 @@ function renderProbesAndTraversals(scene: SceneResult): string {
   return parts.length > 0 ? parts.join('') : '<p class="muted">本场景没有探针或游历数据。</p>';
 }
 
+function renderConsensus(result: RunResult): string {
+  const consensus = result.consensus;
+  if (!consensus || !consensus.enabled) return '';
+  const impactClass = consensus.verdictImpact === 'blocked' ? 'bad' : consensus.verdictImpact === 'needs_review' ? 'warn' : 'ok';
+  const rows = consensus.groups.map((group) => {
+    const label = group.description ? `${group.id}（${group.description}）` : group.id;
+    const detectors = group.detectors.map((item) => `<div class="mono">${escapeHtml(`${item.kind}${item.scene ? `@${item.scene}` : ''}:${item.ref}`)} <span class="chip ${item.status === 'pass' ? 'ok' : item.status === 'fail' ? 'bad' : 'warn'}">${escapeHtml(item.status)}</span><div class="detail">${escapeHtml(item.detail)}</div></div>`).join('');
+    return `<tr>
+      <td>${escapeHtml(label)}</td>
+      <td>${detectors}</td>
+      <td><span class="chip ${group.status === 'pass' ? 'ok' : group.status === 'conflict' || group.status === 'fail' ? 'bad' : 'warn'}">${escapeHtml(group.status)}</span></td>
+      <td>${escapeHtml(group.verdictImpact)}</td>
+    </tr>`;
+  }).join('');
+  return `<section class="scene">
+    <div class="scene-head"><div><h2>多检测器共识</h2><p>显式分组的检测器全员通过才通过；冲突或证据不完整一律不放行。</p></div><span class="chip ${impactClass}">门禁 ${escapeHtml(consensus.verdictImpact)}</span></div>
+    <div class="facts">
+      <div><span class="label">分组</span><span>${consensus.groups.length}</span></div>
+      <div><span class="label">通过 / 失败 / 冲突 / 不完整</span><span>${consensus.passed} / ${consensus.failed} / ${consensus.conflicts} / ${consensus.incomplete}</span></div>
+    </div>
+    <p class="muted">边界：${escapeHtml(consensus.boundary)}</p>
+    ${consensus.reasons.length > 0 ? `<ul class="reasons">${consensus.reasons.map((reason) => `<li>${escapeHtml(reason)}</li>`).join('')}</ul>` : ''}
+    <table class="checks"><thead><tr><th>分组</th><th>检测器结论</th><th>状态</th><th>门禁影响</th></tr></thead><tbody>${rows}</tbody></table>
+    <p class="muted">产物：<a href="${escapeHtml(result.artifacts.consensusJson ?? 'consensus.json')}">consensus.json</a></p>
+  </section>`;
+}
+
 function renderSecurity(result: RunResult): string {
   const security = result.security;
   if (!security) return '';
@@ -1769,6 +1796,7 @@ footer p{margin:6px 0}
   </section>
   <section class="stats">${statCards}</section>
   ${renderSecurity(result)}
+  ${renderConsensus(result)}
   ${renderGates(result)}
   ${reasons}
   ${renderReview(result)}

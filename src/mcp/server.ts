@@ -252,6 +252,29 @@ function summarizeRun(result: RunResult, runDir: string): Record<string, unknown
       reasons: result.risk.reasons,
     },
     security: result.security ? summarizeSecurity(result.security, runDir) : null,
+    consensus: result.consensus
+      ? {
+          groups: result.consensus.groups.length,
+          passed: result.consensus.passed,
+          failed: result.consensus.failed,
+          conflicts: result.consensus.conflicts,
+          incomplete: result.consensus.incomplete,
+          verdict_impact: result.consensus.verdictImpact,
+          details: result.consensus.groups.map((group) => ({
+            id: group.id,
+            description: group.description ?? null,
+            status: group.status,
+            verdict_impact: group.verdictImpact,
+            detectors: group.detectors.map((detector) => ({
+              kind: detector.kind,
+              scene: detector.scene ?? null,
+              ref: detector.ref,
+              status: detector.status,
+            })),
+          })),
+          artifact: path.join(runDir, 'consensus.json'),
+        }
+      : null,
     joint: result.joint
       ? {
           scenarios: result.joint.scenarios.length,
