@@ -8,6 +8,7 @@ import { runSecurityReview } from '../security/runner.js';
 import { approveSceneBaseline } from '../baseline/approve.js';
 import { approvePerfBaseline } from '../baseline/perf.js';
 import { approveSpec, specStatus } from '../spec/engine.js';
+import { addException, exceptionFilePath, revokeException, validateExceptions } from '../review-exceptions/engine.js';
 import {
   analyzeBaselineImpact,
   auditBaselines,
@@ -547,6 +548,89 @@ async function main(): Promise<void> {
         console.log(`密钥文件：${status.keyPath}${status.hasKey ? '' : '（不存在）'}`);
         console.log(`审批日志：${status.logPath}`);
         console.log(`启用运行期检查：${config.spec.enabled ? '是' : '否（spec.enabled=false）'}`);
+      });
+    });
+
+  program
+    .command('exception-add')
+    .description('为已知复核模式添加签名例外（未过期且覆盖全部原因时可自动关闭复核单元，L3-4）')
+    .requiredOption('--unit <name>', '复核单元：场景名 / 联合:<名称> / 探索')
+    .requiredOption('--code <code>', '复核原因类别 code（如 check-unknown）')
+    .requiredOption('--by <name>', '审批人')
+    .requiredOption('--expires <time>', '过期时间（必须晚于当前时间）')
+    .requiredOption('--reason <text>', '接受例外的原因')
+    .option('--match <text>', '仅匹配包含该子串的原因')
+    .option('--note <text>', '备注')
+    .option('-c, --config <path>', '配置文件路径', 'eyeguard.yaml')
+    .action(async (options: {
+      unit: string;
+      code: string;
+      by: string;
+      expires: string;
+      reason: string;
+      match?: string;
+      note?: string;
+      config: string;
+    }) => {
+      await guard(async () => {
+        const config = await loadConfig(options.config);
+        const entry = await addException(config, {
+          unit: options.unit,
+          code: options.code,
+          ...(options.match !== undefined ? { match: options.match } : {}),
+          reason: options.reason,
+          approvedBy: options.by,
+          expiresAt: options.expires,
+          ...(options.note ? { note: options.note } : {}),
+        });
+        console.log(`已添加签名例外：${entry.id}`);
+        console.log(`单元：${entry.unit} · 类别：${entry.code}${entry.match ? ` · 匹配：${entry.match}` : ''}`);
+        console.log(`审批人：${entry.approvedBy} · 过期：${entry.expiresAt}`);
+        console.log(`例外文件：${exceptionFilePath(config)}`);
+        console.log(`启用状态：${config.reviewExceptions.enabled ? '是' : '否（review_exceptions.enabled=false）'} · 自动关闭：${config.reviewExceptions.autoClose ? '是' : '否'}`);
+      });
+    });
+
+  program
+    .command('exception-list')
+    .description('列出签名例外并校验签名/过期状态（L3-4）')
+    .option('-c, --config <path>', '配置文件路径', 'eyeguard.yaml')
+    .action(async (options: { config: string }) => {
+      await guard(async () => {
+        const config = await loadConfig(options.config);
+        const validation = await validateExceptions(config);
+        console.log(`例外文件：${exceptionFilePath(config)}`);
+        console.log(`启用：${config.reviewExceptions.enabled ? '是' : '否'} · 自动关闭：${config.reviewExceptions.autoClose ? '是' : '否'}`);
+        if (validation.missing) {
+          console.log('未配置例外文件。');
+          return;
+        }
+        console.log(`有效例外：${validation.entries.length} · 忽略：${validation.ignored.length}${validation.invalid ? ' · 文件/条目无效' : ''}`);
+        for (const entry of validation.entries) {
+          console.log(`  ${entry.id} · ${entry.unit} / ${entry.code}${entry.match ? ` / match=${entry.match}` : ''} · ${entry.approvedBy} · 到期 ${entry.expiresAt}`);
+        }
+        for (const item of validation.ignored) {
+          console.log(`  忽略 ${item.id ?? '-'}：${item.reason}`);
+        }
+        if (validation.reason) console.log(`原因：${validation.reason}`);
+      });
+    });
+
+  program
+    .command('exception-revoke <id>')
+    .description('撤销签名例外（按 id）')
+    .option('-c, --config <path>', '配置文件路径', 'eyeguard.yaml')
+    .action(async (id: string, options: { config: string }) => {
+      await guard(async () => {
+        const config = await loadConfig(options.config);
+        const removed = await revokeException(config, id);
+        if (!removed) {
+          console.log(`未找到例外：${id}`);
+          process.exitCode = 1;
+          return;
+        }
+        console.log(`已撤销例外：${id}`);
+        console.log(`例外文件：${exceptionFilePath(config)}`);
       });
     });
 

@@ -625,6 +625,27 @@ function renderProbesAndTraversals(scene: SceneResult): string {
   return parts.length > 0 ? parts.join('') : '<p class="muted">本场景没有探针或游历数据。</p>';
 }
 
+function renderReviewExceptions(result: RunResult): string {
+  const exceptions = result.reviewExceptions;
+  if (!exceptions || !exceptions.enabled) return '';
+  const chip = exceptions.status === 'applied' ? 'ok' : exceptions.status === 'invalid' ? 'bad' : 'muted';
+  const applied = exceptions.applied.map((item) => `<li><strong>${escapeHtml(item.unit)}</strong> / ${escapeHtml(item.code)}${item.match ? `（match=${escapeHtml(item.match)}）` : ''} · ${escapeHtml(item.approvedBy)} · 到期 ${escapeHtml(item.expiresAt)} · <code>${escapeHtml(item.id)}</code></li>`).join('');
+  const ignored = exceptions.ignored.map((item) => `<li>${escapeHtml(item.id ?? '-')}：${escapeHtml(item.reason)}</li>`).join('');
+  return `<section class="scene">
+    <div class="scene-head"><div><h2>签名例外</h2><p>只有未过期、签名有效且覆盖某复核单元全部 needs_review 原因的例外才会自动关闭；阻断与运行级门禁不可关闭。</p></div><span class="chip ${chip}">${escapeHtml(exceptions.status)}</span></div>
+    <div class="facts">
+      <div><span class="label">自动关闭</span><span>${exceptions.autoClose ? '开启' : '关闭（只审计）'}</span></div>
+      <div><span class="label">已关闭单元</span><span>${exceptions.applied.length}</span></div>
+      <div><span class="label">忽略条目</span><span>${exceptions.ignored.length}</span></div>
+    </div>
+    ${exceptions.reason ? `<p class="muted">说明：${escapeHtml(exceptions.reason)}</p>` : ''}
+    ${applied ? `<h3>已关闭</h3><ul class="reasons">${applied}</ul>` : ''}
+    ${ignored ? `<h3>忽略</h3><ul class="reasons">${ignored}</ul>` : ''}
+    <p class="muted">边界：${escapeHtml(exceptions.boundary)}</p>
+    <p class="muted">例外文件：<code>${escapeHtml(exceptions.file ?? '-')}</code> · 产物：<a href="${escapeHtml(result.artifacts.exceptionsJson ?? 'exceptions.json')}">exceptions.json</a></p>
+  </section>`;
+}
+
 function renderSpec(result: RunResult): string {
   const spec = result.spec;
   if (!spec || !spec.enabled) return '';
@@ -1821,6 +1842,7 @@ footer p{margin:6px 0}
   ${renderSecurity(result)}
   ${renderConsensus(result)}
   ${renderSpec(result)}
+  ${renderReviewExceptions(result)}
   ${renderGates(result)}
   ${reasons}
   ${renderReview(result)}

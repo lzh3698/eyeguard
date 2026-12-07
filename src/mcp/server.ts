@@ -288,6 +288,17 @@ function summarizeRun(result: RunResult, runDir: string): Record<string, unknown
           artifact: path.join(runDir, 'spec.json'),
         }
       : null,
+    review_exceptions: result.reviewExceptions
+      ? {
+          status: result.reviewExceptions.status,
+          auto_close: result.reviewExceptions.autoClose,
+          applied: result.reviewExceptions.applied,
+          ignored: result.reviewExceptions.ignored,
+          reason: result.reviewExceptions.reason ?? null,
+          file: result.reviewExceptions.file ?? null,
+          artifact: path.join(runDir, 'exceptions.json'),
+        }
+      : null,
     joint: result.joint
       ? {
           scenarios: result.joint.scenarios.length,

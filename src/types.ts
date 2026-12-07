@@ -1911,6 +1911,52 @@ export interface SpecRunResult {
   boundary: string;
 }
 
+export interface ReviewExceptionConfig {
+  enabled: boolean;
+  autoClose: boolean;
+  path: string;
+  keyEnv: string;
+}
+
+export interface ReviewExceptionEntry {
+  id: string;
+  unit: string;
+  code: string;
+  match?: string;
+  reason: string;
+  approvedBy: string;
+  approvedAt: string;
+  expiresAt: string;
+  note?: string;
+  signature: string;
+}
+
+export interface ReviewExceptionFile {
+  schema: 'eyeguard.review-exceptions/1';
+  project: string;
+  exceptions: ReviewExceptionEntry[];
+}
+
+export interface AppliedReviewException {
+  id: string;
+  unit: string;
+  code: string;
+  match?: string;
+  approvedBy: string;
+  expiresAt: string;
+}
+
+export interface ReviewExceptionReport {
+  enabled: boolean;
+  status: 'disabled' | 'applied' | 'none' | 'invalid';
+  autoClose: boolean;
+  applied: AppliedReviewException[];
+  ignored: Array<{ id?: string; reason: string }>;
+  file?: string;
+  reason?: string;
+  boundary: string;
+}
+
 export interface Config {
   project: string;
   profile: GateProfile;
@@ -1943,6 +1989,7 @@ export interface Config {
   joint: JointConfig;
   consensus: ConsensusConfig;
   spec: SpecConfig;
+  reviewExceptions: ReviewExceptionConfig;
   scenes: SceneConfig[];
   configPath: string;
   configDir: string;
@@ -2581,6 +2628,7 @@ export interface RunSummary {
   consensusConflicts?: number;
   consensusIncomplete?: number;
   specStatus?: string;
+  exceptionsApplied?: number;
 }
 
 export interface RunEnvironment {
@@ -2612,6 +2660,7 @@ export interface RunArtifacts {
   criticJson?: string;
   consensusJson?: string;
   specJson?: string;
+  exceptionsJson?: string;
   securityJson?: string;
   securitySarif?: string;
   sbomJson?: string;
@@ -2701,6 +2750,7 @@ export interface RunResult {
   security?: SecurityRunResult;
   consensus?: ConsensusReport;
   spec?: SpecRunResult;
+  reviewExceptions?: ReviewExceptionReport;
   environment: RunEnvironment;
   artifacts: RunArtifacts;
 }

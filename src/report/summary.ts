@@ -91,6 +91,11 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
       `验证规格：${result.spec.status}${result.spec.changedSections.length > 0 ? ` · 变更 ${result.spec.changedSections.join('、')}` : ''}`,
     );
   }
+  if (result.reviewExceptions) {
+    lines.push(
+      `签名例外：${result.reviewExceptions.status} · 自动关闭 ${result.reviewExceptions.applied.length} 个复核单元 · 忽略 ${result.reviewExceptions.ignored.length}`,
+    );
+  }
   if (result.summary.perfLoads > 0) {
     const p95 = result.summary.perfP95Ms === undefined ? '-' : `${result.summary.perfP95Ms}ms`;
     const baselineNotes: string[] = [];

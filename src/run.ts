@@ -26,6 +26,7 @@ import type {
   ReplayConsistencyResult,
   RunCostReport,
   RunResult,
+  ReviewExceptionReport,
   SceneConfig,
   SceneResult,
   SceneVisionResult,
@@ -64,6 +65,7 @@ import { executeAction, describeAction } from './runner/actions.js';
 import { combineVerdicts, evaluateSceneVerdict } from './verdict/engine.js';
 import { evaluateConsensus } from './consensus/engine.js';
 import { evaluateSpec, SPEC_BOUNDARY } from './spec/engine.js';
+import { applyReviewExceptions, EXCEPTION_BOUNDARY } from './review-exceptions/engine.js';
 import { judgeSceneVision } from './vision/judge.js';
 import { evaluateCoverage } from './coverage/engine.js';
 import { evaluateRiskBudget } from './risk/engine.js';
@@ -2387,6 +2389,26 @@ export async function runProject(
     }
   }
 
+  let reviewExceptions: ReviewExceptionReport | undefined;
+  if (config.reviewExceptions.enabled) {
+    try {
+      reviewExceptions = await applyReviewExceptions(config, sceneResults, joint?.scenarios, explore);
+    } catch (error) {
+      reviewExceptions = {
+        enabled: true,
+        status: 'invalid',
+        autoClose: config.reviewExceptions.autoClose,
+        applied: [],
+        ignored: [],
+        reason: `签名例外检查失败：${(error as Error).message ?? String(error)}`,
+        boundary: EXCEPTION_BOUNDARY,
+      };
+    }
+    if (reviewExceptions) {
+      options.onProgress?.(`签名例外：${reviewExceptions.status}${reviewExceptions.applied.length > 0 ? `（关闭 ${reviewExceptions.applied.length} 项）` : ''}`);
+    }
+  }
+
   const verdictInputs = sceneResults.map((scene) => scene.verdict);
   if (explore) verdictInputs.push(explore.verdict);
   if (joint) verdictInputs.push(...joint.scenarios.map((scenario) => scenario.verdict));
@@ -2403,6 +2425,10 @@ export async function runProject(
   if (spec && spec.status !== 'approved') {
     overallVerdict = mergeSecurityVerdict(overallVerdict, 'needs_review');
     gateReasons.push(`[规格] ${spec.reason ?? `规格审批状态：${spec.status}`}`);
+  }
+  if (reviewExceptions?.status === 'invalid') {
+    overallVerdict = mergeSecurityVerdict(overallVerdict, 'needs_review');
+    gateReasons.push(`[例外] ${reviewExceptions.reason ?? '签名例外文件无效'}`);
   }
   if (!coverage.passed) {
     const parts: string[] = [];
@@ -2751,6 +2777,7 @@ export async function runProject(
       }
       : {}),
     ...(spec ? { specStatus: spec.status } : {}),
+    ...(reviewExceptions ? { exceptionsApplied: reviewExceptions.applied.length } : {}),
   };
 
   const review = buildReviewReport({
@@ -2815,6 +2842,7 @@ export async function runProject(
     security,
     consensus,
     spec,
+    reviewExceptions,
     environment: {
       node: process.version,
       platform: `${process.platform}-${process.arch}`,
@@ -2834,6 +2862,7 @@ export async function runProject(
       reviewJson: 'review.json',
       ...(consensus ? { consensusJson: 'consensus.json' } : {}),
       ...(spec ? { specJson: 'spec.json' } : {}),
+      ...(reviewExceptions ? { exceptionsJson: 'exceptions.json' } : {}),
       ...(config.critic.enabled ? { criticJson: 'critic.json' } : {}),
       ...(causal ? { causalJson: 'causal.json' } : {}),
       ...(adapterDiff ? { adapterDiffJson: 'adapter-diffs.json' } : {}),
@@ -2942,6 +2971,9 @@ export async function runProject(
   }
   if (spec) {
     await writeJson(path.join(runDir, 'spec.json'), spec);
+  }
+  if (reviewExceptions) {
+    await writeJson(path.join(runDir, 'exceptions.json'), reviewExceptions);
   }
   if (joint) {
     await writeJson(path.join(runDir, 'joint.json'), {

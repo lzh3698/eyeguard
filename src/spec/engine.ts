@@ -169,6 +169,10 @@ export async function buildSpecSections(config: Config): Promise<SpecSection[]> 
       provider: config.causal.provider ? providers([config.causal.provider])[0] : undefined,
     }],
     ['security', securityPolicy(config.security)],
+    ['review_exceptions', {
+      enabled: config.reviewExceptions.enabled,
+      autoClose: config.reviewExceptions.autoClose,
+    }],
     ['contracts', await contractSpecFiles(config)],
   ];
   return values.map(([name, value]) => ({ name, hash: sha256(value) }));

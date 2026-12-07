@@ -548,6 +548,27 @@ function renderSpec(result: RunResult): string {
   return lines.join('\n');
 }
 
+function renderReviewExceptions(result: RunResult): string {
+  const exceptions = result.reviewExceptions;
+  if (!exceptions || !exceptions.enabled) return '';
+  const lines: string[] = [];
+  lines.push('## 签名例外（L3-4）');
+  lines.push('');
+  lines.push(`- 状态：${exceptions.status} · 自动关闭：${exceptions.autoClose ? '开启' : '关闭（只审计）'} · 已关闭复核单元：${exceptions.applied.length}`);
+  if (exceptions.file) lines.push(`- 例外文件：\`${exceptions.file}\``);
+  if (exceptions.reason) lines.push(`- 说明：${markdownCell(exceptions.reason)}`);
+  for (const item of exceptions.applied) {
+    lines.push(`- 已关闭：${markdownCell(item.unit)} / ${item.code}${item.match ? `（match=${markdownCell(item.match)}）` : ''} · ${markdownCell(item.approvedBy)} · 到期 ${item.expiresAt} · id ${item.id}`);
+  }
+  for (const item of exceptions.ignored) {
+    lines.push(`- 忽略 ${item.id ?? '-'}：${markdownCell(item.reason)}`);
+  }
+  lines.push(`- 边界：${markdownCell(exceptions.boundary)}`);
+  lines.push(`- JSON：\`${result.artifacts.exceptionsJson ?? 'exceptions.json'}\``);
+  lines.push('');
+  return lines.join('\n');
+}
+
 function renderGates(result: RunResult): string {  const lines: string[] = [];
   lines.push('## 覆盖率与风险预算');
   lines.push('');
@@ -1247,6 +1268,9 @@ export function renderMarkdown(result: RunResult): string {
   if (result.spec) {
     lines.push(`- 验证规格：${result.spec.status}${result.spec.changedSections.length > 0 ? `（变更 ${result.spec.changedSections.join('、')}）` : ''}`);
   }
+  if (result.reviewExceptions) {
+    lines.push(`- 签名例外：${result.reviewExceptions.status} · 自动关闭 ${result.reviewExceptions.applied.length} 个复核单元 · 忽略 ${result.reviewExceptions.ignored.length}`);
+  }
   if (result.summary.perfLoads > 0) {
     const baselineNotes: string[] = [];
     if (result.summary.perfBaselineMissing > 0) {
@@ -1419,6 +1443,8 @@ export function renderMarkdown(result: RunResult): string {
   if (consensusSection) lines.push(consensusSection);
   const specSection = renderSpec(result);
   if (specSection) lines.push(specSection);
+  const exceptionSection = renderReviewExceptions(result);
+  if (exceptionSection) lines.push(exceptionSection);
   lines.push(renderGates(result));
   const exploreSection = renderExplore(result);
   if (exploreSection) lines.push(exploreSection);

@@ -497,6 +497,14 @@ function classify(reason: string, context: RuleContext): ReviewRule | undefined 
   return RULES.find((rule) => rule.test(reason, context));
 }
 
+export function classifyReviewReason(
+  reason: string,
+  scene?: SceneResult,
+): Pick<ReviewRule, 'code' | 'label' | 'category'> | undefined {
+  const rule = classify(reason, { scene });
+  return rule ? { code: rule.code, label: rule.label, category: rule.category } : undefined;
+}
+
 export interface ReviewAttributionInput {
   project: string;
   type: ProjectType;

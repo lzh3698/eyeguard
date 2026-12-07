@@ -42,6 +42,7 @@ import type {
   PerfConfig,
   ProjectType,
   RecordConfig,
+  ReviewExceptionConfig,
   RiskBudgetConfig,
   SceneConfig,
   ScriptedExpectationConfig,
@@ -55,8 +56,7 @@ import type {
   SecurityScannerId,
   SecuritySeverity,
   SpecConfig,
-  StrategyMigrationConfig,
-  TemplateConfig,
+  StrategyMigrationConfig,  TemplateConfig,
   TemporalConfig,
   TimelineConfig,
   Viewport,
@@ -2398,6 +2398,16 @@ function parseSpec(value: unknown): SpecConfig {
   return { enabled, dir, keyEnv };
 }
 
+function parseReviewExceptions(value: unknown): ReviewExceptionConfig {
+  const obj = value === undefined || value === null ? {} : asObject(value, 'review_exceptions');
+  const enabled = obj.enabled === undefined ? false : asBool(obj.enabled, 'review_exceptions.enabled');
+  const autoClose = obj.auto_close === undefined ? true : asBool(obj.auto_close, 'review_exceptions.auto_close');
+  const file = optionalString(obj.path, 'review_exceptions.path') ?? '.eyeguard/review-exceptions.json';
+  const keyEnv = optionalString(obj.key_env, 'review_exceptions.key_env') ?? 'EYEGUARD_REVIEW_EXCEPTION_KEY';
+  if (path.isAbsolute(file)) throw new ConfigError('review_exceptions.path 必须是相对配置目录的路径');
+  return { enabled, autoClose, path: file, keyEnv };
+}
+
 function parseJointExtracts(
   value: unknown,
   label: string,
@@ -2606,6 +2616,12 @@ function buildJointChannelConfig(
     joint: emptyJoint(),
     consensus: { enabled: false, onConflict: 'needs_review', groups: [] },
     spec: { enabled: false, dir: '.eyeguard/specs', keyEnv: 'EYEGUARD_SPEC_KEY' },
+    reviewExceptions: {
+      enabled: false,
+      autoClose: true,
+      path: '.eyeguard/review-exceptions.json',
+      keyEnv: 'EYEGUARD_REVIEW_EXCEPTION_KEY',
+    },
     scenes,
     configPath: base.configPath,
     configDir: base.configDir,
@@ -2939,6 +2955,7 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
   const critic = parseCritic(raw.critic, vision.providers);
   const consensus = parseConsensus(raw.consensus, names, jointRequested);
   const spec = parseSpec(raw.spec);
+  const reviewExceptions = parseReviewExceptions(raw.review_exceptions);
   const jointScenes = jointRequested && isObject(raw.joint) && Array.isArray(raw.joint.scenarios)
     ? raw.joint.scenarios
     : [];
@@ -2982,6 +2999,7 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
     joint: emptyJoint(),
     consensus,
     spec,
+    reviewExceptions,
     scenes,
     configPath,
     configDir,
@@ -3234,6 +3252,12 @@ spec:
   enabled: false              # L3-3 验证规则一次性审批；默认关闭，不改变既有判定
   dir: .eyeguard/specs        # 相对配置目录；存放审批快照、审批日志与本地签名密钥
   key_env: EYEGUARD_SPEC_KEY  # 环境变量名；未设置（或少于 32 字节）时自动生成本地密钥文件
+
+review_exceptions:
+  enabled: false              # L3-4 签名例外；默认关闭，不改变既有判定
+  auto_close: true            # 覆盖某复核单元全部 needs_review 原因时自动改为可发布
+  path: .eyeguard/review-exceptions.json
+  key_env: EYEGUARD_REVIEW_EXCEPTION_KEY
 
 explorer:
   enabled: false              # 开启后可以不写 scenes，直接用 eyeguard explore
