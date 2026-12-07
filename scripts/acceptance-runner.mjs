@@ -46,6 +46,7 @@ export const SUITES = {
   'probe-series': 'acceptance-probe-series.mjs',
   monitor: 'acceptance-monitor.mjs',
   governance: 'acceptance-governance.mjs',
+  formal: 'acceptance-formal.mjs',
   security: 'acceptance-security.mjs',
   'video-evidence': 'acceptance-video-evidence.mjs',
   'replay-evidence': 'acceptance-replay-evidence.mjs',
@@ -58,7 +59,7 @@ export const SHARDS = {
   '2': ['p2a', 'p2b', 'p2c', 'p2d', 'p2e', 'desktop-game3d'],
   '3': ['p2f', 'p2g', 'p2h', 'p2i', 'p3a', 'p3b', 'p3c'],
   '4': ['p3d', 'p3e', 'p3f', 'p3g', 'p3h', 'p3i', 'p3j', 'p3k'],
-  '5': ['p3l', 'p3m', 'game-visual', 'screencast', 'calibration', 'probe-series', 'monitor', 'governance', 'video-evidence', 'replay-evidence'],
+  '5': ['p3l', 'p3m', 'game-visual', 'screencast', 'calibration', 'probe-series', 'monitor', 'governance', 'formal', 'video-evidence', 'replay-evidence'],
 };
 
 // 已知受桌面 UIA / 浏览器冷启动 / 资源压力影响的套件：仅重试一次，且必须在日志与
@@ -100,6 +101,10 @@ const AFFECTED_RULES = [
   {
     pattern: /^(?:src\/governance\/|scripts\/acceptance-governance\.mjs$)/,
     suites: ['governance'],
+  },
+  {
+    pattern: /^(?:src\/formal\/|formal\/|scripts\/(?:acceptance-formal|setup-tla)\.mjs$)/,
+    suites: ['formal'],
   },
   {
     pattern: /^(?:src\/desktop\/|src\/explore\/|src\/game\/|src\/mcp\/|src\/cli\/|examples\/(?:desktop-demo|explorer-site|embedded-demo|perf-demo|library-demo)\/|scripts\/acceptance-(?:desktop-game3d|p2g|p2h|p2i|p3i|p3k|p3a)\.mjs$)/,

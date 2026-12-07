@@ -1287,3 +1287,26 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 改动文件：`docs/irreducible-items.json`、`src/governance/ledger.ts`、`src/governance/report.ts`、`src/cli/index.ts`、`scripts/acceptance-governance.mjs`、`test/governance.test.ts`、`scripts/acceptance-runner.mjs`、`package.json`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
 
 边界：仓库台账当前没有真实签署，真实项目上 `governance-status` 应退出 1；完成标准「每个不可消除项都有签署人与到期时间」需由责任人在目标项目执行五次 `governance-sign` 后才满足，不能由验收脚本代替。签署是人工接受残余风险，不是缺陷已修复；本地密钥只提供篡改证据，强认证应使用环境密钥；签署文件与本地密钥不应提交仓库。
+
+## OPT-L2-3 三态聚合与状态机 TLA+/TLC 有限模型检查（2026-12-07）
+
+问题：三态门禁的核心是「任一阻断不得被降为通过」，状态机契约也容易漏掉不可达状态、非终态死锁或活锁；此前只有单测与运行时观测，缺少对有限模型的穷举证据。
+
+实现：
+
+- 内置模型 `formal/VerdictAggregation.tla`：镜像 `worst()`/`combineVerdicts()` 的 `pass < needs_review < blocked` 聚合，枚举全部 8 个输入子集与全部合并顺序；不变量 `NoFalsePass`、`NoSilentNeedsReview`、`OnlyFromResults`、`TypeOK`。TLC 实测 27 个可达状态、43 个生成状态、深度 4，无错误。
+- `src/formal/graph.ts`：可达性、非终态死锁、同一状态多目标、无法到达终态的活锁、未声明 initial/terminal 分析。
+- `src/formal/tla.ts`：从 `state_machine` 模板生成 TLA+；终态显式允许停驻，非终态无出边会被 TLC 判死锁；拒绝含双引号/反斜杠/控制字符的状态名。
+- `src/formal/tlc.ts`：Java/tla2tools 发现（`EYEGUARD_JAVA`、`EYEGUARD_TLA_JAR`、`.tools/`、PATH）、TLC 运行与超时、成功/死锁/不变量反例/错误解析；工具链缺失或超时一律阻塞。
+- `src/formal/run.ts` + CLI `formal-check`：默认内置模型 + 配置内全部状态机；`--spec` 外部 TLA+（读取 `---- MODULE` 名并复制为 `<Module>.tla`，需同名 `.cfg`）；`--no-builtin`、`--no-state-machine`、`--only`、`--timeout`、`--java`、`--tla-jar`、`--json`；产物 `.eyguard/formal/<id>/formal.json|formal.md` 与生成的 `.tla/.cfg`；退出码 `pass=0`、`needs_review=1`、`blocked=2`。
+- 配置：`state_machine` 新增可选 `terminal`，加载期校验必须是已声明状态；未声明时按无出边状态推断并记 `needs_review`。
+- 工具链：`scripts/setup-tla.mjs` 下载 Java 17 JRE 与 `tla2tools.jar` 到 gitignored 的 `.tools/`（优先清华 Adoptium 镜像与 GitHub 代理），也可用环境变量指向已有安装。
+
+验收（2026-12-07，TLC 2.19 / Java 17）：
+
+- 新增 `acceptance-formal` **15/15**：内置模型通过并报告 TLC 版本；健康状态机可达数=声明数（4/4）；可达非终态死锁退出 2 且轨迹含 `state = "b"`；非确定性、活锁、不可达状态退出 1 并给出 findings；外部安全模型通过；外部不变量反例退出 2；工具链缺失退出 2 且提示 setup；关闭全部模型与 `--only` 无匹配不静默通过；非法 `terminal` 在配置加载期被拒绝；`formal.json`/`formal.md` 落盘且 schema 为 `eyguard.formal/1`。
+- `node --test` **80/80**（新增 12 个形式化用例，8 套），`claims:check` **10/10**，行覆盖保持 **86.65%**，`tsc -p tsconfig.json` 通过；`acceptance-runner --check` 通过（5 分片覆盖 38 套件，formal 加入分片 5）。
+
+改动文件：`formal/VerdictAggregation.tla`、`formal/VerdictAggregation.cfg`、`src/formal/{types,graph,tla,tlc,run,report}.ts`、`src/cli/index.ts`、`src/types.ts`、`src/config/load.ts`、`test/formal.test.ts`、`scripts/setup-tla.mjs`、`scripts/acceptance-formal.mjs`、`scripts/acceptance-runner.mjs`、`package.json`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
+
+边界：TLC 的「无错误」只表示声明的有限模型在该参数内未找到反例，不证明 TypeScript 实现与模型逐行一致；内置模型镜像聚合语义而非直接读取代码。状态机模型只覆盖 `[from,to]` 转移，不含事件、守卫、时序与并发；非确定性只提示复核。未做 angr/KLEE 类源码级符号执行。工具链下载依赖网络，CI 需缓存 `.tools/` 或设置环境变量；仓库不提交二进制。

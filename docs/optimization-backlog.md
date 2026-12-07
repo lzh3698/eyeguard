@@ -1,6 +1,6 @@
 # 优化待办（2026-12-06）
 
-来源：2026-12-06 完成度审计的「建议优化」部分 + 同日「彻底消除」讨论。状态：**L1、L2-1、L2-2、L2-4、L2-5、L3-1、L3-2、L3-3（规则规格 + 基线绑定）与 L3-4 已完成；OPT-P3-1 单测与覆盖率门槛、OPT-P3-2 CI 分片/夜间全量/抖动重试、OPT-P3-3 / OPT-L4-6 高频端到端锚点、OPT-L4-1 视觉采样到人眼极限、OPT-L4-5 模型与外部服务稳定性、OPT-G1 有界承诺、OPT-G2 运行时监控兜底、OPT-L4-4 运行时闭环（由 G2 承载）已完成；OPT-G3 工程机制已完成但实际人工签署待责任人；L2-3、L2-6 与 L4-2~L4-3、G4 未动工/暂缓**（2026-12-07：OPT-L2-4 多检测器共识、OPT-L2-5 Swagger 2.0 契约兼容、OPT-L3-3 验证规则一次性签名审批与截图/性能基线绑定、OPT-L3-4 签名例外与自动关闭、OPT-P3-1 纯逻辑单测与覆盖率门禁、OPT-P3-2 CI 工程治理、OPT-P3-3 高频端到端锚点、OPT-L4-1 ROI 全分辨率与视频多帧复核、OPT-L4-5 单 provider 故障 fail-closed、OPT-G1 检测器包络清单与机器校验、OPT-G2 运行时合成监控与告警回灌、OPT-G3 不可消除项签署台账与 HMAC 校验完成）。执行顺序与按需触发项见「〇、执行顺序」。
+来源：2026-12-06 完成度审计的「建议优化」部分 + 同日「彻底消除」讨论。状态：**L1、L2-1、L2-2、L2-3、L2-4、L2-5、L3-1、L3-2、L3-3（规则规格 + 基线绑定）与 L3-4 已完成；OPT-P3-1 单测与覆盖率门槛、OPT-P3-2 CI 分片/夜间全量/抖动重试、OPT-P3-3 / OPT-L4-6 高频端到端锚点、OPT-L4-1 视觉采样到人眼极限、OPT-L4-5 模型与外部服务稳定性、OPT-G1 有界承诺、OPT-G2 运行时监控兜底、OPT-L4-4 运行时闭环（由 G2 承载）、OPT-L2-3 TLA+/TLC 有限模型检查已完成；OPT-G3 工程机制已完成但实际人工签署待责任人；L2-6 与 L4-2~L4-3、G4 未动工/暂缓**（2026-12-07：OPT-L2-3 三态聚合与状态机 TLA+ 模型检查、OPT-L2-4 多检测器共识、OPT-L2-5 Swagger 2.0 契约兼容、OPT-L3-3 验证规则一次性签名审批与截图/性能基线绑定、OPT-L3-4 签名例外与自动关闭、OPT-P3-1 纯逻辑单测与覆盖率门禁、OPT-P3-2 CI 工程治理、OPT-P3-3 高频端到端锚点、OPT-L4-1 ROI 全分辨率与视频多帧复核、OPT-L4-5 单 provider 故障 fail-closed、OPT-G1 检测器包络清单与机器校验、OPT-G2 运行时合成监控与告警回灌、OPT-G3 不可消除项签署台账与 HMAC 校验完成）。执行顺序与按需触发项见「〇、执行顺序」。
 
 总则：
 
@@ -19,7 +19,7 @@
 1. **OPT-L3-1 / OPT-L3-2（needs_review 归因统计 + 复核率指标）**——先测量人工复核都花在哪，再决定后续自动化优先级；为 L2-2/L2-4 的价值判断提供数据。（2026-12-06：OPT-L3-1 与 OPT-L3-2 均已完成——L3-2 实现 triage 处置录入与跨运行复核指标，指标可复算、可按项目/窗口趋势对比）
 2. **OPT-L2-2（property-based / metamorphic 测试）**——顺序无关、往返一致、缩放不变等 ≥3 类关系落地；适合有状态后端与业务流程类项目。（2026-12-06：已完成——三类 metamorphic 关系（顺序无关 / 往返一致 / 缩放不变）作为 `kind: metamorphic` 模板进入验收，失败输出最小反例；property-based 纯函数单测依赖 OPT-P3-1 的单测基建，本项未覆盖）
 3. **OPT-L2-4（多检测器共识与 fail-closed）**——视觉/安全/业务交叉投票。（2026-12-07：已完成——显式分组的检查项 / Critic / 安全发现全员通过才通过，冲突与缺证据一律不放行，不做多数表决；默认关闭，既有判定不变）
-4. **OPT-L2-3（符号执行与形式化验证）**——投入产出比最低，放在最后或按需不做。
+4. **OPT-L2-3（符号执行与形式化验证）**——2026-12-07 已完成 TLA+/TLC 有限模型检查：内置三态聚合模型 + 从 `state_machine` 契约生成模型；不做源码级符号执行（angr/KLEE 类），未形式化的实现一致性仍需单测与端到端验收。
 5. **OPT-L2-5 / OPT-L2-6（Swagger 2.0 / Protobuf 契约）**——原计划按需触发；2026-12-07 已内置 Swagger 2.0 → OpenAPI 3.x 转换并纳入验收，L2-5 完成。Protobuf/gRPC 仍按真实目标项目触发。
 6. **P1 环境项**（Unreal 真编译、HIL 台架）等待外部条件；P2/P3 加固项穿插执行。
 
@@ -218,10 +218,17 @@
 - 验收：`acceptance-adapters` **224/224**（新增 metamorphic 场景 19 项断言：3 条关系全过且 id/kind/detail 正确、23 条重放证据与动作留痕落盘、摘要计数与 apiRequests=23；注入缺陷 3 条全阻断且 detail 分别包含 `顺序 A/B`+`首个差异 $.total`、`往返前/后`+`$.theme`、`规模 1/3`+`$.tags[1]` 与「最小反例」；unknown 场景 `终态读取返回 404` 可见并在 `allow_unknown=false` 下阻断；8 条配置拒绝：web/cli 声明 metamorphic、relations 空、未知 type、顺序无关仅 1 个请求、缩放规模相同、round_trip.consume 自带 json；3 份演示配置可加载）。回归：`acceptance-p0` 17/17、`acceptance-p1` 22/22、`acceptance-p2b` 62/62、`acceptance-p3h` 48/48；`tsc` 构建通过。
 - 边界：`metamorphic` 只支持 api 适配器（cli 仍仅 state_machine），且要求目标服务能通过 `reset` 回到干净状态或终态本身幂等；最小反例只证明「该变形关系被破坏」，不定位根因与具体代码位置；`scale_invariance` 的规模语义是「同一计划重复执行次数」，不是任意参数化数据放大；`round_trip` 的载荷固定取自 produce 响应，不支持自定义字段映射；重置/终态读取非 2xx 或载荷不可解析一律 `unknown`（fail-closed，不计为通过）；本项只覆盖 metamorphic 关系，property-based 对纯函数的单测部分依赖 OPT-P3-1 的单测基建，未纳入本项。
 
-#### OPT-L2-3 符号执行与关键协议形式化验证
+#### OPT-L2-3 符号执行与关键协议形式化验证（已完成，2026-12-07）
 
 - 待办：对解析器、鉴权、状态机等关键路径引入符号执行（如 angr/KLEE 类）或 TLA+/Alloy 模型；范围限定为声明模块，不做全仓形式化。
 - 完成标准：至少 1 个关键模块的形式化模型与「不存在某类缺陷」的证明/反例；结论写入报告边界。
+- 实现（2026-12-07）：
+  - 内置 TLA+ 模型 `formal/VerdictAggregation.tla`：把 `src/verdict/engine.ts` 的 `worst()`/`combineVerdicts()` 三态聚合（`pass < needs_review < blocked`）写成有限模型，枚举 `Verdicts` 的全部 8 个子集与全部合并顺序；不变量 `NoFalsePass`（存在 `blocked` 时聚合结果必为 `blocked`）、`NoSilentNeedsReview`（无 `blocked` 但有 `needs_review` 时不得静默降为 `pass`）、`OnlyFromResults` 与 `TypeOK` 由 TLC 穷举检查。实测 **27 个可达状态、43 个生成状态、深度 4**，未找到反例。
+  - 新增 `src/formal/`：`graph.ts` 做可达性、死锁、非确定性、活锁与未声明 initial/terminal 分析；`tla.ts` 从 `state_machine` 契约生成 TLA+（终态通过 `state \in Terminal /\ UNCHANGED state` 显式允许停驻）；`tlc.ts` 发现 Java/tla2tools、运行 TLC 并解析成功/死锁/不变量反例/错误；`run.ts` 编排、落盘 `.eyguard/formal/<id>/formal.json|formal.md` 与生成的 `.tla/.cfg`，退出码 `pass=0`、`needs_review=1`、`blocked=2`。
+  - CLI `eyeguard formal-check <project>`：默认运行内置三态模型 + 配置中全部 `state_machine` 模板；支持 `--spec` 外部 TLA+（自动按 `---- MODULE` 名复制为 `<Module>.tla`，需要同名 `.cfg`）、`--no-builtin`、`--no-state-machine`、`--only <text>`、`--timeout`、`--java`、`--tla-jar`、`--json`。`StateMachineTemplateConfig` 新增可选 `terminal`，配置加载期校验终态必须已声明；未声明时由无出边状态推断并记 `needs_review`。
+  - 工具链：新增 `scripts/setup-tla.mjs`（下载 Java 17 JRE 与 `tla2tools.jar` 到 gitignored 的 `.tools/`；优先清华 Adoptium 镜像与 GitHub 代理），也支持 `EYEGUARD_JAVA` / `EYEGUARD_TLA_JAR`。工具链缺失、TLC 超时、解析/semantic 错误一律 `blocked`，不视为通过。
+- 验收（2026-12-07）：新增 `acceptance-formal` **15/15**（内置模型通过并报告 TLC 2.19；健康状态机可达数=声明数；死锁反例轨迹；非确定性/活锁/不可达需复核；外部安全模型通过；外部不变量反例阻塞；工具链缺失退出 2；关闭全部模型与 `--only` 无匹配不静默通过；非法 `terminal` 配置拒绝；产物与 JSON schema）。`node --test` **80/80**（新增 12 个形式化用例），覆盖率保持 **86.65%**（门槛 80%），`claims:check` **10/10**，`tsc` 通过；`acceptance-runner --check` 通过（5 分片覆盖 38 套件，formal 加入分片 5）。
+- 边界：TLC 的「无错误」只证明声明的有限模型在该参数内没有反例，不证明 TypeScript 实现与模型逐行一致，也不覆盖模型外行为；内置模型镜像的是聚合语义而非读取实际代码。`state_machine` 生成模型只覆盖 `[from,to]` 转移关系，不含事件/守卫/时序与并发；非确定性只提示人工确认，不自动判缺陷。未做 angr/KLEE 类源码级符号执行（TS/JS 动态特性与工具链成本不适合本项）；需要更强证明时应单独引入源码级工具并重新定义验收。工具链下载依赖网络，CI 需缓存 `.tools/` 或设置环境变量；仓库不提交二进制。
 
 #### OPT-L2-4 多检测器共识与 fail-closed（已完成，2026-12-07）
 

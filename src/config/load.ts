@@ -2020,6 +2020,26 @@ function parseTemplate(raw: unknown, index: number): TemplateConfig {
       source = rawSource;
     }
     const initial = optionalString(obj.initial, `${label}.initial`);
+    let terminal: string[] | undefined;
+    if (obj.terminal !== undefined) {
+      if (!Array.isArray(obj.terminal) || obj.terminal.length === 0) {
+        throw new ConfigError(`${label}.terminal 必须是非空数组`);
+      }
+      terminal = obj.terminal.map((item, terminalIndex) => {
+        return asString(item, `${label}.terminal[${terminalIndex}]`);
+      });
+      const declared = new Set<string>();
+      for (const [from, to] of transitions) {
+        declared.add(from);
+        declared.add(to);
+      }
+      if (initial) declared.add(initial);
+      for (const state of terminal) {
+        if (!declared.has(state)) {
+          throw new ConfigError(`${label}.terminal 包含未声明的状态：${state}`);
+        }
+      }
+    }
     return {
       kind,
       ...base,
@@ -2028,6 +2048,7 @@ function parseTemplate(raw: unknown, index: number): TemplateConfig {
       state_path: statePath,
       transitions,
       ...(initial ? { initial } : {}),
+      ...(terminal ? { terminal } : {}),
     };
   }
   if (kind === 'metamorphic') {

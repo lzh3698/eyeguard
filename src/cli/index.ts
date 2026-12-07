@@ -43,6 +43,7 @@ import { renderSoakConsole } from '../soak/report.js';
 import { monitorExitCode, parseMonitorAlertOn, runMonitor } from '../monitor/run.js';
 import { renderMonitorConsole } from '../monitor/report.js';
 import { governanceExitCode, governanceStatus, signGovernanceItem } from '../governance/ledger.js';
+import { formalExitCode, renderFormalConsole, runFormalCheck } from '../formal/run.js';
 import { renderGovernanceStatus } from '../governance/report.js';
 import {
   exportStrategyProfile,
@@ -498,6 +499,53 @@ async function main(): Promise<void> {
           process.removeListener('SIGINT', onSignal);
           process.removeListener('SIGTERM', onSignal);
         }
+      });
+    });
+
+  program
+    .command('formal-check <project>')
+    .description('对三态聚合与 state_machine 契约运行 TLA+/TLC 有限模型检查（OPT-L2-3）')
+    .option('-c, --config <path>', '配置文件路径', 'eyeguard.yaml')
+    .option('--spec <path...>', '额外 TLA+ 模型路径（需要同名 .cfg）')
+    .option('--no-builtin', '不运行内置三态聚合模型')
+    .option('--no-state-machine', '不从配置生成状态机模型')
+    .option('--only <text>', '只运行标题或场景包含该文本的状态机')
+    .option('--timeout <ms>', '单项 TLC 超时（毫秒）', '120000')
+    .option('--java <path>', 'Java 可执行文件（默认 EYEGUARD_JAVA 或 .tools/jre）')
+    .option('--tla-jar <path>', 'tla2tools.jar（默认 EYEGUARD_TLA_JAR 或 .tools/tla2tools.jar）')
+    .option('--json', '输出机器可读 JSON')
+    .action(async (project: string, options: {
+      config: string;
+      spec?: string[];
+      builtin?: boolean;
+      stateMachine?: boolean;
+      only?: string;
+      timeout?: string;
+      java?: string;
+      tlaJar?: string;
+      json?: boolean;
+    }) => {
+      await guard(async () => {
+        const config = await loadConfig(options.config);
+        if (project !== config.project) {
+          throw new Error(`配置中的 project 是「${config.project}」，与命令参数「${project}」不一致`);
+        }
+        const timeoutMs = Number(options.timeout ?? '120000');
+        if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+          throw new Error('--timeout 必须是正数毫秒');
+        }
+        const report = await runFormalCheck(config, {
+          specPaths: options.spec,
+          builtin: options.builtin !== false,
+          stateMachine: options.stateMachine !== false,
+          only: options.only,
+          timeoutMs,
+          javaPath: options.java,
+          jarPath: options.tlaJar,
+        });
+        if (options.json) console.log(JSON.stringify(report, null, 2));
+        else console.log(renderFormalConsole(report));
+        process.exitCode = formalExitCode(report);
       });
     });
 

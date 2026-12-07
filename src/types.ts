@@ -1728,6 +1728,8 @@ export interface StateMachineTemplateConfig {
   state_path: string;
   transitions: Array<[string, string]>;
   initial?: string;
+  /** 显式声明的终态；未声明时由无出边状态推断。用于 OPT-L2-3 形式化模型检查。 */
+  terminal?: string[];
 }
 
 export interface MetamorphicRequestSpec {
