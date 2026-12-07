@@ -26,7 +26,8 @@
 - 人工复核率指标（L3-2，2026-12-06）：用 `triage` 命令把人工处置结论录入本次运行——单元级 `defect`（真实缺陷）/ `false_positive`（误报）/ `by_design`（预期行为）/ `not_reproducible`（无法复现），运行级（仅 pass 运行）`audit_pass`（抽检通过）/ `audit_missed_defect`（抽检发现漏检），存 `runs/<run_id>/triage.json`（schema `eyguard.triage/1`）；`trend` 聚合窗口内每千次运行的复核单元数、`needs_review` 中真实缺陷占比、误报率与假通过率（抽检漏检的 pass 运行占比），输出 `eyguard.review-metrics/1` 指标块与「复核指标」报告段，MCP `get_trend` 返回 `review_metrics`、`triage_review` 可录入处置。未录入处置/未抽检时比率保持「未计算」而不猜测；旧运行没有归因数据时按场景级 summary 近似并显式注记。处置只记录人工判断，不改变本次运行的三态结论；
 - 变形关系模板（L2-2，2026-12-06）：API 场景的 `templates` 新增 `kind: metamorphic`，用没有 oracle 的变形关系判定业务正确性——`order_independence`（同一请求集合正向/反向各跑一遍，重置后终态必须一致）、`round_trip`（produce → consume 以 produce 响应为载荷 → 二次 produce 结果一致）、`scale_invariance`（同一计划重复两种规模，终态一致）；关系请求在场景动作后自动重放并逐条落盘 `requests/NN-*.json` 证据与动作留痕。失败输出最小反例：两个分支/往返前后的终态、首个差异路径（如 `$.total`、`$.theme`、`$.tags[1]`）与双方取值；重置或终态读取非 2xx、请求失败、载荷不可解析一律 `unknown`（结果不完整），不猜测通过。仅 api 适配器可用（cli 仍只支持 state_machine），模板失败按确定性检查阻断；
 - 多检测器共识（L2-4，2026-12-07）：`consensus` 配置块把同一属性的多个检测器编成 2~8 个检测器的显式分组（场景检查项 id、该场景界面评审、运行级安全发现的 `ruleId` 或 `fingerprint`），要求全员通过才通过——任一检测器失败即失败；结论互相矛盾（有 fail 有 pass）记为冲突，`on_conflict` 默认升级为需复核、可配置为阻断；缺失、`unknown`、`manual`、未运行、未启用的检测器一律按证据不完整 fail-closed（`gate.allow_unknown: false` 时直接阻断），**不做少数服从多数**。默认关闭，不改变任何既有判定；开启后共识只影响本次运行的三态结论并写入场景原因。产物 `consensus.json`（schema `eyeguard.consensus/1`），Markdown / HTML / 控制台摘要与人工复核归因（`consensus-conflict` / `consensus-incomplete` / `consensus-fail`）均可下钻；
-- 验证规格一次性审批（L3-3，2026-12-07）：`spec` 配置启用后，把验证规则本身（场景动作/检查项/模板、门禁与覆盖率/风险预算、差异/采集/时序阈值、视觉/Critic/探索/因果配置、安全与外置扫描策略、适配器检查参数、契约 spec 文件内容）归一成 24 个 section 的规则哈希，用 `eyeguard spec-approve` 一次性签名审批（HMAC-SHA256；优先 `EYEGUARD_SPEC_KEY`，未设置时自动生成本地密钥文件）。运行期只比对哈希：未审批、已过期、签名无效或规则变更（列出变更 section）一律升级为**需复核**并进入「规格审批」复核单元，绝不阻断也不静默通过；规则未变化时沿用原审批，无需逐次确认。产物 `spec.json`（schema 见 `eyeguard.spec/1`）与审批文件/`approvals.jsonl` 日志；`spec-status` 可审计状态。具体基线图与性能基线仍走各自审批，本项不重复绑定；例外治理属于 L3-4；
+- 验证规格一次性审批（L3-3，2026-12-07）：`spec` 配置启用后，把验证规则本身（场景动作/检查项/模板、门禁与覆盖率/风险预算、差异/采集/时序阈值、视觉/Critic/探索/因果配置、安全与外置扫描策略、适配器检查参数、契约 spec 文件内容）归一成 25 个 section 的规则哈希，用 `eyeguard spec-approve` 一次性签名审批（HMAC-SHA256；优先 `EYEGUARD_SPEC_KEY`，未设置时自动生成本地密钥文件）。运行期只比对哈希：未审批、已过期、签名无效或规则变更（列出变更 section）一律升级为**需复核**并进入「规格审批」复核单元，绝不阻断也不静默通过；规则未变化时沿用原审批，无需逐次确认。产物 `spec.json`（schema 见 `eyeguard.spec/1`）与审批文件/`approvals.jsonl` 日志；`spec-status` 可审计状态。具体基线图与性能基线仍走各自审批，本项不重复绑定；例外治理属于 L3-4；
+- 签名例外与自动关闭（L3-4，2026-12-07）：`review_exceptions` 启用后，可用 `exception-add` 为指定复核单元（场景 / `联合:<名称>` / 探索）+ 原因类别（可选 `--match` 子串）签发 HMAC 例外，必须带审批人、原因与过期时间；`exception-list` 审计、`exception-revoke` 撤销。运行期只有**未过期、签名有效、单元与类别匹配**的例外才生效，且必须覆盖该单元全部 `needs_review` 原因才自动改为**可发布**（`auto_close` 默认 true；设为 false 只审计不关闭）。阻断单元、未归因原因、`规格审批` 单元、安全/共识/覆盖率/风险预算等运行级门禁不可被例外关闭；例外文件/签名无效时本次不关闭任何项并升为需复核（零静默）；过期条目可见但不生效。产物 `exceptions.json`，报告/控制台/MCP 与复核率同步；例外不是缺陷修复，必须到期复核；
 - 低频漂移检测（P5-2）：`timeline` 对每块亮度做 1 秒滑窗最小二乘线性回归，`|斜率|×窗跨度` ≥ `drift_min_delta`（默认 10，声明检出线 ≥12/秒）且 R² ≥ `drift_min_r2`（默认 0.6）判为 `drift`，被漂移命中的块不再重复报 jitter；默认 `drift_scope: local` 只报局部漂移，全局同向慢变（≥50% 块同窗同号越过一半阈值，典型如全局曝光渐变、场景过渡）计入 `suppressed` 不告警，`drift_scope: all` 解除抑制；严重度按 2×`drift_min_delta` 分档，描述含窗口秒数、方向与累计幅度，最高只进需复核；
 - 色度闪烁检测（P5-1）：`temporal.timeline.channels: luma_chroma` 时采样器在每块亮度之外追加 Cb/Cr 色度均值，对色度残差做协方差主轴投影（保留有符号振荡、避免频率翻倍）后复用零交叉 + 128 点 FFT 频率链路，仅周期性与幅度同时达标才报 `color_flicker`——等亮度红↔绿色闪（亮度不变）也能检出，非周期色度变化（移动彩色物体等）不产出色度候选；异常最高只进需复核，描述含频率、色差幅度与最强帧；
 - 噪声自适应阈值（P5-6）：`temporal.timeline.adaptive_threshold: true`（默认关闭）时按运行内噪声底自动抬高有效门限——逐块残差 MAD 估 σ、跨块取中位数得 noiseFloor，有效幅度/抖动门限 = `max(用户门限, 3×noiseFloor)`（只升不降，故不会放宽任何既有告警面）；`timeline.json` 的 `thresholds` 记录 `adaptive_threshold`、`runs[].adaptive` 记录当次 noiseFloor 与 effective 值便于解释。实测：σ2/σ3 白噪声 0 误报、峰峰 ≥6 闪烁在 σ2/σ3 下既有检出全部保留；`motion_filter: false` + σ4~6 强噪声的噪声抖动告警由 6→0/0/1 条。默认关闭时行为与固定门限逐项一致（校准数字不变）；开启后低于 `3×噪声底` 的弱信号会被主动忽略，属预期取舍；
@@ -1675,7 +1676,7 @@ eyeguard spec-status --config eyeguard.yaml
 eyeguard run <project> --config eyeguard.yaml
 ```
 
-规则快照包含 24 个 section：项目/类型/视口、场景（动作/检查项/模板）、联合场景、共识分组、门禁（覆盖率/风险预算）、基线策略（审批开关/漂移次数）、差异、采集、录屏策略、时序、引擎、游戏游历、API/CLI/库/性能/嵌入式/桌面检查参数、视觉/ Critic /探索/因果配置、安全策略与外置扫描策略、契约 spec 文件内容。**不覆盖** base_url、启动命令、密钥与环境变量、机器资源、外部服务可用性，也不绑定具体截图/性能基线值（它们仍走各自的批准流程）。
+规则快照包含 25 个 section：项目/类型/视口、场景（动作/检查项/模板）、联合场景、共识分组、门禁（覆盖率/风险预算）、基线策略（审批开关/漂移次数）、差异、采集、录屏策略、时序、引擎、游戏游历、API/CLI/库/性能/嵌入式/桌面检查参数、视觉/ Critic /探索/因果配置、安全策略与外置扫描策略、签名例外开关、契约 spec 文件内容。**不覆盖** base_url、启动命令、密钥与环境变量、机器资源、外部服务可用性，也不绑定具体截图/性能基线值（它们仍走各自的批准流程）。
 
 | 状态 | 含义 | 三态影响 |
 | --- | --- | --- |
@@ -1686,6 +1687,40 @@ eyeguard run <project> --config eyeguard.yaml
 | `invalid` | JSON/schema/项目/签名/密钥异常 | 需复核 |
 
 签名：用 `EYEGUARD_SPEC_KEY`（推荐，至少 32 字节）或首次审批自动生成的本地密钥文件做 HMAC-SHA256；审批文件被改动即校验失败。本地密钥文件与审批文件都在 `spec.dir` 下，不应提交到仓库；换机或删除密钥后需重新审批。运行期结论写入 `spec.json`（`eyeguard.spec/1`），报告/控制台/MCP 同步展示；`spec-approve --dry-run` 只显示状态不写入。
+
+### 4.5 签名例外与自动关闭（OPT-L3-4）
+
+`review_exceptions` 默认关闭。启用后可以把**已知且接受**的复核模式签成带到期时间的例外；只有该复核单元的**全部** `needs_review` 原因都被有效例外覆盖时，才自动改为可发布。
+
+```yaml
+review_exceptions:
+  enabled: true
+  auto_close: true            # 覆盖全部原因时自动关闭；false = 只审计
+  path: .eyeguard/review-exceptions.json
+  key_env: EYEGUARD_REVIEW_EXCEPTION_KEY  # 未设置时自动生成同名 .key 本地密钥
+```
+
+```bash
+eyeguard exception-add --unit checkout --code check-unknown \
+  --match "商品名" --by 张三 --expires 2027-01-31 \
+  --reason "第三方接口缺失字段，已知并接受（跟踪 TICKET-123）" --config eyeguard.yaml
+eyeguard exception-list --config eyeguard.yaml
+eyeguard exception-revoke exc-xxxxxxxxxxxxxxxx --config eyeguard.yaml
+```
+
+自动关闭条件（缺一不可）：
+
+| 条件 | 说明 |
+| --- | --- |
+| 单元匹配 | `unit` 等于场景名 / `联合:<名称>` / `探索` |
+| 类别匹配 | `code` 等于复核归因类别（如 `check-unknown`），可用 `match` 再收窄原因子串 |
+| 签名有效 | HMAC-SHA256 校验通过（环境密钥或本地密钥文件） |
+| 未过期 | `expiresAt` 晚于当前时间，且晚于 `approvedAt` |
+| 全覆盖 | 该单元每一条 `needs_review` 原因都被某条例外覆盖，且都能归因；部分覆盖不关闭 |
+
+不可关闭：阻断单元、未归因原因、`规格审批` 单元（必须走 `spec-approve`）、安全/共识/覆盖率/风险预算等运行级门禁。例外文件 JSON/schema/签名异常时本次**不关闭任何项**并升为需复核；过期条目只忽略并可见。`auto_close=false` 时例外只记录审计信息，不改变三态。关闭后复核率同步下降，`exceptions.json`、Markdown/HTML、控制台与 MCP 均列出已关闭单元、审批人、到期时间与忽略原因。
+
+例外不是修复：到期必须复核，续期需重新签发；本地密钥文件与例外文件同目录且不应提交仓库，强认证请使用环境密钥。
 
 ---
 
@@ -1942,6 +1977,8 @@ API 提取上下文还提供 `requests`、`lastRequest`、`request(name)` 与 `b
 
 `subjective` 主观项永远列为「人工」，不参与自动通过，也不单独阻断。API/CLI 不支持视觉与探针，相关检查项标为 `not_applicable`，不进入上述任何结论。
 
+签名例外（`review_exceptions.auto_close=true`）是唯一能把「需复核」自动降为「可发布」的机制：必须由未过期、签名有效且覆盖该单元全部 needs_review 原因的例外触发；阻断、未归因原因与运行级门禁不可被覆盖。`auto_close=false` 时例外只审计、不改变三态。
+
 覆盖率与风险预算是**整体门禁**：即使所有场景都通过，只要门禁未满足，整体结论也是阻断。
 
 自主探索的结论按「探索器发现 + 探索状态」合成：正常结束且无确定性发现为可发布；有自主发现、预算耗尽或探索内部失败为需复核；任何确定性发现或不变式违反为阻断。混沌发现单独归入需复核；只有确定性来源（`deterministic` / `invariant`）和预设场景的确定性失败会进入阻断路径。
@@ -2088,6 +2125,7 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
     triage.json                  # L3-2 人工处置结论（schema eyguard.triage/1，triage 命令写入）
     consensus.json               # L2-4 多检测器共识分组结论（schema eyeguard.consensus/1，启用时）
     spec.json                    # L3-3 验证规格审批状态（schema eyeguard.spec/1，启用时）
+    exceptions.json              # L3-4 签名例外应用/忽略明细（启用时）
     report.md
     report.html
     causal.json                  # P3-C 跨系统因果假设（schema eyeguard.causal/1）
@@ -2284,7 +2322,7 @@ security:
 
 历轮验收的完整记录（2026-11-22 起：各轮回归数字、失败分类与修复、CI 修复与外部实证）见 **`docs/acceptance-records.md`**。
 
-当前口径（2026-12-07）：主链 35 套串行验收由 GitHub Actions `acceptance` job 承担（windows-latest，约 40 分钟）；本机最终构建复验 34 个断言套件 **2438/2438**、安全专项 **132/132 用例（784 断言）**，0 失败；其中新增 consensus **36/36**、spec **36/36**。
+当前口径（2026-12-07）：主链 36 套串行验收由 GitHub Actions `acceptance` job 承担（windows-latest，约 45 分钟）；本机最终构建复验 35 个断言套件 **2465/2465**、安全专项 **132/132 用例（784 断言）**，0 失败；其中新增 consensus **36/36**、spec **36/36**、exceptions **27/27**。
 
 ---
 

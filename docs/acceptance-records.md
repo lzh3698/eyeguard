@@ -1043,3 +1043,23 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 改动文件：`src/types.ts`、`src/spec/engine.ts`（新增）、`src/config/load.ts`、`src/run.ts`、`src/cli/index.ts`、`src/report/markdown.ts`、`src/report/html.ts`、`src/report/summary.ts`、`src/report/review.ts`、`src/report/triage.ts`、`src/mcp/server.ts`、`scripts/acceptance-spec.mjs`（新增）、`package.json`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
 
 边界：阶段一审批「规则本身」，不绑定具体截图/性能基线值（仍走各自审批），不覆盖 base_url、启动命令、密钥/环境变量、机器与外部服务；本地密钥与审批文件不应提交仓库；HMAC 本地密钥只提供篡改证据，强认证用 `EYEGUARD_SPEC_KEY`；例外签名、到期复核与已知模式自动关闭属 L3-4。
+
+## OPT-L3-4 签名例外与自动关闭（2026-12-07）
+
+实现：
+
+- 配置 `review_exceptions`（默认关闭）：`auto_close` 默认 true，`path` 默认 `.eyeguard/review-exceptions.json`，`key_env` 默认 `EYEGUARD_REVIEW_EXCEPTION_KEY`；启用开关与 auto_close 计入 L3-3 规格哈希。
+- 例外文件与签名：schema `eyeguard.review-exceptions/1`；每条含 unit / code / 可选 match / reason / approvedBy / approvedAt / expiresAt / note / HMAC signature。CLI `exception-add` / `exception-list` / `exception-revoke`；拒绝 `规格审批` 单元；环境密钥优先，否则自动生成本地密钥。
+- 运行期：校验 schema/项目/时间/签名；只有未过期、签名有效的例外参与。逐个 needs_review 单元检查所有原因均可归因且被覆盖才自动关闭为可发布；部分覆盖、未归因、阻断、规格审批、运行级门禁不可关闭；`auto_close=false` 只审计。文件/条目无效时不关闭任何项并升为需复核；过期条目忽略但可见。
+- 报告：`exceptions.json`、Markdown/HTML「签名例外」段、控制台与 MCP `review_exceptions`；关闭后复核率同步下降。
+
+验收（最终构建上串行）：
+
+- 新增 `acceptance-exceptions` **27/27**：无例外需复核；签名签发/文件/list/revoke；全覆盖自动 pass、复核率归零、关闭原因可见、exceptions.json/控制台/报告一致；撤销恢复需复核；auto_close=false 不改变三态；过期忽略；篡改签名 invalid 且不关闭；单元不匹配；阻断单元不可关闭；部分覆盖不关闭；拒绝规格审批/consensus-* 例外与空 match。
+- 全量回归：见下方「L3-4 全量回归」。
+
+改动文件：`src/types.ts`、`src/review-exceptions/engine.ts`（新增）、`src/config/load.ts`、`src/run.ts`、`src/cli/index.ts`、`src/report/markdown.ts`、`src/report/html.ts`、`src/report/summary.ts`、`src/report/review.ts`、`src/spec/engine.ts`、`src/mcp/server.ts`、`scripts/acceptance-exceptions.mjs`（新增）、`package.json`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
+
+边界：自动关闭只对已归因的复核原因生效；阻断、未归因与运行级门禁不可覆盖；例外不是缺陷修复，必须到期复核；本地密钥与例外文件不应提交仓库；强认证使用环境密钥。
+
+全量回归（2026-12-07，最终构建，36 套串行，日志 `.tmp/full-acceptance-l34.log`）：35 个断言套件 **2465/2465**、安全专项 **132/132 用例（784 断言）**，0 失败。分套：p0 17、p1 22、p2a 91、p2b 62、p2c 112、p2d 140、p2e 127、adapters 224、consensus 36、spec 36、exceptions 27、desktop-game3d 88、p2f 104、p2g 51、p2h 66、p2i 50、p3a 64、p3b 64、p3c 102、p3d 78、p3e 71、p3f 46、p3g 71、p3h 48、p3i 64、p3j 56、p3k 59、p3l 48、p3m 25、game-visual 191、screencast 58、calibration 49、probe-series 47、video-evidence 55、replay-evidence 16；security 132/132（784 断言）。
