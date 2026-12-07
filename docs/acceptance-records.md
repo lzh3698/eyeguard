@@ -1025,3 +1025,21 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 - 补跑：首段在 p2d 中断后续跑时漏掉的 `acceptance-p2e` 127/127 单独补跑通过。
 - 合计：33 个断言套件 **2402/2402**，安全专项 **132/132 用例（784 断言）**，0 失败。两段日志分别在 `.tmp/full-acceptance.log` 与 `.tmp/full-acceptance-rest.log`。
 - 环境说明：本轮 p2d 首跑 102/140，原因是本机 Playwright ffmpeg 缓存（`ms-playwright/ffmpeg-1013`）被清理；用 `node node_modules/playwright/cli.js install ffmpeg` 恢复依赖后 p2d 140/140、p2i 50/50，未改产品代码。该依赖不是仓库产物，换机或清理缓存后需重新安装。
+
+## OPT-L3-3 验证规格一次性审批（规则规格核心，2026-12-07）
+
+实现：
+
+- 配置 `spec`（默认关闭）：`dir` 默认 `.eyeguard/specs`，`key_env` 默认 `EYEGUARD_SPEC_KEY`。
+- 规则快照 `src/spec/engine.ts`：24 个 section 归一化哈希（项目/类型/视口、场景、联合场景、共识、门禁、基线策略、差异、采集、录屏、时序、引擎、游戏、各适配器检查参数、视觉/Critic/探索/因果、安全与外置扫描策略、契约 spec 文件内容）；对象键排序、数组保序，等价配置重排不漂移；契约文件内容变化只影响 `contracts` section。
+- 审批：`eyeguard spec-approve --by <人> [--expires] [--note] [--reference] [--force] [--dry-run]`，HMAC-SHA256（优先环境密钥，否则自动生成本地密钥文件），审批文件 + `approvals.jsonl` 日志；`spec-status` 审计；篡改签名即 invalid。
+- 运行期：`spec.enabled=true` 时未审批/规则变更/过期/无效一律升需复核（不阻断），变更列出 section；新增「规格审批」复核单元与 `spec-missing/changed/expired/invalid` 归因；结果落 `spec.json`（`eyeguard.spec/1`），Markdown/HTML/控制台/MCP 同步。
+
+验收（最终构建上串行）：
+
+- 新增 `acceptance-spec` **36/36**：禁用无产品产物；missing → 需复核/退出码 1/报告/归因；审批签名与日志、重复审批幂等、显式改过期时间重新签名并保留备注；等价配置与审批 JSON 键/section 重排不误判篡改；门禁变更定位 `gate` 且运行需复核；篡改审批人签名失败；过期 expired；环境密钥审批与无密钥 invalid；契约文件内容变化只影响 `contracts` section。
+- 全量回归（2026-12-07，最终构建，35 套串行，日志 `.tmp/full-acceptance-spec.log`）：34 个断言套件 **2438/2438**、安全专项 **132/132 用例（784 断言）**，0 失败。分套：p0 17、p1 22、p2a 91、p2b 62、p2c 112、p2d 140、p2e 127、adapters 224、consensus 36、spec 36、desktop-game3d 88、p2f 104、p2g 51、p2h 66、p2i 50、p3a 64、p3b 64、p3c 102、p3d 78、p3e 71、p3f 46、p3g 71、p3h 48、p3i 64、p3j 56、p3k 59、p3l 48、p3m 25、game-visual 191、screencast 58、calibration 49、probe-series 47、video-evidence 55、replay-evidence 16；security 132/132（784 断言）。
+
+改动文件：`src/types.ts`、`src/spec/engine.ts`（新增）、`src/config/load.ts`、`src/run.ts`、`src/cli/index.ts`、`src/report/markdown.ts`、`src/report/html.ts`、`src/report/summary.ts`、`src/report/review.ts`、`src/report/triage.ts`、`src/mcp/server.ts`、`scripts/acceptance-spec.mjs`（新增）、`package.json`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
+
+边界：阶段一审批「规则本身」，不绑定具体截图/性能基线值（仍走各自审批），不覆盖 base_url、启动命令、密钥/环境变量、机器与外部服务；本地密钥与审批文件不应提交仓库；HMAC 本地密钥只提供篡改证据，强认证用 `EYEGUARD_SPEC_KEY`；例外签名、到期复核与已知模式自动关闭属 L3-4。
