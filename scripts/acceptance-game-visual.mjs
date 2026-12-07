@@ -173,6 +173,34 @@ scenes:
         text: "无控制台 error"
       - type: deterministic
         text: "无资源 404"
+  - name: flicker-step-240-12hz
+    actions:
+      - goto: /?bug=flicker&hz=12
+      - wait_ms: 500
+      - timeline: { duration_ms: 2000, fps: 240, mode: step }
+      - screenshot: final
+    checks:
+      - type: deterministic
+        expr: "document.title.includes('视觉')"
+        description: "视觉演示页已渲染"
+      - type: deterministic
+        text: "无控制台 error"
+      - type: deterministic
+        text: "无资源 404"
+  - name: normal-step-240
+    actions:
+      - goto: /
+      - wait_ms: 500
+      - timeline: { duration_ms: 2000, fps: 240, mode: step }
+      - screenshot: final
+    checks:
+      - type: deterministic
+        expr: "document.title.includes('视觉')"
+        description: "视觉演示页已渲染"
+      - type: deterministic
+        text: "无控制台 error"
+      - type: deterministic
+        text: "无资源 404"
   - name: no-timeline
     actions:
       - goto: /
@@ -256,7 +284,7 @@ async function scenarioFullRun() {
 
   record('运行退出码', proc.status === 1, `实际 ${proc.status}；${tail(proc.stderr, 200)}`);
   record('总结论需复核', result.verdict === 'needs_review', String(result.verdict));
-  record('场景数 7', (result.scenes ?? []).length === 7, String((result.scenes ?? []).length));
+  record('场景数 9', (result.scenes ?? []).length === 9, String((result.scenes ?? []).length));
 
   const normal = sceneByName(result, 'normal');
   record('normal 通过', normal?.verdict === 'pass', String(normal?.verdict));
@@ -325,6 +353,36 @@ async function scenarioFullRun() {
     && stepAnomalies.every((item) => (item.frequencyHz ?? 0) >= 7 && (item.frequencyHz ?? 0) <= 9),
   JSON.stringify(stepAnomalies.map((item) => item.frequencyHz)));
 
+  // OPT-P3-3 / OPT-L4-6：step 虚拟时间 240fps 的 12Hz 高频锚点，与 screencast 低频锚点分开断言
+  const high = sceneByName(result, 'flicker-step-240-12hz');
+  const highTimeline = high?.visualTimeline;
+  const highAnomalies = (highTimeline?.anomalies ?? []).filter((item) => item.kind === 'flicker');
+  record('高频 step 场景需复核', high?.verdict === 'needs_review', String(high?.verdict));
+  record('高频 step 模式与帧率', highTimeline?.mode === 'step' && highTimeline?.fps === 240,
+    `${highTimeline?.mode}/${highTimeline?.fps}`);
+  record('高频 step 采样帧数', (highTimeline?.frames ?? 0) >= 470, String(highTimeline?.frames));
+  record('高频 step 采样完整覆盖 12Hz', highTimeline?.coverage?.complete === true
+    && (highTimeline?.coverage?.insufficientRuns ?? 0) === 0,
+  JSON.stringify(highTimeline?.coverage ?? null));
+  record('高频 step 抓到 12Hz 闪烁', highAnomalies.length >= 1, String(highAnomalies.length));
+  record('高频 step 频率约 12Hz', highAnomalies.length > 0
+    && highAnomalies.every((item) => (item.frequencyHz ?? 0) >= 11 && (item.frequencyHz ?? 0) <= 13),
+  JSON.stringify(highAnomalies.map((item) => item.frequencyHz)));
+  record('高频 step 区域在顶部', highAnomalies.length > 0
+    && highAnomalies.every((item) => (item.region?.row ?? 9) <= 1),
+  JSON.stringify(highAnomalies.map((item) => item.region)));
+
+  // 同一高频通道的正常页：零误报，避免「为了检出高频而放宽门限」的静默回归
+  const normalStep = sceneByName(result, 'normal-step-240');
+  const normalStepTimeline = normalStep?.visualTimeline;
+  const normalStepAnomalies = normalStepTimeline?.anomalies ?? [];
+  record('高频 step 正常页通过', normalStep?.verdict === 'pass', String(normalStep?.verdict));
+  record('高频 step 正常页无异常', normalStepAnomalies.length === 0,
+    JSON.stringify(normalStepAnomalies.map((item) => item.kind)));
+  record('高频 step 正常页采样完整', normalStepTimeline?.coverage?.complete === true
+    && (normalStepTimeline?.coverage?.insufficientRuns ?? 0) === 0,
+  JSON.stringify(normalStepTimeline?.coverage ?? null));
+
   const drift = sceneByName(result, 'drift-local');
   const driftTimeline = drift?.visualTimeline;
   const driftAnomalies = (driftTimeline?.anomalies ?? []).filter((item) => item.kind === 'drift');
@@ -375,7 +433,7 @@ async function scenarioFullRun() {
   `verdict=${result.verdict} risk=${result.risk?.passed}`);
 
   const withTimeline = (result.scenes ?? []).filter((scene) => scene.visualTimeline);
-  record('时序场景计数', withTimeline.length === 6, String(withTimeline.length));
+  record('时序场景计数', withTimeline.length === 8, String(withTimeline.length));
   record('控制台时序摘要', output.includes('视觉时序：异常') && output.includes('最高只进需复核'),
     tail(output, 300));
 

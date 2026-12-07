@@ -1125,3 +1125,25 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 改动文件：`test/temporal-fft.test.ts`、`test/temporal-detector.test.ts`、`test/temporal-flicker.test.ts`、`test/security-pure.test.ts`、`test/verdict-engine.test.ts`（均新增）、`tsconfig.test.json`（新增）、`package.json`、`.github/workflows/security.yml`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
 
 边界：覆盖率门禁只包含上述八个纯逻辑模块；`src/config/load.ts` 的校验/默认值、`supply-chain` 的 OSV/SARIF 解析与 `external` 的 CVSS 全分支体量较大，尚未计入；`property-based` 纯函数测试可基于本基建继续补。覆盖率数字是单测口径，不改变验收检查项计数与三态判定结论。
+
+## OPT-P3-3 / OPT-L4-6 高频端到端锚点（2026-12-07）
+
+问题：CI 的 screencast 端到端锚点受虚拟化 runner 帧率限制，只能稳定覆盖 1.2~4Hz；8Hz 以上高频虽然在校准集（进程内注入）里覆盖，但没有真实浏览器 + 页面 rAF 的端到端守护。`raf` 通道在 CI 上帧率也不稳定，不能作为高频锚点的可靠时钟。
+
+实现（`examples/game-visual-site/scene.js`、`scripts/acceptance-game-visual.mjs`）：
+
+- 可控游戏页支持 `?hz=` 指定注入频率，默认 8Hz；未传参时既有 `raf` 8Hz、`chroma` 8Hz 与 `subflicker` 3Hz 行为逐项不变。
+- `acceptance-game-visual` 新增两个场景：
+  - `flicker-step-240-12hz`：`goto /?bug=flicker&hz=12` + `timeline: { duration_ms: 2000, fps: 240, mode: step }`。`step` 用虚拟时间推进 rAF，不依赖 runner 真实帧率（本机与 CI 同样 480 帧）。
+  - `normal-step-240`：同一 240fps 虚拟时间通道的正常页，作为零误报对照。
+- 高频锚点与 screencast 低频锚点分开断言：12Hz 检查频率 11~13Hz、命中顶部 5 个块、480 帧、`coverage.complete=true`；正常页检查 `pass`、零时序异常、采样完整。screencast 侧不新增/不放宽任何门槛。
+
+验收（最终构建上串行）：
+
+- `acceptance-game-visual` **201/201**（较上轮 +10）：高频 step 场景 `needs_review`，`step/240`，480 帧，`coverage.complete=true`，5 个块频率均 12Hz，区域 `row=0`；`normal-step-240` 为 `pass`、零异常、`coverage.complete=true`；既有 raf 8Hz、step 120、drift、chroma、motion-filter、sub-block、scripted 与配置拒绝项全部保持通过。
+- `acceptance-screencast` **58/58**：4Hz 闪烁/色闪、静态页采样不足、3Hz 子块、产物与配置拒绝全部保持原门槛。
+- `tsc` 正式构建通过（本轮未改产品源码）。
+
+改动文件：`examples/game-visual-site/scene.js`、`scripts/acceptance-game-visual.mjs`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
+
+边界：高频锚点证明的是「检测器在受控页面 + 虚拟时间下能稳定检出 8~12Hz」，不承诺任意低帧率 CI 通道、真实引擎渲染或显示器/PWM 层的高频闪烁；screencast 仍只承诺其 4Hz 低频锚点与采样守卫，二者数字不混算。虚拟时间也不覆盖真实掉帧、合成器抖动与页面卡顿，这些仍由 screencast/raf 套件按各自包络标注。
