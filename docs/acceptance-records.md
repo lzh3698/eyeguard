@@ -1147,3 +1147,30 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 改动文件：`examples/game-visual-site/scene.js`、`scripts/acceptance-game-visual.mjs`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
 
 边界：高频锚点证明的是「检测器在受控页面 + 虚拟时间下能稳定检出 8~12Hz」，不承诺任意低帧率 CI 通道、真实引擎渲染或显示器/PWM 层的高频闪烁；screencast 仍只承诺其 4Hz 低频锚点与采样守卫，二者数字不混算。虚拟时间也不覆盖真实掉帧、合成器抖动与页面卡顿，这些仍由 screencast/raf 套件按各自包络标注。
+
+## OPT-P3-2 CI 分片、夜间全量与抖动治理（2026-12-07）
+
+问题：原 `security.yml` 只有 `acceptance` 与 `security-smoke` 两个 job，PR 与 master 都跑同一串行全量（约 36~45 分钟）；桌面 UIA、浏览器冷启动与资源压力导致历史多次重跑，且没有 PR 受影响选择、夜间全量或重试留痕。
+
+实现（`.github/workflows/security.yml`、`scripts/acceptance-runner.mjs`（新增）、`package.json`）：
+
+- 5 个固定分片，覆盖 35 个 Windows 套件；每个分片内部严格串行，桌面/端口/浏览器类不并发。`security` 套件不混入分片，由 `security-smoke` 执行。
+- `security.yml` 四类 job：
+  - `unit`：ubuntu，`npm test`，始终运行。
+  - `pr-acceptance`：windows，PR 与非 master push 运行；始终跑核心冒烟 `p0/p1/adapters`，再按变更路径追加受影响套件；依赖/类型/运行器/公共脚本变化回退全量。
+  - `acceptance-shard`：windows，master push、手动触发与夜间定时运行；matrix `1..5` 并行，片内串行。
+  - `security-smoke`：ubuntu，master/手动/夜间运行 `acceptance:security`、真实容器 smoke 与真仓历史扫描。
+- 夜间定时 `cron: 0 18 * * *`（UTC，北京时间次日 02:00）。
+- 抖动治理：`p2a/p2b/p2d/p2h/p2i/p3f/desktop-game3d/game-visual/screencast/calibration` 首次失败后自动重试一次；输出 `::warning::` 并写入 `GITHUB_STEP_SUMMARY`（“首次失败 + 重试原因”）。重试仍失败时 runner 立即终止当前分片并返回非 0，不把失败伪装成通过。
+- `--check` 校验分片无重复、无遗漏；`--list` 输出分片；`--affected <file>` 读取变更文件清单；`--shard <n>` 执行指定分片。
+
+验收（本机，非 CI 冒充）：
+
+- `node scripts/acceptance-runner.mjs --check` 通过：5 个分片覆盖 35 个套件（`security` 由 `security-smoke` 执行），无重复/遗漏。
+- 受影响选择抽查：docs → `p0,p1,adapters`；`src/temporal` + 游戏页 → 核心 + `calibration/game-visual/screencast/probe-series/video-evidence/replay-evidence`；`src/security` → 核心 + `security,p2c`；`src/spec` → 核心 + `spec,exceptions,p3d`；`src/report` → 核心 + `p3b,p3c,p3d,p3e,p3l,p3m`；`package.json` → 全量 36 套。
+- `.github/workflows/security.yml` 用 YAML 解析器校验：jobs 为 `unit/pr-acceptance/acceptance-shard/security-smoke`，matrix 分片 `1..5`，schedule 为 `0 18 * * *`。
+- 未在本机执行 GitHub Actions；PR 反馈时间、夜间 0 FAIL 与重试注解需首次 Actions 实跑验证，不能以本地脚本检查替代。
+
+改动文件：`.github/workflows/security.yml`、`scripts/acceptance-runner.mjs`（新增）、`package.json`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
+
+边界：分片是「按套件列表串行」而不是按测试用例动态调度；PR 受影响映射是基于路径的保守规则，漏配时回退核心冒烟而不是全量，跨模块回归仍由 master/夜间全量兜底。重试只针对已知环境抖动套件，仍可能让真实间歇性缺陷在第二次侥幸通过；首次失败注解与日志保留供复核，门禁口径不放宽。

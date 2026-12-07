@@ -2327,13 +2327,13 @@ security:
 
 **能力声明：扫描通过不代表项目没有漏洞，也不能保证发现未知漏洞。** SAST、有限 DAST、内置依赖基线和规则式容器/IaC 检查不能替代人工渗透测试、完整供应链审计和业务逻辑审查。
 
-专项验收 `scripts/acceptance-security.mjs` 当前结果 **126/126 个不重复用例、753 条断言通过**，覆盖 release 预设与联合通道覆盖、digest/root/host 拒绝、MCP 可信配置根与宿主执行拒绝、扫描完成元数据与退出码、HMAC 例外、128 位运行 ID 与符号链接目录、Python/Cargo/Pipfile/Poetry 清单失败闭合、依赖声明与锁文件一致性、版本精度与 npm 预发行范围、OSV 严重度校验、内置依赖扫描器的 OSV 实时源（本地 mock 成功映射、与内置基线去重、源不可达时失败可见并保留基线、配置校验与默认离线）、指纹/门禁、脱敏与敏感值变更指纹、沙箱参数与输出目录重叠拒绝、库报告 `/output` 边界、clean/vulnerable 夹具、六种外部报告、外置报告文件与符号链接越界、CVSS v2/v3/v4、动态正反例、CLI/MCP 与三类报告。真实 Docker 容器 smoke 已在本机执行并通过：Trivy 4 项、OSV 4 项、Semgrep 1 项、Gitleaks 1 项，合计 15 项预期发现、0 个扫描错误；真实仓库 Git 全历史 Gitleaks 扫描通过且为 0 项发现。`.github/workflows/security.yml` 在 Windows GitHub Actions 的同一 job 内串行执行依赖安装、Playwright、构建、33 套全量验收、真实容器 smoke 与完整 Git 历史的真实仓库密钥扫描；容器 smoke 必须实际命中预期漏洞/密钥，空报告或零发现不能通过，真仓历史扫描要求 Docker/Podman 可用且零发现。`examples/security-demo/vulnerable` 和验收脚本中的密钥都是故意构造的假夹具，不要把它们当生产代码，也不要直接扫描整个仓库后把夹具发现误报成产品漏洞。
+专项验收 `scripts/acceptance-security.mjs` 当前结果 **126/126 个不重复用例、753 条断言通过**，覆盖 release 预设与联合通道覆盖、digest/root/host 拒绝、MCP 可信配置根与宿主执行拒绝、扫描完成元数据与退出码、HMAC 例外、128 位运行 ID 与符号链接目录、Python/Cargo/Pipfile/Poetry 清单失败闭合、依赖声明与锁文件一致性、版本精度与 npm 预发行范围、OSV 严重度校验、内置依赖扫描器的 OSV 实时源（本地 mock 成功映射、与内置基线去重、源不可达时失败可见并保留基线、配置校验与默认离线）、指纹/门禁、脱敏与敏感值变更指纹、沙箱参数与输出目录重叠拒绝、库报告 `/output` 边界、clean/vulnerable 夹具、六种外部报告、外置报告文件与符号链接越界、CVSS v2/v3/v4、动态正反例、CLI/MCP 与三类报告。真实 Docker 容器 smoke 已在本机执行并通过：Trivy 4 项、OSV 4 项、Semgrep 1 项、Gitleaks 1 项，合计 15 项预期发现、0 个扫描错误；真实仓库 Git 全历史 Gitleaks 扫描通过且为 0 项发现。`.github/workflows/security.yml` 现在分四类 job：`unit`（ubuntu，`npm test` 单测与覆盖率门禁）、`pr-acceptance`（windows，PR/非 master 分支只跑核心冒烟 + 受影响套件）、`acceptance-shard`（windows，master push/手动/夜间按 5 个分片串行全量）、`security-smoke`（ubuntu，安全专项 + 真实容器 + 真仓历史）。已知桌面/浏览器抖动套件失败后自动重试一次，并在注解与 step summary 写明“首次失败 + 重试”；重试仍失败保持 FAIL，不掩盖真实失败。容器 smoke 必须实际命中预期漏洞/密钥，空报告或零发现不能通过，真仓历史扫描要求 Docker/Podman 可用且零发现。`examples/security-demo/vulnerable` 和验收脚本中的密钥都是故意构造的假夹具，不要把它们当生产代码，也不要直接扫描整个仓库后把夹具发现误报成产品漏洞。
 
 ## 12. 验收记录
 
 历轮验收的完整记录（2026-11-22 起：各轮回归数字、失败分类与修复、CI 修复与外部实证）见 **`docs/acceptance-records.md`**。
 
-当前口径（2026-12-07）：主链 36 套串行验收由 GitHub Actions `acceptance` job 承担（windows-latest，约 45 分钟）；最近一次全量复验为 35 个断言套件 **2465/2465**、安全专项 **132/132 用例（784 断言）**，0 失败；其中 consensus **36/36**、spec **36/36**、exceptions **27/27**。OPT-P3-3 后受影响的 `game-visual` 为 **201/201**、`screencast` 为 **58/58**，全量串行计数待 CI 重跑。另有 `unit` job（ubuntu-latest）运行 `npm test`，对八个纯逻辑模块执行 **52 个单测 + 行覆盖 ≥80% 门禁**（当前 86.65%），与全量验收并行作为快速反馈，不替代检出能力验收。
+当前口径（2026-12-07）：master push/手动触发/夜间全量由 `acceptance-shard` 的 5 个 windows 分片承担（每片内部串行），`security-smoke` 承担安全专项、真实容器与真仓历史；PR/非 master 分支只跑核心冒烟与受影响套件。最近一次单机全量复验为 35 个断言套件 **2465/2465**、安全专项 **132/132 用例（784 断言）**，0 失败；其中 consensus **36/36**、spec **36/36**、exceptions **27/27**。OPT-P3-3 后受影响的 `game-visual` 为 **201/201**、`screencast` 为 **58/58**，分片全量计数待 CI 重跑。另有 `unit` job（ubuntu-latest）运行 `npm test`，对八个纯逻辑模块执行 **52 个单测 + 行覆盖 ≥80% 门禁**（当前 86.65%），与全量验收并行作为快速反馈，不替代检出能力验收。
 
 ---
 

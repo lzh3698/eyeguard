@@ -1,6 +1,6 @@
 # 优化待办（2026-12-06）
 
-来源：2026-12-06 完成度审计的「建议优化」部分 + 同日「彻底消除」讨论。状态：**L1、L2-1、L2-2、L2-4、L2-5、L3-1、L3-2、L3-3（规则规格 + 基线绑定）与 L3-4 已完成；OPT-P3-1 单测与覆盖率门槛、OPT-P3-3 / OPT-L4-6 高频端到端锚点已完成；L2-3、L2-6 与其余 L4 未动工**（2026-12-07：OPT-L2-4 多检测器共识、OPT-L2-5 Swagger 2.0 契约兼容、OPT-L3-3 验证规则一次性签名审批与截图/性能基线绑定、OPT-L3-4 签名例外与自动关闭、OPT-P3-1 纯逻辑单测与覆盖率门禁、OPT-P3-3 高频端到端锚点完成）。执行顺序与按需触发项见「〇、执行顺序」。
+来源：2026-12-06 完成度审计的「建议优化」部分 + 同日「彻底消除」讨论。状态：**L1、L2-1、L2-2、L2-4、L2-5、L3-1、L3-2、L3-3（规则规格 + 基线绑定）与 L3-4 已完成；OPT-P3-1 单测与覆盖率门槛、OPT-P3-2 CI 分片/夜间全量/抖动重试、OPT-P3-3 / OPT-L4-6 高频端到端锚点已完成；L2-3、L2-6 与其余 L4 未动工**（2026-12-07：OPT-L2-4 多检测器共识、OPT-L2-5 Swagger 2.0 契约兼容、OPT-L3-3 验证规则一次性签名审批与截图/性能基线绑定、OPT-L3-4 签名例外与自动关闭、OPT-P3-1 纯逻辑单测与覆盖率门禁、OPT-P3-2 CI 工程治理、OPT-P3-3 高频端到端锚点完成）。执行顺序与按需触发项见「〇、执行顺序」。
 
 总则：
 
@@ -117,9 +117,12 @@
 
 #### OPT-P3-2 CI 分片、夜间全量与抖动治理
 
-- 现状：`security.yml` 仅 2 个 job；acceptance 在 windows-latest 单机串行约 36 分钟；历史记录多次因桌面 UIA / 浏览器冷启动 / 资源压力重跑。
-- 待办：PR 只跑受影响套件 + 核心冒烟；master 每日夜间全量；acceptance 按套件分片（桌面/端口类必须串行）；对已知环境抖动加一次自动重试并在报告标注重试原因。
-- 完成标准：PR 反馈时间显著下降；夜间全量保持 0 FAIL；重试不掩盖真实失败（重试后仍失败必须 FAIL）。
+- 现状：`security.yml` 原只有 2 个 job；acceptance 在 windows-latest 单机串行约 36 分钟；历史记录多次因桌面 UIA / 浏览器冷启动 / 资源压力重跑。
+- 完成（2026-12-07）：新增 `scripts/acceptance-runner.mjs`，把 35 个 Windows 验收套件固定为 5 个分片（每片内部严格串行，`security` 由 `security-smoke` 执行）；`--check` 校验无遗漏/重复。
+- 完成（2026-12-07）：`security.yml` 拆为 `unit`（ubuntu，快速单测）、`pr-acceptance`（PR/非 master 分支：核心冒烟 `p0/p1/adapters` + 按变更路径选择的受影响套件；依赖/类型/运行器等全局文件变化回退全量）、`acceptance-shard`（master push/手动/夜间：5 分片并行全量）、`security-smoke`（ubuntu：`acceptance:security` + 真实容器 + 真仓历史）。
+- 完成（2026-12-07）：新增夜间定时（UTC 18:00 / 北京时间次日 02:00）全量回归；已知桌面/浏览器抖动套件失败后自动重试一次，`::warning::` 注解和 step summary 记录“首次失败 + 重试”，重试仍失败时退出码保持非 0。
+- 验收（2026-12-07）：`node scripts/acceptance-runner.mjs --check` 通过（5 分片覆盖 35 个套件，security 单独）；受影响选择本地抽查：docs → 核心 3 套、temporal/游戏页 → +6 视觉套件、security → +security/p2c、spec → +spec/exceptions/p3d、report → +p3b/p3c/p3d/p3e/p3l/p3m、package.json → 全量 36 套；workflow YAML 解析通过。完整 CI 运行需在 GitHub Actions 验证，本地不冒充。
+- 完成标准：PR 反馈时间显著下降；夜间全量保持 0 FAIL；重试不掩盖真实失败（重试后仍失败必须 FAIL）。分片/选择/重试逻辑已落地，CI 实跑结果待首次 Actions 验证。
 
 #### OPT-P3-3 高频端到端锚点
 
