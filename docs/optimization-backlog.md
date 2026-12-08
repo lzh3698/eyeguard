@@ -365,7 +365,7 @@
 - 验收（2026-12-07）：`acceptance-p1` **25/25**（新增 3 项）：provider A 返回 HTTP 500、provider B 正常时，投票 `availableProviders=1` / `unknown`，整体 `needs_review`（`allow_unknown=false` 的全失败路径仍为 `blocked`），`providerErrors=1`，报告写明「可用视觉模型不足 2 个（1）」与 provider-a 错误；既有全部失败、冲突、429、JSON 重试、缓存与成本用例保持通过。
 - 边界：不做自动回退与跨运行熔断是有意选择；持续故障时每个场景仍会等待超时。第三方全部不可用时只能给出 `blocked`/`needs_review` 与错误明细，不能替代人工判断；离线镜像、网络代理与配额需要部署方自行保证。
 
-#### OPT-L4-6 高频端到端锚点
+#### OPT-L4-6 高频端到端锚点（已完成，2026-12-07）
 
 - 与 OPT-P3-3 合并执行；完成标准相同。2026-12-07 已完成：`step` 240fps 虚拟时间下 12Hz 锚点稳定检出，`raf` 8Hz 与 screencast 4Hz 低频锚点保持独立断言，正常页零误报。
 
