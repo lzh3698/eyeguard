@@ -33,14 +33,15 @@ import { comparePerfBaseline, readPerfBaseline } from '../baseline/perf.js';
 import { describePerfLoad, runPerfLoad } from './perf.js';
 import {
   computeEmbeddedTiming,
+  createEmbeddedSession,
   describeEmbeddedFrame,
   describeEmbeddedHilAction,
-  EmbeddedTcpSession,
   executeEmbeddedFrame,
   executeEmbeddedHilFirmware,
   executeEmbeddedHilPower,
   readEmbeddedLogs,
   writeEmbeddedResult,
+  type EmbeddedSession,
 } from './embedded.js';
 import { evaluateAdapterExpr, getPath, matchesSchema, p95 } from './evaluate.js';
 import { describeTemplateChecks, evaluateTemplates } from '../templates/evaluate.js';
@@ -371,7 +372,7 @@ export async function runAdapterScene(
   const perfLoads: PerfLoadRecord[] = [];
   const embeddedFrames: EmbeddedFrameRecord[] = [];
   const embeddedHilActions: EmbeddedHilRecord[] = [];
-  let embeddedSession: EmbeddedTcpSession | null = null;
+  let embeddedSession: EmbeddedSession | null = null;
   let embeddedLogs: DesktopLogInfo[] = [];
   let latestApi: ApiRequestOutcome | undefined;
   let lastStdout = '';
@@ -502,7 +503,9 @@ export async function runAdapterScene(
     }
     if (config.type === 'perf' && action.kind === 'load') {
       const actionLabel = describePerfLoad(action, config.perf.transport, {
-        message: config.perf.websocket.message,
+        message: config.perf.transport === 'mqtt'
+          ? config.perf.mqtt?.message
+          : config.perf.websocket.message,
         expectReply: config.perf.websocket.expectReply,
       });
       try {
@@ -552,7 +555,7 @@ export async function runAdapterScene(
         break;
       }
       try {
-        embeddedSession ??= new EmbeddedTcpSession(config);
+        embeddedSession ??= createEmbeddedSession(config);
         const record = await executeEmbeddedFrame(config, action, embeddedSession, {
           sceneName: scene.name,
           sceneDir,

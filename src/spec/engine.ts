@@ -95,15 +95,18 @@ async function contractSpecFiles(config: Config): Promise<unknown[]> {
   const items: unknown[] = [];
   const addScene = async (label: string, scene: Config['scenes'][number]): Promise<void> => {
     for (const [index, template] of (scene.templates ?? []).entries()) {
-      if (template.kind !== 'contract') continue;
-      const file = path.resolve(config.configDir, template.spec);
+      const specPath = template.kind === 'contract'
+        ? template.spec
+        : template.kind === 'grpc_contract' ? template.proto : null;
+      if (!specPath) continue;
+      const file = path.resolve(config.configDir, specPath);
       let digest: string;
       try {
         digest = createHash('sha256').update(await readFile(file)).digest('hex');
       } catch (error) {
         digest = `missing:${(error as NodeJS.ErrnoException).code ?? 'error'}`;
       }
-      items.push({ scene: label, template: index + 1, spec: template.spec, sha256: digest });
+      items.push({ scene: label, template: index + 1, spec: specPath, sha256: digest });
     }
   };
   for (const scene of config.scenes) await addScene(scene.name, scene);

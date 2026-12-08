@@ -1,0 +1,40 @@
+project: perf-grpc-demo
+type: perf
+base_url: http://127.0.0.1:5216
+start_command: node grpc-server.mjs 5216 5218
+
+perf:
+  isolated: true
+  transport: grpc
+  duration_ms: 1200
+  concurrency: 2
+  warmup_ms: 0
+  timeout_ms: 2000
+  metrics_path: /metrics
+  grpc:
+    proto: hello.proto
+    service: demo.Greeter
+    method: SayHello
+    port: 5218
+    request:
+      name: eyeguard
+      count: 2
+
+scenes:
+  - name: grpc-call
+    actions:
+      - load:
+          name: unary
+    checks:
+      - type: metric
+        expr: "errorRate === 0"
+        description: "gRPC 错误率为 0"
+      - type: metric
+        expr: "p95Ms < 1000"
+        description: "gRPC p95 低于 1000ms"
+      - type: metric
+        expr: "success > 0"
+        description: "至少完成一次 gRPC 调用"
+      - type: metric
+        expr: "metrics.grpcCalls > 0"
+        description: "指标端点记录到 gRPC 调用"

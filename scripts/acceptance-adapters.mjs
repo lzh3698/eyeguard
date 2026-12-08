@@ -445,6 +445,36 @@ async function scenarioApiTemplatesSwaggerBug() {
     && String(contractCheck?.detail).includes('Swagger 2.0'), JSON.stringify(contractCheck ?? null));
 }
 
+async function scenarioApiProtoContract() {
+  const rewrite = (yaml, project) => yaml
+    .replace(/^project: .*$/m, `project: ${project}`)
+    .replace('start_command: node server.mjs', 'start_command: node ../../examples/api-demo/server.mjs')
+    .replace('spec: ../perf-demo/hello.proto', 'spec: ../../examples/perf-demo/hello.proto');
+  const passYaml = rewrite(
+    await readFile(path.join(root, 'examples/api-demo/eyeguard.proto.yaml'), 'utf8'),
+    'adapters-api-proto',
+  );
+  const passConfig = await writeConfig('api-proto.yaml', passYaml);
+  const passRun = await runConfig('adapters-api-proto', passConfig);
+  if (!recordBasics('API proto3 契约通过', passRun, { exit: 0, verdict: 'pass' })) return;
+  const passCheck = sceneOf(passRun, 'proto-contract')?.checks?.[0];
+  record('proto3 契约判定通过并标注转换', passCheck?.status === 'pass'
+    && String(passCheck?.detail).includes('proto3 已按内置规则转换为 JSON Schema')
+    && String(passCheck?.detail).includes('符合契约'), JSON.stringify(passCheck ?? null));
+
+  const bugYaml = rewrite(
+    await readFile(path.join(root, 'examples/api-demo/eyeguard.proto.bug.yaml'), 'utf8'),
+    'adapters-api-proto-bug',
+  );
+  const bugConfig = await writeConfig('api-proto-bug.yaml', bugYaml);
+  const bugRun = await runConfig('adapters-api-proto-bug', bugConfig);
+  if (!recordBasics('API proto3 契约 bug', bugRun, { exit: 2, verdict: 'blocked' })) return;
+  const bugCheck = sceneOf(bugRun, 'proto-contract-broken')?.checks?.[0];
+  record('proto3 契约字段类型不符时阻断', bugCheck?.status === 'fail'
+    && String(bugCheck?.detail).includes('$.count 类型应为 integer')
+    && String(bugCheck?.detail).includes('proto3'), JSON.stringify(bugCheck ?? null));
+}
+
 async function scenarioApiMetamorphic() {
   const config = await demoConfig(
     'examples/api-demo/eyeguard.metamorphic.yaml',
@@ -1077,6 +1107,8 @@ async function scenarioShippedDemos() {
     'examples/api-demo/eyeguard.metamorphic.yaml',
     'examples/api-demo/eyeguard.metamorphic.bug.yaml',
     'examples/api-demo/eyeguard.metamorphic.unknown.yaml',
+    'examples/api-demo/eyeguard.proto.yaml',
+    'examples/api-demo/eyeguard.proto.bug.yaml',
     'examples/cli-demo/eyeguard.yaml',
     'examples/cli-demo/eyeguard.bug.yaml',
     'examples/cli-demo/eyeguard.review.yaml',
@@ -1196,6 +1228,7 @@ async function main() {
     await scenarioApiTemplatesUnknown();
     await scenarioApiTemplatesSwagger();
     await scenarioApiTemplatesSwaggerBug();
+    await scenarioApiProtoContract();
     await scenarioApiMetamorphic();
     await scenarioApiReviewAttribution();
     await scenarioApiManual();

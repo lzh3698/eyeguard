@@ -3,6 +3,9 @@ import type { PerfLoadAction, PerfLoadRecord, PerfTransport, PerfWindow } from '
 import type { Config } from '../types.js';
 import { ensureDir, nowIso, relativeTo, safeSegment, truncate, writeJson } from '../util.js';
 import { websocketExchange } from './ws-client.js';
+import { mqttPublish } from './mqtt-client.js';
+import { grpcCall } from './grpc-client.js';
+import { decodeProtoMessage, encodeProtoMessage, findMethod, findService, loadProtoSchema } from './proto.js';
 
 const MAX_ARTIFACT_SAMPLES = 500;
 const MAX_RESPONSE_BYTES = 512 * 1024;
@@ -29,6 +32,13 @@ export function describePerfLoad(
     if (hasMessage) return 'ws load（消息往返）';
     const waits = action.expectReply ?? defaults?.expectReply ?? false;
     return waits ? 'ws load（等待首帧）' : 'ws load（仅握手）';
+  }
+  if (transport === 'mqtt') {
+    const hasMessage = action.message !== undefined || defaults?.message !== undefined;
+    return hasMessage ? 'mqtt load（发布消息）' : 'mqtt load（发布）';
+  }
+  if (transport === 'grpc') {
+    return 'grpc load（一元调用）';
   }
   return `load ${action.method ?? '默认方法'} ${action.path ?? '默认路径'}`;
 }
@@ -177,26 +187,192 @@ export async function runPerfLoad(
   if (!base) throw new Error('perf 适配器缺少 base_url');
   const transport = config.perf.transport;
   if (transport === 'http' && (action.message !== undefined || action.expectReply !== undefined)) {
-    throw new Error('load.message / load.expect_reply 只在 perf.transport=websocket 时可用');
+    throw new Error('load.message / load.expect_reply 只在 perf.transport=websocket/mqtt 时可用');
+  }
+  if (transport === 'grpc' && (action.message !== undefined || action.expectReply !== undefined)) {
+    throw new Error('gRPC 压测不支持 load.message / load.expect_reply，请求体由 perf.grpc.request 定义');
+  }
+  if (transport === 'mqtt' && action.expectReply !== undefined) {
+    throw new Error('MQTT 压测不支持 load.expect_reply，QoS 1 回执由 perf.mqtt.qos 决定');
   }
   const target = action.path ?? config.perf.path;
   let url: string;
-  if (transport === 'websocket') {
-    url = toWebSocketUrl(base, target);
-  } else {
+  let method: string;
+  let message: string | undefined;
+  let expectReply: boolean | undefined;
+  let requestBytes: number | undefined;
+  let transportArtifact: Record<string, unknown> = {};
+  let grpcResponsePreview: unknown;
+  let sampleOnce: () => Promise<Sample>;
+
+  if (transport === 'mqtt') {
+    const mqtt = config.perf.mqtt;
+    if (!mqtt) throw new Error('perf.transport=mqtt 缺少 perf.mqtt 配置');
+    let parsed: URL;
     try {
-      url = new URL(target, base.endsWith('/') ? base : `${base}/`).toString();
+      parsed = new URL(base);
     } catch {
-      throw new Error(`无法解析压测 URL：${target}`);
+      throw new Error(`无法解析 MQTT 压测基础地址：${base}`);
     }
+    const tlsEnabled = mqtt.tls ?? parsed.protocol === 'https:';
+    const port = mqtt.port
+      ?? (parsed.port ? Number(parsed.port) : (tlsEnabled ? 8883 : 1883));
+    const mqttMessage = action.message ?? mqtt.message;
+    if (Buffer.byteLength(mqttMessage, 'utf8') > 65536) {
+      throw new Error('MQTT 消息不能超过 65536 字节');
+    }
+    message = mqttMessage;
+    requestBytes = Buffer.byteLength(mqttMessage, 'utf8');
+    url = `${tlsEnabled ? 'mqtts' : 'mqtt'}://${parsed.hostname}:${port}/${mqtt.topic}`;
+    method = 'PUBLISH';
+    transportArtifact = {
+      mqtt: {
+        topic: mqtt.topic,
+        qos: mqtt.qos,
+        message_bytes: Buffer.byteLength(message, 'utf8'),
+      },
+    };
+    let sequence = 0;
+    sampleOnce = async (): Promise<Sample> => {
+      const startedAt = Date.now();
+      sequence += 1;
+      const outcome = await mqttPublish({
+        host: parsed.hostname,
+        port,
+        tls: tlsEnabled,
+        clientId: `${mqtt.clientIdPrefix}-${process.pid}-${sequence}`,
+        topic: mqtt.topic,
+        message: mqttMessage,
+        qos: mqtt.qos,
+        timeoutMs: config.perf.timeoutMs,
+        ...(mqtt.username === undefined ? {} : { username: mqtt.username }),
+        ...(mqtt.password === undefined ? {} : { password: mqtt.password }),
+      });
+      const latencyMs = Date.now() - startedAt;
+      if (!outcome.ok) {
+        return {
+          status: outcome.status,
+          latencyMs,
+          startedAt,
+          error: truncate(outcome.error ?? 'MQTT 发布失败', 300),
+        };
+      }
+      return { status: outcome.status ?? 0, latencyMs, startedAt, replyBytes: outcome.bytes };
+    };
+  } else if (transport === 'grpc') {
+    const grpc = config.perf.grpc;
+    if (!grpc) throw new Error('perf.transport=grpc 缺少 perf.grpc 配置');
+    let parsed: URL;
+    try {
+      parsed = new URL(base);
+    } catch {
+      throw new Error(`无法解析 gRPC 压测基础地址：${base}`);
+    }
+    const protoPath = path.resolve(path.dirname(config.configPath), grpc.proto);
+    const schema = await loadProtoSchema(protoPath);
+    const service = findService(schema, grpc.service);
+    const grpcMethod = findMethod(schema, service, grpc.method);
+    const requestPayload = encodeProtoMessage(schema, grpcMethod.inputType, grpc.request);
+    requestBytes = requestPayload.length;
+    const tlsEnabled = grpc.tls ?? parsed.protocol === 'https:';
+    const port = grpc.port
+      ?? (parsed.port ? Number(parsed.port) : (tlsEnabled ? 443 : 80));
+    const grpcPath = `/${service.fullName}/${grpcMethod.name}`;
+    url = `${tlsEnabled ? 'grpcs' : 'grpc'}://${parsed.hostname}:${port}${grpcPath}`;
+    method = 'POST';
+    transportArtifact = {
+      grpc: {
+        service: service.fullName,
+        method: grpcMethod.name,
+        stream: grpc.stream,
+        request: grpc.request,
+        request_bytes: requestBytes,
+        ...(schema.warnings.length > 0 ? { warnings: schema.warnings } : {}),
+      },
+    };
+    sampleOnce = async (): Promise<Sample> => {
+      const startedAt = Date.now();
+      const outcome = await grpcCall({
+        host: parsed.hostname,
+        port,
+        tls: tlsEnabled,
+        ...(grpc.authority === undefined ? {} : { authority: grpc.authority }),
+        path: grpcPath,
+        request: requestPayload,
+        timeoutMs: config.perf.timeoutMs,
+        stream: grpc.stream,
+        headers: config.perf.headers,
+      });
+      const latencyMs = Date.now() - startedAt;
+      if (!outcome.ok) {
+        return {
+          status: outcome.status,
+          latencyMs,
+          startedAt,
+          error: truncate(outcome.error ?? 'gRPC 调用失败', 300),
+        };
+      }
+      try {
+        for (const responseMessage of outcome.messages) {
+          const decoded = decodeProtoMessage(schema, grpcMethod.outputType, responseMessage);
+          if (grpcResponsePreview === undefined) grpcResponsePreview = decoded;
+        }
+      } catch (error) {
+        return {
+          status: outcome.status,
+          latencyMs,
+          startedAt,
+          error: truncate(`gRPC 响应解码失败：${(error as Error).message ?? String(error)}`, 300),
+        };
+      }
+      return { status: outcome.status ?? 0, latencyMs, startedAt, replyBytes: outcome.bytes };
+    };
+  } else {
+    if (transport === 'websocket') {
+      url = toWebSocketUrl(base, target);
+    } else {
+      try {
+        url = new URL(target, base.endsWith('/') ? base : `${base}/`).toString();
+      } catch {
+        throw new Error(`无法解析压测 URL：${target}`);
+      }
+    }
+    const declaredMethod = (action.method ?? config.perf.method).toUpperCase();
+    if (transport === 'websocket' && declaredMethod !== 'GET') {
+      throw new Error('WebSocket 压测只支持 GET 握手，不能指定 method');
+    }
+    if (transport === 'http' && !['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].includes(declaredMethod)) {
+      throw new Error(`HTTP 压测不支持方法：${declaredMethod}`);
+    }
+    method = transport === 'websocket' ? 'WS' : declaredMethod;
+    message = action.message ?? config.perf.websocket.message;
+    expectReply = action.expectReply ?? config.perf.websocket.expectReply;
+    sampleOnce = async (): Promise<Sample> => {
+      if (transport === 'websocket') {
+        const startedAt = Date.now();
+        const outcome = await websocketExchange({
+          url,
+          headers: config.perf.headers,
+          timeoutMs: config.perf.timeoutMs,
+          replyTimeoutMs: config.perf.websocket.replyTimeoutMs,
+          ...(message === undefined ? {} : { message }),
+          expectReply: expectReply ?? false,
+        });
+        const latencyMs = Date.now() - startedAt;
+        if (!outcome.ok) {
+          return {
+            status: outcome.status,
+            latencyMs,
+            startedAt,
+            error: truncate(outcome.error, 300),
+          };
+        }
+        return { status: outcome.status, latencyMs, startedAt, replyBytes: outcome.replyBytes };
+      }
+      return issueRequest(url, method, config.perf.headers, config.perf.timeoutMs);
+    };
   }
-  const declaredMethod = (action.method ?? config.perf.method).toUpperCase();
-  if (transport === 'websocket' && declaredMethod !== 'GET') {
-    throw new Error('WebSocket 压测只支持 GET 握手，不能指定 method');
-  }
-  const method = transport === 'websocket' ? 'WS' : declaredMethod;
-  const message = action.message ?? config.perf.websocket.message;
-  const expectReply = action.expectReply ?? config.perf.websocket.expectReply;
+
   const durationMs = action.durationMs ?? config.perf.durationMs;
   const concurrency = action.concurrency ?? config.perf.concurrency;
   const name = safeSegment(action.name ?? `load-${options.index}`);
@@ -207,31 +383,6 @@ export async function runPerfLoad(
   );
   await ensureDir(path.dirname(artifactAbs));
   const capturedAt = nowIso();
-
-  const sampleOnce = async (): Promise<Sample> => {
-    if (transport === 'websocket') {
-      const startedAt = Date.now();
-      const outcome = await websocketExchange({
-        url,
-        headers: config.perf.headers,
-        timeoutMs: config.perf.timeoutMs,
-        replyTimeoutMs: config.perf.websocket.replyTimeoutMs,
-        ...(message === undefined ? {} : { message }),
-        expectReply,
-      });
-      const latencyMs = Date.now() - startedAt;
-      if (!outcome.ok) {
-        return {
-          status: outcome.status,
-          latencyMs,
-          startedAt,
-          error: truncate(outcome.error, 300),
-        };
-      }
-      return { status: outcome.status, latencyMs, startedAt, replyBytes: outcome.replyBytes };
-    }
-    return issueRequest(url, method, config.perf.headers, config.perf.timeoutMs);
-  };
 
   if (config.perf.warmupMs > 0) {
     const warmupDeadline = Date.now() + config.perf.warmupMs;
@@ -257,10 +408,26 @@ export async function runPerfLoad(
   const success = samples.length - failure;
   const windows = buildWindows(samples, startAt, durationMs);
   const metricResult = await fetchMetrics(config, base);
-  const replyBytes = transport === 'websocket'
-    ? samples.reduce((total, sample) => total + (sample.replyBytes ?? 0), 0)
-    : undefined;
-  const messageBytes = message === undefined ? undefined : Buffer.byteLength(message, 'utf8');
+  const replyBytes = samples.reduce((total, sample) => total + (sample.replyBytes ?? 0), 0);
+  const messageBytes = transport === 'websocket'
+    ? (message === undefined ? undefined : Buffer.byteLength(message, 'utf8'))
+    : requestBytes;
+  if (transport === 'websocket') {
+    transportArtifact = {
+      websocket: {
+        expect_reply: expectReply ?? false,
+        message_bytes: messageBytes ?? 0,
+        reply_bytes: replyBytes,
+      },
+    };
+  } else if (transport === 'mqtt') {
+    const mqttArtifact = transportArtifact.mqtt as Record<string, unknown>;
+    mqttArtifact.reply_bytes = replyBytes;
+  } else if (transport === 'grpc') {
+    const grpcArtifact = transportArtifact.grpc as Record<string, unknown>;
+    grpcArtifact.reply_bytes = replyBytes;
+    if (grpcResponsePreview !== undefined) grpcArtifact.response = grpcResponsePreview;
+  }
 
   const storedSamples = samples
     .slice(0, Math.min(config.perf.maxSamples, MAX_ARTIFACT_SAMPLES))
@@ -282,15 +449,7 @@ export async function runPerfLoad(
       url,
       ...(messageBytes === undefined ? {} : { message_bytes: messageBytes }),
     },
-    ...(transport === 'websocket'
-      ? {
-        websocket: {
-          expect_reply: expectReply,
-          message_bytes: messageBytes ?? 0,
-          reply_bytes: replyBytes ?? 0,
-        },
-      }
-      : {}),
+    ...transportArtifact,
     duration_ms: elapsedMs,
     planned_duration_ms: durationMs,
     concurrency,
@@ -323,7 +482,7 @@ export async function runPerfLoad(
       failure,
       errorRate: samples.length > 0 ? failure / samples.length : 0,
       rps: Number((samples.length / (elapsedMs / 1000)).toFixed(2)),
-      ...(replyBytes === undefined ? {} : { replyBytes }),
+      replyBytes,
       minMs: aggregate.min,
       avgMs: aggregate.avg,
       p50Ms: aggregate.p50,

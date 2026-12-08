@@ -15,6 +15,8 @@ const configDir = path.join(tempDir, 'configs');
 const perfPort = 5212;
 const embeddedPort = 5213;
 const wsDeadPort = 5214;
+const grpcPort = 5216;
+const mqttPort = 5217;
 
 const checks = [];
 let failed = 0;
@@ -157,8 +159,18 @@ async function prepare() {
   await cp(path.join(root, 'examples', 'library-demo', 'test-runner.mjs'),
     path.join(libraryDir, 'test-runner.mjs'));
   await cp(path.join(root, 'examples', 'perf-demo', 'server.mjs'), path.join(perfDir, 'server.mjs'));
+  await cp(path.join(root, 'examples', 'perf-demo', 'grpc-server.mjs'),
+    path.join(perfDir, 'grpc-server.mjs'));
+  await cp(path.join(root, 'examples', 'perf-demo', 'mqtt-server.mjs'),
+    path.join(perfDir, 'mqtt-server.mjs'));
+  await cp(path.join(root, 'examples', 'perf-demo', 'hello.proto'), path.join(perfDir, 'hello.proto'));
+  await cp(path.join(root, 'examples', 'perf-demo', 'hello.proto'), path.join(configDir, 'hello.proto'));
   await cp(path.join(root, 'examples', 'embedded-demo', 'device-sim.mjs'),
     path.join(embeddedDir, 'device-sim.mjs'));
+  await cp(path.join(root, 'examples', 'embedded-demo', 'serial-bridge.mjs'),
+    path.join(embeddedDir, 'serial-bridge.mjs'));
+  await cp(path.join(root, 'examples', 'embedded-demo', 'serial-silent.mjs'),
+    path.join(embeddedDir, 'serial-silent.mjs'));
   await writeFile(path.join(embeddedDir, 'device.log'), 'boot ok\nready for commands\n', 'utf8');
 
   const libraryPass = await rewriteConfig(
@@ -181,8 +193,37 @@ async function prepare() {
     'acceptance-perf-notisolated', perfMutate);
   const perfWs = await rewriteConfig(
     'examples/perf-demo/eyeguard.ws.yaml', perfDir, 'ws.yaml', 'acceptance-perf-ws', perfMutate);
+  const grpcMutate = (yaml) => yaml
+    .replace(/base_url: http:\/\/127\.0\.0\.1:\d+/, `base_url: http://127.0.0.1:${perfPort}`)
+    .replace(/^start_command: node grpc-server\.mjs.*$/m,
+      `start_command: node grpc-server.mjs ${perfPort} ${grpcPort}`)
+    .replace(/^    port: \d+$/m, `    port: ${grpcPort}`);
+  const perfGrpc = await rewriteConfig(
+    'examples/perf-demo/eyeguard.grpc.yaml', perfDir, 'grpc.yaml', 'acceptance-perf-grpc', grpcMutate);
+  const mqttMutate = (yaml) => yaml
+    .replace(/base_url: http:\/\/127\.0\.0\.1:\d+/, `base_url: http://127.0.0.1:${perfPort}`)
+    .replace(/^start_command: node mqtt-server\.mjs.*$/m,
+      `start_command: node mqtt-server.mjs ${perfPort} ${mqttPort}`)
+    .replace(/^    port: \d+$/m, `    port: ${mqttPort}`);
+  const perfMqtt = await rewriteConfig(
+    'examples/perf-demo/eyeguard.mqtt.yaml', perfDir, 'mqtt.yaml', 'acceptance-perf-mqtt', mqttMutate);
   const perfProd = await rewriteConfig(
     'examples/perf-demo/eyeguard.prod.yaml', perfDir, 'prod.yaml', 'acceptance-perf-prod');
+  const grpcContractMutate = (yaml) => yaml
+    .replace(/base_url: http:\/\/127\.0\.0\.1:\d+/, `base_url: http://127.0.0.1:${perfPort}`)
+    .replace(/^start_command: node grpc-server\.mjs.*$/m,
+      `start_command: node grpc-server.mjs ${perfPort} ${grpcPort}`)
+    .replace(/^(\s*)url: http:\/\/127\.0\.0\.1:\d+$/gm, `$1url: http://127.0.0.1:${grpcPort}`);
+  const perfGrpcContract = await rewriteConfig(
+    'examples/perf-demo/eyeguard.grpc-contract.yaml', perfDir, 'grpc-contract.yaml',
+    'acceptance-perf-grpc-contract', grpcContractMutate);
+  const grpcContractBugYaml = grpcContractMutate(
+    await readFile(path.join(root, 'examples/perf-demo/eyeguard.grpc-contract.yaml'), 'utf8'),
+  )
+    .replace(/^project: .*$/m, 'project: acceptance-perf-grpc-contract-bug')
+    .replace('min_messages: 2', 'min_messages: 3');
+  const perfGrpcContractBug = path.join(perfDir, 'grpc-contract-bug.yaml');
+  await writeFile(perfGrpcContractBug, grpcContractBugYaml, 'utf8');
 
   const embeddedMutate = (yaml) => yaml
     .replace(/5211/g, String(embeddedPort))
@@ -196,6 +237,12 @@ async function prepare() {
     embeddedMutate);
   const embeddedLog = await rewriteConfig(
     'examples/embedded-demo/eyeguard.log.yaml', embeddedDir, 'log.yaml', 'acceptance-embedded-log');
+  const embeddedSerial = await rewriteConfig(
+    'examples/embedded-demo/eyeguard.serial.yaml', embeddedDir, 'serial.yaml',
+    'acceptance-embedded-serial');
+  const embeddedSerialTimeout = await rewriteConfig(
+    'examples/embedded-demo/eyeguard.serial.timeout.yaml', embeddedDir, 'serial-timeout.yaml',
+    'acceptance-embedded-serial-timeout');
 
   return {
     libraryPass,
@@ -205,10 +252,16 @@ async function prepare() {
     perfBug,
     perfNotisolated,
     perfWs,
+    perfGrpc,
+    perfMqtt,
     perfProd,
+    perfGrpcContract,
+    perfGrpcContractBug,
     embeddedPass,
     embeddedBug,
     embeddedLog,
+    embeddedSerial,
+    embeddedSerialTimeout,
   };
 }
 
@@ -227,9 +280,13 @@ async function scenarioRegistry() {
     && text.includes('退出码非 0 与报告缺失/非法 JSON 自动判失败'));
   record('adapters 性能能力声明', text.includes('perf · 性能适配器（可用）· 可靠性 medium')
     && text.includes('p50/p95/p99')
+    && text.includes('MQTT')
+    && text.includes('gRPC')
     && text.includes('未设置 perf.isolated=true 时不能作为可发布结论'));
   record('adapters 嵌入式能力声明', text.includes('embedded · 嵌入式适配器（可用）· 可靠性 medium-high')
     && text.includes('hil_power')
+    && text.includes('embedded.transport=serial')
+    && text.includes('不直接打开设备')
     && text.includes('HIL 需要外部夹具')
     && text.includes('embedded.mode=log 不建立连接'));
 }
@@ -243,10 +300,15 @@ async function scenarioShippedDemos() {
     'examples/perf-demo/eyeguard.bug.yaml',
     'examples/perf-demo/eyeguard.notisolated.yaml',
     'examples/perf-demo/eyeguard.ws.yaml',
+    'examples/perf-demo/eyeguard.grpc.yaml',
+    'examples/perf-demo/eyeguard.grpc-contract.yaml',
+    'examples/perf-demo/eyeguard.mqtt.yaml',
     'examples/embedded-demo/eyeguard.yaml',
     'examples/embedded-demo/eyeguard.bug.yaml',
     'examples/embedded-demo/eyeguard.log.yaml',
     'examples/embedded-demo/eyeguard.hil.yaml',
+    'examples/embedded-demo/eyeguard.serial.yaml',
+    'examples/embedded-demo/eyeguard.serial.timeout.yaml',
   ];
   for (const config of demos) {
     const proc = runCli(['list', '--config', config], 60000);
@@ -328,6 +390,126 @@ scenes:
     && String(wsMessageUnderHttpProc.stderr)
       .includes('使用 message/expect_reply，但 perf.transport 不是 websocket'),
   tail(wsMessageUnderHttpProc.stderr, 200));
+
+  const mqttUnderHttp = await writeConfig('invalid-perf-mqtt-http.yaml', `project: invalid-perf-mqtt-http
+type: perf
+base_url: http://127.0.0.1:${perfPort}
+perf:
+  isolated: true
+  mqtt:
+    topic: eyeguard/load
+    message: ping
+scenes:
+  - name: sample
+    actions:
+      - load: /
+    checks: []
+`);
+  const mqttUnderHttpProc = runCli(['list', '--config', mqttUnderHttp], 60000);
+  record('配置拒绝 http 传输下的 mqtt 块', mqttUnderHttpProc.status === 2
+    && String(mqttUnderHttpProc.stderr).includes('perf.mqtt 只在 perf.transport=mqtt 时可用'),
+  tail(mqttUnderHttpProc.stderr, 200));
+
+  const mqttMissingTopic = await writeConfig('invalid-perf-mqtt-topic.yaml', `project: invalid-perf-mqtt-topic
+type: perf
+base_url: http://127.0.0.1:${perfPort}
+perf:
+  isolated: true
+  transport: mqtt
+  mqtt:
+    message: ping
+scenes:
+  - name: sample
+    actions:
+      - load: /
+    checks: []
+`);
+  const mqttMissingTopicProc = runCli(['list', '--config', mqttMissingTopic], 60000);
+  record('配置拒绝 mqtt 缺少 topic', mqttMissingTopicProc.status === 2
+    && String(mqttMissingTopicProc.stderr).includes('必须配置 perf.mqtt.topic'),
+  tail(mqttMissingTopicProc.stderr, 200));
+
+  const mqttBadMethod = await writeConfig('invalid-perf-mqtt-method.yaml', `project: invalid-perf-mqtt-method
+type: perf
+base_url: http://127.0.0.1:${perfPort}
+perf:
+  isolated: true
+  transport: mqtt
+  method: GET
+  mqtt:
+    topic: eyeguard/load
+    message: ping
+scenes:
+  - name: sample
+    actions:
+      - load: /
+    checks: []
+`);
+  const mqttBadMethodProc = runCli(['list', '--config', mqttBadMethod], 60000);
+  record('配置拒绝 mqtt 非 PUBLISH 方法', mqttBadMethodProc.status === 2
+    && String(mqttBadMethodProc.stderr).includes('perf.transport=mqtt 时 perf.method 只能是 PUBLISH'),
+  tail(mqttBadMethodProc.stderr, 200));
+
+  const grpcUnderMqtt = await writeConfig('invalid-perf-grpc-mqtt.yaml', `project: invalid-perf-grpc-mqtt
+type: perf
+base_url: http://127.0.0.1:${perfPort}
+perf:
+  isolated: true
+  transport: mqtt
+  mqtt:
+    topic: eyeguard/load
+    message: ping
+  grpc:
+    proto: hello.proto
+    service: demo.Greeter
+    method: SayHello
+scenes:
+  - name: sample
+    actions:
+      - load: /
+    checks: []
+`);
+  const grpcUnderMqttProc = runCli(['list', '--config', grpcUnderMqtt], 60000);
+  record('配置拒绝 mqtt 传输下的 grpc 块', grpcUnderMqttProc.status === 2
+    && String(grpcUnderMqttProc.stderr).includes('perf.grpc 只在 perf.transport=grpc 时可用'),
+  tail(grpcUnderMqttProc.stderr, 200));
+
+  const grpcMissingProto = await writeConfig('invalid-perf-grpc-proto.yaml', `project: invalid-perf-grpc-proto
+type: perf
+base_url: http://127.0.0.1:${perfPort}
+perf:
+  isolated: true
+  transport: grpc
+  grpc:
+    service: demo.Greeter
+    method: SayHello
+scenes:
+  - name: sample
+    actions:
+      - load: /
+    checks: []
+`);
+  const grpcMissingProtoProc = runCli(['list', '--config', grpcMissingProto], 60000);
+  record('配置拒绝 grpc 缺少 proto', grpcMissingProtoProc.status === 2
+    && String(grpcMissingProtoProc.stderr).includes('必须配置 perf.grpc.proto'),
+  tail(grpcMissingProtoProc.stderr, 200));
+
+  const badTransport = await writeConfig('invalid-perf-transport.yaml', `project: invalid-perf-transport
+type: perf
+base_url: http://127.0.0.1:${perfPort}
+perf:
+  isolated: true
+  transport: kafka
+scenes:
+  - name: sample
+    actions:
+      - load: /
+    checks: []
+`);
+  const badTransportProc = runCli(['list', '--config', badTransport], 60000);
+  record('配置拒绝未知传输', badTransportProc.status === 2
+    && String(badTransportProc.stderr).includes('perf.transport 不支持 kafka'),
+  tail(badTransportProc.stderr, 200));
 
   const logFrame = await writeConfig('invalid-embedded-log-frame.yaml', `project: invalid-embedded-log-frame
 type: embedded
@@ -411,6 +593,53 @@ scenes:
   record('配置拒绝仿真模式 HIL 动作', hilActionInSimulationProc.status === 2
     && String(hilActionInSimulationProc.stderr).includes('仅 embedded.mode=hil 支持'),
   tail(hilActionInSimulationProc.stderr, 200));
+
+  const serialNoBridge = await writeConfig('invalid-serial-no-bridge.yaml', `project: invalid-serial-no-bridge
+type: embedded
+embedded:
+  mode: simulation
+  transport: serial
+scenes:
+  - name: sample
+    actions: []
+    checks: []
+`);
+  const serialNoBridgeProc = runCli(['list', '--config', serialNoBridge], 60000);
+  record('配置拒绝串口缺桥接进程', serialNoBridgeProc.status === 2
+    && String(serialNoBridgeProc.stderr).includes('必须配置 embedded.serial'), tail(serialNoBridgeProc.stderr, 200));
+
+  const serialWithPort = await writeConfig('invalid-serial-port.yaml', `project: invalid-serial-port
+type: embedded
+embedded:
+  mode: simulation
+  transport: serial
+  port: 5220
+  serial:
+    bridge_command: node
+scenes:
+  - name: sample
+    actions: []
+    checks: []
+`);
+  const serialWithPortProc = runCli(['list', '--config', serialWithPort], 60000);
+  record('配置拒绝串口同时配置 host/port', serialWithPortProc.status === 2
+    && String(serialWithPortProc.stderr).includes('不使用 embedded.host/port'), tail(serialWithPortProc.stderr, 200));
+
+  const serialHil = await writeConfig('invalid-serial-hil.yaml', `project: invalid-serial-hil
+type: embedded
+embedded:
+  mode: hil
+  transport: serial
+  serial:
+    bridge_command: node
+scenes:
+  - name: sample
+    actions: []
+    checks: []
+`);
+  const serialHilProc = runCli(['list', '--config', serialHil], 60000);
+  record('配置拒绝串口 HIL 组合', serialHilProc.status === 2
+    && String(serialHilProc.stderr).includes('不支持 embedded.mode=hil'), tail(serialHilProc.stderr, 200));
 
   const prodProc = runCli(['run', 'acceptance-perf-prod', '--config', configs.perfProd], 60000);
   const prodText = `${prodProc.stdout ?? ''}\n${prodProc.stderr ?? ''}`;
@@ -677,6 +906,203 @@ scenes:
   tail(deadRun.output ?? deadRun.proc.stderr, 300));
 }
 
+async function scenarioPerfGrpc(config) {
+  const run = await runConfig('acceptance-perf-grpc', config);
+  if (!recordBasics('gRPC 性能', run, { exit: 0, verdict: 'pass' })) return;
+  const { result, runDir, output } = run;
+  const scene = sceneOf(run, 'grpc-call');
+  record('gRPC 压测汇总', result.summary.perfLoads === 1
+    && result.summary.perfErrors === 0
+    && result.summary.perfP95Ms > 0, JSON.stringify({
+    perfLoads: result.summary.perfLoads,
+    perfErrors: result.summary.perfErrors,
+    perfP95Ms: result.summary.perfP95Ms,
+  }));
+  record('gRPC 自动检查', checkOf(scene, 'gRPC 错误率为 0')?.status === 'pass'
+    && checkOf(scene, 'gRPC p95 低于 1000ms')?.status === 'pass'
+    && checkOf(scene, '至少完成一次 gRPC 调用')?.status === 'pass'
+    && checkOf(scene, '指标端点记录到 gRPC 调用')?.status === 'pass',
+  JSON.stringify(scene?.checks?.map((check) => `${check.description}:${check.status}`)));
+  const artifact = await readJson(path.join(runDir, result.artifacts.perfLoads[0]));
+  record('gRPC 证据结构', artifact.transport === 'grpc'
+    && artifact.request?.method === 'POST'
+    && artifact.request?.url === `grpc://127.0.0.1:${grpcPort}/demo.Greeter/SayHello`
+    && artifact.request?.message_bytes > 0
+    && artifact.grpc?.service === 'demo.Greeter'
+    && artifact.grpc?.method === 'SayHello'
+    && artifact.grpc?.stream === false
+    && artifact.grpc?.request_bytes > 0
+    && artifact.grpc?.reply_bytes > 0
+    && artifact.grpc?.response?.message === 'hello eyeguard'
+    && artifact.grpc?.response?.count === 3
+    && artifact.success > 0
+    && artifact.failure === 0
+    && artifact.error_rate === 0
+    && artifact.samples.length > 0
+    && artifact.samples.every((sample) => sample.status === 0 && sample.replyBytes > 0)
+    && artifact.metrics?.grpcCalls > 0, JSON.stringify({
+    transport: artifact.transport,
+    request: artifact.request,
+    grpc: artifact.grpc,
+    success: artifact.success,
+    failure: artifact.failure,
+    samples: artifact.samples?.length,
+    metrics: artifact.metrics,
+  }));
+  record('gRPC 动作描述', scene?.actions?.[0]?.action === 'grpc load（一元调用）',
+    JSON.stringify(scene?.actions?.[0]));
+  record('gRPC 控制台摘要', output.includes('结论：可发布'), tail(output, 300));
+
+  const deadConfig = await writeConfig('perf-grpc-dead.yaml', `project: acceptance-perf-grpc-dead
+type: perf
+base_url: http://127.0.0.1:${wsDeadPort}
+perf:
+  isolated: true
+  transport: grpc
+  timeout_ms: 500
+  duration_ms: 300
+  warmup_ms: 0
+  concurrency: 1
+  grpc:
+    proto: hello.proto
+    service: demo.Greeter
+    method: SayHello
+    port: ${wsDeadPort}
+    request:
+      name: dead
+  metrics_path: /metrics
+gate:
+  allow_unknown: false
+scenes:
+  - name: grpc-dead
+    actions:
+      - load:
+          name: dead
+    checks:
+      - type: metric
+        expr: "errorRate === 0"
+        description: "错误率为 0"
+`);
+  const deadRun = await runConfig('acceptance-perf-grpc-dead', deadConfig);
+  const deadArtifact = deadRun.result?.artifacts?.perfLoads?.length
+    ? await readJson(path.join(deadRun.runDir, deadRun.result.artifacts.perfLoads[0]))
+    : null;
+  record('gRPC 失败不静默', deadRun?.proc?.status === 2
+    && deadRun.result?.verdict === 'blocked'
+    && (deadRun.result?.reasons ?? []).some((reason) => reason.includes('gRPC'))
+    && deadArtifact?.transport === 'grpc'
+    && deadArtifact?.failure > 0
+    && String(deadArtifact?.samples?.[0]?.error ?? '').includes('gRPC'),
+  tail(deadRun.output ?? deadRun.proc.stderr, 300));
+}
+
+async function scenarioGrpcContract(config, bugConfig) {
+  const run = await runConfig('acceptance-perf-grpc-contract', config);
+  if (!recordBasics('二进制 gRPC 契约通过', run, { exit: 0, verdict: 'pass' })) return;
+  const checks = sceneOf(run, 'grpc-contract')?.checks ?? [];
+  record('二进制 gRPC 契约检查通过', checks.length === 2
+    && checks.every((check) => check.source === 'template'
+      && check.kind === 'contract' && check.status === 'pass'),
+  JSON.stringify(checks.map((check) => `${check.id}:${check.status}`)));
+  record('二进制 gRPC 一元契约', String(checks[0]?.detail).includes('返回 1 条消息')
+    && String(checks[0]?.detail).includes('二进制解码后均符合 proto3 demo.HelloReply 契约'),
+  checks[0]?.detail);
+  record('二进制 gRPC 流式契约', String(checks[1]?.detail).includes('返回 2 条消息')
+    && String(checks[1]?.detail).includes('demo.HelloReply'), checks[1]?.detail);
+
+  const bugRun = await runConfig('acceptance-perf-grpc-contract-bug', bugConfig);
+  if (!recordBasics('二进制 gRPC 契约 bug', bugRun, { exit: 2, verdict: 'blocked' })) return;
+  const bugChecks = sceneOf(bugRun, 'grpc-contract')?.checks ?? [];
+  const bugCheck = bugChecks.find((check) => String(check.detail).includes('少于要求的最少'));
+  record('二进制 gRPC 契约条数不足时阻断', bugCheck?.status === 'fail'
+    && String(bugCheck?.detail).includes('最少 3 条'), JSON.stringify(bugCheck ?? null));
+}
+
+async function scenarioPerfMqtt(config) {
+  const run = await runConfig('acceptance-perf-mqtt', config);
+  if (!recordBasics('MQTT 性能', run, { exit: 0, verdict: 'pass' })) return;
+  const { result, runDir, output } = run;
+  const scene = sceneOf(run, 'mqtt-publish');
+  record('MQTT 压测汇总', result.summary.perfLoads === 1
+    && result.summary.perfErrors === 0
+    && result.summary.perfP95Ms > 0, JSON.stringify({
+    perfLoads: result.summary.perfLoads,
+    perfErrors: result.summary.perfErrors,
+    perfP95Ms: result.summary.perfP95Ms,
+  }));
+  record('MQTT 自动检查', checkOf(scene, 'MQTT 错误率为 0')?.status === 'pass'
+    && checkOf(scene, 'MQTT 发布 p95 低于 1000ms')?.status === 'pass'
+    && checkOf(scene, '至少完成一次 MQTT 发布')?.status === 'pass'
+    && checkOf(scene, '指标端点记录到 MQTT 消息')?.status === 'pass',
+  JSON.stringify(scene?.checks?.map((check) => `${check.description}:${check.status}`)));
+  const artifact = await readJson(path.join(runDir, result.artifacts.perfLoads[0]));
+  record('MQTT 证据结构', artifact.transport === 'mqtt'
+    && artifact.request?.method === 'PUBLISH'
+    && artifact.request?.url === `mqtt://127.0.0.1:${mqttPort}/eyeguard/load`
+    && artifact.request?.message_bytes === 4
+    && artifact.mqtt?.topic === 'eyeguard/load'
+    && artifact.mqtt?.qos === 1
+    && artifact.mqtt?.message_bytes === 4
+    && artifact.mqtt?.reply_bytes > 0
+    && artifact.success > 0
+    && artifact.failure === 0
+    && artifact.error_rate === 0
+    && artifact.samples.length > 0
+    && artifact.samples.every((sample) => sample.status === 0 && sample.replyBytes === 4)
+    && artifact.metrics?.mqttMessages > 0, JSON.stringify({
+    transport: artifact.transport,
+    request: artifact.request,
+    mqtt: artifact.mqtt,
+    success: artifact.success,
+    failure: artifact.failure,
+    samples: artifact.samples?.length,
+    metrics: artifact.metrics,
+  }));
+  record('MQTT 动作描述', scene?.actions?.[0]?.action === 'mqtt load（发布消息）',
+    JSON.stringify(scene?.actions?.[0]));
+  record('MQTT 控制台摘要', output.includes('结论：可发布'), tail(output, 300));
+
+  const deadConfig = await writeConfig('perf-mqtt-dead.yaml', `project: acceptance-perf-mqtt-dead
+type: perf
+base_url: http://127.0.0.1:${wsDeadPort}
+perf:
+  isolated: true
+  transport: mqtt
+  timeout_ms: 500
+  duration_ms: 300
+  warmup_ms: 0
+  concurrency: 1
+  mqtt:
+    topic: eyeguard/load
+    message: ping
+    qos: 1
+    port: ${wsDeadPort}
+  metrics_path: /metrics
+gate:
+  allow_unknown: false
+scenes:
+  - name: mqtt-dead
+    actions:
+      - load:
+          name: dead
+    checks:
+      - type: metric
+        expr: "errorRate === 0"
+        description: "错误率为 0"
+`);
+  const deadRun = await runConfig('acceptance-perf-mqtt-dead', deadConfig);
+  const deadArtifact = deadRun.result?.artifacts?.perfLoads?.length
+    ? await readJson(path.join(deadRun.runDir, deadRun.result.artifacts.perfLoads[0]))
+    : null;
+  record('MQTT 失败不静默', deadRun?.proc?.status === 2
+    && deadRun.result?.verdict === 'blocked'
+    && (deadRun.result?.reasons ?? []).some((reason) => reason.includes('MQTT'))
+    && deadArtifact?.transport === 'mqtt'
+    && deadArtifact?.failure > 0
+    && String(deadArtifact?.samples?.[0]?.error ?? '').includes('MQTT'),
+  tail(deadRun.output ?? deadRun.proc.stderr, 300));
+}
+
 async function scenarioEmbeddedPass(config) {
   const run = await runConfig('acceptance-embedded', config);
   if (!recordBasics('嵌入式通过', run, { exit: 0, verdict: 'pass' })) return;
@@ -775,15 +1201,77 @@ async function scenarioEmbeddedLog(config) {
     && md.includes('日志包含启动记录'));
 }
 
+async function scenarioEmbeddedSerialPass(config) {
+  const run = await runConfig('acceptance-embedded-serial', config);
+  if (!recordBasics('嵌入式串口桥接通过', run, { exit: 0, verdict: 'pass' })) return;
+  const { result, runDir, output } = run;
+  const scene = sceneOf(run, 'serial-session');
+  record('嵌入式串口桥接帧汇总', result.summary.embeddedFrames === 3
+    && result.summary.embeddedFailures === 0, JSON.stringify({
+    embeddedFrames: result.summary.embeddedFrames,
+    embeddedFailures: result.summary.embeddedFailures,
+  }));
+  record('嵌入式串口桥接自动检查', ['串口桥接三帧协议全部通过', '串口桥接最大往返低于 500ms']
+    .every((description) => checkOf(scene, description)?.status === 'pass'),
+  JSON.stringify(scene?.checks?.map((check) => `${check.description}:${check.status}`)));
+  const artifact = await readJson(path.join(runDir, result.artifacts.embedded[0]));
+  record('嵌入式串口证据结构与传输', artifact.schema_version === 'eyeguard.embedded/1'
+    && artifact.transport === 'serial'
+    && artifact.host === null
+    && artifact.port === null
+    && artifact.serial?.bridge_command === 'node'
+    && artifact.serial?.device === 'COM3'
+    && artifact.serial?.baud_rate === 115200
+    && artifact.frames.length === 3
+    && artifact.frames.every((frame) => frame.status === 'ok' && frame.rttMs < 500),
+  JSON.stringify({
+    transport: artifact.transport,
+    host: artifact.host,
+    port: artifact.port,
+    serial: artifact.serial,
+    frames: artifact.frames?.map((frame) => frame.status),
+  }));
+  const frameArtifact = await readJson(path.join(runDir, artifact.frames[0].artifact));
+  record('嵌入式串口帧证据含桥接配置', frameArtifact.transport === 'serial'
+    && frameArtifact.host === null
+    && frameArtifact.serial?.bridge_command === 'node'
+    && frameArtifact.serial?.device === 'COM3', JSON.stringify(frameArtifact.serial));
+  record('嵌入式串口控制台摘要', output.includes('结论：可发布') && output.includes('嵌入式帧：3 帧'),
+    tail(output, 300));
+}
+
+async function scenarioEmbeddedSerialTimeout(config) {
+  const run = await runConfig('acceptance-embedded-serial-timeout', config);
+  if (!recordBasics('嵌入式串口桥接超时', run, { exit: 2, verdict: 'blocked' })) return;
+  const { result, runDir } = run;
+  const scene = sceneOf(run, 'serial-timeout');
+  record('嵌入式串口超时帧状态', result.summary.embeddedFrames === 1
+    && result.summary.embeddedFailures === 1, JSON.stringify({
+    embeddedFrames: result.summary.embeddedFrames,
+    embeddedFailures: result.summary.embeddedFailures,
+  }));
+  record('嵌入式串口超时检查失败', checkOf(scene, '串口桥接应在时限内回帧')?.status === 'fail');
+  record('嵌入式串口超时原因不静默', (result.reasons ?? []).some((reason) =>
+    reason.includes('[serial-timeout]') && reason.includes('等待响应超时（300ms）')),
+  (result.reasons ?? []).join('；'));
+  const artifact = await readJson(path.join(runDir, result.artifacts.embedded[0]));
+  record('嵌入式串口超时证据', artifact.transport === 'serial'
+    && artifact.frames.length === 1
+    && artifact.frames[0].status === 'timeout'
+    && String(artifact.frames[0].error).includes('300ms'), JSON.stringify(artifact.frames[0]));
+}
+
 async function scenarioCleanup() {
   record(`端口 ${perfPort} 未残留`, (await isPortOpen(perfPort)) === false);
   record(`端口 ${embeddedPort} 未残留`, (await isPortOpen(embeddedPort)) === false);
+  record(`端口 ${grpcPort} 未残留`, (await isPortOpen(grpcPort)) === false);
+  record(`端口 ${mqttPort} 未残留`, (await isPortOpen(mqttPort)) === false);
 }
 
 async function main() {
   if (await isPortOpen(perfPort) || await isPortOpen(embeddedPort)
-    || await isPortOpen(wsDeadPort)) {
-    throw new Error(`端口 ${perfPort}/${embeddedPort}/${wsDeadPort} 已被占用；请先停止相关服务再跑验收`);
+    || await isPortOpen(wsDeadPort) || await isPortOpen(grpcPort) || await isPortOpen(mqttPort)) {
+    throw new Error(`端口 ${perfPort}/${embeddedPort}/${wsDeadPort}/${grpcPort}/${mqttPort} 已被占用；请先停止相关服务再跑验收`);
   }
   let configs;
   try {
@@ -798,9 +1286,14 @@ async function main() {
     await scenarioPerfBug(configs.perfBug);
     await scenarioPerfNotisolated(configs.perfNotisolated);
     await scenarioPerfWebSocket(configs.perfWs);
+    await scenarioPerfGrpc(configs.perfGrpc);
+    await scenarioGrpcContract(configs.perfGrpcContract, configs.perfGrpcContractBug);
+    await scenarioPerfMqtt(configs.perfMqtt);
     await scenarioEmbeddedPass(configs.embeddedPass);
     await scenarioEmbeddedBug(configs.embeddedBug);
     await scenarioEmbeddedLog(configs.embeddedLog);
+await scenarioEmbeddedSerialPass(configs.embeddedSerial);
+await scenarioEmbeddedSerialTimeout(configs.embeddedSerialTimeout);
     await scenarioCleanup();
   } finally {
     await sleep(300);

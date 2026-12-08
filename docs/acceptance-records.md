@@ -79,7 +79,7 @@ P0 适配器 / P1 适配器 / P0 / P1 / P2-A / P2-B / P2-C / P2-D / P2-E / P2-F 
 
 ### P2-F（库 / 性能 / 嵌入式）
 
-执行 `node scripts/acceptance-p2f.mjs`，结果 **104/104 通过**（三个自包含演示复制到 `.tmp`，性能端口 5212、嵌入式端口 5213，不产生模型费用，全程串行）：
+执行 `node scripts/acceptance-p2f.mjs`，当前 **176/176 通过**（2026-12-08 复验；原始 P2-F 为 104/104，后续增加 WebSocket/gRPC/MQTT、串口桥接与二进制 gRPC 契约场景）。三个自包含演示复制到 `.tmp`，性能端口 5212、嵌入式端口 5213，不产生模型费用，全程串行：
 
 | 分组 | 覆盖内容 |
 | --- | --- |
@@ -857,7 +857,7 @@ GitHub Actions `security` 工作流首跑两个 job 均失败，修复内容：
 | 真实引擎工程编译联调 | 通过（Godot 4.7.2、Cocos Creator 3.8.8 与 Unity 2022.3.62f3c1 均已闭环） | Godot 官方 4.7.2 完成真实 Windows/Web 导出、原生端点与页面探针联调，专项 **6/6、60/60**；Cocos Creator 3.8.8 完成真实 Web Release 编译、真实资源包与页面探针/截图门禁，专项 **3/3、58/58**；Unity 2026-11-29 用官方 2022.3.62f3c1 完成 Windows 与 WebGL Release 构建、原生端点与页面探针验证，专项 **8/8、99/99**（原生端点无截图为 `needs_review`、WebGL 截图门禁为 `pass`）。Godot 与 Cocos 已于 2026-12-05 在当前代码上复跑，结果不变。Unreal 已建立 UE 5.6 工程/插件与官方 BuildCookRun 入口，但本机无官方引擎、UnrealBuildTool 或授权缓存，真实编译阻塞。 |
 | 隔离环境性能压测 | 通过（WSL2 真实隔离） | 使用独立一次性 WSL2 发行版、官方 Alpine 3.24.4 minirootfs（SHA-256 `cdaa38cb8de3537967ee5b6c9b6cd00cc962da2b018e6eea48696bb274923012`）与官方 Node 24.22.3 musl（SHA-256 `601b3e1930a593f3d44af2d0dca978dad4bd8b4594c4f8268b67a33553b04c30`），内核为 `5.10.16.3-microsoft-standard-WSL2`，项目从客体 ext4 的 `/opt/eyeguard` 执行，未从 Windows 挂载盘运行。客体内安装 7 个生产依赖后执行真实 EyeGuard CLI soak：**425/425 轮 pass**，0 需复核、0 阻断、0 异常、0 问题、0 结论切换；单轮平均 1157.2ms、p95 1225ms、最大 1765ms，编排 RSS 113.1～134.6MB、首末增长 0.4MB。专项实测 **6/6 个不重复用例、73/73 条断言通过**；证据：`.tmp/isolated-wsl-acceptance-g1oZD6/verification.json`。本机 inbox WSL 仍暴露宿主盘符挂载点，但被测代码与证据均位于 ext4；该结果证明本次 VM 内运行边界，不等于生产容量认证。 |
 | 真实目标小时级长时浸泡 | 通过，内存抖动已降低 | 目标为 EyeGuard 自身真实 `dist/cli/index.js` 的 `--version` 与 `--help`，非 mock。`durationMs=3600004`，574/574 轮 pass，0 需复核、0 阻断、0 执行异常、0 问题、0 结论切换；单轮平均 1250.6ms、p95 1348ms、最大 2170ms。原编排 RSS 从 108.6MB 增至 232.2MB；定位为历史运行全量扫描与分配压力后，120 轮强制 GC 对比的结束 RSS 从 117.7MB 降至 97.0MB、heapTotal 从 74.3MB 降至 50.3MB，heapUsed 仅从 38.9MB 变为 40.8MB，未发现持续存活堆增长。小时报告：`.tmp/.eyeguard/soak/soak-eyeguard-cli-soak-real-20261128-081120-2579/soak.json`；对比：`.tmp/soak-memory-before.json`、`.tmp/soak-memory-after.json`。这不等于无限时长无泄漏证明。 |
-| 串口 / CAN / HIL 硬件长稳 | 阻塞 | 仅发现逻辑串口 `COM1`（`ACPI\PNP0501\0`，状态 OK），没有所连真实设备、协议、波特率、帧格式或授权测试流程；精确枚举无 CAN / Kvaser / PEAK / Vector / USBCAN / HIL 设备。项目 `embedded.transport` 当前只支持 TCP，真实硬件需经网关提供 TCP 行协议，HIL 还需 `POST /power` 与 `POST /firmware`。未向 COM1 发送字节，未用设备模拟器冒充硬件通过。 |
+| 串口 / CAN / HIL 硬件长稳 | 阻塞 | 仅发现逻辑串口 `COM1`（`ACPI\PNP0501\0`，状态 OK），没有所连真实设备、协议、波特率、帧格式或授权测试流程；精确枚举无 CAN / Kvaser / PEAK / Vector / USBCAN / HIL 设备。项目现已支持 `embedded.transport=serial` 的外部桥接进程（EyeGuard 只收发文本行），但桥接进程本身与物理层时序未在真实台架验证；HIL 还需 `POST /power` 与 `POST /firmware` 且只走 TCP。未向 COM1 发送字节，未用设备模拟器或桥接演示冒充硬件通过。 |
 
 GLM 输出预算需按模型调整：`glm-4.5-flash` 的推理会消耗输出 token，简单文本的 32 token 首次请求返回空内容，causal 的 1200 token 首次请求在推理阶段耗尽且无法解析 JSON；提高到 512 / 4096 后才完成。该现象不代表 HTTP 失败，但配置过低时不能得到可用结论。外部证据保存在本地忽略目录 `.tmp`，用于本次复核，不随仓库分发。
 
@@ -947,7 +947,7 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 - `acceptance-p3h` **48/48**：联合 API 通道 `tpl-1-create` contract 通过（`POST /api/products 返回 201，状态码与响应结构符合契约`），联合场景 2 / 通道 4 / 提取 5 / 联合检查 6 计数不变，脱敏与过滤/基线用例不受影响。
 - 回归：`acceptance-p0` **17/17**、`acceptance-p1` **22/22**、`tsc` 构建通过。
 
-边界：Protobuf 导入未实现（仅 OpenAPI 3.x）；未支持 schema 关键字不给结论（`unknown` + 坐标），不猜测语义；`sum_conservation` 只验结构守恒、`idempotent` 只验一致性，二者不推断业务正确性；顺序无关 / 往返一致等变形关系归 OPT-L2-2；模板只消费场景内证据，跨场景与跨运行不变量仍需 L3 规格审批配合。
+边界：本记录提交时 Protobuf 导入尚未实现（仅 OpenAPI 3.x）；2026-12-08 已补 proto3 JSON 与二进制 gRPC 一元/服务端流式（见 OPT-L2-6），反射/客户端流式仍未做。未支持 schema 关键字不给结论（`unknown` + 坐标），不猜测语义；`sum_conservation` 只验结构守恒、`idempotent` 只验一致性，二者不推断业务正确性；顺序无关 / 往返一致等变形关系归 OPT-L2-2；模板只消费场景内证据，跨场景与跨运行不变量仍需 L3 规格审批配合。
 
 ### 人工复核归因与复核率基线（OPT-L3-1，2026-12-06）
 
@@ -1103,7 +1103,7 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 
 改动文件：`src/templates/evaluate.ts`、`examples/api-demo/swagger.yaml`（新增）、`scripts/acceptance-adapters.mjs`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
 
-边界：内置转换只做结构映射，不改变阈值/判定口径，也不证明 Swagger 规格本身与实现一致；远程 URL 规格仍未支持；Protobuf/gRPC 属 OPT-L2-6，仍未实现（按需触发）。
+边界：内置转换只做结构映射，不改变阈值/判定口径，也不证明 Swagger 规格本身与实现一致；远程 URL 规格仍未支持；Protobuf/gRPC 现已支持 proto3 JSON 与二进制 gRPC 一元/服务端流式（见 OPT-L2-6），反射/客户端流式仍按需触发。
 
 ## OPT-P3-1 纯逻辑单测与覆盖率门槛（2026-12-07）
 
@@ -1122,9 +1122,15 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 - `npm test` 等价命令（便携 Node 24）：**52/52 通过**，`all files` 行覆盖 **86.65%**，退出码 0。
 - `tsc -p tsconfig.json` 正式构建通过（未改产品源码）。
 
+增量（2026-12-08）：
+
+- 新增 `test/property.test.ts`：proto3 编解码往返 300 轮、p95 分位 200 轮、文本脱敏幂等与不泄露 200 轮。
+- 新增 `test/config-load.test.ts`：串口桥接配置解析、缺桥接/`host+port`/HIL 组合拒绝、`grpc_contract` 完整字段与非法 URL/request/数值拒绝。
+- 覆盖率门槛从 8 个模块扩到 10 个（新增 `adapters/proto` 与 `adapters/grpc-client`）；当前 **128 个用例、行覆盖 83.04%**，仍高于 80% 门槛。门槛扩大后数字下降是覆盖面变大，不是测试减少。
+
 改动文件：`test/temporal-fft.test.ts`、`test/temporal-detector.test.ts`、`test/temporal-flicker.test.ts`、`test/security-pure.test.ts`、`test/verdict-engine.test.ts`（均新增）、`tsconfig.test.json`（新增）、`package.json`、`.github/workflows/security.yml`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
 
-边界：覆盖率门禁只包含上述八个纯逻辑模块；`src/config/load.ts` 的校验/默认值、`supply-chain` 的 OSV/SARIF 解析与 `external` 的 CVSS 全分支体量较大，尚未计入；`property-based` 纯函数测试可基于本基建继续补。覆盖率数字是单测口径，不改变验收检查项计数与三态判定结论。
+边界：覆盖率门禁现在包含上述 10 个模块（新增 `adapters/proto` 与 `adapters/grpc-client`）；`src/config/load.ts` 整文件、`supply-chain` 的 OSV/SARIF 解析与 `external` 的 CVSS 全分支体量较大，尚未计入全局 80% 门槛（已有针对性配置测试，但整文件覆盖需要更大的用例矩阵）；`property-based` 纯函数测试可基于本基建继续补。覆盖率数字是单测口径，不改变验收检查项计数与三态判定结论。
 
 ## OPT-P3-3 / OPT-L4-6 高频端到端锚点（2026-12-07）
 
@@ -1332,9 +1338,9 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 
 边界：Linux 部分只覆盖 X11 + AT-SPI；Wayland 原生无障碍树、系统对话框与自绘控件未验证。WSL2 是真实 Linux 用户态但不是原生桌面，Xvfb 下的 AT-SPI 证据不能外推到 Wayland/GNOME/KDE 原生会话。Windows WGC 60fps 与 macOS AXUIElement 仍未实现；WGC 需要 Windows 图形栈与 D3D11/WinRT 实测，macOS 需要真机/CI，二者不能用 WSL 或模拟替代，因此 OPT-L4-2 不能标「全部完成」。
 
-## OPT-L4-3 性能适配器 WebSocket 扩展（部分完成，2026-12-08）
+## OPT-L4-3 性能适配器 WebSocket/gRPC/MQTT 与串口/CAN 桥接扩展（真实硬件未验证，2026-12-08）
 
-问题：性能适配器此前只能发 HTTP 请求，无法对 WebSocket 服务做往返压测；`perf.transport` 与 `websocket` 配置尚不存在。串口/CAN 仍缺真实硬件，gRPC 与消息队列仍未实现，本项只交付可在本地真实验收的 WebSocket 子项。
+问题：性能适配器此前只能发 HTTP 请求，无法对 WebSocket、gRPC 与 MQTT 服务做压测；`perf.transport`、`websocket`、`grpc` 与 `mqtt` 配置尚不存在。嵌入式适配器此前只支持 TCP 文本行，无法接入串口/CAN。本项交付可在本地真实验收的 WebSocket/gRPC/MQTT 与串口/CAN 外部桥接；真实串口/CAN 硬件仍缺台架证据。
 
 实现：
 
@@ -1342,14 +1348,42 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 - `src/adapters/perf.ts`：`perf.transport: websocket` 时按 `http→ws` / `https→wss` 派生地址，每条采样执行握手+消息往返；失败（非 101、Accept 不匹配、超时、提前 close、帧过大）统一计为失败样本；证据新增 `transport` 与 `websocket.{message_bytes,reply_bytes}`，记录新增 `transport` / `replyBytes`，检查上下文同步暴露 `transport` / `replyBytes`。
 - `src/config/load.ts`：解析 `perf.transport`、`perf.websocket.{message,expect_reply,reply_timeout_ms}` 与 `load` 动作级 `message` / `expect_reply`。http 传输下出现 `websocket` 块或动作级消息、websocket 传输下使用非 GET、非法 transport 均在加载期拒绝，不静默忽略。
 - `run.ts`：自动检查失败原因追加首个样本错误（HTTP 与 WebSocket 共用），使连接拒绝、握手失败与超时在门禁原因中可见，不再只显示失败计数。
-- 演示与验收：`examples/perf-demo/server.mjs` 增加 `/ws` 回显与 `wsConnections` / `wsMessages` / `wsBytes` 指标（服务端使用 Playwright 自带 `ws` 实现）；新增 `examples/perf-demo/eyeguard.ws.yaml` 与 `test/ws-perf.test.ts`。
+- `src/adapters/mqtt-client.ts`：MQTT 3.1.1 客户端，完成 CONNECT/CONNACK、PUBLISH、QoS 0/1（QoS 1 等待 PUBACK 并校验包标识）、DISCONNECT、剩余长度分包与超时；每条采样独立连接，支持 `client_id_prefix`、username/password、显式端口与 TLS。CONNACK 非 0、PUBACK 缺失或包标识不匹配、服务端提前关闭、连接/回执超时都写入样本错误。
+- `src/adapters/proto.ts` + `src/adapters/grpc-client.ts`：proto3 子集解析（message/enum/service/oneof/map/repeated/import，拒绝 `extend`、`required` 与客户端流式）与 protobuf 编解码；`node:http2` 发送 gRPC 帧，校验 HTTP 200、`grpc-status`、响应消息数与长度上限，支持一元与服务端流式；非 0 status、缺少 status、帧截断、解码失败都进入样本错误。
+- `src/config/load.ts`：新增 `perf.mqtt.{topic,message,qos,client_id_prefix,username,password,port,tls}` 与 `perf.grpc.{proto,service,method,request,stream,port,tls,authority}`；非对应 transport 下出现 `mqtt`/`grpc` 块、缺少必填项、mqtt 非 `PUBLISH`、grpc 非 `POST` 均在加载期拒绝，`method` 默认按传输推导；`load` 动作的 `message` 允许 websocket/mqtt，`expect_reply` 仅 websocket。
+- `src/adapters/perf.ts`：新增 mqtt/grpc 采样分支与证据字段 `mqtt.{topic,qos,message_bytes,reply_bytes}`、`grpc.{service,method,stream,request,request_bytes,reply_bytes,response,warnings}`；`request.url` 分别为 `mqtt://host:port/topic` 与 `grpc://host:port/service/method`。
+- 串口/CAN 桥接：`src/types.ts` 新增 `EmbeddedTransport`、`EmbeddedSerialConfig`；`src/adapters/embedded.ts` 新增 `EmbeddedSerialSession` 与 `createEmbeddedSession`，通过用户提供的桥接命令把设备 I/O 转成 stdin/stdout 文本行，设备名/波特率经 `EYEGUARD_SERIAL_DEVICE` / `EYEGUARD_SERIAL_BAUD` 传入；启动失败、非零退出、stderr、stdin 写入失败与无响应超时均上报为错误/超时，超时后杀掉桥接进程，不静默重连。`src/config/load.ts` 解析 `embedded.serial.{bridge_command,bridge_args,device,baud_rate}`，`transport=serial` 时拒绝 `host/port`、缺少 `serial` 或与 `hil` 组合。帧/场景证据记录 `transport`、桥接命令、设备与波特率（`host/port` 为 null）。
+- 演示与验收：`examples/perf-demo/mqtt-server.mjs`（HTTP `/metrics` + MQTT broker）、`grpc-server.mjs`（h2c + HTTP `/metrics`）、`hello.proto`、`eyeguard.mqtt.yaml`、`eyeguard.grpc.yaml`；`examples/embedded-demo/serial-bridge.mjs`、`serial-silent.mjs`、`eyeguard.serial.yaml`、`eyeguard.serial.timeout.yaml`；新增 `test/mqtt-perf.test.ts`、`test/grpc-perf.test.ts` 与 `test/embedded-serial.test.ts`。
 
 验收（2026-12-08）：
 
-- `acceptance:p2f` **117/117**：WebSocket 往返场景可发布（样本状态 101、`replyBytes > 0`、`websocket.reply_bytes > 0`，指标记录连接与消息）；关闭端口场景退出 2、结论 blocked，原因含首个 WebSocket 错误；三项非法配置在加载期被拒绝（http 下 websocket 块、websocket 非 GET、http 下动作消息）。
-- `node --test` **89/89**（新增 6 个 WebSocket 用例，9 套），行覆盖保持 **86.65%**，`claims:check` **10/10**，`tsc -p tsconfig.json` 通过；`acceptance-runner --check` 通过（5 分片覆盖 38 套件）。
-- 互操作：单测对端使用 Playwright 自带 `ws` 实现，覆盖真实握手、300 字节（126 长度）帧、仅握手、服务端提前关闭、非 ws 协议、连接拒绝、错误 `Sec-WebSocket-Accept` 与 HTTP 403。
+- `acceptance:p2f` **176/176**：WebSocket 往返场景可发布（样本状态 101、`replyBytes > 0`、`websocket.reply_bytes > 0`，指标记录连接与消息）；关闭端口场景退出 2、结论 blocked，原因含首个 WebSocket 错误；MQTT QoS 1 发布场景可发布（`transport: mqtt`、`request.url` 为 `mqtt://.../topic`、`mqtt.reply_bytes > 0`、指标记录消息），关闭端口场景退出 2、blocked、原因含 MQTT 错误且首样本错误可见；gRPC 一元场景可发布（`transport: grpc`、`request.url` 为 `grpc://.../demo.Greeter/SayHello`、`grpc.response` 解码正确、指标记录调用），关闭端口场景退出 2、blocked、原因含 gRPC 错误；串口桥接场景可发布（3 帧、`transport: serial`、`host/port` 为 null、证据含 `bridge_command=node` / `device=COM3` / `baud_rate=115200`），无响应桥接场景退出 2、blocked、原因含 `等待响应超时（300ms）` 且帧状态为 `timeout`；二进制 gRPC 契约场景可发布（一元 1 条 + 流式 2 条，detail 含「二进制解码后均符合 proto3 demo.HelloReply 契约」），`min_messages` 不足场景退出 2、blocked；九项非法配置在加载期被拒绝（http 下 websocket 块、websocket 非 GET、http 下动作消息、http 下 mqtt 块、mqtt 缺少 topic、mqtt 非 PUBLISH、mqtt 下 grpc 块、grpc 缺少 proto、未知 transport），另有串口缺桥接进程、串口同时配置 host/port、串口 HIL 组合三项拒绝。
+- `node --test` **128/128**（新增 19 个用例：MQTT 7 + gRPC/proto 8 + 串口桥接 4；后续再增二进制 gRPC 6、属性/配置 8），行覆盖 **83.04%**（门槛从 8 个模块扩到 10 个），`tsc -p tsconfig.json` 通过；`acceptance-runner --check` 通过。
+- 互操作：MQTT 单测对端为原始 TCP broker，覆盖 CONNACK/PUBACK、QoS 0/1、包标识不匹配与超时；gRPC 单测对端为真实 HTTP/2 服务端，覆盖一元/服务端流式、`grpc-status` 非 0、缺少 status、帧截断与 proto 编解码往返；串口单测对端为真实子进程桥接，覆盖环境变量传递、无响应超时、非零退出与 stderr 上报。
 
-改动文件：`src/adapters/ws-client.ts`、`src/adapters/perf.ts`、`src/adapters/run.ts`、`src/adapters/registry.ts`、`src/types.ts`、`src/config/load.ts`、`test/ws-perf.test.ts`、`examples/perf-demo/server.mjs`、`examples/perf-demo/eyeguard.ws.yaml`、`scripts/acceptance-p2f.mjs`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
+改动文件：`src/adapters/ws-client.ts`、`src/adapters/mqtt-client.ts`、`src/adapters/grpc-client.ts`、`src/adapters/proto.ts`、`src/adapters/perf.ts`、`src/adapters/embedded.ts`、`src/adapters/run.ts`、`src/adapters/registry.ts`、`src/types.ts`、`src/config/load.ts`、`test/ws-perf.test.ts`、`test/mqtt-perf.test.ts`、`test/grpc-perf.test.ts`、`test/embedded-serial.test.ts`、`examples/perf-demo/server.mjs`、`examples/perf-demo/mqtt-server.mjs`、`examples/perf-demo/grpc-server.mjs`、`examples/perf-demo/hello.proto`、`examples/perf-demo/eyeguard.ws.yaml`、`examples/perf-demo/eyeguard.mqtt.yaml`、`examples/perf-demo/eyeguard.grpc.yaml`、`examples/embedded-demo/serial-bridge.mjs`、`examples/embedded-demo/serial-silent.mjs`、`examples/embedded-demo/eyeguard.serial.yaml`、`examples/embedded-demo/eyeguard.serial.timeout.yaml`、`scripts/acceptance-p2f.mjs`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
 
-边界：WebSocket 只覆盖独立短连接的消息往返，不覆盖长连接持续消息吞吐、子协议、压缩、客户端认证与重连语义；`base_url` 仍要求 http(s)，服务端必须同时提供可探活的 HTTP 端点与 `metrics_path`（否则就绪等待或指标证据会失败并进入复核/阻断，不会假通过）。串口/CAN、gRPC 与消息队列仍未实现，OPT-L4-3 不能标「全部完成」。
+边界：WebSocket 只覆盖独立短连接的消息往返，不覆盖长连接持续消息吞吐、子协议、压缩、客户端认证与重连语义；MQTT 只覆盖 3.1.1 发布（QoS 0/1），不覆盖订阅、保留消息、共享订阅与集群 broker；gRPC 只覆盖 proto3 子集、一元与服务端流式，不覆盖反射、压缩、拦截器与客户端流式；`base_url` 仍要求 http(s)，服务端必须同时提供可探活的 HTTP 端点与 `metrics_path`（否则就绪等待或指标证据会失败并进入复核/阻断，不会假通过）。串口/CAN 只证明「桥接进程 + 文本行帧协议 + 超时/错误上报」链路，不证明物理层时序或桥接实现正确；真实硬件通过仍需台架证据，OPT-L4-3 不能标「全部完成」。
+
+## OPT-L2-6 proto3 JSON 与二进制 gRPC 契约导入（一元/服务端流式完成；反射/客户端流式未做，2026-12-08）
+
+问题：`contract` 模板此前只支持 OpenAPI 3.x / Swagger 2.0，无法直接使用项目已有的 `.proto` 声明校验 gRPC-gateway 风格 JSON 响应；二进制 gRPC 契约、反射与客户端流式仍未实现。
+
+实现：
+
+- `src/adapters/proto.ts` 新增 `buildProtoContractDocument`：把 proto3 声明的 service/method 转成 `/<package.Service>/<Method>`（POST）操作，把 message 字段转成 JSON Schema（标量、enum、repeated、map、嵌套 message、well-known 包装类型；64 位整数接受数字或字符串；字段名同时接受 camelCase 与 proto 原名）。
+- 递归 message 的循环处不展开并写入警告；客户端流式 rpc 跳过并警告；map 只校验为对象；未声明类型或没有可导入 rpc 明确报错，不猜测。
+- `src/templates/evaluate.ts`：`spec` 以 `.proto` 结尾时走 proto3 分支，复用现有 contract 模板的状态码/响应结构校验；detail 标注「proto3 已按内置规则转换为 JSON Schema，仅校验声明的 message 字段」；范围外请求仍 `unknown`，字段类型不符 `fail`，加载/解析失败 `unknown`。
+- `src/types.ts` 新增 `GrpcContractTemplateConfig`；`src/config/load.ts` 解析 `kind: grpc_contract` 的 `proto` / `service` / `method` / `url` / `request` / `min_messages` / `timeout_ms` / `headers`，并在加载期拒绝非法 URL、非对象 request 与越界数值。
+- `src/adapters/proto.ts` 新增 `buildProtoMessageSchema`；`src/templates/evaluate.ts` 新增 `evaluateGrpcContract`：按本地 proto 编码请求，走真实 h2c/HTTP2 调用（一元与服务端流式），把二进制响应解码成 JSON 后逐条按 proto3 JSON Schema 校验。`min_messages` 不足、非 0 `grpc-status`、连接失败、帧解码失败判 `fail`；proto/service/method 缺失判 `unknown`。
+- 演示：`examples/api-demo/server.mjs` 新增 gRPC-gateway 风格 `POST /demo.Greeter/SayHello`（`?bad=1` 把 int32 返回为字符串）；`examples/api-demo/eyeguard.proto.yaml` 与 `eyeguard.proto.bug.yaml` 复用 `examples/perf-demo/hello.proto`；`examples/perf-demo/eyeguard.grpc-contract.yaml` 复用 `grpc-server.mjs` 做一元 + 服务端流式二进制契约演示；新增 `test/proto-contract.test.ts`、`test/grpc-contract.test.ts`。
+
+验收（2026-12-08）：
+
+- `acceptance-adapters` **245/245**：新增 proto3 契约通过场景（`tpl-1-say-hello` pass、detail 含转换标注）、字段类型不符阻断场景（`tpl-1-say-hello-broken` fail、detail 含 `$.count 类型应为 integer`）、两份演示配置可加载；其余既有场景保持通过。
+- `acceptance:p2f` **176/176**：新增二进制 gRPC 契约通过场景（一元 1 条 + 流式 2 条，detail 含「二进制解码后均符合 proto3 demo.HelloReply 契约」）与 `min_messages` 不足阻断场景；串口桥接、WebSocket/gRPC/MQTT 压测等既有场景保持通过。
+- `node --test` **128/128**（其中 6 个 proto3 JSON 用例、6 个二进制 gRPC 用例、4 个串口桥接用例、8 个属性/配置用例），行覆盖 **83.04%**（门槛扩到 10 个模块），`tsc -p tsconfig.json` 通过。
+
+改动文件：`src/adapters/proto.ts`、`src/templates/evaluate.ts`、`src/config/load.ts`、`src/types.ts`、`examples/api-demo/server.mjs`、`examples/api-demo/eyeguard.proto.yaml`、`examples/api-demo/eyeguard.proto.bug.yaml`、`examples/perf-demo/eyeguard.grpc-contract.yaml`、`test/proto-contract.test.ts`、`test/grpc-contract.test.ts`、`scripts/acceptance-adapters.mjs`、`scripts/acceptance-p2f.mjs`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
+
+边界：proto3 JSON 分支校验的是 JSON 形态；`grpc_contract` 校验的是二进制解码后的消息结构，不是业务语义。一元要求正好 1 条消息，服务端流式按 `min_messages` 至少 N 条；字段名同时接受 camelCase 与 proto 原名；不实现 gRPC 反射、客户端/双向流式、压缩、拦截器与跨消息业务断言；`map` 不逐项校验键值，递归 message 的循环处不展开；仅内置 `google/protobuf/empty.proto`，其他 well-known import 会明确报错。未声明字段不视为错误（proto3 允许未知字段）。

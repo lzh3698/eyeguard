@@ -43,10 +43,10 @@
 - 3D 导航网格游历：沿探针暴露的导航节点图用 WASD 逐节点行走，检测卡住、偏离网格、坠落、出界与路径节点不可达，支持随机游历与节点脚本路径，证据截图与节点覆盖率自动落盘；
 - 3D VLM 目标驱动游历：带截图让模型在导航节点中选择下一个目标或结束探索，导航网格负责节点校验、最短路规划与逐步行走；无效节点与不连通目标只进需复核，卡住/偏离/坠落仍阻断；每次决策落盘截图、思考、路线、hop 数、token 与成本；
 - 库适配器：执行测试命令并读取结构化 JSON 报告，自动检查退出码与报告可解析，陈旧报告会被判为旧产物；
-- 性能适配器：HTTP 并发压测与 WebSocket 往返压测（每条采样独立握手，可发送一条文本消息并等待首帧），输出 p50/p95/p99、吞吐、错误率、逐秒窗口与可选指标端点，未标记隔离时结论最高只到需复核；
+- 性能适配器：HTTP 并发压测、WebSocket 往返压测（每条采样独立握手，可发送一条文本消息并等待首帧）、MQTT 3.1.1 发布（QoS 0/1，每条采样独立 CONNECT→PUBLISH→DISCONNECT）与 gRPC 一元/服务端流式调用（按本地 `.proto` 编解码，校验 `grpc-status`），输出 p50/p95/p99、吞吐、错误率、逐秒窗口与可选指标端点，未标记隔离时结论最高只到需复核；
 - 性能基线治理：`perf.baseline.enabled=true` 时每次压测与人工批准的基线按 `tolerance_pct` / `min_delta_ms` 比较 p95/p99 与错误率；缺基线、回退或 `perf.isolated` 与基线记录不一致只降到需复核，不直接阻断；批准会归档旧基线并追加审批记录；
 - 成本与缓存治理：`gate.risk_budget.max_cost_usd` 在成本可核对时超限直接阻断，结果、报告与控制台按来源（视觉/界面评审/探索/混沌/因果/VLM）汇总；未配置单价时如实标记「未配置单价」而不估算；`vision.cache.max_entries` 限制缓存目录条目数，超出按最久未修改清理；
-- 嵌入式适配器：TCP 文本行帧仿真与硬件在环（HIL）；HIL 通过外部夹具 HTTP 接口执行掉电恢复与固件烧录/回滚，恢复后发送验证帧并统计 RTT min/p50/p95/max/抖动；纯日志模式只作证据、最高只到需复核；
+- 嵌入式适配器：TCP 文本行帧仿真、串口/CAN 外部桥接与硬件在环（HIL）；串口/CAN 由用户提供的桥接进程把设备 I/O 转成 stdin/stdout 文本行（设备名与波特率经环境变量传入，EyeGuard 不直接打开设备）；HIL 通过外部夹具 HTTP 接口执行掉电恢复与固件烧录/回滚，恢复后发送验证帧并统计 RTT min/p50/p95/max/抖动；纯日志模式只作证据、最高只到需复核；
 - 跨系统因果假设：从本次运行抽取确定性证据包，按页面↔网络、页面↔断言、接口↔契约、命令↔文件、压测↔指标、设备↔夹具、探针↔画面、桌面↔断言八类接缝交给模型提出因果假设；编造证据、只覆盖单一系统、缺少因果说明或重复的候选一律拒绝，有据假设与生成异常只进需复核、绝不直接阻断；
 - 基线影响分析与治理：批准前预览将替换什么（旧审批人、旧图哈希、像素差异、历史版本、审批次数、漂移状态），运行时按 `meta.json` 的 sha256 校验基线是否被外部改动；最近连续多次差异接近阈值时提示漂移治理，`baseline` 审计全项目基线、缺失/损坏与孤儿目录；漂移只提示治理，不单独改变三态结论；
 - 跨运行趋势报告：聚合同一项目最近 N 次运行的三态分布、问题数、差异超阈值、性能 p95、新增 Bug、因果成本与场景热点，给出较上次的升降方向、连续阻断/重复阻断/性能回退/成本上涨等治理提示，并落盘 JSON / Markdown（schema `eyeguard.trend/1`）；趋势只读聚合，不改变任何单次运行的三态结论；
@@ -475,7 +475,24 @@ P2-G 导航网格游历成功演示（`examples/game3d-site/eyeguard.navmesh.yam
 .\eyeguard.cmd run perf-demo-ws --config examples\perf-demo\eyeguard.ws.yaml
 ```
 
-预期同样 **可发布**：`transport: websocket`、`request.url` 为 `ws://.../ws`、`websocket.reply_bytes > 0`，指标端点记录 `wsConnections` / `wsMessages`；连接失败会进入阻断并在原因里给出首个 WebSocket 错误，不会静默通过。演示失败与安全边界：
+预期同样 **可发布**：`transport: websocket`、`request.url` 为 `ws://.../ws`、`websocket.reply_bytes > 0`，指标端点记录 `wsConnections` / `wsMessages`；连接失败会进入阻断并在原因里给出首个 WebSocket 错误，不会静默通过。同一目录还提供 MQTT 与 gRPC 演示：
+
+```bat
+.\eyeguard.cmd run perf-demo-mqtt --config examples\perf-demo\eyeguard.mqtt.yaml
+.\eyeguard.cmd run perf-demo-grpc --config examples\perf-demo\eyeguard.grpc.yaml
+```
+
+MQTT 演示由 `mqtt-server.mjs` 同时提供 HTTP `/metrics` 与本地 broker，每条采样独立连接并在 QoS 1 下等待 PUBACK；证据含 `mqtt.topic` / `qos` / `message_bytes` / `reply_bytes`，`request.url` 为 `mqtt://.../<topic>`。gRPC 演示由 `grpc-server.mjs` 提供 h2c 服务与 HTTP 指标端点，`hello.proto` 定义 `demo.Greeter`，请求体按 proto 编码、响应按 proto 解码并保留首条响应预览；证据含 `grpc.service` / `method` / `stream` / `request_bytes` / `reply_bytes`，`request.url` 为 `grpc://.../demo.Greeter/SayHello`。CONNACK 非 0、PUBACK 缺失或包标识不匹配、gRPC 连接失败、非 0 `grpc-status`、缺少 `grpc-status` 与响应解码失败都会进入样本错误并出现在门禁原因中，不会静默通过。
+
+同一台 `grpc-server.mjs` 还提供**二进制 gRPC 契约**演示：`grpc_contract` 模板按本地 `hello.proto` 编码请求，走真实 h2c 调用，把二进制响应解码成 JSON 后按 proto3 JSON Schema 校验输出消息（一元 `SayHello` 与服务端流式 `StreamHello` 各一条）：
+
+```bat
+.\eyeguard.cmd run grpc-contract-demo --config examples\perf-demo\eyeguard.grpc-contract.yaml
+```
+
+预期 **可发布**：一元返回 1 条、流式返回 2 条，detail 写明「二进制解码后均符合 proto3 demo.HelloReply 契约」；`min_messages` 设得比实际多、`grpc-status` 非 0、响应无法解码或连接失败都会判失败并阻断，不会静默通过。
+
+演示失败与安全边界：
 
 ```bat
 .\eyeguard.cmd run perf-demo-bug --config examples\perf-demo\eyeguard.bug.yaml
@@ -501,6 +518,18 @@ P2-G 导航网格游历成功演示（`examples/game3d-site/eyeguard.navmesh.yam
 
 `bug.yaml` 给 `slow` 帧设 100ms 时限，实际约 300ms，结论 **阻断**；`log.yaml` 不建立连接、只保留日志证据，检查全过也最高只到 **需复核**。
 
+**串口/CAN 外部桥接**（`examples/embedded-demo/serial-bridge.mjs`）演示同一套帧协议如何接到物理总线：EyeGuard 用 `embedded.transport: serial` 启动用户提供的桥接命令，只与它的 stdin/stdout 交换文本行，`device` / `baud_rate` 通过 `EYEGUARD_SERIAL_DEVICE` / `EYEGUARD_SERIAL_BAUD` 传给桥接进程：
+
+```bat
+rem 桥接仿真设备：3 帧全部通过（预期可发布）
+.\eyeguard.cmd run embedded-demo-serial --config examples\embedded-demo\eyeguard.serial.yaml
+
+rem 桥接进程永不回帧：超时阻断（不会静默通过）
+.\eyeguard.cmd run embedded-demo-serial-timeout --config examples\embedded-demo\eyeguard.serial.timeout.yaml
+```
+
+真实项目把 `bridge_command` / `bridge_args` 换成 `socat`、厂商串口 SDK 或 CAN 网关客户端即可；EyeGuard 不直接打开 COM 口，也不验证物理层时序，因此串口/CAN 的真实硬件通过仍需设备台架证据，不能只凭本演示宣称完成。
+
 **HIL 演示**使用 `hil-fixture.mjs` 管理 `device-sim.mjs` 子进程：夹具监听 5212，暴露 `POST /power`（断电 300ms 后重启并等待就绪）与 `POST /firmware`（回滚到指定版本），设备仍走 5211 的 TCP 协议：
 
 ```bat
@@ -520,7 +549,7 @@ npm run acceptance
 
 `acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` / `acceptance:p2h` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`；P2-H 端口 5208，并驱动真实 WinForms 桌面窗口），`acceptance:p2e` 使用游戏演示站点与本地 mock 探针服务（`scripts/mock-probe-server.mjs`），`acceptance:adapters` 使用 API 演示服务（端口 5204）与临时 CLI 工作目录，`acceptance:desktop-game3d` 使用 Windows UI Automation 桌面演示、3D/2D 游戏站点（端口 5206 / 5184）与 `.tmp` 临时副本，`acceptance:p2f` 把库 / 性能 / 嵌入式的演示复制到 `.tmp` 后串行运行（性能 5212、嵌入式 5213），`acceptance:p3a` 使用 HIL 夹具与设备模拟器（设备 5311、夹具 5312），`acceptance:p3b` 使用探索演示站点与本地 mock 决策服务（站点 5331、决策 5332）验证跨运行 Bug 历史，`acceptance:p3c` 复用 API/CLI/性能演示与本地 mock 因果服务（主端口 5333，另用 5342/5344/5345/5346 覆盖契约漂移、无失败证据与生成异常）验证跨系统因果假设，`acceptance:p2g` 使用 3D 导航网格演示站点（端口 5206）与 `.tmp` 临时副本，`acceptance:p2i` 使用真实 WinForms 桌面窗口与本地 mock 决策服务（端口 5209）验证桌面场景与探索录屏，`acceptance:p3d` 使用本地静态基线演示站点（端口 5380）在三种页面状态下验证影响分析、漂移、损坏与审计，`acceptance:p3e` 用临时目录中的合成运行记录验证趋势聚合、CLI/MCP 与产物（无端口、无模型调用），`acceptance:p3g` 使用探索演示站点（站点 5188）与本地 mock 决策服务（决策 5221）验证策略档案、跨项目迁移提示、导出/导入清洗与 MCP 只读视图，`acceptance:p3f` 使用 `.tmp` 中的 `late-app.ps1` 与四份临时配置验证桌面窗口晚出现/控件晚加载的重试与诊断，`acceptance:p3h` 使用 `examples/joint-demo` 的本地 API+UI 服务（端口 5219）验证联合场景、模板变量、脱敏、覆盖率与 MCP，`acceptance:p3i` 使用 3D 导航网格站点（端口 5206）与本地 mock VLM（端口 5207）验证目标选择、无效/不连通目标、解析重试、撞墙阻断、成本与 MCP，`acceptance:p3j` 使用性能演示（5214/5215）与本地 mock 视觉服务（5216）验证性能基线生命周期、阻断场景审批、成本预算熔断、未配置单价的诚实标记与缓存条目上限，`acceptance:p3k` 使用本地 mock 引擎服务（5217）验证 7 种引擎桥包、HTTP 端点、Three.js 浏览器页面探针、标记策略与 CLI/MCP，`acceptance:p3l` 使用本地 HTTP 5231 与 TCP 5232 夹具验证 API/CLI/协议帧跨运行差异、脱敏、截断、证据路径与结构、损坏历史、全部移除与门禁隔离，`acceptance:security` 使用临时目录中的 clean/vulnerable 夹具与本地 HTTP 服务验证安全扫描、授权边界、动态正反例、脱敏指纹、失败闭合和门禁，`acceptance:monitor` 使用本地临时站点（5391/5392）验证目标覆盖、重复运行、Webhook、告警抑制与回归种子，`acceptance:governance` 在 `.tmp` 临时项目中验证签署、到期、篡改、台账变更与审计记录（不写仓库台账、不冒充真实责任人），`acceptance:formal` 使用 `.tmp` 临时状态机配置与内置 TLA+ 模型验证死锁、非确定性、活锁、不可达、外部模型与工具链缺失（首次运行前执行 `npm run formal:setup` 下载 .tools 工具链），都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。`acceptance:desktop-linux` 单独在 WSL2 Alpine 中运行，需要先执行 `npm run setup:desktop-linux`，不进入 Windows 主链的分片计数。
 
-单测快速反馈与上面的验收分开：`npm test` 先把 `src/` 与 `test/` 编译到 `.tmp/test-build`（`tsconfig.test.json`），再跑 `node --test`。当前 9 套、**89 个用例**，覆盖 temporal（FFT / 帧间检测 / 时序闪烁、漂移、色度、子块、噪声自适应、抑制）、security（脱敏、指纹、SARIF、版本比较、CVSS、例外与门禁）、verdict 三态矩阵、检测器包络声明、监控告警分级、不可消除项签署状态、形式化模型分析/生成/解析与 WebSocket 压测客户端（真实 `ws` 服务端互操作、帧长度、提前关闭与握手校验）；对 `fft/detector/flicker/common/model/redact/sarif/engine` 设**行覆盖 ≥80%**，当前 **86.65%**。CI 的 `unit` job 独立执行该命令（ubuntu-latest，15 分钟超时），只做纯逻辑回归，不替代全量验收、真实容器/引擎/硬件专项，也不改变三态判定口径。
+单测快速反馈与上面的验收分开：`npm test` 先把 `src/` 与 `test/` 编译到 `.tmp/test-build`（`tsconfig.test.json`），再跑 `node --test`。当前 **128 个用例**，覆盖 temporal（FFT / 帧间检测 / 时序闪烁、漂移、色度、子块、噪声自适应、抑制）、security（脱敏、指纹、SARIF、版本比较、CVSS、例外与门禁）、verdict 三态矩阵、检测器包络声明、监控告警分级、不可消除项签署状态、形式化模型分析/生成/解析、proto3 契约映射、嵌入式串口桥接（真实子进程，覆盖环境变量、超时、非零退出与 stderr）、二进制 gRPC 契约（真实 HTTP/2 服务端，一元/服务端流式、非 0 grpc-status、解码失败与连接失败）、属性测试（proto 编解码往返、p95 分位、脱敏幂等），以及 WebSocket / MQTT / gRPC 压测客户端（分别对真实 `ws` 服务端、原始 MQTT broker 与 HTTP/2 gRPC 服务端做互操作，覆盖帧长度、提前关闭、握手校验、CONNACK/PUBACK、grpc-status 与 proto 编解码往返）；对 `fft/detector/flicker/common/model/redact/sarif/engine` 以及 `adapters/proto` / `adapters/grpc-client` 设**行覆盖 ≥80%**，当前 **83.04%**（门槛从 8 个模块扩到 10 个模块后重新计算）。CI 的 `unit` job 独立执行该命令（ubuntu-latest，15 分钟超时），只做纯逻辑回归，不替代全量验收、真实容器/引擎/硬件专项，也不改变三态判定口径。
 
 检测器包络的机器可读清单在 `docs/detector-envelopes.json`（schema `eyeguard.claims/1`），用 `npm run claims:check` 校验：已交付检测器不得缺包络、不覆盖清单不得为空、验收套件必须真实存在、README 必须能查到每个检测器，并拒绝「万无一失」「零缺陷」等绝对声明（否定上下文不算）。采样/平台条件不足时结论必须是 `unknown`；信号幅度/频率/噪声超出校准带时统一标为 `no_claim`（不作检出承诺），清单不会把未覆盖伪装成已覆盖。
 
@@ -704,8 +733,14 @@ scenes:
           name: cart
           url: /api/carts/demo
     templates:
-      - kind: contract            # OpenAPI 3.x / Swagger 2.0 契约：逐请求比对状态码与响应结构
+      - kind: contract            # OpenAPI 3.x / Swagger 2.0 / proto3（gRPC-gateway JSON）契约：逐请求比对状态码与响应结构
         spec: openapi.yaml
+      - kind: grpc_contract       # 二进制 gRPC 契约：按本地 proto 编码请求、解码响应并校验输出消息
+        proto: hello.proto
+        service: demo.Greeter
+        method: SayHello
+        url: http://127.0.0.1:5218
+        request: { name: eyeguard, count: 2 }
       - kind: sum_conservation    # 金额守恒：items[].amount 之和 == total（或 expected）
         array_path: items
         field_path: amount
@@ -756,6 +791,12 @@ rem CLI 状态机：task-cli --json 输出 empty → open → complete
 rem 变形关系：顺序无关 / 往返一致 / 缩放不变（预期可发布）
 .\eyeguard.cmd run api-demo-metamorphic --config examples\api-demo\eyeguard.metamorphic.yaml
 
+rem proto3 契约导入：按 hello.proto 的 demo.Greeter.SayHello 校验 gRPC-gateway 风格 JSON（预期可发布）
+.\eyeguard.cmd run api-demo-proto --config examples\api-demo\eyeguard.proto.yaml
+
+rem 注入字段类型错误：int32 count 返回字符串 → 阻断
+.\eyeguard.cmd run api-demo-proto-bug --config examples\api-demo\eyeguard.proto.bug.yaml
+
 rem 注入缺陷：顺序相关打折、导入篡改、打标不去重 → 阻断并输出最小反例
 .\eyeguard.cmd run api-demo-metamorphic-bug --config examples\api-demo\eyeguard.metamorphic.bug.yaml
 
@@ -763,7 +804,7 @@ rem 终态不可读：state 端点 404 → unknown，allow_unknown=false 下阻�
 .\eyeguard.cmd run api-demo-metamorphic-unknown --config examples\api-demo\eyeguard.metamorphic.unknown.yaml
 ```
 
-边界：`contract` 支持 OpenAPI 3.x 与 Swagger 2.0（JSON/YAML，本地 `$ref`）；Swagger 2.0 会在加载时按内置规则转换为 OpenAPI 3.x 结构（`definitions`→`components.schemas`、根 `parameters`/`responses`→`components`、响应 `schema`→`content.<media>.schema`、`type:file`/`x-nullable` 等关键字），并在每条检查 detail 末尾标注「Swagger 2.0 已按内置规则转换为 OpenAPI 3.x」；转换只做结构映射，不改变阈值或判定口径。`oneOf/anyOf/allOf/not/additionalProperties` 等未实现关键字一律 `unknown` 并写明坐标；仅声明非 JSON 媒体时同样 `unknown`（不假装通过）；请求的操作未在契约中声明同样 `unknown`；`format` 只标注不强制（detail 中披露）。CLI 仅支持 `state_machine`（`source: stdout`，stdout 需为 JSON）。`sum_conservation` 与 `idempotent` 只做结构守恒/一致性，不推断业务正确性。`metamorphic`（L2-2）只在 api 适配器可用，要求场景能通过 `reset` 请求回到干净状态（或终态本身幂等）；`order_independence` 需要 2~20 个请求并按正向/反向两种顺序执行，`scale_invariance` 需要两个不同规模（1~1000），`round_trip` 的 `consume` 必须显式声明方法且载荷固定取自 `produce` 响应（不能自带 body）；重置/终态读取非 2xx、请求失败或载荷不可解析一律 `unknown`，不做猜测；最小反例只表明「该关系被破坏」，不定位缺陷根因。联合场景的 api/cli 通道同样支持 `templates`（见 `examples/joint-demo`，`acceptance-p3h` 有断言）。
+边界：`contract` 支持 OpenAPI 3.x、Swagger 2.0 与 proto3（JSON/YAML/`.proto`，本地 `$ref`）；Swagger 2.0 会在加载时按内置规则转换为 OpenAPI 3.x 结构（`definitions`→`components.schemas`、根 `parameters`/`responses`→`components`、响应 `schema`→`content.<media>.schema`、`type:file`/`x-nullable` 等关键字），并在每条检查 detail 末尾标注「Swagger 2.0 已按内置规则转换为 OpenAPI 3.x」；转换只做结构映射，不改变阈值或判定口径。`spec` 指向 `.proto` 时按 proto3 声明的 service/message 生成 JSON Schema（路径 `/<package.Service>/<Method>`、方法 POST），用于 gRPC-gateway 风格的 JSON 响应校验，detail 标注「proto3 已按内置规则转换为 JSON Schema」；它不是二进制 gRPC 传输，不做反射、流式调用或帧校验，客户端流式 rpc 会跳过并警告，map 只校验为对象、递归 message 的循环处不展开、未内置的 well-known import 会明确报错而不是猜测。需要校验真实二进制 gRPC 时用 `kind: grpc_contract`：它按本地 proto 编码请求、走 h2c/HTTP2 调用、把二进制响应解码后再按同一套 proto3 JSON Schema 校验；支持一元与服务端流式（`min_messages` 可要求最少消息数），不实现 gRPC 反射、客户端流式、压缩、拦截器或跨消息业务语义，连接失败/非 0 `grpc-status`/解码失败一律 `fail`，proto 或 service 找不到才是 `unknown`。`oneOf/anyOf/allOf/not/additionalProperties` 等未实现关键字一律 `unknown` 并写明坐标；仅声明非 JSON 媒体时同样 `unknown`（不假装通过）；请求的操作未在契约中声明同样 `unknown`；`format` 只标注不强制（detail 中披露）。CLI 仅支持 `state_machine`（`source: stdout`，stdout 需为 JSON）。`sum_conservation` 与 `idempotent` 只做结构守恒/一致性，不推断业务正确性。`metamorphic`（L2-2）只在 api 适配器可用，要求场景能通过 `reset` 请求回到干净状态（或终态本身幂等）；`order_independence` 需要 2~20 个请求并按正向/反向两种顺序执行，`scale_invariance` 需要两个不同规模（1~1000），`round_trip` 的 `consume` 必须显式声明方法且载荷固定取自 `produce` 响应（不能自带 body）；重置/终态读取非 2xx、请求失败或载荷不可解析一律 `unknown`，不做猜测；最小反例只表明「该关系被破坏」，不定位缺陷根因。联合场景的 api/cli 通道同样支持 `templates`（见 `examples/joint-demo`，`acceptance-p3h` 有断言）。
 
 ### 1.25 运行时合成监控（OPT-G2）
 
@@ -986,30 +1027,47 @@ library:                       # P2-F 库适配器
 perf:                          # P2-F 性能适配器
   isolated: true               # 必须显式标记隔离环境，否则结论最高只到需复核
   allow_on_production: false   # 非本机 base_url 默认拒绝压测
-  transport: http              # http（默认）| websocket（独立握手 + 可选一条消息往返）
+  transport: http              # http（默认）| websocket | mqtt | grpc
   duration_ms: 5000            # 100~300000ms
   concurrency: 5               # 1~50
   warmup_ms: 500               # 0~60000ms
-  timeout_ms: 3000             # 单请求/握手超时，100~60000ms
-  method: GET                  # websocket 传输下只能是 GET
+  timeout_ms: 3000             # 单请求/握手/发布/调用超时，100~60000ms
+  method: GET                  # websocket=GET、mqtt=PUBLISH、grpc=POST
   path: /
   headers: {}
   max_samples: 2000            # 证据里最多保留的样本数，0~20000
   # metrics_path: /metrics     # 可选指标端点（http(s)），响应必须是 JSON 对象
-  websocket:                   # 仅 transport: websocket；http 下出现会被拒绝
+  websocket:                   # 仅 transport: websocket；其他传输下出现会被拒绝
     message: '{"ping":1}'      # 可选：握手后发送一条文本消息，≤65536 字节
     expect_reply: true         # 默认：有 message 时为 true，否则 false（只测握手）
     reply_timeout_ms: 3000     # 等待首帧，100~60000ms，默认同 timeout_ms
+  # mqtt:                      # 仅 transport: mqtt；每条采样独立 CONNECT→PUBLISH→DISCONNECT
+  #   topic: eyeguard/load
+  #   message: ping
+  #   qos: 0                   # 0（不等回执）| 1（等待 PUBACK）
+  #   client_id_prefix: eyeguard
+  #   # username / password / port / tls
+  # grpc:                      # 仅 transport: grpc；proto 相对配置文件目录
+  #   proto: hello.proto
+  #   service: demo.Greeter
+  #   method: SayHello
+  #   request: { name: eyeguard }
+  #   # stream: false / port / tls / authority
   baseline:                    # P3-J 性能基线治理；默认关闭
     enabled: false             # true 时缺基线/回退/环境不一致会降到需复核
     tolerance_pct: 20          # p95/p99 允许上浮百分比，0~10000
     min_delta_ms: 10           # 最小增量；与超容差同时满足才判回退，0~60000
 
-embedded:                      # P2-F 仿真 / P3-A HIL 嵌入式适配器
-  mode: simulation             # simulation（TCP 仿真）| hil（硬件在环）| log（纯日志，只进需复核）
-  transport: tcp               # 目前只支持 tcp
+embedded:                      # P2-F 仿真 / 串口桥接 / P3-A HIL 嵌入式适配器
+  mode: simulation             # simulation（TCP/串口桥接仿真）| hil（硬件在环）| log（纯日志，只进需复核）
+  transport: tcp               # tcp | serial（serial 需 embedded.serial 桥接进程）
   host: 127.0.0.1
-  port: 9000                   # simulation/hil 必填，1~65535
+  port: 9000                   # tcp 的 simulation/hil 必填，1~65535
+  # serial:                    # transport: serial 时必填；host/port 不再使用
+  #   bridge_command: node
+  #   bridge_args: [serial-bridge.mjs]
+  #   device: COM3             # 仅通过 EYEGUARD_SERIAL_DEVICE 传给桥接进程
+  #   baud_rate: 115200        # 仅通过 EYEGUARD_SERIAL_BAUD 传给桥接进程
   timeout_ms: 1500             # 单帧超时，100~60000ms
   logs: []                     # log 模式必填；相对路径按配置目录解析
   max_log_bytes: 262144        # 单个日志最多读取量，1024~10485760
@@ -1296,6 +1354,65 @@ scenes:
 ```
 
 ```yaml
+# 性能适配器（MQTT 发布；HTTP /metrics 与 broker 可分开端口）
+project: perf-demo-mqtt
+type: perf
+base_url: http://127.0.0.1:5215
+perf:
+  isolated: true
+  transport: mqtt
+  metrics_path: /metrics
+  mqtt:
+    topic: eyeguard/load
+    message: ping
+    qos: 1
+    port: 5217
+scenes:
+  - name: mqtt-publish
+    actions:
+      - load:
+          name: publish
+    checks:
+      - type: metric
+        expr: "errorRate === 0 && replyBytes > 0 && p95Ms < 1000"
+        description: MQTT 发布成功且 p95 低于 1000ms
+      - type: protocol
+        expr: "metrics.mqttMessages > 0"
+        description: 指标端点记录到 MQTT 消息
+```
+
+```yaml
+# 性能适配器（gRPC 一元调用；按本地 .proto 编解码）
+project: perf-demo-grpc
+type: perf
+base_url: http://127.0.0.1:5216
+perf:
+  isolated: true
+  transport: grpc
+  metrics_path: /metrics
+  grpc:
+    proto: hello.proto
+    service: demo.Greeter
+    method: SayHello
+    port: 5218
+    request:
+      name: eyeguard
+      count: 2
+scenes:
+  - name: grpc-call
+    actions:
+      - load:
+          name: unary
+    checks:
+      - type: metric
+        expr: "errorRate === 0 && replyBytes > 0 && p95Ms < 1000"
+        description: gRPC 调用成功且 p95 低于 1000ms
+      - type: protocol
+        expr: "metrics.grpcCalls > 0"
+        description: 指标端点记录到 gRPC 调用
+```
+
+```yaml
 # 嵌入式适配器（TCP 仿真）
 project: embedded-demo
 type: embedded
@@ -1322,6 +1439,29 @@ scenes:
       - type: protocol
         expr: "framesOk === 1 && framesFailed === 0 && maxRttMs < 500"
         description: 帧协议与时限通过
+```
+
+```yaml
+# 嵌入式串口/CAN 外部桥接：EyeGuard 只与桥接进程的 stdin/stdout 交换文本行
+project: embedded-serial
+type: embedded
+embedded:
+  mode: simulation
+  transport: serial
+  serial:
+    bridge_command: node             # 真实项目可换成 socat / 厂商 SDK / CAN 网关客户端
+    bridge_args: [serial-bridge.mjs] # 相对路径按配置目录解析
+    device: COM3                     # 通过 EYEGUARD_SERIAL_DEVICE 传入
+    baud_rate: 115200                # 通过 EYEGUARD_SERIAL_BAUD 传入
+  timeout_ms: 1500
+scenes:
+  - name: serial-session
+    actions:
+      - frame:
+          name: ping
+          send_json: { cmd: ping }
+          expect_json: { ok: true, pong: true }
+          expect_within_ms: 500
 ```
 
 ```yaml
@@ -2470,13 +2610,13 @@ security:
 
 历轮验收的完整记录（2026-11-22 起：各轮回归数字、失败分类与修复、CI 修复与外部实证）见 **`docs/acceptance-records.md`**。
 
-当前口径（2026-12-07）：master push/手动触发/夜间全量由 `acceptance-shard` 的 5 个 windows 分片承担（每片内部串行），`security-smoke` 承担安全专项、真实容器与真仓历史；PR/非 master 分支只跑核心冒烟与受影响套件。最近一次单机全量复验为 35 个断言套件 **2465/2465**、安全专项 **132/132 用例（784 断言）**，0 失败；其中 consensus **36/36**、spec **36/36**、exceptions **27/27**。OPT-L4-1 后受影响的 `game-visual` 为 **212/212**、`screencast` 为 **58/58**；OPT-L4-5 后 `p1` 为 **25/25**（新增单 provider 故障 3 项）；OPT-G2 新增 `monitor` 套件 **15/15**、OPT-G3 新增 `governance` 套件 **14/14**、OPT-L2-3 新增 `formal` 套件 **15/15**，因此当前共 **38 个断言套件**，其余套件未重跑，分片全量计数待 CI 重跑。另有 `unit` job（ubuntu-latest）运行 `npm test` 与 `claims:check`，对八个纯逻辑模块执行 **83 个单测 + 行覆盖 ≥80% 门禁**（当前 86.65%），与全量验收并行作为快速反馈，不替代检出能力验收。
+当前口径（2026-12-07）：master push/手动触发/夜间全量由 `acceptance-shard` 的 5 个 windows 分片承担（每片内部串行），`security-smoke` 承担安全专项、真实容器与真仓历史；PR/非 master 分支只跑核心冒烟与受影响套件。最近一次单机全量复验为 35 个断言套件 **2465/2465**、安全专项 **132/132 用例（784 断言）**，0 失败；其中 consensus **36/36**、spec **36/36**、exceptions **27/27**。OPT-L4-1 后受影响的 `game-visual` 为 **212/212**、`screencast` 为 **58/58**；OPT-L4-5 后 `p1` 为 **25/25**（新增单 provider 故障 3 项）；OPT-G2 新增 `monitor` 套件 **15/15**、OPT-G3 新增 `governance` 套件 **14/14**、OPT-L2-3 新增 `formal` 套件 **15/15**，因此当前共 **38 个断言套件**，其余套件未重跑，分片全量计数待 CI 重跑。另有 `unit` job（ubuntu-latest）运行 `npm test` 与 `claims:check`，对十个纯逻辑模块执行 **128 个单测 + 行覆盖 ≥80% 门禁**（当前 83.04%），与全量验收并行作为快速反馈，不替代检出能力验收。
 
 ---
 
 ## 13. 已知限制（统一门禁）
 
-- **适配器覆盖是分阶段的**：九类适配器均已可用，高级能力仍分阶段：桌面探索、桌面录屏与嵌入式 HIL 已支持；HIL 需要外部控制夹具（真实串口/CAN 直连仍未内置），`eyeguard adapters` 会明确标注当前边界，未实现的能力不会静默通过。
+- **适配器覆盖是分阶段的**：九类适配器均已可用，高级能力仍分阶段：桌面探索、桌面录屏与嵌入式 HIL 已支持；串口/CAN 通过用户提供的桥接进程接入（EyeGuard 不直接打开设备），HIL 仍只支持 TCP，`eyeguard adapters` 会明确标注当前边界，未实现的能力不会静默通过。
 - **API 适配器只验证协议契约**：状态码、响应头、JSON 结构、请求序列与延迟不等于业务语义正确；鉴权失败是环境问题还是缺陷、写操作能否触碰真实数据、延迟阈值定多少，都需要人工判断。
 - **API 产物不保存请求头**：这是刻意的秘密卫生设计；需要排查鉴权时请用配置中的非敏感请求头或本地日志，不要把真实 Token 写进配置。
 - **API 请求体可能有敏感数据**：响应体会落盘用于证据；涉及个人信息的接口请使用测试数据，或只断言 `text` 长度/字段而不落盘完整响应。
@@ -2520,12 +2660,12 @@ security:
 - **桥契约需与桥代码同步升级**：修改字段语义或标记时应同时升级 `eyeguard.probe-bridge/1` 契约与各语言桥，并重新跑 P3-K；旧桥仍可读取，但不保证新增字段。
 - **桌面适配器按平台覆盖**：Windows 依赖 PowerShell 5.1 + UI Automation（截图仍用 PrintWindow，约 15fps，未接入 Windows Graphics Capture 60fps）；Linux 走 X11 + AT-SPI（pyatspi / xdotool / scrot），Wayland 原生无障碍树未验证；macOS 明确不支持，不会静默通过。自绘控件、缺少无障碍名称的控件可能无法发现或操作，系统对话框、文件选择器与权限弹窗需要人工介入；高 DPI 与多显示器会改变坐标和截图尺寸，需要分基线；截图按窗口屏幕区域采集，被测窗口被其他置顶窗口遮挡时会误判，运行前应让被测窗口可见。桌面自主探索已支持（P2-H），但只把控件树可发现且有名称的控件交给决策模型，纯视觉反馈与覆盖不保证；死控件按“点击后标题与控件树都不变”判定，异步慢响应可能误判，可调大 `settle_ms` 缓解；桌面探索不生成自动复现 Bug 单，结论最高只到需复核；混沌、组合动作与不变式在加载配置时拒绝；桌面录屏已支持（P2-I/P5-7），默认目标约 15 fps（`record.desktop.interval_ms` 可调，实际有效帧率受窗口大小与机器负载影响），按初始窗口区域采集，窗口被遮挡、最小化或移动时画面会缺失。
 - **库适配器只认结构化报告**：只能读取 JSON 报告，测试框架需要自行输出该文件；报告可能包含敏感数据（环境变量、内部路径），落盘前请确认；旧报告按 mtime 判定，系统时间异常或命令立即读旧文件时可能误判。安全容器下源码 `/workspace` 只读，命令必须把报告写入 `EYEGUARD_LIBRARY_REPORT_PATH`，不能沿用宿主路径直接写报告。
-- **性能适配器只压 HTTP 与 WebSocket**：WebSocket 每条采样独立建连（可发一条文本消息并等首帧），不覆盖长连接持续消息吞吐、子协议、压缩与客户端认证，也未实现 gRPC 或消息队列；结果受本机负载、网络与并发调度影响，不能单独证明生产容量；`perf.isolated` 是人工承诺，工具无法验证环境是否真的隔离；非本机地址默认拒绝，但显式允许后仍可能对真实环境产生压力。
+- **性能适配器只覆盖 HTTP/WebSocket/MQTT/gRPC**：WebSocket 每条采样独立建连（可发一条文本消息并等首帧），不覆盖长连接持续消息吞吐、子协议、压缩与客户端认证；MQTT 只做 3.1.1 发布（QoS 0/1），不覆盖订阅、保留消息、共享订阅与集群 broker；gRPC 只解析 proto3 子集（无 extend、无客户端流式），不支持反射、压缩与拦截器；结果受本机负载、网络与并发调度影响，不能单独证明生产容量；`perf.isolated` 是人工承诺，工具无法验证环境是否真的隔离；非本机地址默认拒绝，但显式允许后仍可能对真实环境产生压力。
 - **性能基线只比较 p95/p99 与错误率**：容差与最小增量需自行调校，机器负载、并发调度与短暂抖动都可能触发回退提示；`environment_mismatch` 只核对 `perf.isolated` 布尔值，不比较 CPU、内存、网络距离或部署版本。缺基线、回退与环境不一致都只降到需复核；批准是对“这个结果可接受”的人工判断，工具不能证明基线本身合理。
 - **性能基线文件没有并发锁**：同一配置目录下并发批准同一场景/压测会互相覆盖，需自行串行；历史归档按文件复制，最早归档失败不会阻断新基线写入，但不保证每个旧版本都可恢复。
 - **成本预算只在可核对时生效**：`totalUsd` 是所有已计价来源之和；部分来源未配置单价时，未知调用只计入 `unpricedCalls`，预算熔断不会把未计价部分估算进去，因此可能低估总成本。单价与 token 均来自 provider 返回值与自填配置，工具无法验证账单真伪。
 - **缓存上限按文件数而非字节数**：`vision.cache.max_entries` 不限制单条大小，也不感知磁盘配额；清理按 mtime，时间精度不足时可能保留最近写入而删除更旧条目，多进程并发写同一目录时清理结果以最后一次扫描为准。
-- **嵌入式适配器只覆盖 TCP 文本行**：不支持串口/USB/CAN 等物理总线；`log` 模式不建立连接，检查全过也只能到需复核；仿真模式不能替代 HIL 与真实设备时序验证。
+- **嵌入式串口/CAN 依赖外部桥接进程**：EyeGuard 只与桥接进程交换文本行，不直接打开 COM 口、不验证物理层时序，也不证明桥接实现正确；`log` 模式不建立连接，检查全过也只能到需复核；仿真与桥接演示不能替代 HIL 和真实设备时序验证。
 - **3D 游历不等于物理正确性**：它只验证“沿声明的导航边能走到、不到墙里、不掉出地面”，不验证跳台、斜坡、动态障碍、传送或真实碰撞体；无探针时 3D 只能做截图与视觉判断，确定性能力低，穿模、姿势自然度与美术风格仍需人工终审。
 - **VLM 游历只选目标，不保证目标语义**：“去 n4”是模型对画面的主观判断，工具只验证该节点存在、可达且能走到，不验证“n4 是否真的值得探索”；目标覆盖不等于场景内容被正确理解。
 - **VLM 看到的只是单帧**：每次决策只带当前截图与文本状态，模型看不到动画、声音或镜头外内容；截图加载失败会记 `vlm_error`，但不会重试该目标。
@@ -2591,7 +2731,7 @@ OPT-L2-3 能做到：用 TLA+/TLC 对三态聚合与 `state_machine` 契约做�
 
 P2-E 能做到：确定性回归高置信、控制台/网络/资源错误可阻断、基线差异可追踪、视觉缺陷可交叉验证、模型冲突不冒充通过、覆盖率与风险预算可硬约束、MCP 可被 Agent 直接调用、AI 可自主走通未知路径并给出状态图与可复现 Bug 单、组合动作与混沌策略能在预算内暴露重复提交/状态竞争、Critic 能用规则层抓可量化的布局问题并用多模型评分暴露低分与分歧、录屏与连续采帧能抓住稳定截图看不到的瞬时闪白/突变、引擎探针能对游戏内部状态做确定性断言、2D 网格游历能发现卡死/穿墙/出界并给出证据与覆盖率，且这些主观信号永远不会单独阻断发布。
 
-P2-F 能做到：把同一套三态门禁扩展到代码库测试、HTTP/WebSocket 性能与嵌入式协议——库适配器执行测试命令并读取 JSON 报告，退出码非 0、报告缺失/非法或陈旧自动判失败；性能适配器给出 p50/p95/p99、吞吐、错误率、逐秒窗口与可选指标端点，WebSocket 传输按独立握手（可带一条消息往返）采样并记录 `reply_bytes`，未隔离时强制最高只到需复核；嵌入式适配器逐帧校验 JSON/文本/RTT 时限并自动落盘请求响应证据，纯日志模式只作证据。三种适配器的动作、自动检查、证据与报告章节均已打通，且不支持的能力在配置加载阶段明确拒绝。
+P2-F 能做到：把同一套三态门禁扩展到代码库测试、HTTP/WebSocket/MQTT/gRPC 性能与嵌入式协议——库适配器执行测试命令并读取 JSON 报告，退出码非 0、报告缺失/非法或陈旧自动判失败；性能适配器给出 p50/p95/p99、吞吐、错误率、逐秒窗口与可选指标端点，WebSocket 传输按独立握手（可带一条消息往返）采样，MQTT 每条采样独立连接并按 QoS 0/1 发布，gRPC 按本地 `.proto` 编解码并校验 `grpc-status`，三种新传输都记录请求/响应字节，未隔离时强制最高只到需复核；嵌入式适配器逐帧校验 JSON/文本/RTT 时限并自动落盘请求响应证据，TCP 直连之外还可通过外部桥接进程接入串口/CAN（设备名与波特率经环境变量传入，桥接退出或无响应会阻断），纯日志模式只作证据。三种适配器的动作、自动检查、证据与报告章节均已打通，且不支持的能力在配置加载阶段明确拒绝。
 
 P3-B 能做到：把自主探索发现的 Bug 用稳定指纹跨运行归类，区分首次出现与复发，累计出现次数与连续未出现次数，保留首见/最近运行和最多 5 条证据链；正常完成的探索若没有复现旧 Bug，会把条目标记为未再出现，但绝不自动声称已修复；结果、Markdown/HTML 报告、控制台、CLI `bugs` 与 MCP `list_bug_history` 都能看到同一份索引，损坏索引会先备份再重建且不阻断本次运行，索引写入失败则会阻断以免证据链静默丢失。
 
@@ -2705,6 +2845,8 @@ examples/api-demo/
   eyeguard.yaml   API 正常演示配置
   eyeguard.bug.yaml      接口故障演示配置
   eyeguard.review.yaml   人工主观项演示配置
+  eyeguard.proto.yaml    proto3 契约导入演示配置（gRPC-gateway 风格 JSON）
+  eyeguard.proto.bug.yaml  proto3 契约字段类型错误演示配置
 examples/cli-demo/
   tools/task-cli.mjs     任务 CLI（reset/add/list/done）
   eyeguard.yaml          CLI 正常演示配置
@@ -2761,20 +2903,30 @@ examples/library-demo/
   eyeguard.noreport.yaml 不产出报告的演示配置
 examples/perf-demo/
   server.mjs      性能演示服务（HTTP + /ws WebSocket 回显）
+  mqtt-server.mjs 性能演示 MQTT broker + HTTP 指标端点
+  grpc-server.mjs 性能演示 gRPC 服务（h2c）+ HTTP 指标端点
+  hello.proto     gRPC 演示 proto（demo.Greeter）
   eyeguard.yaml   两轮压测演示配置
   eyeguard.ws.yaml       WebSocket 消息往返演示配置
+  eyeguard.mqtt.yaml     MQTT QoS 1 发布演示配置
+  eyeguard.grpc.yaml     gRPC 一元调用演示配置
+  eyeguard.grpc-contract.yaml 二进制 gRPC 契约演示配置（一元 + 服务端流式）
   eyeguard.bug.yaml      不可能阈值演示配置
   eyeguard.notisolated.yaml 未隔离压测演示配置
   eyeguard.prod.yaml     生产地址拒绝演示配置
   eyeguard.baseline.yaml 性能基线治理演示配置（人工批准 + 容差比较）
 examples/embedded-demo/
   device-sim.mjs  逐行协议设备模拟器（支持版本查询）
+  serial-bridge.mjs 串口/CAN 外部桥接演示（stdin/stdout 文本行）
+  serial-silent.mjs 永不回帧的桥接进程（超时阻断演示）
   hil-fixture.mjs HIL 控制夹具（掉电、固件烧录/回滚，托管设备进程）
   device.log      纯日志模式输入
   eyeguard.yaml   嵌入式帧通过演示配置
   eyeguard.bug.yaml      帧超时演示配置
   eyeguard.log.yaml      纯日志证据演示配置
   eyeguard.hil.yaml      HIL 掉电 / 回滚与 RTT 抖动演示配置
+  eyeguard.serial.yaml   串口桥接通过演示配置
+  eyeguard.serial.timeout.yaml 串口桥接无响应阻断演示配置
 examples/godot-real/
   project.godot   官方 Godot 4.7.2 真实工程、Autoload 桥与 Windows/Web 导出预设
 examples/cocos-real/

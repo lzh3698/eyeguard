@@ -1,0 +1,46 @@
+# 火眼 EyeGuard 串口/CAN 外部桥接演示（预期 pass）
+# 运行：node dist/cli/index.js run embedded-demo-serial --config examples/embedded-demo/eyeguard.serial.yaml
+# 说明：serial-bridge.mjs 模拟设备；真实项目请把 bridge_command/bridge_args 换成
+#       socat、厂商串口 SDK 或 CAN 网关客户端。EyeGuard 不直接打开物理设备。
+project: embedded-demo-serial
+type: embedded
+
+embedded:
+  mode: simulation
+  transport: serial
+  serial:
+    bridge_command: node
+    bridge_args: [serial-bridge.mjs]
+    device: COM3
+    baud_rate: 115200
+  timeout_ms: 1500
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+
+scenes:
+  - name: serial-session
+    actions:
+      - frame:
+          name: ping
+          send_json: { cmd: ping }
+          expect_json: { ok: true, pong: true, device: COM3, baud: 115200 }
+          expect_within_ms: 500
+      - frame:
+          name: read-temp
+          send_json: { cmd: read }
+          expect_json: { ok: true, temp: 23.5 }
+          expect_within_ms: 500
+      - frame:
+          name: echo
+          send_json: { cmd: echo, value: eyeguard }
+          expect_json: { ok: true, echo: { cmd: echo, value: eyeguard } }
+          expect_within_ms: 500
+    checks:
+      - type: protocol
+        expr: "framesOk === 3 && framesFailed === 0"
+        description: "串口桥接三帧协议全部通过"
+      - type: metric
+        expr: "maxRttMs < 500"
+        description: "串口桥接最大往返低于 500ms"

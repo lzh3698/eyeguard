@@ -5,6 +5,7 @@ import type {
   CheckResult,
   CliExecRecord,
   ContractTemplateConfig,
+  GrpcContractTemplateConfig,
   IdempotentTemplateConfig,
   MetamorphicRelationConfig,
   MetamorphicRelationType,
@@ -16,6 +17,16 @@ import type {
 import type { ApiRequestOutcome } from '../adapters/api.js';
 import type { MetamorphicRelationRun, MetamorphicTemplateRun } from '../adapters/metamorphic.js';
 import { getPath, schemaError } from '../adapters/evaluate.js';
+import { grpcCall } from '../adapters/grpc-client.js';
+import {
+  buildProtoContractDocument,
+  buildProtoMessageSchema,
+  decodeProtoMessage,
+  encodeProtoMessage,
+  findMethod,
+  findService,
+  loadProtoSchema,
+} from '../adapters/proto.js';
 import { safeSegment, truncate } from '../util.js';
 
 export interface TemplateEvaluationInput {
@@ -51,7 +62,11 @@ function defaultDescription(template: TemplateConfig): string {
   if (template.description) return template.description;
   switch (template.kind) {
     case 'contract':
-      return `契约：OpenAPI ${template.spec} 校验全部请求`;
+      return /\.proto$/i.test(template.spec)
+        ? `契约：proto3 ${template.spec} 校验全部请求`
+        : `契约：OpenAPI ${template.spec} 校验全部请求`;
+    case 'grpc_contract':
+      return `契约：二进制 gRPC ${template.service}.${template.method} 按 ${template.proto} 校验响应`;
     case 'sum_conservation':
       return `不变量：${template.array_path}[].${template.field_path} 之和等于 ${template.total_path ?? `期望值 ${template.expected}`}`;
     case 'idempotent':
@@ -341,7 +356,7 @@ interface ContractOperation {
   operation: Record<string, unknown>;
 }
 
-type ContractFormat = 'openapi-3' | 'swagger-2';
+type ContractFormat = 'openapi-3' | 'swagger-2' | 'proto3';
 
 const SWAGGER_REF_PREFIXES: Array<[string, string]> = [
   ['#/definitions/', '#/components/schemas/'],
@@ -630,8 +645,26 @@ async function loadOpenApi(
     return { doc: convertSwaggerDocument(doc), format: 'swagger-2' };
   }
   return {
-    error: `仅支持 OpenAPI 3.x 或 Swagger 2.0 契约（当前 openapi=${String(doc.openapi)}，swagger=${String(doc.swagger)}）：${spec}`,
+    error: `仅支持 OpenAPI 3.x、Swagger 2.0 或 .proto 契约（当前 openapi=${String(doc.openapi)}，swagger=${String(doc.swagger)}）：${spec}`,
   };
+}
+
+async function loadContract(
+  configDir: string,
+  spec: string,
+): Promise<{ doc?: Record<string, unknown>; format?: ContractFormat; error?: string }> {
+  if (!/\.proto$/i.test(spec)) return loadOpenApi(configDir, spec);
+  const abs = path.resolve(configDir, spec);
+  try {
+    const schema = await loadProtoSchema(abs);
+    const built = buildProtoContractDocument(schema);
+    if (built.error || Object.keys(built.doc).length === 0) {
+      return { error: `proto 契约无法导入：${built.error ?? '没有生成任何操作'}` };
+    }
+    return { doc: built.doc, format: 'proto3' };
+  } catch (error) {
+    return { error: `proto 契约加载失败：${spec}（${truncate((error as Error).message, 300)}）` };
+  }
 }
 
 function compileOperations(doc: Record<string, unknown>): { operations: ContractOperation[]; error?: string } {
@@ -787,6 +820,12 @@ function evaluateContract(
     return checks.map((check) => ({
       ...check,
       detail: `${check.detail ?? ''}（Swagger 2.0 已按内置规则转换为 OpenAPI 3.x）`,
+    }));
+  }
+  if (format === 'proto3') {
+    return checks.map((check) => ({
+      ...check,
+      detail: `${check.detail ?? ''}（proto3 已按内置规则转换为 JSON Schema，仅校验声明的 message 字段）`,
     }));
   }
   return checks;
@@ -1023,6 +1062,91 @@ function evaluateStateMachine(
     `${states.length} 次观测（${states.join(' → ')}），全部转移合法`)];
 }
 
+async function evaluateGrpcContract(
+  template: GrpcContractTemplateConfig,
+  configDir: string,
+  templateIndex: number,
+): Promise<CheckResult> {
+  const id = `tpl-${templateIndex}-grpc-contract`;
+  const description = defaultDescription(template);
+  const fail = (detail: string): CheckResult =>
+    templateResult(id, 'protocol', 'contract', description, 'fail', detail);
+  const unknown = (detail: string): CheckResult =>
+    templateResult(id, 'protocol', 'contract', description, 'unknown', detail);
+
+  let schema;
+  try {
+    schema = await loadProtoSchema(path.resolve(configDir, template.proto));
+  } catch (error) {
+    return unknown(`proto 契约加载失败：${template.proto}（${truncate((error as Error).message, 300)}）`);
+  }
+  let service;
+  let method;
+  try {
+    service = findService(schema, template.service);
+    method = findMethod(schema, service, template.method);
+  } catch (error) {
+    return unknown(truncate((error as Error).message, 400));
+  }
+  let requestBuffer: Buffer;
+  try {
+    requestBuffer = encodeProtoMessage(schema, method.inputType, template.request ?? {});
+  } catch (error) {
+    return fail(`请求无法按 proto 编码为 ${method.inputType}：${truncate((error as Error).message, 300)}`);
+  }
+  let url: URL;
+  try {
+    url = new URL(template.url);
+  } catch {
+    return unknown(`gRPC 地址不是合法 URL：${template.url}`);
+  }
+  const tls = url.protocol === 'https:';
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  const port = url.port === '' ? (tls ? 443 : 80) : Number(url.port);
+  const timeoutMs = template.timeout_ms ?? 10000;
+  const outcome = await grpcCall({
+    host,
+    port,
+    tls,
+    ...(url.host !== host ? { authority: url.host } : {}),
+    path: `/${service.fullName}/${method.name}`,
+    request: requestBuffer,
+    timeoutMs,
+    stream: method.serverStreaming,
+    ...(template.headers ? { headers: template.headers } : {}),
+  });
+  if (!outcome.ok) {
+    return fail(`gRPC ${service.fullName}.${method.name} 调用失败：${outcome.error ?? '未知错误'}`);
+  }
+  const built = buildProtoMessageSchema(schema, method.outputType);
+  if (built.error || !built.schema) {
+    return unknown(`输出消息无法转成 JSON Schema：${built.error ?? '未知错误'}`);
+  }
+  const decoded: Record<string, unknown>[] = [];
+  for (const [index, message] of outcome.messages.entries()) {
+    try {
+      decoded.push(decodeProtoMessage(schema, method.outputType, message));
+    } catch (error) {
+      return fail(`第 ${index + 1} 条响应无法按 ${method.outputType} 解码：${truncate((error as Error).message, 300)}`);
+    }
+  }
+  const minMessages = template.min_messages ?? 1;
+  if (decoded.length < minMessages) {
+    return fail(`gRPC 返回 ${decoded.length} 条消息，少于要求的最少 ${minMessages} 条`);
+  }
+  for (const [index, value] of decoded.entries()) {
+    const error = schemaError(value, built.schema, decoded.length === 1 ? '$' : `$[${index}]`);
+    if (error) {
+      return fail(`第 ${index + 1} 条响应不符合 proto3 ${method.outputType} 契约：${error}`);
+    }
+  }
+  const warnings = built.warnings.length > 0
+    ? `；警告：${truncate(built.warnings.join('；'), 300)}`
+    : '';
+  return templateResult(id, 'protocol', 'contract', description, 'pass',
+    `gRPC ${service.fullName}.${method.name} 返回 ${decoded.length} 条消息（${outcome.bytes} 字节），二进制解码后均符合 proto3 ${method.outputType} 契约${warnings}`);
+}
+
 export function describeTemplateChecks(templates: TemplateConfig[], type: 'api' | 'cli'): CheckResult[] {
   const results: CheckResult[] = [];
   for (const [index, template] of templates.entries()) {
@@ -1042,8 +1166,12 @@ export function describeTemplateChecks(templates: TemplateConfig[], type: 'api' 
     }
     results.push(templateResult(
       `tpl-${templateIndex}`,
-      template.kind === 'contract' || template.kind === 'state_machine' ? 'protocol' : 'deterministic',
-      template.kind === 'contract' ? 'contract' : template.kind === 'state_machine' ? 'state_machine' : 'invariant',
+      template.kind === 'contract' || template.kind === 'grpc_contract' || template.kind === 'state_machine'
+        ? 'protocol'
+        : 'deterministic',
+      template.kind === 'contract' || template.kind === 'grpc_contract'
+        ? 'contract'
+        : template.kind === 'state_machine' ? 'state_machine' : 'invariant',
       defaultDescription(template),
       'not_run',
       `${type} 适配器场景执行失败，模板未执行`,
@@ -1059,6 +1187,10 @@ export async function evaluateTemplates(
   const results: CheckResult[] = [];
   for (const [offset, template] of templates.entries()) {
     const templateIndex = offset + 1;
+    if (template.kind === 'grpc_contract') {
+      results.push(await evaluateGrpcContract(template, input.configDir, templateIndex));
+      continue;
+    }
     if (template.kind === 'contract') {
       if (input.type !== 'api') {
         results.push(templateResult(
@@ -1071,7 +1203,7 @@ export async function evaluateTemplates(
         ));
         continue;
       }
-      const loaded = await loadOpenApi(input.configDir, template.spec);
+      const loaded = await loadContract(input.configDir, template.spec);
       if (loaded.error || !loaded.doc) {
         results.push(templateResult(
           `tpl-${templateIndex}-contract`,

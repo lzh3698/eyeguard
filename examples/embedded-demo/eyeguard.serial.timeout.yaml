@@ -1,0 +1,31 @@
+# 火眼 EyeGuard 串口桥接无响应演示（预期 blocked）
+# 运行：node dist/cli/index.js run embedded-demo-serial-timeout --config examples/embedded-demo/eyeguard.serial.timeout.yaml
+# 说明：serial-silent.mjs 永不回帧，EyeGuard 必须在 timeout_ms 后判超时并阻断。
+project: embedded-demo-serial-timeout
+type: embedded
+
+embedded:
+  mode: simulation
+  transport: serial
+  serial:
+    bridge_command: node
+    bridge_args: [serial-silent.mjs]
+    device: COM3
+  timeout_ms: 300
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+
+scenes:
+  - name: serial-timeout
+    actions:
+      - frame:
+          name: ping
+          send_json: { cmd: ping }
+          expect_json: { ok: true, pong: true }
+          expect_within_ms: 250
+    checks:
+      - type: protocol
+        expr: "framesOk === 1 && framesFailed === 0"
+        description: "串口桥接应在时限内回帧"

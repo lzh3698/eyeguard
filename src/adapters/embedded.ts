@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import type {
   Config,
   DesktopLogInfo,
@@ -18,7 +19,19 @@ import type {
 } from '../types.js';
 import { ensureDir, nowIso, relativeTo, safeSegment, truncate, writeJson } from '../util.js';
 
-export class EmbeddedTcpSession {
+export interface EmbeddedExchangeOutcome {
+  response?: string;
+  rttMs: number;
+  timeout?: boolean;
+}
+
+export interface EmbeddedSession {
+  connect(timeoutMs: number): Promise<void>;
+  exchange(send: string, timeoutMs: number): Promise<EmbeddedExchangeOutcome>;
+  close(): void;
+}
+
+export class EmbeddedTcpSession implements EmbeddedSession {
   private socket: net.Socket | null = null;
   private buffer = '';
   private lines: string[] = [];
@@ -120,6 +133,176 @@ export class EmbeddedTcpSession {
     this.socket?.destroy();
     this.socket = null;
   }
+}
+
+/**
+ * 串口/CAN 等物理总线会话：由外部桥接进程把设备 I/O 转成 stdin/stdout 文本行。
+ * EyeGuard 不直接打开串口，也不假设桥接进程用什么语言或驱动；桥接进程退出、
+ * 无响应或 stderr 有错误都会作为样本错误上报，不会静默重连或假装通过。
+ */
+export class EmbeddedSerialSession implements EmbeddedSession {
+  private child: ChildProcessWithoutNullStreams | null = null;
+  private buffer = '';
+  private stderr = '';
+  private lines: string[] = [];
+  private exitInfo: { code: number | null; signal: NodeJS.Signals | null } | null = null;
+  private pending: {
+    resolve: (line: string) => void;
+    reject: (error: Error) => void;
+    timer: NodeJS.Timeout;
+  } | null = null;
+
+  constructor(private readonly config: Config) {}
+
+  private fail(error: Error): void {
+    if (!this.pending) return;
+    const pending = this.pending;
+    this.pending = null;
+    clearTimeout(pending.timer);
+    pending.reject(error);
+  }
+
+  private exitMessage(): string {
+    const info = this.exitInfo;
+    const code = info?.code ?? null;
+    const signal = info?.signal ?? null;
+    const detail = this.stderr.trim();
+    return `串口桥接进程已退出（code=${code ?? 'null'}${signal ? `，signal=${signal}` : ''}）${detail ? `：${truncate(detail, 300)}` : ''}`;
+  }
+
+  private onData(chunk: Buffer | string): void {
+    this.buffer += typeof chunk === 'string' ? chunk : chunk.toString('utf8');
+    let index = this.buffer.indexOf('\n');
+    while (index >= 0) {
+      const line = this.buffer.slice(0, index).replace(/\r$/, '');
+      this.buffer = this.buffer.slice(index + 1);
+      if (this.pending) {
+        const pending = this.pending;
+        this.pending = null;
+        clearTimeout(pending.timer);
+        pending.resolve(line);
+      } else {
+        this.lines.push(line);
+      }
+      index = this.buffer.indexOf('\n');
+    }
+  }
+
+  async connect(timeoutMs: number): Promise<void> {
+    if (this.child) return;
+    if (this.exitInfo) throw new Error(this.exitMessage());
+    const serial = this.config.embedded.serial;
+    if (!serial) {
+      throw new Error('embedded.transport=serial 缺少 embedded.serial 配置');
+    }
+    this.stderr = '';
+    const child = spawn(serial.bridgeCommand, serial.bridgeArgs, {
+      cwd: this.config.configDir,
+      env: {
+        ...process.env,
+        EYEGUARD_SERIAL_DEVICE: serial.device ?? '',
+        EYEGUARD_SERIAL_BAUD: serial.baudRate === undefined ? '' : String(serial.baudRate),
+      },
+      stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+    this.child = child;
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        if (this.child === child) this.child = null;
+        child.kill();
+        reject(new Error(`串口桥接进程启动超时（${timeoutMs}ms）`));
+      }, timeoutMs);
+      child.once('spawn', () => {
+        clearTimeout(timer);
+        resolve();
+      });
+      child.once('error', (error) => {
+        clearTimeout(timer);
+        if (this.child === child) this.child = null;
+        reject(new Error(`串口桥接进程启动失败：${error.message}`));
+      });
+      child.stdout.on('data', (chunk) => this.onData(chunk));
+      child.stdin.on('error', (error) => {
+        this.fail(new Error(this.exitInfo
+          ? this.exitMessage()
+          : `串口桥接进程 stdin 写入失败：${error.message}`));
+      });
+      child.stderr.on('data', (chunk) => {
+        this.stderr = truncate(this.stderr + (typeof chunk === 'string' ? chunk : chunk.toString('utf8')), 4000);
+      });
+      child.once('exit', (code, signal) => {
+        // 只处理当前子进程；超时 kill 或已切换到新进程时，旧进程的 exit 事件必须忽略。
+        if (this.child !== child) return;
+        this.child = null;
+        this.exitInfo = { code, signal };
+        this.fail(new Error(this.exitMessage()));
+      });
+    });
+    if (this.exitInfo) throw new Error(this.exitMessage());
+  }
+
+  async exchange(
+    send: string,
+    timeoutMs: number,
+  ): Promise<EmbeddedExchangeOutcome> {
+    await this.connect(timeoutMs);
+    const child = this.child;
+    if (!child) {
+      throw new Error(this.exitInfo ? this.exitMessage() : '串口桥接进程不可用');
+    }
+    const started = Date.now();
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending = null;
+        this.kill();
+        resolve({ rttMs: Date.now() - started, timeout: true });
+      }, timeoutMs);
+      this.pending = {
+        resolve: (line) => resolve({ response: line, rttMs: Date.now() - started }),
+        reject,
+        timer,
+      };
+      try {
+        child.stdin.write(send.endsWith('\n') ? send : `${send}\n`);
+      } catch (error) {
+        clearTimeout(timer);
+        this.pending = null;
+        reject(error as Error);
+        return;
+      }
+      // 桥接进程可能在 connect 之后、pending 建立之前就退出；此时不能再等满超时。
+      if (this.exitInfo) {
+        clearTimeout(timer);
+        this.pending = null;
+        reject(new Error(this.exitMessage()));
+      }
+    });
+  }
+
+  private kill(): void {
+    const child = this.child;
+    this.child = null;
+    this.exitInfo = null;
+    if (!child) return;
+    try {
+      child.stdin.end();
+    } catch {
+      // 忽略：进程可能已经退出，下面仍会尝试 kill。
+    }
+    child.kill();
+  }
+
+  close(): void {
+    this.fail(new Error('会话已关闭'));
+    this.kill();
+  }
+}
+
+export function createEmbeddedSession(config: Config): EmbeddedSession {
+  return config.embedded.transport === 'serial'
+    ? new EmbeddedSerialSession(config)
+    : new EmbeddedTcpSession(config);
 }
 
 export function describeEmbeddedFrame(action: EmbeddedFrameAction): string {
@@ -239,7 +422,7 @@ function evaluateExpectation(
 export async function executeEmbeddedFrame(
   config: Config,
   action: EmbeddedFrameAction,
-  session: EmbeddedTcpSession,
+  session: EmbeddedSession,
   options: { sceneName: string; sceneDir: string; runDir: string; index: number },
 ): Promise<EmbeddedFrameRecord> {
   const name = safeSegment(action.name ?? `frame-${options.index}`);
@@ -311,8 +494,18 @@ export async function executeEmbeddedFrame(
     index: options.index,
     name,
     mode: config.embedded.mode,
-    host: config.embedded.host,
-    port: config.embedded.port,
+    transport: config.embedded.transport,
+    host: config.embedded.transport === 'serial' ? null : config.embedded.host,
+    port: config.embedded.transport === 'serial' ? null : config.embedded.port,
+    ...(config.embedded.serial
+      ? {
+        serial: {
+          bridge_command: config.embedded.serial.bridgeCommand,
+          device: config.embedded.serial.device ?? null,
+          baud_rate: config.embedded.serial.baudRate ?? null,
+        },
+      }
+      : {}),
     sent: action.send,
     response: record.response ?? null,
     status: record.status,
@@ -610,8 +803,17 @@ export async function writeEmbeddedResult(
     scene: sceneName,
     mode,
     transport: mode === 'log' ? null : config.embedded.transport,
-    host: mode === 'log' ? null : config.embedded.host,
-    port: mode === 'log' ? null : config.embedded.port,
+    host: mode === 'log' || config.embedded.transport === 'serial' ? null : config.embedded.host,
+    port: mode === 'log' || config.embedded.transport === 'serial' ? null : config.embedded.port,
+    ...(config.embedded.serial
+      ? {
+        serial: {
+          bridge_command: config.embedded.serial.bridgeCommand,
+          device: config.embedded.serial.device ?? null,
+          baud_rate: config.embedded.serial.baudRate ?? null,
+        },
+      }
+      : {}),
     frames,
     logs,
     ...(hil ? { hil } : {}),

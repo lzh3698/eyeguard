@@ -1,0 +1,30 @@
+# 火眼 EyeGuard OPT-L2-6 proto3 契约导入演示（预期 pass）
+# 运行：node dist/cli/index.js run api-demo-proto --config examples/api-demo/eyeguard.proto.yaml
+# 说明：这是 gRPC-gateway 风格的 JSON 端点，不是二进制 gRPC 传输。
+project: api-demo-proto
+type: api
+api:
+  base_url: http://127.0.0.1:5204
+  timeout_ms: 10000
+start_command: node server.mjs
+ready_wait_ms: 15000
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+scenes:
+  - name: proto-contract
+    actions:
+      - request:
+          name: say-hello
+          method: POST
+          url: /demo.Greeter/SayHello
+          json:
+            name: eyeguard
+            count: 2
+    templates:
+      - kind: contract
+        description: SayHello 响应符合 proto3 HelloReply
+        spec: ../perf-demo/hello.proto

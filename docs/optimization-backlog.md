@@ -1,6 +1,6 @@
 # 优化待办（2026-12-06）
 
-来源：2026-12-06 完成度审计的「建议优化」部分 + 同日「彻底消除」讨论。状态：**L1、L2-1、L2-2、L2-3、L2-4、L2-5、L3-1、L3-2、L3-3（规则规格 + 基线绑定）与 L3-4 已完成；OPT-P3-1 单测与覆盖率门槛、OPT-P3-2 CI 分片/夜间全量/抖动重试、OPT-P3-3 / OPT-L4-6 高频端到端锚点、OPT-L4-1 视觉采样到人眼极限、OPT-L4-5 模型与外部服务稳定性、OPT-G1 有界承诺、OPT-G2 运行时监控兜底、OPT-L4-4 运行时闭环（由 G2 承载）、OPT-L2-3 TLA+/TLC 有限模型检查已完成；OPT-G3 工程机制已完成但实际人工签署待责任人；OPT-L4-2 Linux AT-SPI 部分已完成，WGC/macOS 未完成；L2-6、L4-3（WebSocket 部分已完成，串口/CAN、gRPC 与消息队列未完成）、G4 未动工/暂缓**（2026-12-07：OPT-L2-3 三态聚合与状态机 TLA+ 模型检查、OPT-L2-4 多检测器共识、OPT-L2-5 Swagger 2.0 契约兼容、OPT-L3-3 验证规则一次性签名审批与截图/性能基线绑定、OPT-L3-4 签名例外与自动关闭、OPT-P3-1 纯逻辑单测与覆盖率门禁、OPT-P3-2 CI 工程治理、OPT-P3-3 高频端到端锚点、OPT-L4-1 ROI 全分辨率与视频多帧复核、OPT-L4-5 单 provider 故障 fail-closed、OPT-G1 检测器包络清单与机器校验、OPT-G2 运行时合成监控与告警回灌、OPT-G3 不可消除项签署台账与 HMAC 校验完成）。执行顺序与按需触发项见「〇、执行顺序」。
+来源：2026-12-06 完成度审计的「建议优化」部分 + 同日「彻底消除」讨论。状态：**L1、L2-1、L2-2、L2-3、L2-4、L2-5、L3-1、L3-2、L3-3（规则规格 + 基线绑定）与 L3-4 已完成；OPT-P3-1 单测与覆盖率门槛、OPT-P3-2 CI 分片/夜间全量/抖动重试、OPT-P3-3 / OPT-L4-6 高频端到端锚点、OPT-L4-1 视觉采样到人眼极限、OPT-L4-5 模型与外部服务稳定性、OPT-G1 有界承诺、OPT-G2 运行时监控兜底、OPT-L4-4 运行时闭环（由 G2 承载）、OPT-L2-3 TLA+/TLC 有限模型检查已完成；OPT-G3 工程机制已完成但实际人工签署待责任人；OPT-L4-2 Linux AT-SPI 部分已完成，WGC/macOS 未完成；OPT-L2-6 proto3 JSON 契约导入与二进制 gRPC 一元/服务端流式校验已完成，反射/客户端流式未做；L4-3（WebSocket/gRPC/MQTT 与串口/CAN 桥接已完成，真实硬件未验证）、G4 未动工/暂缓**（2026-12-07：OPT-L2-3 三态聚合与状态机 TLA+ 模型检查、OPT-L2-4 多检测器共识、OPT-L2-5 Swagger 2.0 契约兼容、OPT-L3-3 验证规则一次性签名审批与截图/性能基线绑定、OPT-L3-4 签名例外与自动关闭、OPT-P3-1 纯逻辑单测与覆盖率门禁、OPT-P3-2 CI 工程治理、OPT-P3-3 高频端到端锚点、OPT-L4-1 ROI 全分辨率与视频多帧复核、OPT-L4-5 单 provider 故障 fail-closed、OPT-G1 检测器包络清单与机器校验、OPT-G2 运行时合成监控与告警回灌、OPT-G3 不可消除项签署台账与 HMAC 校验完成；2026-12-08：OPT-L4-3 性能适配器 gRPC/MQTT 传输、OPT-L2-6 proto3 JSON 契约导入完成）。执行顺序与按需触发项见「〇、执行顺序」。
 
 总则：
 
@@ -20,7 +20,7 @@
 2. **OPT-L2-2（property-based / metamorphic 测试）**——顺序无关、往返一致、缩放不变等 ≥3 类关系落地；适合有状态后端与业务流程类项目。（2026-12-06：已完成——三类 metamorphic 关系（顺序无关 / 往返一致 / 缩放不变）作为 `kind: metamorphic` 模板进入验收，失败输出最小反例；property-based 纯函数单测依赖 OPT-P3-1 的单测基建，本项未覆盖）
 3. **OPT-L2-4（多检测器共识与 fail-closed）**——视觉/安全/业务交叉投票。（2026-12-07：已完成——显式分组的检查项 / Critic / 安全发现全员通过才通过，冲突与缺证据一律不放行，不做多数表决；默认关闭，既有判定不变）
 4. **OPT-L2-3（符号执行与形式化验证）**——2026-12-07 已完成 TLA+/TLC 有限模型检查：内置三态聚合模型 + 从 `state_machine` 契约生成模型；不做源码级符号执行（angr/KLEE 类），未形式化的实现一致性仍需单测与端到端验收。
-5. **OPT-L2-5 / OPT-L2-6（Swagger 2.0 / Protobuf 契约）**——原计划按需触发；2026-12-07 已内置 Swagger 2.0 → OpenAPI 3.x 转换并纳入验收，L2-5 完成。Protobuf/gRPC 仍按真实目标项目触发。
+5. **OPT-L2-5 / OPT-L2-6（Swagger 2.0 / Protobuf 契约）**——2026-12-07 已内置 Swagger 2.0 → OpenAPI 3.x 转换并纳入验收，L2-5 完成；2026-12-08 已支持 `spec: *.proto` 的 proto3 JSON 契约导入与 `kind: grpc_contract` 的二进制 gRPC 一元/服务端流式校验，L2-6 的反射/客户端流式部分仍按真实目标项目触发。
 6. **P1 环境项**（Unreal 真编译、HIL 台架）等待外部条件；P2/P3 加固项穿插执行。
 
 当前边界备忘：L2-1 模板只验证单场景内「已声明、可验证」的规则——顺序相关缺陷（换序后状态不同）要等 L2-2；跨场景/跨运行不变量（场景 A 建的数据在场景 B 的可见性、跨运行基线漂移）要等 L3-3 的规格审批机制。二者都不阻塞现在使用，未覆盖处输出 `unknown` 转人工。
@@ -37,9 +37,9 @@
 
 #### OPT-P1-2 真实 HIL 硬件台架
 
-- 现状：嵌入式适配器仅支持 TCP 文本行；本机只有逻辑 COM1，无串口/CAN/调试目标/HIL 台架；仿真结果不能替代 HIL。
-- 待办：接入真实设备或网关后，执行 `acceptance:p3a` 的真实 HIL 部分（掉电恢复、固件回滚、RTT 抖动）与 `acceptance:hardware-real`。
-- 完成标准：真实时序证据落盘。若串口/CAN 直连纳入范围，需新增传输适配器并单独验收。
+- 现状：嵌入式适配器支持 TCP 文本行与串口/CAN 外部桥接进程（EyeGuard 只收发文本行，不直接打开设备）；本机只有逻辑 COM1，无串口/CAN/调试目标/HIL 台架，桥接实现与物理层时序未在真实台架验证；仿真结果不能替代 HIL。
+- 待办：接入真实设备或网关后，用 `embedded.transport=serial` 的桥接命令接真实设备，并执行 `acceptance:p3a` 的真实 HIL 部分（掉电恢复、固件回滚、RTT 抖动）与 `acceptance:hardware-real`。
+- 完成标准：真实时序证据落盘。桥接代码与仿真通过只证明帧协议、超时与错误上报链路，不计入真实硬件通过。
 
 ### P2 代码级加固
 
@@ -112,7 +112,8 @@
 - 现状：仓库无 `*.test.ts`、无 `npm test`、无覆盖率门禁与 lint；验证依赖 33 套 mjs 验收（约 36 分钟串行）。
 - 完成（2026-12-07）：新增 `test/` 下 5 个 `node:test` 套件（52 个用例），覆盖 `src/temporal/`（FFT / 帧间检测 / 时序闪烁、漂移、色度、子块、噪声自适应、抑制）、`src/security/`（版本比较、CVSS、SARIF 输出、脱敏、指纹、例外、门禁汇总）、`src/verdict/`（三态矩阵与主要归因分支）。
 - 完成（2026-12-07）：新增 `npm test`（`tsc -p tsconfig.test.json` + `node --test --experimental-test-coverage`），对 `fft/detector/flicker/common/model/redact/sarif/engine` 设 **行覆盖 ≥80%**，当前 **86.65%**（52/52 通过）；CI 新增 `unit` 快速 job（ubuntu-latest，15 分钟超时）。
-- 待办（后续增量）：`src/config/load.ts` 的校验与默认值、`supply-chain` 的 OSV/SARIF 解析、`external` 的 CVSS 全分支体量较大，尚未纳入覆盖率门禁；`property-based` 纯函数单测可在本基建上继续补。
+- 完成（2026-12-08，增量）：新增 `test/property.test.ts`（proto 编解码往返 300 轮、p95 分位 200 轮、脱敏幂等 200 轮）与 `test/config-load.test.ts`（串口桥接、`grpc_contract`、非法配置拒绝）；覆盖率门槛从 8 个模块扩到 10 个（新增 `adapters/proto` 与 `adapters/grpc-client`），当前 **128 个用例、行覆盖 83.04%**，仍高于 80% 门槛。
+- 待办（后续增量）：`src/config/load.ts` 整文件、`supply-chain` 的 OSV/SARIF 解析、`external` 的 CVSS 全分支体量较大，尚未纳入全局 80% 覆盖率门槛（已有针对性配置测试，但整文件覆盖需要更大的用例矩阵）；`property-based` 可继续补更多纯函数。
 - 注意：单测不替代验收，检出能力仍以 calibration / game-visual / security 为准；`npm test` 只做快速逻辑回归，不改变三态判定口径与量化声明。
 
 #### OPT-P3-2 CI 分片、夜间全量与抖动治理
@@ -251,12 +252,22 @@
   - 仅支持本地文件与 JSON/YAML；远程 Swagger/OpenAPI URL 仍未支持（与 L2-1 边界一致）。
 - 验收：`acceptance-adapters` **235/235**（新增 10 项：同一夹具 `swagger.yaml` 与 `openapi.yaml` 的三个契约请求判定完全一致且均 pass；转换标注可见；额外 404 场景验证根 `responses` + `$ref` 映射；bug 配置换用 Swagger 2.0 后未声明 500 同样 `fail`/阻断）。
 
-#### OPT-L2-6 Protobuf / gRPC 契约导入（候选，暂不做）
+#### OPT-L2-6 Protobuf / gRPC 契约导入（proto3 JSON 与二进制 gRPC 一元/服务端流式完成；反射/客户端流式未做，2026-12-08）
 
-- 现状：未实现；契约模板只支持 OpenAPI 3.x HTTP/JSON。原 L2-1 待办中的 Protobuf 部分拆出至此。
-- 待办：`.proto` 解析 + gRPC 调用（HTTP/2、反射、流式接口）与响应校验；范围限定为声明服务，不做全量服务发现。
-- 触发条件：出现真实的 gRPC 后端审查需求；投入显著高于 REST 契约，无需求不排期。
-- 完成标准：声明范围内的 gRPC 服务完成契约校验并进入验收；范围外 `unknown`。
+- 现状：`contract` 模板已支持 `spec` 指向 `.proto`：解析 proto3 声明的 service/message，按 `/<package.Service>/<Method>`（POST）生成 JSON Schema，复用现有 contract 模板校验 gRPC-gateway 风格的 JSON 响应；OpenAPI 3.x / Swagger 2.0 路径不变。
+- 完成（2026-12-08，proto3 JSON 子项）：
+  - `src/adapters/proto.ts` 新增 `buildProtoContractDocument`：标量、enum、repeated、map、嵌套 message、well-known 包装类型映射为 JSON Schema；递归 message 的循环处不展开并给出警告；客户端流式 rpc 跳过并警告；未声明类型/没有可导入 rpc 明确报错。
+  - `src/templates/evaluate.ts`：`spec` 以 `.proto` 结尾时走 proto3 分支，detail 标注「proto3 已按内置规则转换为 JSON Schema，仅校验声明的 message 字段」；范围外请求仍 `unknown`，字段类型不符 `fail`，加载/解析失败 `unknown`，不冒充通过。
+  - 演示：`examples/api-demo/eyeguard.proto.yaml`（通过）与 `eyeguard.proto.bug.yaml`（int32 返回字符串 → 阻断），服务端新增 gRPC-gateway 风格 `POST /demo.Greeter/SayHello`，复用 `examples/perf-demo/hello.proto`。
+- 验收（2026-12-08，proto3 JSON）：`acceptance-adapters` 新增 proto3 契约通过/阻断 2 个场景与 2 份演示配置加载；`test/proto-contract.test.ts` 6 个用例覆盖 schema 映射、pass、fail 字段路径、缺失 message、无 rpc、范围外请求；`npm test` 全绿。
+- 完成（2026-12-08，二进制 gRPC 子项）：
+  - `src/types.ts` 新增 `GrpcContractTemplateConfig`（`proto` / `service` / `method` / `url` / `request` / `min_messages` / `timeout_ms` / `headers`）；`src/config/load.ts` 解析并校验 URL、request 必须是 JSON 对象、消息数与超时范围，非法配置在加载期拒绝。
+  - `src/adapters/proto.ts` 新增 `buildProtoMessageSchema`，复用同一套字段映射把单个输出 message 转成 JSON Schema。
+  - `src/templates/evaluate.ts` 新增 `evaluateGrpcContract`：按本地 proto 编码请求，走真实 h2c/HTTP2 调用（一元与服务端流式），把二进制响应解码成 JSON 后逐条按 proto3 JSON Schema 校验；`min_messages` 不满足、非 0 `grpc-status`、连接失败、帧解码失败判 `fail`；proto 文件或 service/method 找不到判 `unknown`，不冒充通过。
+  - 演示：`examples/perf-demo/eyeguard.grpc-contract.yaml` 复用 `grpc-server.mjs` 与 `hello.proto`，一元 `SayHello` 返回 1 条、服务端流式 `StreamHello` 返回 2 条。
+- 验收（2026-12-08，二进制 gRPC）：`acceptance:p2f` **176/176** 新增通过场景（2 条 `grpc_contract` 检查全 pass、detail 含「二进制解码后均符合 proto3 demo.HelloReply 契约」）与 `min_messages` 不足阻断场景；`test/grpc-contract.test.ts` 6 个用例覆盖一元、服务端流式、`grpc-status` 非 0、解码失败、proto/service 缺失与连接失败；完整 `node --test` **128/128**，行覆盖 **83.04%**（门槛扩到 10 个模块），`tsc` 通过。
+- 未完成：gRPC 反射、客户端流式/双向流式、压缩、拦截器与跨消息业务语义未做；`map` 只校验为对象，不逐项校验键值；递归 message 的循环处不展开；仅内置 `google/protobuf/empty.proto`，其他 well-known import 会明确报错。反射与客户端流式按真实目标项目触发。
+- 边界：`grpc_contract` 校验的是解码后的消息结构，不证明业务正确性；一元要求正好 1 条消息，服务端流式按 `min_messages` 至少 N 条；字段名同时接受 camelCase 与 proto 原名；不把「未声明字段」当成错误（proto3 允许未知字段）。
 
 ### L3 人工转移（把逐次复核变成一次审批 + 异常治理）
 
@@ -336,16 +347,28 @@
 - 完成（2026-12-07，Linux 部分）：`src/adapters/desktop.ts` 按平台选择助手；Linux 写出 `desktop-helper.py`，用 `pyatspi` 枚举 AT-SPI 控件、`AtkEditableText` 填写、`xdotool` 点击/按键、`scrot` 截图；`window_title` / `process_name` / `control_name` / 重试与超时语义与 Windows 一致；macOS 明确报「不支持」，不静默通过。
 - 验收（2026-12-07）：`acceptance:desktop-linux` **11/11**（WSL2 Alpine + Xvfb + DBus + `org.a11y.Bus` + GTK3 演示窗口）：控件树 5 个、EditableText 填写、点击后窗口标题 `clicked:hello`、PNG 截图 6872 字节；`npm run setup:desktop-linux` 可复现安装依赖。
 - 回归（2026-12-07）：`node --test` **83/83**（新增 3 个 Linux 助手/适配器声明用例），`tsc -p tsconfig.json` 通过；Windows 桌面既有套件未改判定逻辑。
-- 未完成/阻塞：Windows 仍用 PrintWindow（约 15fps），未接入 WGC 60fps；macOS AXUIElement 无真机/CI，明确不支持；Linux Wayland 原生无障碍树未验证（只在 X11/Xvfb）。因此本项不能标「全部完成」。
+- 未完成/阻塞：Windows 仍用 PrintWindow（约 15fps），未接入 WGC 60fps；macOS AXUIElement 无真机/CI，明确不支持；Linux Wayland 原生无障碍树未验证（只在 X11/Xvfb）。因此本项不能标「全部完成」。本机实测无 .NET SDK、Windows SDK 与 MSVC，PowerShell 5.1 自带 csc 无法引用 WinRT 投影；Playwright 自带 ffmpeg 不含 `ddagrab`/`gdigrab`，`.tools/ffmpeg` 压缩包不完整，WGC 60fps 在当前环境无法编译与实测，未用模拟或低帧率截图冒充。
 - 边界：Linux 适配只覆盖 X11 + AT-SPI，不覆盖 Wayland 原生、系统对话框与自绘控件；WGC/macOS 需要对应平台与图形栈实测，不能用 WSL 或模拟替代。
 
-#### OPT-L4-3 嵌入式串口/CAN 与性能协议扩展（WebSocket 部分完成；串口/CAN、gRPC、消息队列未完成，2026-12-08）
+#### OPT-L4-3 嵌入式串口/CAN 与性能协议扩展（WebSocket/gRPC/MQTT 完成；串口/CAN 桥接完成、真实硬件未验证，2026-12-08）
 
-- 待办：新增串口/CAN 传输适配器（需真实硬件验证）；性能适配器扩展 gRPC/WebSocket/消息队列；仍不承诺生产容量。
+- 待办：新增串口/CAN 传输适配器（需真实硬件验证）；性能适配器已扩展 WebSocket/gRPC/MQTT；仍不承诺生产容量。
 - 完成标准：真实设备/网关证据；仿真通过不计入真实通过。
 - 完成（2026-12-08，仅 WebSocket 子项）：性能适配器新增 `perf.transport: websocket`，每条采样独立执行 RFC 6455 握手；`perf.websocket.message` 可发送一条文本消息，`expect_reply` 等待首帧（`reply_timeout_ms` 独立超时），`load` 动作可逐条覆盖 `message` / `expect_reply`。握手复用 `perf.headers`，`base_url` 仍要求 http(s)，按 `ws://` / `wss://` 派生，以便复用就绪探测与 `metrics_path`。握手非 101、`Sec-WebSocket-Accept` 校验失败、超时、服务端提前 close 均计为失败，并把首个错误写入自动检查原因，不静默通过。证据新增 `transport` 与 `websocket.{message_bytes,reply_bytes}`，检查上下文新增 `transport` / `replyBytes`。
-- 验收（2026-12-08）：`acceptance:p2f` **117/117**——新增 WebSocket 往返通过场景（真实 HTTP+WS 服务、指标记录 `wsConnections` / `wsMessages`、样本状态 101 且 `replyBytes > 0`）、关闭端口失败不静默（退出 2、blocked、原因含首个 WebSocket 错误），以及「http 下配置 websocket 块」「websocket 使用非 GET」「http 下使用 message」三项配置加载拒绝。单测新增 6 个用例，对端使用 Playwright 自带的 `ws` 实现做互操作，覆盖握手、126 长度帧、仅握手、提前关闭、协议/连接错误、Accept 与 HTTP 状态校验。
-- 未完成：串口/CAN 仍需真实硬件或网关证据；gRPC 与消息队列未实现；WebSocket 只覆盖独立短连接的消息往返，不覆盖长连接持续吞吐、子协议、压缩与客户端认证，也不能据此声明生产容量。
+- 完成（2026-12-08，gRPC/MQTT 子项）：
+  - MQTT：`src/adapters/mqtt-client.ts` 实现 MQTT 3.1.1 CONNECT/CONNACK、PUBLISH、QoS 0/1（QoS 1 等待 PUBACK 并校验包标识）、DISCONNECT、剩余长度分包与超时；每条采样独立连接，支持 `client_id_prefix`、username/password、显式端口与 TLS。CONNACK 非 0、PUBACK 缺失或包标识不匹配、服务端提前关闭、连接/回执超时都写入样本错误，并进入自动检查原因。
+  - gRPC：`src/adapters/proto.ts` 解析 proto3 子集（message / enum / service / oneof / map / repeated / import；拒绝 `extend`、`required` 与客户端流式），提供 protobuf 编解码；`src/adapters/grpc-client.ts` 用 `node:http2` 发送 gRPC 帧，校验 HTTP 200、`grpc-status`、响应消息数与长度上限，支持一元与服务端流式；非 0 status、缺少 status、帧截断、解码失败都进入样本错误。
+  - 配置：`src/config/load.ts` 新增 `perf.mqtt.{topic,message,qos,client_id_prefix,username,password,port,tls}` 与 `perf.grpc.{proto,service,method,request,stream,port,tls,authority}`；非对应 transport 下出现 `mqtt` / `grpc` 块、缺少必填项、mqtt 非 `PUBLISH`、grpc 非 `POST` 均在加载期拒绝，`method` 默认按传输推导。`load` 动作的 `message` 允许 websocket/mqtt，`expect_reply` 仅 websocket。
+  - 证据与上下文：`eyeguard.perf-load/1` 新增 `mqtt.{topic,qos,message_bytes,reply_bytes}` 与 `grpc.{service,method,stream,request,request_bytes,reply_bytes,response,warnings}`；`request.url` 分别为 `mqtt://host:port/topic` 与 `grpc://host:port/service/method`；自动检查继续附首个样本错误。
+  - 演示与夹具：`examples/perf-demo/mqtt-server.mjs`（HTTP `/metrics` + MQTT broker）、`grpc-server.mjs`（h2c + HTTP `/metrics`）、`hello.proto`、`eyeguard.mqtt.yaml`、`eyeguard.grpc.yaml`。
+- 完成（2026-12-08，串口/CAN 桥接子项）：
+  - `embedded.transport: serial`：EyeGuard 启动用户提供的桥接命令，只与它的 stdin/stdout 交换文本行；`device` / `baud_rate` 通过 `EYEGUARD_SERIAL_DEVICE` / `EYEGUARD_SERIAL_BAUD` 传入，EyeGuard 不直接打开 COM 口，也不假设桥接实现语言。真实项目可接 `socat`、厂商串口 SDK 或 CAN 网关客户端。
+  - `src/adapters/embedded.ts` 新增 `EmbeddedSerialSession` 与 `createEmbeddedSession`：与 TCP 会话共用同一帧协议；桥接进程启动失败、非零退出、stderr、stdin 写入失败与无响应超时都会作为样本错误或超时上报，超时后杀掉桥接进程，不静默重连或假装通过。`serial` 与 `hil` 组合在加载期拒绝（HIL 仍只走 TCP）。
+  - `src/config/load.ts` 新增 `embedded.serial.{bridge_command,bridge_args,device,baud_rate}`；`transport=serial` 时禁止同时配置 `host/port`，缺少 `embedded.serial` 或 `bridge_command` 为空在加载期拒绝；`src/types.ts`、`src/adapters/registry.ts`、帧/场景证据同步记录 `transport`、桥接命令、设备与波特率（`host`/`port` 为 null）。
+  - 演示：`examples/embedded-demo/serial-bridge.mjs`（桥接仿真设备）与 `serial-silent.mjs`（永不回帧），配置 `eyeguard.serial.yaml`（3 帧通过）与 `eyeguard.serial.timeout.yaml`（300ms 超时阻断）。
+- 验收（2026-12-08）：`acceptance:p2f` **176/176**——MQTT QoS 1 发布通过、MQTT 关闭端口失败不静默、gRPC 一元调用通过、gRPC 关闭端口失败不静默、串口桥接 3 帧通过（证据含 `transport=serial`、`host/port=null`、桥接命令/设备/波特率）、串口桥接无响应超时阻断（原因含 `等待响应超时（300ms）`）、二进制 gRPC 契约通过（一元 1 条 + 流式 2 条）与 `min_messages` 不足阻断，以及 http 下 mqtt 块、mqtt 缺少 topic、mqtt 非 PUBLISH、mqtt 下 grpc 块、grpc 缺少 proto、未知 transport、串口缺桥接进程、串口同时配置 host/port、串口 HIL 组合九项配置加载拒绝；单测新增 19 个用例（MQTT 7 + gRPC/proto 8 + 串口桥接 4），串口用例对真实子进程桥接验证环境变量传递、超时、非零退出与 stderr 上报；完整 `node --test` **128/128**，行覆盖 **83.04%**（门槛扩到 10 个模块），`tsc -p tsconfig.json` 通过。
+- 未完成/阻塞：真实串口/CAN 硬件仍未验证。本机只有逻辑 COM1，无 com0com 等虚拟串口驱动、无 CAN 设备或网关，桥接实现与物理层时序只能由用户在真实台架上验证；因此 OPT-L4-3 不能标「全部完成」，仿真与桥接演示不计入真实硬件通过。WebSocket 只覆盖独立短连接的消息往返，不覆盖长连接持续吞吐、子协议、压缩与客户端认证；MQTT 只覆盖 3.1.1 发布（QoS 0/1），不覆盖订阅、保留消息、共享订阅与集群 broker；gRPC 只覆盖 proto3 子集、一元与服务端流式，不覆盖反射、压缩、拦截器与客户端流式；三者都不能据此声明生产容量。
+- 边界：性能结论仍受本机负载、网络与并发调度影响；`perf.isolated` 是人工承诺，工具无法验证环境是否真的隔离；`base_url` 仍要求 http(s)，MQTT/gRPC 端口从 `base_url` 派生并允许显式覆盖，因此服务端需同时提供可探活的 HTTP 端点与可选 `metrics_path`（否则就绪等待或指标证据会失败并进入复核/阻断，不会假通过）。串口/CAN 的真实硬件通过属于外部条件阻塞，桥接代码与仿真只证明帧协议、超时与错误上报链路，不证明物理层或桥接实现正确。
 
 #### OPT-L4-4 运行时闭环（已完成，2026-12-07，由 OPT-G2 承载）
 

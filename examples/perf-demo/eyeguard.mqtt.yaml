@@ -1,0 +1,37 @@
+project: perf-mqtt-demo
+type: perf
+base_url: http://127.0.0.1:5215
+start_command: node mqtt-server.mjs 5215 5217
+
+perf:
+  isolated: true
+  transport: mqtt
+  duration_ms: 1200
+  concurrency: 2
+  warmup_ms: 0
+  timeout_ms: 2000
+  metrics_path: /metrics
+  mqtt:
+    topic: eyeguard/load
+    message: ping
+    qos: 1
+    port: 5217
+
+scenes:
+  - name: mqtt-publish
+    actions:
+      - load:
+          name: publish
+    checks:
+      - type: metric
+        expr: "errorRate === 0"
+        description: "MQTT 错误率为 0"
+      - type: metric
+        expr: "p95Ms < 1000"
+        description: "MQTT 发布 p95 低于 1000ms"
+      - type: metric
+        expr: "success > 0"
+        description: "至少完成一次 MQTT 发布"
+      - type: metric
+        expr: "metrics.mqttMessages > 0"
+        description: "指标端点记录到 MQTT 消息"

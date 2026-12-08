@@ -1,0 +1,30 @@
+# 火眼 EyeGuard OPT-L2-6 proto3 契约导入演示（预期 blocked）
+# 运行：node dist/cli/index.js run api-demo-proto-bug --config examples/api-demo/eyeguard.proto.bug.yaml
+# 服务端在 ?bad=1 时把 int32 count 返回为字符串，契约应判失败并阻断。
+project: api-demo-proto-bug
+type: api
+api:
+  base_url: http://127.0.0.1:5204
+  timeout_ms: 10000
+start_command: node server.mjs
+ready_wait_ms: 15000
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+scenes:
+  - name: proto-contract-broken
+    actions:
+      - request:
+          name: say-hello-broken
+          method: POST
+          url: /demo.Greeter/SayHello?bad=1
+          json:
+            name: eyeguard
+            count: 2
+    templates:
+      - kind: contract
+        description: SayHello 响应应符合 proto3 HelloReply
+        spec: ../perf-demo/hello.proto

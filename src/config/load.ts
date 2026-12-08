@@ -24,6 +24,7 @@ import type {
   EmbeddedFrameProbe,
   EmbeddedHilConfig,
   EmbeddedMode,
+  EmbeddedSerialConfig,
   EngineConfig,
   ExplorerConfig,
   ExternalSecurityScannerConfig,
@@ -40,6 +41,8 @@ import type {
   MetamorphicRequestSpec,
   PerfBaselineConfig,
   PerfConfig,
+  PerfGrpcConfig,
+  PerfMqttConfig,
   ProjectType,
   RecordConfig,
   ReviewExceptionConfig,
@@ -499,22 +502,33 @@ function parsePerfBaseline(value: unknown): PerfBaselineConfig {
 function parsePerf(value: unknown, required: boolean): PerfConfig {
   const obj = isObject(value) ? value : {};
   const transportRaw = optionalString(obj.transport, 'perf.transport') ?? 'http';
-  if (transportRaw !== 'http' && transportRaw !== 'websocket') {
-    throw new ConfigError(`perf.transport 不支持 ${transportRaw}（可用：http、websocket）`);
+  if (transportRaw !== 'http' && transportRaw !== 'websocket' && transportRaw !== 'mqtt' && transportRaw !== 'grpc') {
+    throw new ConfigError(`perf.transport 不支持 ${transportRaw}（可用：http、websocket、mqtt、grpc）`);
   }
   const transport = transportRaw;
-  const method = (optionalString(obj.method, 'perf.method') ?? 'GET').toUpperCase();
-  if (!HTTP_METHODS.includes(method)) {
-    throw new ConfigError(`perf.method 不支持 ${method}（可用：${HTTP_METHODS.join('、')}）`);
-  }
-  if (transport === 'websocket' && method !== 'GET') {
-    throw new ConfigError('perf.transport=websocket 时 perf.method 只能是 GET（WebSocket 握手固定为 GET）');
+  const defaultMethod = transport === 'mqtt' ? 'PUBLISH' : transport === 'grpc' ? 'POST' : 'GET';
+  const method = (optionalString(obj.method, 'perf.method') ?? defaultMethod).toUpperCase();
+  if (transport === 'mqtt') {
+    if (method !== 'PUBLISH') {
+      throw new ConfigError('perf.transport=mqtt 时 perf.method 只能是 PUBLISH（消息队列发布固定为 PUBLISH）');
+    }
+  } else if (transport === 'grpc') {
+    if (method !== 'POST') {
+      throw new ConfigError('perf.transport=grpc 时 perf.method 只能是 POST（gRPC 固定为 HTTP/2 POST）');
+    }
+  } else {
+    if (!HTTP_METHODS.includes(method)) {
+      throw new ConfigError(`perf.method 不支持 ${method}（可用：${HTTP_METHODS.join('、')}）`);
+    }
+    if (transport === 'websocket' && method !== 'GET') {
+      throw new ConfigError('perf.transport=websocket 时 perf.method 只能是 GET（WebSocket 握手固定为 GET）');
+    }
   }
   if (obj.websocket !== undefined && !isObject(obj.websocket)) {
     throw new ConfigError('perf.websocket 必须是对象');
   }
   const wsObj = isObject(obj.websocket) ? obj.websocket : {};
-  if (transport === 'http' && Object.keys(wsObj).length > 0) {
+  if (transport !== 'websocket' && Object.keys(wsObj).length > 0) {
     throw new ConfigError('perf.websocket 只在 perf.transport=websocket 时可用，不会静默忽略');
   }
   const timeoutMs = obj.timeout_ms === undefined
@@ -523,6 +537,68 @@ function parsePerf(value: unknown, required: boolean): PerfConfig {
   const wsMessage = optionalString(wsObj.message, 'perf.websocket.message');
   if (wsMessage !== undefined && Buffer.byteLength(wsMessage, 'utf8') > 65536) {
     throw new ConfigError('perf.websocket.message 不能超过 65536 字节');
+  }
+  if (obj.mqtt !== undefined && !isObject(obj.mqtt)) {
+    throw new ConfigError('perf.mqtt 必须是对象');
+  }
+  const mqttObj = isObject(obj.mqtt) ? obj.mqtt : {};
+  if (transport !== 'mqtt' && Object.keys(mqttObj).length > 0) {
+    throw new ConfigError('perf.mqtt 只在 perf.transport=mqtt 时可用，不会静默忽略');
+  }
+  let mqtt: PerfMqttConfig | undefined;
+  if (transport === 'mqtt') {
+    const topic = optionalString(mqttObj.topic, 'perf.mqtt.topic');
+    if (topic === undefined) throw new ConfigError('perf.transport=mqtt 时必须配置 perf.mqtt.topic');
+    const message = optionalString(mqttObj.message, 'perf.mqtt.message');
+    if (message === undefined) throw new ConfigError('perf.transport=mqtt 时必须配置 perf.mqtt.message');
+    if (Buffer.byteLength(message, 'utf8') > 65536) {
+      throw new ConfigError('perf.mqtt.message 不能超过 65536 字节');
+    }
+    mqtt = {
+      topic,
+      message,
+      qos: mqttObj.qos === undefined ? 0 : asInt(mqttObj.qos, 'perf.mqtt.qos', 0, 1) as 0 | 1,
+      clientIdPrefix: optionalString(mqttObj.client_id_prefix, 'perf.mqtt.client_id_prefix') ?? 'eyeguard',
+      ...(mqttObj.username === undefined
+        ? {}
+        : { username: optionalString(mqttObj.username, 'perf.mqtt.username') }),
+      ...(mqttObj.password === undefined
+        ? {}
+        : { password: optionalString(mqttObj.password, 'perf.mqtt.password') }),
+      ...(mqttObj.port === undefined ? {} : { port: asInt(mqttObj.port, 'perf.mqtt.port', 1, 65535) }),
+      ...(mqttObj.tls === undefined ? {} : { tls: asBool(mqttObj.tls, 'perf.mqtt.tls') }),
+    };
+  }
+  if (obj.grpc !== undefined && !isObject(obj.grpc)) {
+    throw new ConfigError('perf.grpc 必须是对象');
+  }
+  const grpcObj = isObject(obj.grpc) ? obj.grpc : {};
+  if (transport !== 'grpc' && Object.keys(grpcObj).length > 0) {
+    throw new ConfigError('perf.grpc 只在 perf.transport=grpc 时可用，不会静默忽略');
+  }
+  let grpc: PerfGrpcConfig | undefined;
+  if (transport === 'grpc') {
+    const proto = optionalString(grpcObj.proto, 'perf.grpc.proto');
+    if (proto === undefined) throw new ConfigError('perf.transport=grpc 时必须配置 perf.grpc.proto（本地 .proto 文件）');
+    const service = optionalString(grpcObj.service, 'perf.grpc.service');
+    if (service === undefined) throw new ConfigError('perf.transport=grpc 时必须配置 perf.grpc.service');
+    const grpcMethod = optionalString(grpcObj.method, 'perf.grpc.method');
+    if (grpcMethod === undefined) throw new ConfigError('perf.transport=grpc 时必须配置 perf.grpc.method');
+    if (grpcObj.request !== undefined && !isObject(grpcObj.request)) {
+      throw new ConfigError('perf.grpc.request 必须是 JSON 对象');
+    }
+    grpc = {
+      proto,
+      service,
+      method: grpcMethod,
+      request: isObject(grpcObj.request) ? grpcObj.request : {},
+      stream: grpcObj.stream === undefined ? false : asBool(grpcObj.stream, 'perf.grpc.stream'),
+      ...(grpcObj.port === undefined ? {} : { port: asInt(grpcObj.port, 'perf.grpc.port', 1, 65535) }),
+      ...(grpcObj.tls === undefined ? {} : { tls: asBool(grpcObj.tls, 'perf.grpc.tls') }),
+      ...(grpcObj.authority === undefined
+        ? {}
+        : { authority: optionalString(grpcObj.authority, 'perf.grpc.authority') }),
+    };
   }
   const perf: PerfConfig = {
     isolated: obj.isolated === undefined ? false : asBool(obj.isolated, 'perf.isolated'),
@@ -556,6 +632,8 @@ function parsePerf(value: unknown, required: boolean): PerfConfig {
         ? timeoutMs
         : asInt(wsObj.reply_timeout_ms, 'perf.websocket.reply_timeout_ms', 100, 60000),
     },
+    ...(mqtt === undefined ? {} : { mqtt }),
+    ...(grpc === undefined ? {} : { grpc }),
     baseline: parsePerfBaseline(obj.baseline),
   };
   if (required && perf.isolated && perf.allowOnProduction) {
@@ -594,6 +672,36 @@ function parseEmbeddedHil(value: unknown, mode: EmbeddedMode): EmbeddedHilConfig
   };
 }
 
+function parseEmbeddedSerial(value: unknown, mode: EmbeddedMode): EmbeddedSerialConfig {
+  if (!isObject(value)) {
+    throw new ConfigError('embedded.transport=serial 时必须配置 embedded.serial（外部桥接进程）');
+  }
+  if (mode === 'hil') {
+    throw new ConfigError('embedded.transport=serial 不支持 embedded.mode=hil；HIL 夹具目前只走 TCP');
+  }
+  const bridgeCommand = asString(value.bridge_command, 'embedded.serial.bridge_command').trim();
+  if (bridgeCommand === '') {
+    throw new ConfigError('embedded.serial.bridge_command 不能为空');
+  }
+  if (bridgeCommand.length > 1024) {
+    throw new ConfigError('embedded.serial.bridge_command 最长 1024 字符');
+  }
+  const argsRaw = value.bridge_args === undefined ? [] : value.bridge_args;
+  if (!Array.isArray(argsRaw)) throw new ConfigError('embedded.serial.bridge_args 必须是字符串数组');
+  if (argsRaw.length > 32) throw new ConfigError('embedded.serial.bridge_args 最多 32 项');
+  const bridgeArgs = argsRaw.map((item, i) => asString(item, `embedded.serial.bridge_args[${i}]`));
+  return {
+    bridgeCommand,
+    bridgeArgs,
+    ...(value.device === undefined
+      ? {}
+      : { device: asString(value.device, 'embedded.serial.device') }),
+    ...(value.baud_rate === undefined
+      ? {}
+      : { baudRate: asInt(value.baud_rate, 'embedded.serial.baud_rate', 1, 4000000) }),
+  };
+}
+
 function parseEmbedded(value: unknown, required: boolean): EmbeddedConfig {
   const obj = isObject(value) ? value : {};
   const modeRaw = optionalString(obj.mode, 'embedded.mode') ?? 'simulation';
@@ -601,13 +709,36 @@ function parseEmbedded(value: unknown, required: boolean): EmbeddedConfig {
     throw new ConfigError('embedded.mode 只支持 simulation、log 或 hil');
   }
   const transportRaw = optionalString(obj.transport, 'embedded.transport') ?? 'tcp';
-  if (transportRaw !== 'tcp') {
-    throw new ConfigError('embedded.transport 目前只支持 tcp');
+  if (transportRaw !== 'tcp' && transportRaw !== 'serial') {
+    throw new ConfigError('embedded.transport 只支持 tcp 或 serial');
   }
   const logsRaw = obj.logs === undefined ? [] : obj.logs;
   if (!Array.isArray(logsRaw)) throw new ConfigError('embedded.logs 必须是字符串数组');
   if (logsRaw.length > 20) throw new ConfigError('embedded.logs 最多 20 项');
   const logs = logsRaw.map((item, i) => asString(item, `embedded.logs[${i}]`));
+  if (transportRaw === 'serial') {
+    if (obj.host !== undefined || obj.port !== undefined) {
+      throw new ConfigError('embedded.transport=serial 时不使用 embedded.host/port，请改用 embedded.serial');
+    }
+    if (required && modeRaw === 'log' && logs.length === 0) {
+      throw new ConfigError('embedded.mode=log 时必须配置至少一个 embedded.logs 文件');
+    }
+    const serial = parseEmbeddedSerial(obj.serial, modeRaw);
+    return {
+      mode: modeRaw,
+      transport: 'serial',
+      host: '',
+      port: 0,
+      serial,
+      timeoutMs: obj.timeout_ms === undefined
+        ? 1500
+        : asInt(obj.timeout_ms, 'embedded.timeout_ms', 100, 60000),
+      logs,
+      maxLogBytes: obj.max_log_bytes === undefined
+        ? 262144
+        : asInt(obj.max_log_bytes, 'embedded.max_log_bytes', 1024, 10485760),
+    };
+  }
   const port = obj.port === undefined ? 0 : asInt(obj.port, 'embedded.port', 1, 65535);
   if (required && modeRaw !== 'log' && port === 0) {
     throw new ConfigError(`embedded.mode=${modeRaw} 时必须配置 embedded.port`);
@@ -1634,8 +1765,8 @@ function parsePerfLoadAction(value: unknown, label: string): ActionConfig {
   const method = optionalString(obj.method, `${label}.method`);
   if (method !== undefined) {
     const upper = method.toUpperCase();
-    if (!HTTP_METHODS.includes(upper)) {
-      throw new ConfigError(`${label}.method 不支持 ${upper}（可用：${HTTP_METHODS.join('、')}）`);
+    if (!HTTP_METHODS.includes(upper) && upper !== 'PUBLISH') {
+      throw new ConfigError(`${label}.method 不支持 ${upper}（可用：${HTTP_METHODS.join('、')}、PUBLISH）`);
     }
   }
   const message = obj.message === undefined ? undefined : asString(obj.message, `${label}.message`);
@@ -1996,7 +2127,47 @@ function parseTemplate(raw: unknown, index: number): TemplateConfig {
   const kind = asString(obj.kind, `${label}.kind`);
   const description = optionalString(obj.description, `${label}.description`);
   const base = description ? { description } : {};
-  const request = optionalString(obj.request, `${label}.request`);
+  const request = kind === 'grpc_contract'
+    ? undefined
+    : optionalString(obj.request, `${label}.request`);
+  if (kind === 'grpc_contract') {
+    const proto = asString(obj.proto, `${label}.proto`);
+    const service = asString(obj.service, `${label}.service`);
+    const grpcMethod = asString(obj.method, `${label}.method`);
+    const urlRaw = asString(obj.url, `${label}.url`);
+    let parsed: URL;
+    try {
+      parsed = new URL(urlRaw);
+    } catch {
+      throw new ConfigError(`${label}.url 不是合法 URL：${urlRaw}`);
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new ConfigError(`${label}.url 只支持 http 或 https（gRPC h2c/HTTP2）：${urlRaw}`);
+    }
+    if (obj.request !== undefined
+      && (typeof obj.request !== 'object' || obj.request === null || Array.isArray(obj.request))) {
+      throw new ConfigError(`${label}.request 必须是 JSON 对象`);
+    }
+    const headers = parseStringMap(obj.headers, `${label}.headers`);
+    const minMessages = obj.min_messages === undefined
+      ? undefined
+      : asInt(obj.min_messages, `${label}.min_messages`, 1, 1000);
+    const timeoutMs = obj.timeout_ms === undefined
+      ? undefined
+      : asInt(obj.timeout_ms, `${label}.timeout_ms`, 100, 120000);
+    return {
+      kind,
+      ...base,
+      proto,
+      service,
+      method: grpcMethod,
+      url: urlRaw,
+      ...(obj.request !== undefined ? { request: obj.request } : {}),
+      ...(Object.keys(headers).length > 0 ? { headers } : {}),
+      ...(minMessages !== undefined ? { min_messages: minMessages } : {}),
+      ...(timeoutMs !== undefined ? { timeout_ms: timeoutMs } : {}),
+    };
+  }
   if (kind === 'contract') {
     return { kind, ...base, spec: asString(obj.spec, `${label}.spec`) };
   }
@@ -2101,7 +2272,7 @@ function parseTemplate(raw: unknown, index: number): TemplateConfig {
     });
     return { kind, ...base, relations };
   }
-  throw new ConfigError(`${label}.kind 不支持：${kind}（可用 contract / sum_conservation / idempotent / state_machine / metamorphic）`);
+  throw new ConfigError(`${label}.kind 不支持：${kind}（可用 contract / grpc_contract / sum_conservation / idempotent / state_machine / metamorphic）`);
 }
 
 function parseMetamorphicSpec(raw: unknown, label: string): MetamorphicRequestSpec {
@@ -2604,12 +2775,38 @@ function buildJointChannelConfig(
         if (perf.transport === 'http'
           && (action.message !== undefined || action.expectReply !== undefined)) {
           throw new ConfigError(
-            `${label} 场景「${scene.name}」的动作 ${index + 1} 使用 message/expect_reply，但 perf.transport 不是 websocket`,
+            `${label} 场景「${scene.name}」的动作 ${index + 1} 使用 message/expect_reply，但 perf.transport 不是 websocket/mqtt`,
+          );
+        }
+        if (perf.transport === 'mqtt' && action.expectReply !== undefined) {
+          throw new ConfigError(
+            `${label} 场景「${scene.name}」的动作 ${index + 1} 在 MQTT 传输下不支持 expect_reply（QoS 1 回执由 qos 决定）`,
+          );
+        }
+        if (perf.transport === 'grpc'
+          && (action.message !== undefined || action.expectReply !== undefined)) {
+          throw new ConfigError(
+            `${label} 场景「${scene.name}」的动作 ${index + 1} 在 gRPC 传输下不支持 message/expect_reply（请求体由 perf.grpc.request 定义）`,
+          );
+        }
+        if (perf.transport === 'http' && action.method === 'PUBLISH') {
+          throw new ConfigError(
+            `${label} 场景「${scene.name}」的动作 ${index + 1} 在 HTTP 传输下不支持 PUBLISH 方法`,
           );
         }
         if (perf.transport === 'websocket' && action.method !== undefined && action.method !== 'GET') {
           throw new ConfigError(
             `${label} 场景「${scene.name}」的动作 ${index + 1} 在 WebSocket 传输下只能使用 GET 握手`,
+          );
+        }
+        if (perf.transport === 'mqtt' && action.method !== undefined && action.method !== 'PUBLISH') {
+          throw new ConfigError(
+            `${label} 场景「${scene.name}」的动作 ${index + 1} 在 MQTT 传输下只能使用 PUBLISH`,
+          );
+        }
+        if (perf.transport === 'grpc' && action.method !== undefined && action.method !== 'POST') {
+          throw new ConfigError(
+            `${label} 场景「${scene.name}」的动作 ${index + 1} 在 gRPC 传输下只能使用 POST`,
           );
         }
       }
@@ -2986,12 +3183,38 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
         if (perf.transport === 'http'
           && (action.message !== undefined || action.expectReply !== undefined)) {
           throw new ConfigError(
-            `场景「${scene.name}」的动作 ${index + 1} 使用 message/expect_reply，但 perf.transport 不是 websocket`,
+            `场景「${scene.name}」的动作 ${index + 1} 使用 message/expect_reply，但 perf.transport 不是 websocket/mqtt`,
+          );
+        }
+        if (perf.transport === 'mqtt' && action.expectReply !== undefined) {
+          throw new ConfigError(
+            `场景「${scene.name}」的动作 ${index + 1} 在 MQTT 传输下不支持 expect_reply（QoS 1 回执由 qos 决定）`,
+          );
+        }
+        if (perf.transport === 'grpc'
+          && (action.message !== undefined || action.expectReply !== undefined)) {
+          throw new ConfigError(
+            `场景「${scene.name}」的动作 ${index + 1} 在 gRPC 传输下不支持 message/expect_reply（请求体由 perf.grpc.request 定义）`,
+          );
+        }
+        if (perf.transport === 'http' && action.method === 'PUBLISH') {
+          throw new ConfigError(
+            `场景「${scene.name}」的动作 ${index + 1} 在 HTTP 传输下不支持 PUBLISH 方法`,
           );
         }
         if (perf.transport === 'websocket' && action.method !== undefined && action.method !== 'GET') {
           throw new ConfigError(
             `场景「${scene.name}」的动作 ${index + 1} 在 WebSocket 传输下只能使用 GET 握手`,
+          );
+        }
+        if (perf.transport === 'mqtt' && action.method !== undefined && action.method !== 'PUBLISH') {
+          throw new ConfigError(
+            `场景「${scene.name}」的动作 ${index + 1} 在 MQTT 传输下只能使用 PUBLISH`,
+          );
+        }
+        if (perf.transport === 'grpc' && action.method !== undefined && action.method !== 'POST') {
+          throw new ConfigError(
+            `场景「${scene.name}」的动作 ${index + 1} 在 gRPC 传输下只能使用 POST`,
           );
         }
       }
@@ -3255,20 +3478,32 @@ game:
 # 性能适配器（type: perf）：
 # perf:
 #   isolated: true              # 必须显式标记隔离环境，否则结论最高只到需复核
-#   transport: http             # http（默认）| websocket（每条采样独立握手，可发一条消息并等回复）
+#   transport: http             # http（默认）| websocket | mqtt | grpc
 #   duration_ms: 5000
 #   concurrency: 5
 #   warmup_ms: 500
-#   method: GET                 # websocket 传输下只能是 GET（握手固定 GET）
+#   method: GET                 # websocket=GET、mqtt=PUBLISH、grpc=POST，其余走 HTTP 方法
 #   path: /
 #   headers: {}
 #   metrics_path: /metrics      # 可选：压测后读取 JSON 指标端点（走 http(s)）
 #   max_samples: 2000
 #   allow_on_production: false  # 非本机 base_url 默认拒绝压测
-#   websocket:                  # 仅 transport: websocket；配置在 http 下会被拒绝
+#   websocket:                  # 仅 transport: websocket；配置在其他传输下会被拒绝
 #     message: '{"ping":1}'     # 可选：握手后发送一条文本消息
 #     expect_reply: true        # 默认：有 message 时为 true，否则 false（只测握手）
 #     reply_timeout_ms: 3000    # 等待首条回复的超时，默认同 timeout_ms
+#   mqtt:                       # 仅 transport: mqtt；每条采样独立 CONNECT→PUBLISH→DISCONNECT
+#     topic: eyeguard/load
+#     message: ping
+#     qos: 0                    # 0（不等回执）| 1（等待 PUBACK）
+#     client_id_prefix: eyeguard
+#     # username / password / port / tls
+#   grpc:                       # 仅 transport: grpc；需要本地 .proto，单连接一元调用
+#     proto: hello.proto        # 相对配置文件目录
+#     service: demo.Greeter     # 完整服务名
+#     method: SayHello          # 方法名（不支持流式）
+#     request: { name: eyeguard }
+#     # port / tls / authority
 #   baseline:                   # 可选：性能基线治理，默认关闭
 #     enabled: false            # true 时缺基线/回退/环境不一致会降到需复核
 #     tolerance_pct: 20         # p95/p99 允许上浮百分比
@@ -3276,10 +3511,16 @@ game:
 
 # 嵌入式适配器（type: embedded）：
 # embedded:
-#   mode: simulation            # simulation（TCP 仿真）| hil（硬件在环）| log（纯日志，只进需复核）
-#   transport: tcp
+#   mode: simulation            # simulation（TCP/串口桥接仿真）| hil（硬件在环）| log（纯日志，只进需复核）
+#   transport: tcp              # tcp | serial（serial 需 embedded.serial 桥接进程）
 #   host: 127.0.0.1
 #   port: 5300
+#   # transport: serial 时改为：
+#   # serial:
+#   #   bridge_command: node
+#   #   bridge_args: [serial-bridge.mjs]
+#   #   device: COM3            # 仅作为环境变量传给桥接进程，EyeGuard 不直接打开串口
+#   #   baud_rate: 115200
 #   timeout_ms: 1500
 #   logs: [device.log]          # 可选：设备日志，供 logText 断言
 #   max_log_bytes: 262144

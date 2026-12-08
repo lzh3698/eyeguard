@@ -341,6 +341,17 @@ const server = createServer(async (request, response) => {
     return;
   }
 
+  // proto3 契约导入演示：按 gRPC-gateway 风格用 JSON 暴露 demo.Greeter.SayHello。
+  if (request.method === 'POST' && url.pathname === '/demo.Greeter/SayHello') {
+    const bad = url.searchParams.get('bad') === '1';
+    json(response, 200, {
+      message: 'hello eyeguard',
+      count: bad ? 'oops' : 3,
+      tags: ['grpc', 'contract'],
+    });
+    return;
+  }
+
   json(response, 404, { error: 'route_not_found', method: request.method, path: url.pathname });
 });
 

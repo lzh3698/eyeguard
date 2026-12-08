@@ -1,0 +1,38 @@
+# 火眼 EyeGuard 二进制 gRPC 契约演示（预期 pass）
+# 运行：node dist/cli/index.js run grpc-contract-demo --config examples/perf-demo/eyeguard.grpc-contract.yaml
+# 说明：先按本地 proto 编码请求、走真实 h2c 调用，再把二进制响应解码成 JSON，
+#      最后按 proto3 JSON Schema 校验输出消息；不是 gRPC-gateway 的 HTTP/JSON。
+project: grpc-contract-demo
+type: api
+base_url: http://127.0.0.1:5216
+start_command: node grpc-server.mjs 5216 5218
+ready_wait_ms: 15000
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+
+scenes:
+  - name: grpc-contract
+    actions:
+      - request:
+          name: metrics
+          url: /metrics
+    templates:
+      - kind: grpc_contract
+        description: 二进制 gRPC SayHello 响应符合 proto3 HelloReply
+        proto: hello.proto
+        service: demo.Greeter
+        method: SayHello
+        url: http://127.0.0.1:5218
+        request: { name: eyeguard, count: 2 }
+        timeout_ms: 10000
+      - kind: grpc_contract
+        description: 服务端流式 StreamHello 至少返回 2 条消息
+        proto: hello.proto
+        service: demo.Greeter
+        method: StreamHello
+        url: http://127.0.0.1:5218
+        request: { name: eyeguard, count: 1 }
+        min_messages: 2
+        timeout_ms: 10000

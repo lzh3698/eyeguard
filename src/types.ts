@@ -707,12 +707,34 @@ export interface PerfBaselineConfig {
   minDeltaMs: number;
 }
 
-export type PerfTransport = 'http' | 'websocket';
+export type PerfTransport = 'http' | 'websocket' | 'mqtt' | 'grpc';
 
 export interface PerfWebSocketConfig {
   message?: string;
   expectReply: boolean;
   replyTimeoutMs: number;
+}
+
+export interface PerfMqttConfig {
+  topic: string;
+  message: string;
+  qos: 0 | 1;
+  clientIdPrefix: string;
+  username?: string;
+  password?: string;
+  port?: number;
+  tls?: boolean;
+}
+
+export interface PerfGrpcConfig {
+  proto: string;
+  service: string;
+  method: string;
+  request: Record<string, unknown>;
+  stream: boolean;
+  port?: number;
+  tls?: boolean;
+  authority?: string;
 }
 
 export interface PerfConfig {
@@ -729,10 +751,14 @@ export interface PerfConfig {
   maxSamples: number;
   metricsPath?: string;
   websocket: PerfWebSocketConfig;
+  mqtt?: PerfMqttConfig;
+  grpc?: PerfGrpcConfig;
   baseline: PerfBaselineConfig;
 }
 
 export type EmbeddedMode = 'simulation' | 'log' | 'hil';
+
+export type EmbeddedTransport = 'tcp' | 'serial';
 
 export interface EmbeddedHilConfig {
   controlUrl: string;
@@ -740,11 +766,23 @@ export interface EmbeddedHilConfig {
   timeoutMs: number;
 }
 
+/**
+ * 串口/CAN 等物理总线通过外部桥接进程接入：EyeGuard 只与桥接进程的 stdin/stdout
+ * 交换文本行，不直接打开设备，也不假设桥接进程的实现语言。
+ */
+export interface EmbeddedSerialConfig {
+  bridgeCommand: string;
+  bridgeArgs: string[];
+  device?: string;
+  baudRate?: number;
+}
+
 export interface EmbeddedConfig {
   mode: EmbeddedMode;
-  transport: 'tcp';
+  transport: EmbeddedTransport;
   host: string;
   port: number;
+  serial?: EmbeddedSerialConfig;
   timeoutMs: number;
   logs: string[];
   maxLogBytes: number;
@@ -1713,6 +1751,23 @@ export interface ContractTemplateConfig {
   spec: string;
 }
 
+/**
+ * 二进制 gRPC 契约：按本地 proto 编解码真实 gRPC 调用（一元或服务端流式），
+ * 把解码后的消息按 proto3 JSON Schema 校验。反射与客户端流式不在范围内。
+ */
+export interface GrpcContractTemplateConfig {
+  kind: 'grpc_contract';
+  description?: string;
+  proto: string;
+  service: string;
+  method: string;
+  url: string;
+  request?: unknown;
+  min_messages?: number;
+  timeout_ms?: number;
+  headers?: Record<string, string>;
+}
+
 export interface SumConservationTemplateConfig {
   kind: 'sum_conservation';
   description?: string;
@@ -1775,6 +1830,7 @@ export interface MetamorphicTemplateConfig {
 
 export type TemplateConfig =
   | ContractTemplateConfig
+  | GrpcContractTemplateConfig
   | SumConservationTemplateConfig
   | IdempotentTemplateConfig
   | StateMachineTemplateConfig
@@ -2330,7 +2386,7 @@ export interface EmbeddedHilSummary {
 
 export interface EmbeddedResult {
   mode: 'simulation' | 'log' | 'hil';
-  transport?: 'tcp';
+  transport?: EmbeddedTransport;
   frames: EmbeddedFrameRecord[];
   logs: DesktopLogInfo[];
   hil?: EmbeddedHilSummary;
