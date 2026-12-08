@@ -14,6 +14,7 @@ const embeddedDir = path.join(tempDir, 'embedded');
 const configDir = path.join(tempDir, 'configs');
 const perfPort = 5212;
 const embeddedPort = 5213;
+const wsDeadPort = 5214;
 
 const checks = [];
 let failed = 0;
@@ -178,6 +179,8 @@ async function prepare() {
   const perfNotisolated = await rewriteConfig(
     'examples/perf-demo/eyeguard.notisolated.yaml', perfDir, 'notisolated.yaml',
     'acceptance-perf-notisolated', perfMutate);
+  const perfWs = await rewriteConfig(
+    'examples/perf-demo/eyeguard.ws.yaml', perfDir, 'ws.yaml', 'acceptance-perf-ws', perfMutate);
   const perfProd = await rewriteConfig(
     'examples/perf-demo/eyeguard.prod.yaml', perfDir, 'prod.yaml', 'acceptance-perf-prod');
 
@@ -201,6 +204,7 @@ async function prepare() {
     perfPass,
     perfBug,
     perfNotisolated,
+    perfWs,
     perfProd,
     embeddedPass,
     embeddedBug,
@@ -238,6 +242,7 @@ async function scenarioShippedDemos() {
     'examples/perf-demo/eyeguard.yaml',
     'examples/perf-demo/eyeguard.bug.yaml',
     'examples/perf-demo/eyeguard.notisolated.yaml',
+    'examples/perf-demo/eyeguard.ws.yaml',
     'examples/embedded-demo/eyeguard.yaml',
     'examples/embedded-demo/eyeguard.bug.yaml',
     'examples/embedded-demo/eyeguard.log.yaml',
@@ -267,6 +272,62 @@ scenes:
   record('配置拒绝 perf 隔离与生产冲突', conflictProc.status === 2
     && String(conflictProc.stderr).includes('perf.isolated=true 与 perf.allow_on_production=true'),
   tail(conflictProc.stderr, 200));
+
+  const wsUnderHttp = await writeConfig('invalid-perf-ws-http.yaml', `project: invalid-perf-ws-http
+type: perf
+base_url: http://127.0.0.1:${perfPort}
+perf:
+  isolated: true
+  websocket:
+    message: ping
+scenes:
+  - name: sample
+    actions:
+      - load: /
+    checks: []
+`);
+  const wsUnderHttpProc = runCli(['list', '--config', wsUnderHttp], 60000);
+  record('配置拒绝 http 传输下的 websocket 块', wsUnderHttpProc.status === 2
+    && String(wsUnderHttpProc.stderr).includes('perf.websocket 只在 perf.transport=websocket 时可用'),
+  tail(wsUnderHttpProc.stderr, 200));
+
+  const wsPost = await writeConfig('invalid-perf-ws-post.yaml', `project: invalid-perf-ws-post
+type: perf
+base_url: http://127.0.0.1:${perfPort}
+perf:
+  isolated: true
+  transport: websocket
+  method: POST
+  path: /ws
+scenes:
+  - name: sample
+    actions:
+      - load: /ws
+    checks: []
+`);
+  const wsPostProc = runCli(['list', '--config', wsPost], 60000);
+  record('配置拒绝 websocket 非 GET 方法', wsPostProc.status === 2
+    && String(wsPostProc.stderr).includes('perf.transport=websocket 时 perf.method 只能是 GET'),
+  tail(wsPostProc.stderr, 200));
+
+  const wsMessageUnderHttp = await writeConfig('invalid-perf-load-message-http.yaml', `project: invalid-perf-load-message-http
+type: perf
+base_url: http://127.0.0.1:${perfPort}
+perf:
+  isolated: true
+scenes:
+  - name: sample
+    actions:
+      - load:
+          path: /
+          message: ping
+    checks: []
+`);
+  const wsMessageUnderHttpProc = runCli(['list', '--config', wsMessageUnderHttp], 60000);
+  record('配置拒绝 http 传输下的消息动作', wsMessageUnderHttpProc.status === 2
+    && String(wsMessageUnderHttpProc.stderr)
+      .includes('使用 message/expect_reply，但 perf.transport 不是 websocket'),
+  tail(wsMessageUnderHttpProc.stderr, 200));
 
   const logFrame = await writeConfig('invalid-embedded-log-frame.yaml', `project: invalid-embedded-log-frame
 type: embedded
@@ -539,6 +600,83 @@ async function scenarioPerfNotisolated(config) {
   record('性能未隔离控制台摘要', output.includes('结论：需复核'), tail(output, 300));
 }
 
+async function scenarioPerfWebSocket(config) {
+  const run = await runConfig('acceptance-perf-ws', config);
+  if (!recordBasics('WebSocket 性能', run, { exit: 0, verdict: 'pass' })) return;
+  const { result, runDir, output } = run;
+  const scene = sceneOf(run, 'ws-echo');
+  record('WebSocket 压测汇总', result.summary.perfLoads === 1
+    && result.summary.perfErrors === 0
+    && result.summary.perfP95Ms > 0, JSON.stringify({
+    perfLoads: result.summary.perfLoads,
+    perfErrors: result.summary.perfErrors,
+    perfP95Ms: result.summary.perfP95Ms,
+  }));
+  record('WebSocket 自动检查', checkOf(scene, 'WebSocket 错误率为 0')?.status === 'pass'
+    && checkOf(scene, 'WebSocket 往返 p95 低于 1000ms')?.status === 'pass'
+    && checkOf(scene, '至少完成一次消息往返')?.status === 'pass'
+    && checkOf(scene, '指标端点记录到 WebSocket 连接与消息')?.status === 'pass',
+  JSON.stringify(scene?.checks?.map((check) => `${check.description}:${check.status}`)));
+  const artifact = await readJson(path.join(runDir, result.artifacts.perfLoads[0]));
+  record('WebSocket 证据结构', artifact.transport === 'websocket'
+    && artifact.request?.method === 'WS'
+    && artifact.request?.url === `ws://127.0.0.1:${perfPort}/ws`
+    && artifact.request?.message_bytes > 0
+    && artifact.websocket?.expect_reply === true
+    && artifact.websocket?.message_bytes > 0
+    && artifact.websocket?.reply_bytes > 0
+    && artifact.success > 0
+    && artifact.failure === 0
+    && artifact.error_rate === 0
+    && artifact.samples.length > 0
+    && artifact.samples.every((sample) => sample.status === 101 && sample.replyBytes > 0)
+    && artifact.metrics?.wsConnections > 0
+    && artifact.metrics?.wsMessages > 0, JSON.stringify({
+    transport: artifact.transport,
+    request: artifact.request,
+    websocket: artifact.websocket,
+    success: artifact.success,
+    failure: artifact.failure,
+    samples: artifact.samples?.length,
+    metrics: artifact.metrics,
+  }));
+  record('WebSocket 动作描述', scene?.actions?.[0]?.action === 'ws load（消息往返）',
+    JSON.stringify(scene?.actions?.[0]));
+  record('WebSocket 控制台摘要', output.includes('结论：可发布'), tail(output, 300));
+
+  const deadConfig = await writeConfig('perf-ws-dead.yaml', `project: acceptance-perf-ws-dead
+type: perf
+base_url: http://127.0.0.1:${wsDeadPort}
+perf:
+  isolated: true
+  transport: websocket
+  timeout_ms: 500
+  duration_ms: 300
+  warmup_ms: 0
+  concurrency: 1
+  path: /ws
+  websocket:
+    message: ping
+    reply_timeout_ms: 500
+  metrics_path: /metrics
+gate:
+  allow_unknown: false
+scenes:
+  - name: ws-dead
+    actions:
+      - load: /ws
+    checks:
+      - type: metric
+        expr: "errorRate === 0"
+        description: "错误率为 0"
+`);
+  const deadRun = await runConfig('acceptance-perf-ws-dead', deadConfig);
+  record('WebSocket 失败不静默', deadRun?.proc?.status === 2
+    && deadRun.result?.verdict === 'blocked'
+    && (deadRun.result?.reasons ?? []).some((reason) => reason.includes('WebSocket')),
+  tail(deadRun.output ?? deadRun.proc.stderr, 300));
+}
+
 async function scenarioEmbeddedPass(config) {
   const run = await runConfig('acceptance-embedded', config);
   if (!recordBasics('嵌入式通过', run, { exit: 0, verdict: 'pass' })) return;
@@ -643,8 +781,9 @@ async function scenarioCleanup() {
 }
 
 async function main() {
-  if (await isPortOpen(perfPort) || await isPortOpen(embeddedPort)) {
-    throw new Error(`端口 ${perfPort}/${embeddedPort} 已被占用；请先停止相关服务再跑验收`);
+  if (await isPortOpen(perfPort) || await isPortOpen(embeddedPort)
+    || await isPortOpen(wsDeadPort)) {
+    throw new Error(`端口 ${perfPort}/${embeddedPort}/${wsDeadPort} 已被占用；请先停止相关服务再跑验收`);
   }
   let configs;
   try {
@@ -658,6 +797,7 @@ async function main() {
     await scenarioPerfPass(configs.perfPass);
     await scenarioPerfBug(configs.perfBug);
     await scenarioPerfNotisolated(configs.perfNotisolated);
+    await scenarioPerfWebSocket(configs.perfWs);
     await scenarioEmbeddedPass(configs.embeddedPass);
     await scenarioEmbeddedBug(configs.embeddedBug);
     await scenarioEmbeddedLog(configs.embeddedLog);

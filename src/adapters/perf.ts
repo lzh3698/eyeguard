@@ -1,7 +1,8 @@
 import path from 'node:path';
-import type { PerfLoadAction, PerfLoadRecord, PerfWindow } from '../types.js';
+import type { PerfLoadAction, PerfLoadRecord, PerfTransport, PerfWindow } from '../types.js';
 import type { Config } from '../types.js';
 import { ensureDir, nowIso, relativeTo, safeSegment, truncate, writeJson } from '../util.js';
+import { websocketExchange } from './ws-client.js';
 
 const MAX_ARTIFACT_SAMPLES = 500;
 const MAX_RESPONSE_BYTES = 512 * 1024;
@@ -10,6 +11,7 @@ interface Sample {
   status: number | null;
   latencyMs: number;
   startedAt: number;
+  replyBytes?: number;
   error?: string;
 }
 
@@ -17,7 +19,17 @@ export interface PerfLoadOutcome {
   record: PerfLoadRecord;
 }
 
-export function describePerfLoad(action: PerfLoadAction): string {
+export function describePerfLoad(
+  action: PerfLoadAction,
+  transport: PerfTransport = 'http',
+  defaults?: { message?: string; expectReply?: boolean },
+): string {
+  if (transport === 'websocket') {
+    const hasMessage = action.message !== undefined || defaults?.message !== undefined;
+    if (hasMessage) return 'ws load（消息往返）';
+    const waits = action.expectReply ?? defaults?.expectReply ?? false;
+    return waits ? 'ws load（等待首帧）' : 'ws load（仅握手）';
+  }
   return `load ${action.method ?? '默认方法'} ${action.path ?? '默认路径'}`;
 }
 
@@ -70,6 +82,21 @@ async function discardBody(response: Response): Promise<void> {
   } catch {
     // 连接可能已被服务端关闭，无需处理
   }
+}
+
+function toWebSocketUrl(base: string, target: string): string {
+  let url: URL;
+  try {
+    url = new URL(target, base.endsWith('/') ? base : `${base}/`);
+  } catch {
+    throw new Error(`无法解析 WebSocket 压测地址：${target}`);
+  }
+  if (url.protocol === 'http:') url.protocol = 'ws:';
+  else if (url.protocol === 'https:') url.protocol = 'wss:';
+  else if (url.protocol !== 'ws:' && url.protocol !== 'wss:') {
+    throw new Error(`WebSocket 压测地址必须使用 ws/wss（当前 ${url.protocol}）：${target}`);
+  }
+  return url.toString();
 }
 
 async function issueRequest(
@@ -148,14 +175,28 @@ export async function runPerfLoad(
 ): Promise<PerfLoadOutcome> {
   const base = config.baseUrl;
   if (!base) throw new Error('perf 适配器缺少 base_url');
+  const transport = config.perf.transport;
+  if (transport === 'http' && (action.message !== undefined || action.expectReply !== undefined)) {
+    throw new Error('load.message / load.expect_reply 只在 perf.transport=websocket 时可用');
+  }
   const target = action.path ?? config.perf.path;
   let url: string;
-  try {
-    url = new URL(target, base.endsWith('/') ? base : `${base}/`).toString();
-  } catch {
-    throw new Error(`无法解析压测 URL：${target}`);
+  if (transport === 'websocket') {
+    url = toWebSocketUrl(base, target);
+  } else {
+    try {
+      url = new URL(target, base.endsWith('/') ? base : `${base}/`).toString();
+    } catch {
+      throw new Error(`无法解析压测 URL：${target}`);
+    }
   }
-  const method = (action.method ?? config.perf.method).toUpperCase();
+  const declaredMethod = (action.method ?? config.perf.method).toUpperCase();
+  if (transport === 'websocket' && declaredMethod !== 'GET') {
+    throw new Error('WebSocket 压测只支持 GET 握手，不能指定 method');
+  }
+  const method = transport === 'websocket' ? 'WS' : declaredMethod;
+  const message = action.message ?? config.perf.websocket.message;
+  const expectReply = action.expectReply ?? config.perf.websocket.expectReply;
   const durationMs = action.durationMs ?? config.perf.durationMs;
   const concurrency = action.concurrency ?? config.perf.concurrency;
   const name = safeSegment(action.name ?? `load-${options.index}`);
@@ -167,10 +208,35 @@ export async function runPerfLoad(
   await ensureDir(path.dirname(artifactAbs));
   const capturedAt = nowIso();
 
+  const sampleOnce = async (): Promise<Sample> => {
+    if (transport === 'websocket') {
+      const startedAt = Date.now();
+      const outcome = await websocketExchange({
+        url,
+        headers: config.perf.headers,
+        timeoutMs: config.perf.timeoutMs,
+        replyTimeoutMs: config.perf.websocket.replyTimeoutMs,
+        ...(message === undefined ? {} : { message }),
+        expectReply,
+      });
+      const latencyMs = Date.now() - startedAt;
+      if (!outcome.ok) {
+        return {
+          status: outcome.status,
+          latencyMs,
+          startedAt,
+          error: truncate(outcome.error, 300),
+        };
+      }
+      return { status: outcome.status, latencyMs, startedAt, replyBytes: outcome.replyBytes };
+    }
+    return issueRequest(url, method, config.perf.headers, config.perf.timeoutMs);
+  };
+
   if (config.perf.warmupMs > 0) {
     const warmupDeadline = Date.now() + config.perf.warmupMs;
     while (Date.now() < warmupDeadline) {
-      await issueRequest(url, method, config.perf.headers, config.perf.timeoutMs);
+      await sampleOnce();
     }
   }
 
@@ -179,7 +245,7 @@ export async function runPerfLoad(
   const samples: Sample[] = [];
   const worker = async (): Promise<void> => {
     while (Date.now() < deadline) {
-      samples.push(await issueRequest(url, method, config.perf.headers, config.perf.timeoutMs));
+      samples.push(await sampleOnce());
     }
   };
   await Promise.all(Array.from({ length: concurrency }, () => worker()));
@@ -191,12 +257,17 @@ export async function runPerfLoad(
   const success = samples.length - failure;
   const windows = buildWindows(samples, startAt, durationMs);
   const metricResult = await fetchMetrics(config, base);
+  const replyBytes = transport === 'websocket'
+    ? samples.reduce((total, sample) => total + (sample.replyBytes ?? 0), 0)
+    : undefined;
+  const messageBytes = message === undefined ? undefined : Buffer.byteLength(message, 'utf8');
 
   const storedSamples = samples
     .slice(0, Math.min(config.perf.maxSamples, MAX_ARTIFACT_SAMPLES))
     .map((sample) => ({
       status: sample.status,
       latencyMs: sample.latencyMs,
+      ...(sample.replyBytes === undefined ? {} : { replyBytes: sample.replyBytes }),
       ...(sample.error ? { error: sample.error } : {}),
     }));
 
@@ -205,7 +276,21 @@ export async function runPerfLoad(
     scene: options.sceneName,
     index: options.index,
     name,
-    request: { method, url },
+    transport,
+    request: {
+      method,
+      url,
+      ...(messageBytes === undefined ? {} : { message_bytes: messageBytes }),
+    },
+    ...(transport === 'websocket'
+      ? {
+        websocket: {
+          expect_reply: expectReply,
+          message_bytes: messageBytes ?? 0,
+          reply_bytes: replyBytes ?? 0,
+        },
+      }
+      : {}),
     duration_ms: elapsedMs,
     planned_duration_ms: durationMs,
     concurrency,
@@ -229,6 +314,7 @@ export async function runPerfLoad(
       name,
       url,
       method,
+      transport,
       durationMs: elapsedMs,
       concurrency,
       warmupMs: config.perf.warmupMs,
@@ -237,6 +323,7 @@ export async function runPerfLoad(
       failure,
       errorRate: samples.length > 0 ? failure / samples.length : 0,
       rps: Number((samples.length / (elapsedMs / 1000)).toFixed(2)),
+      ...(replyBytes === undefined ? {} : { replyBytes }),
       minMs: aggregate.min,
       avgMs: aggregate.avg,
       p50Ms: aggregate.p50,

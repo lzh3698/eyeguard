@@ -707,9 +707,18 @@ export interface PerfBaselineConfig {
   minDeltaMs: number;
 }
 
+export type PerfTransport = 'http' | 'websocket';
+
+export interface PerfWebSocketConfig {
+  message?: string;
+  expectReply: boolean;
+  replyTimeoutMs: number;
+}
+
 export interface PerfConfig {
   isolated: boolean;
   allowOnProduction: boolean;
+  transport: PerfTransport;
   durationMs: number;
   concurrency: number;
   warmupMs: number;
@@ -719,6 +728,7 @@ export interface PerfConfig {
   headers: Record<string, string>;
   maxSamples: number;
   metricsPath?: string;
+  websocket: PerfWebSocketConfig;
   baseline: PerfBaselineConfig;
 }
 
@@ -1619,6 +1629,8 @@ export interface PerfLoadAction {
   method?: string;
   durationMs?: number;
   concurrency?: number;
+  message?: string;
+  expectReply?: boolean;
 }
 
 export interface EmbeddedFrameProbe {
@@ -2244,6 +2256,7 @@ export interface PerfLoadRecord {
   name: string;
   url: string;
   method: string;
+  transport: PerfTransport;
   durationMs: number;
   concurrency: number;
   warmupMs: number;
@@ -2252,6 +2265,7 @@ export interface PerfLoadRecord {
   failure: number;
   errorRate: number;
   rps: number;
+  replyBytes?: number;
   minMs: number;
   avgMs: number;
   p50Ms: number;

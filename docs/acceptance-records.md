@@ -1331,3 +1331,25 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 改动文件：`src/adapters/desktop.ts`、`src/adapters/desktop-linux-script.ts`、`src/adapters/registry.ts`、`scripts/linux-desktop-demo.py`、`scripts/acceptance-desktop-linux.mjs`、`scripts/acceptance-desktop-linux-wsl.mjs`、`scripts/setup-desktop-linux-wsl.sh`、`scripts/setup-desktop-linux-wsl.mjs`、`package.json`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
 
 边界：Linux 部分只覆盖 X11 + AT-SPI；Wayland 原生无障碍树、系统对话框与自绘控件未验证。WSL2 是真实 Linux 用户态但不是原生桌面，Xvfb 下的 AT-SPI 证据不能外推到 Wayland/GNOME/KDE 原生会话。Windows WGC 60fps 与 macOS AXUIElement 仍未实现；WGC 需要 Windows 图形栈与 D3D11/WinRT 实测，macOS 需要真机/CI，二者不能用 WSL 或模拟替代，因此 OPT-L4-2 不能标「全部完成」。
+
+## OPT-L4-3 性能适配器 WebSocket 扩展（部分完成，2026-12-08）
+
+问题：性能适配器此前只能发 HTTP 请求，无法对 WebSocket 服务做往返压测；`perf.transport` 与 `websocket` 配置尚不存在。串口/CAN 仍缺真实硬件，gRPC 与消息队列仍未实现，本项只交付可在本地真实验收的 WebSocket 子项。
+
+实现：
+
+- `src/adapters/ws-client.ts`：最小 RFC 6455 客户端。`node:http`/`node:https` 完成 Upgrade 握手并校验 `Sec-WebSocket-Accept`；客户端帧强制 masking，支持 7/16/64 位长度；解析服务端分片、ping/pong 与 close；回复上限默认 512 KiB；单条采样独立建连、可选发送一条文本消息、等待首帧后关闭。
+- `src/adapters/perf.ts`：`perf.transport: websocket` 时按 `http→ws` / `https→wss` 派生地址，每条采样执行握手+消息往返；失败（非 101、Accept 不匹配、超时、提前 close、帧过大）统一计为失败样本；证据新增 `transport` 与 `websocket.{message_bytes,reply_bytes}`，记录新增 `transport` / `replyBytes`，检查上下文同步暴露 `transport` / `replyBytes`。
+- `src/config/load.ts`：解析 `perf.transport`、`perf.websocket.{message,expect_reply,reply_timeout_ms}` 与 `load` 动作级 `message` / `expect_reply`。http 传输下出现 `websocket` 块或动作级消息、websocket 传输下使用非 GET、非法 transport 均在加载期拒绝，不静默忽略。
+- `run.ts`：自动检查失败原因追加首个样本错误（HTTP 与 WebSocket 共用），使连接拒绝、握手失败与超时在门禁原因中可见，不再只显示失败计数。
+- 演示与验收：`examples/perf-demo/server.mjs` 增加 `/ws` 回显与 `wsConnections` / `wsMessages` / `wsBytes` 指标（服务端使用 Playwright 自带 `ws` 实现）；新增 `examples/perf-demo/eyeguard.ws.yaml` 与 `test/ws-perf.test.ts`。
+
+验收（2026-12-08）：
+
+- `acceptance:p2f` **117/117**：WebSocket 往返场景可发布（样本状态 101、`replyBytes > 0`、`websocket.reply_bytes > 0`，指标记录连接与消息）；关闭端口场景退出 2、结论 blocked，原因含首个 WebSocket 错误；三项非法配置在加载期被拒绝（http 下 websocket 块、websocket 非 GET、http 下动作消息）。
+- `node --test` **89/89**（新增 6 个 WebSocket 用例，9 套），行覆盖保持 **86.65%**，`claims:check` **10/10**，`tsc -p tsconfig.json` 通过；`acceptance-runner --check` 通过（5 分片覆盖 38 套件）。
+- 互操作：单测对端使用 Playwright 自带 `ws` 实现，覆盖真实握手、300 字节（126 长度）帧、仅握手、服务端提前关闭、非 ws 协议、连接拒绝、错误 `Sec-WebSocket-Accept` 与 HTTP 403。
+
+改动文件：`src/adapters/ws-client.ts`、`src/adapters/perf.ts`、`src/adapters/run.ts`、`src/adapters/registry.ts`、`src/types.ts`、`src/config/load.ts`、`test/ws-perf.test.ts`、`examples/perf-demo/server.mjs`、`examples/perf-demo/eyeguard.ws.yaml`、`scripts/acceptance-p2f.mjs`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
+
+边界：WebSocket 只覆盖独立短连接的消息往返，不覆盖长连接持续消息吞吐、子协议、压缩、客户端认证与重连语义；`base_url` 仍要求 http(s)，服务端必须同时提供可探活的 HTTP 端点与 `metrics_path`（否则就绪等待或指标证据会失败并进入复核/阻断，不会假通过）。串口/CAN、gRPC 与消息队列仍未实现，OPT-L4-3 不能标「全部完成」。

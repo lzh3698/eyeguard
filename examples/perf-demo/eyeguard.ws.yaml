@@ -1,0 +1,48 @@
+project: perf-demo-ws
+type: perf
+base_url: http://127.0.0.1:5210
+start_command: node server.mjs
+ready_wait_ms: 5000
+
+perf:
+  isolated: true
+  allow_on_production: false
+  transport: websocket
+  duration_ms: 1200
+  concurrency: 3
+  warmup_ms: 100
+  timeout_ms: 2000
+  path: /ws
+  headers: {}
+  max_samples: 200
+  metrics_path: /metrics
+  websocket:
+    message: '{"ping":1}'
+    expect_reply: true
+    reply_timeout_ms: 1500
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+
+scenes:
+  - name: ws-echo
+    actions:
+      - load:
+          name: echo
+          path: /ws
+          duration_ms: 1200
+          concurrency: 3
+    checks:
+      - type: metric
+        expr: "errorRate === 0"
+        description: "WebSocket 错误率为 0"
+      - type: metric
+        expr: "p95Ms < 1000"
+        description: "WebSocket 往返 p95 低于 1000ms"
+      - type: metric
+        expr: "success > 0 && replyBytes > 0"
+        description: "至少完成一次消息往返"
+      - type: protocol
+        expr: "metrics.wsConnections > 0 && metrics.wsMessages > 0"
+        description: "指标端点记录到 WebSocket 连接与消息"

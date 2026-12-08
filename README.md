@@ -43,7 +43,7 @@
 - 3D 导航网格游历：沿探针暴露的导航节点图用 WASD 逐节点行走，检测卡住、偏离网格、坠落、出界与路径节点不可达，支持随机游历与节点脚本路径，证据截图与节点覆盖率自动落盘；
 - 3D VLM 目标驱动游历：带截图让模型在导航节点中选择下一个目标或结束探索，导航网格负责节点校验、最短路规划与逐步行走；无效节点与不连通目标只进需复核，卡住/偏离/坠落仍阻断；每次决策落盘截图、思考、路线、hop 数、token 与成本；
 - 库适配器：执行测试命令并读取结构化 JSON 报告，自动检查退出码与报告可解析，陈旧报告会被判为旧产物；
-- 性能适配器：HTTP 并发压测与预热，输出 p50/p95/p99、吞吐、错误率、逐秒窗口与可选指标端点，未标记隔离时结论最高只到需复核；
+- 性能适配器：HTTP 并发压测与 WebSocket 往返压测（每条采样独立握手，可发送一条文本消息并等待首帧），输出 p50/p95/p99、吞吐、错误率、逐秒窗口与可选指标端点，未标记隔离时结论最高只到需复核；
 - 性能基线治理：`perf.baseline.enabled=true` 时每次压测与人工批准的基线按 `tolerance_pct` / `min_delta_ms` 比较 p95/p99 与错误率；缺基线、回退或 `perf.isolated` 与基线记录不一致只降到需复核，不直接阻断；批准会归档旧基线并追加审批记录；
 - 成本与缓存治理：`gate.risk_budget.max_cost_usd` 在成本可核对时超限直接阻断，结果、报告与控制台按来源（视觉/界面评审/探索/混沌/因果/VLM）汇总；未配置单价时如实标记「未配置单价」而不估算；`vision.cache.max_entries` 限制缓存目录条目数，超出按最久未修改清理；
 - 嵌入式适配器：TCP 文本行帧仿真与硬件在环（HIL）；HIL 通过外部夹具 HTTP 接口执行掉电恢复与固件烧录/回滚，恢复后发送验证帧并统计 RTT min/p50/p95/max/抖动；纯日志模式只作证据、最高只到需复核；
@@ -463,13 +463,19 @@ P2-G 导航网格游历成功演示（`examples/game3d-site/eyeguard.navmesh.yam
 
 `bug.yaml` 注入失败用例后退出码非 0，结论 **阻断**；`noreport.yaml` 的测试命令不写报告，若目录里残留上一次的报告，会被 mtime 检查识别为“报告文件早于本次运行，可能是旧产物”，同样 **阻断**，不会拿旧报告冒充新结果。
 
-**性能适配器**（`examples/perf-demo`）：本地 HTTP 服务提供 `/`、`/slow` 与 `/metrics`，配置在隔离环境标记 `perf.isolated: true` 后跑两轮压测（快接口与慢接口）：
+**性能适配器**（`examples/perf-demo`）：本地 HTTP 服务提供 `/`、`/slow`、`/ws` 与 `/metrics`，配置在隔离环境标记 `perf.isolated: true` 后跑两轮压测（快接口与慢接口）：
 
 ```bat
 .\eyeguard.cmd run perf-demo --config examples\perf-demo\eyeguard.yaml
 ```
 
-预期结果 **可发布**：报告 p50/p95/p99、吞吐、错误率与逐秒窗口，指标端点采集到请求计数；证据落在 `scenes/<scene>/perf/NN-<name>.json`（schema `eyeguard.perf-load/1`）。演示失败与安全边界：
+预期结果 **可发布**：报告 p50/p95/p99、吞吐、错误率与逐秒窗口，指标端点采集到请求计数；证据落在 `scenes/<scene>/perf/NN-<name>.json`（schema `eyeguard.perf-load/1`）。同一服务的 WebSocket 演示（`perf.transport: websocket`）为每条采样建立独立连接、发送 `{"ping":1}` 并等待回显：
+
+```bat
+.\eyeguard.cmd run perf-demo-ws --config examples\perf-demo\eyeguard.ws.yaml
+```
+
+预期同样 **可发布**：`transport: websocket`、`request.url` 为 `ws://.../ws`、`websocket.reply_bytes > 0`，指标端点记录 `wsConnections` / `wsMessages`；连接失败会进入阻断并在原因里给出首个 WebSocket 错误，不会静默通过。演示失败与安全边界：
 
 ```bat
 .\eyeguard.cmd run perf-demo-bug --config examples\perf-demo\eyeguard.bug.yaml
@@ -514,7 +520,7 @@ npm run acceptance
 
 `acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` / `acceptance:p2h` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`；P2-H 端口 5208，并驱动真实 WinForms 桌面窗口），`acceptance:p2e` 使用游戏演示站点与本地 mock 探针服务（`scripts/mock-probe-server.mjs`），`acceptance:adapters` 使用 API 演示服务（端口 5204）与临时 CLI 工作目录，`acceptance:desktop-game3d` 使用 Windows UI Automation 桌面演示、3D/2D 游戏站点（端口 5206 / 5184）与 `.tmp` 临时副本，`acceptance:p2f` 把库 / 性能 / 嵌入式的演示复制到 `.tmp` 后串行运行（性能 5212、嵌入式 5213），`acceptance:p3a` 使用 HIL 夹具与设备模拟器（设备 5311、夹具 5312），`acceptance:p3b` 使用探索演示站点与本地 mock 决策服务（站点 5331、决策 5332）验证跨运行 Bug 历史，`acceptance:p3c` 复用 API/CLI/性能演示与本地 mock 因果服务（主端口 5333，另用 5342/5344/5345/5346 覆盖契约漂移、无失败证据与生成异常）验证跨系统因果假设，`acceptance:p2g` 使用 3D 导航网格演示站点（端口 5206）与 `.tmp` 临时副本，`acceptance:p2i` 使用真实 WinForms 桌面窗口与本地 mock 决策服务（端口 5209）验证桌面场景与探索录屏，`acceptance:p3d` 使用本地静态基线演示站点（端口 5380）在三种页面状态下验证影响分析、漂移、损坏与审计，`acceptance:p3e` 用临时目录中的合成运行记录验证趋势聚合、CLI/MCP 与产物（无端口、无模型调用），`acceptance:p3g` 使用探索演示站点（站点 5188）与本地 mock 决策服务（决策 5221）验证策略档案、跨项目迁移提示、导出/导入清洗与 MCP 只读视图，`acceptance:p3f` 使用 `.tmp` 中的 `late-app.ps1` 与四份临时配置验证桌面窗口晚出现/控件晚加载的重试与诊断，`acceptance:p3h` 使用 `examples/joint-demo` 的本地 API+UI 服务（端口 5219）验证联合场景、模板变量、脱敏、覆盖率与 MCP，`acceptance:p3i` 使用 3D 导航网格站点（端口 5206）与本地 mock VLM（端口 5207）验证目标选择、无效/不连通目标、解析重试、撞墙阻断、成本与 MCP，`acceptance:p3j` 使用性能演示（5214/5215）与本地 mock 视觉服务（5216）验证性能基线生命周期、阻断场景审批、成本预算熔断、未配置单价的诚实标记与缓存条目上限，`acceptance:p3k` 使用本地 mock 引擎服务（5217）验证 7 种引擎桥包、HTTP 端点、Three.js 浏览器页面探针、标记策略与 CLI/MCP，`acceptance:p3l` 使用本地 HTTP 5231 与 TCP 5232 夹具验证 API/CLI/协议帧跨运行差异、脱敏、截断、证据路径与结构、损坏历史、全部移除与门禁隔离，`acceptance:security` 使用临时目录中的 clean/vulnerable 夹具与本地 HTTP 服务验证安全扫描、授权边界、动态正反例、脱敏指纹、失败闭合和门禁，`acceptance:monitor` 使用本地临时站点（5391/5392）验证目标覆盖、重复运行、Webhook、告警抑制与回归种子，`acceptance:governance` 在 `.tmp` 临时项目中验证签署、到期、篡改、台账变更与审计记录（不写仓库台账、不冒充真实责任人），`acceptance:formal` 使用 `.tmp` 临时状态机配置与内置 TLA+ 模型验证死锁、非确定性、活锁、不可达、外部模型与工具链缺失（首次运行前执行 `npm run formal:setup` 下载 .tools 工具链），都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。`acceptance:desktop-linux` 单独在 WSL2 Alpine 中运行，需要先执行 `npm run setup:desktop-linux`，不进入 Windows 主链的分片计数。
 
-单测快速反馈与上面的验收分开：`npm test` 先把 `src/` 与 `test/` 编译到 `.tmp/test-build`（`tsconfig.test.json`），再跑 `node --test`。当前 9 套、**83 个用例**，覆盖 temporal（FFT / 帧间检测 / 时序闪烁、漂移、色度、子块、噪声自适应、抑制）、security（脱敏、指纹、SARIF、版本比较、CVSS、例外与门禁）、verdict 三态矩阵、检测器包络声明、监控告警分级、不可消除项签署状态与形式化模型分析/生成/解析；对 `fft/detector/flicker/common/model/redact/sarif/engine` 设**行覆盖 ≥80%**，当前 **86.65%**。CI 的 `unit` job 独立执行该命令（ubuntu-latest，15 分钟超时），只做纯逻辑回归，不替代全量验收、真实容器/引擎/硬件专项，也不改变三态判定口径。
+单测快速反馈与上面的验收分开：`npm test` 先把 `src/` 与 `test/` 编译到 `.tmp/test-build`（`tsconfig.test.json`），再跑 `node --test`。当前 9 套、**89 个用例**，覆盖 temporal（FFT / 帧间检测 / 时序闪烁、漂移、色度、子块、噪声自适应、抑制）、security（脱敏、指纹、SARIF、版本比较、CVSS、例外与门禁）、verdict 三态矩阵、检测器包络声明、监控告警分级、不可消除项签署状态、形式化模型分析/生成/解析与 WebSocket 压测客户端（真实 `ws` 服务端互操作、帧长度、提前关闭与握手校验）；对 `fft/detector/flicker/common/model/redact/sarif/engine` 设**行覆盖 ≥80%**，当前 **86.65%**。CI 的 `unit` job 独立执行该命令（ubuntu-latest，15 分钟超时），只做纯逻辑回归，不替代全量验收、真实容器/引擎/硬件专项，也不改变三态判定口径。
 
 检测器包络的机器可读清单在 `docs/detector-envelopes.json`（schema `eyeguard.claims/1`），用 `npm run claims:check` 校验：已交付检测器不得缺包络、不覆盖清单不得为空、验收套件必须真实存在、README 必须能查到每个检测器，并拒绝「万无一失」「零缺陷」等绝对声明（否定上下文不算）。采样/平台条件不足时结论必须是 `unknown`；信号幅度/频率/噪声超出校准带时统一标为 `no_claim`（不作检出承诺），清单不会把未覆盖伪装成已覆盖。
 
@@ -980,15 +986,20 @@ library:                       # P2-F 库适配器
 perf:                          # P2-F 性能适配器
   isolated: true               # 必须显式标记隔离环境，否则结论最高只到需复核
   allow_on_production: false   # 非本机 base_url 默认拒绝压测
+  transport: http              # http（默认）| websocket（独立握手 + 可选一条消息往返）
   duration_ms: 5000            # 100~300000ms
   concurrency: 5               # 1~50
   warmup_ms: 500               # 0~60000ms
-  timeout_ms: 3000             # 单请求超时，100~60000ms
-  method: GET
+  timeout_ms: 3000             # 单请求/握手超时，100~60000ms
+  method: GET                  # websocket 传输下只能是 GET
   path: /
   headers: {}
   max_samples: 2000            # 证据里最多保留的样本数，0~20000
-  # metrics_path: /metrics     # 可选指标端点，响应必须是 JSON 对象
+  # metrics_path: /metrics     # 可选指标端点（http(s)），响应必须是 JSON 对象
+  websocket:                   # 仅 transport: websocket；http 下出现会被拒绝
+    message: '{"ping":1}'      # 可选：握手后发送一条文本消息，≤65536 字节
+    expect_reply: true         # 默认：有 message 时为 true，否则 false（只测握手）
+    reply_timeout_ms: 3000     # 等待首帧，100~60000ms，默认同 timeout_ms
   baseline:                    # P3-J 性能基线治理；默认关闭
     enabled: false             # true 时缺基线/回退/环境不一致会降到需复核
     tolerance_pct: 20          # p95/p99 允许上浮百分比，0~10000
@@ -1256,6 +1267,35 @@ scenes:
 ```
 
 ```yaml
+# 性能适配器（WebSocket 往返；同一服务同时提供 /ws 与 /metrics）
+project: perf-demo-ws
+type: perf
+base_url: http://127.0.0.1:5210
+perf:
+  isolated: true
+  transport: websocket
+  path: /ws
+  metrics_path: /metrics
+  websocket:
+    message: '{"ping":1}'
+    expect_reply: true
+    reply_timeout_ms: 1500
+scenes:
+  - name: ws-echo
+    actions:
+      - load:
+          name: echo
+          path: /ws
+    checks:
+      - type: metric
+        expr: "errorRate === 0 && replyBytes > 0 && p95Ms < 1000"
+        description: WebSocket 往返成功且 p95 低于 1000ms
+      - type: protocol
+        expr: "metrics.wsConnections > 0 && metrics.wsMessages > 0"
+        description: 指标端点记录到 WebSocket 连接与消息
+```
+
+```yaml
 # 嵌入式适配器（TCP 仿真）
 project: embedded-demo
 type: embedded
@@ -1319,7 +1359,7 @@ scenes:
 
 库检查上下文：`exitCode`、`stdout`、`stderr`、`durationMs`、`report`、`reportError`、`runs`、`lastRun`、`run(name)`、`get()`。每次 `library_run` 自动追加两项检查：退出码为 0、报告可解析；报告缺失、非法 JSON 或早于本次运行（旧产物）都会失败。报告文件上限 8MB，stdout/stderr 会截断后入证据。安全容器下 `library.report_path` 必须位于 `cwd` 内，宿主把它映射到独立输出目录，并注入容器路径 `EYEGUARD_LIBRARY_REPORT_PATH=/output/<相对路径>`；测试命令必须使用该环境变量写报告，`/workspace` 保持只读。宿主读取报告时会拒绝解析后越出输出目录的路径。
 
-性能检查上下文：`total`、`success`、`failure`、`errorRate`、`rps`、`p50Ms`、`p95Ms`、`p99Ms`、`minMs`、`maxMs`、`windows`、`metrics`、`metricError`、`loads`、`lastLoad`、`load(name)`、`windowFailureTotal()`、`get()`。每轮 `load` 自动追加“至少有一个成功请求”；`windows` 为逐秒窗口（count/failures/rps/p95Ms），`metrics` 来自 `metrics_path`（JSON 对象）。未设置 `perf.isolated: true` 时结论最高只能到需复核；非本机 `base_url` 默认在加载配置时拒绝。
+性能检查上下文：`total`、`success`、`failure`、`errorRate`、`rps`、`transport`、`replyBytes`、`p50Ms`、`p95Ms`、`p99Ms`、`minMs`、`maxMs`、`windows`、`metrics`、`metricError`、`loads`、`lastLoad`、`load(name)`、`windowFailureTotal()`、`get()`。每轮 `load` 自动追加“至少有一个成功请求”；`windows` 为逐秒窗口（count/failures/rps/p95Ms），`metrics` 来自 `metrics_path`（JSON 对象）。未设置 `perf.isolated: true` 时结论最高只能到需复核；非本机 `base_url` 默认在加载配置时拒绝。
 
 嵌入式检查上下文：`framesOk`、`framesFailed`、`minRttMs`、`p50RttMs`、`p95RttMs`、`maxRttMs`、`jitterMs`、`timing`、`frames`、`hilActions`、`hilOk`、`hilFailed`、`hil(name)`、`frame(name)`、`logs`、`logText`、`logFiles`、`get()`。每帧自动追加“符合协议与时限预期”（无预期时为“收到响应”）；HIL 模式还会自动追加每次控制、至少一次掉电/固件动作、控制后有成功验证帧、RTT 可统计四项检查。`embedded.mode: log` 不建立连接，`frame` 动作在加载配置时被拒绝，结论最高只到需复核；HIL 控制接口不可达会作为执行错误阻断，未执行掉电/固件动作或缺少成功验证帧则只标记低可靠并降级。
 
@@ -2480,7 +2520,7 @@ security:
 - **桥契约需与桥代码同步升级**：修改字段语义或标记时应同时升级 `eyeguard.probe-bridge/1` 契约与各语言桥，并重新跑 P3-K；旧桥仍可读取，但不保证新增字段。
 - **桌面适配器按平台覆盖**：Windows 依赖 PowerShell 5.1 + UI Automation（截图仍用 PrintWindow，约 15fps，未接入 Windows Graphics Capture 60fps）；Linux 走 X11 + AT-SPI（pyatspi / xdotool / scrot），Wayland 原生无障碍树未验证；macOS 明确不支持，不会静默通过。自绘控件、缺少无障碍名称的控件可能无法发现或操作，系统对话框、文件选择器与权限弹窗需要人工介入；高 DPI 与多显示器会改变坐标和截图尺寸，需要分基线；截图按窗口屏幕区域采集，被测窗口被其他置顶窗口遮挡时会误判，运行前应让被测窗口可见。桌面自主探索已支持（P2-H），但只把控件树可发现且有名称的控件交给决策模型，纯视觉反馈与覆盖不保证；死控件按“点击后标题与控件树都不变”判定，异步慢响应可能误判，可调大 `settle_ms` 缓解；桌面探索不生成自动复现 Bug 单，结论最高只到需复核；混沌、组合动作与不变式在加载配置时拒绝；桌面录屏已支持（P2-I/P5-7），默认目标约 15 fps（`record.desktop.interval_ms` 可调，实际有效帧率受窗口大小与机器负载影响），按初始窗口区域采集，窗口被遮挡、最小化或移动时画面会缺失。
 - **库适配器只认结构化报告**：只能读取 JSON 报告，测试框架需要自行输出该文件；报告可能包含敏感数据（环境变量、内部路径），落盘前请确认；旧报告按 mtime 判定，系统时间异常或命令立即读旧文件时可能误判。安全容器下源码 `/workspace` 只读，命令必须把报告写入 `EYEGUARD_LIBRARY_REPORT_PATH`，不能沿用宿主路径直接写报告。
-- **性能适配器只压 HTTP**：结果受本机负载、网络与并发调度影响，不能单独证明生产容量；`perf.isolated` 是人工承诺，工具无法验证环境是否真的隔离；非本机地址默认拒绝，但显式允许后仍可能对真实环境产生压力。
+- **性能适配器只压 HTTP 与 WebSocket**：WebSocket 每条采样独立建连（可发一条文本消息并等首帧），不覆盖长连接持续消息吞吐、子协议、压缩与客户端认证，也未实现 gRPC 或消息队列；结果受本机负载、网络与并发调度影响，不能单独证明生产容量；`perf.isolated` 是人工承诺，工具无法验证环境是否真的隔离；非本机地址默认拒绝，但显式允许后仍可能对真实环境产生压力。
 - **性能基线只比较 p95/p99 与错误率**：容差与最小增量需自行调校，机器负载、并发调度与短暂抖动都可能触发回退提示；`environment_mismatch` 只核对 `perf.isolated` 布尔值，不比较 CPU、内存、网络距离或部署版本。缺基线、回退与环境不一致都只降到需复核；批准是对“这个结果可接受”的人工判断，工具不能证明基线本身合理。
 - **性能基线文件没有并发锁**：同一配置目录下并发批准同一场景/压测会互相覆盖，需自行串行；历史归档按文件复制，最早归档失败不会阻断新基线写入，但不保证每个旧版本都可恢复。
 - **成本预算只在可核对时生效**：`totalUsd` 是所有已计价来源之和；部分来源未配置单价时，未知调用只计入 `unpricedCalls`，预算熔断不会把未计价部分估算进去，因此可能低估总成本。单价与 token 均来自 provider 返回值与自填配置，工具无法验证账单真伪。
@@ -2551,7 +2591,7 @@ OPT-L2-3 能做到：用 TLA+/TLC 对三态聚合与 `state_machine` 契约做�
 
 P2-E 能做到：确定性回归高置信、控制台/网络/资源错误可阻断、基线差异可追踪、视觉缺陷可交叉验证、模型冲突不冒充通过、覆盖率与风险预算可硬约束、MCP 可被 Agent 直接调用、AI 可自主走通未知路径并给出状态图与可复现 Bug 单、组合动作与混沌策略能在预算内暴露重复提交/状态竞争、Critic 能用规则层抓可量化的布局问题并用多模型评分暴露低分与分歧、录屏与连续采帧能抓住稳定截图看不到的瞬时闪白/突变、引擎探针能对游戏内部状态做确定性断言、2D 网格游历能发现卡死/穿墙/出界并给出证据与覆盖率，且这些主观信号永远不会单独阻断发布。
 
-P2-F 能做到：把同一套三态门禁扩展到代码库测试、HTTP 性能与嵌入式协议——库适配器执行测试命令并读取 JSON 报告，退出码非 0、报告缺失/非法或陈旧自动判失败；性能适配器给出 p50/p95/p99、吞吐、错误率、逐秒窗口与可选指标端点，未隔离时强制最高只到需复核；嵌入式适配器逐帧校验 JSON/文本/RTT 时限并自动落盘请求响应证据，纯日志模式只作证据。三种适配器的动作、自动检查、证据与报告章节均已打通，且不支持的能力在配置加载阶段明确拒绝。
+P2-F 能做到：把同一套三态门禁扩展到代码库测试、HTTP/WebSocket 性能与嵌入式协议——库适配器执行测试命令并读取 JSON 报告，退出码非 0、报告缺失/非法或陈旧自动判失败；性能适配器给出 p50/p95/p99、吞吐、错误率、逐秒窗口与可选指标端点，WebSocket 传输按独立握手（可带一条消息往返）采样并记录 `reply_bytes`，未隔离时强制最高只到需复核；嵌入式适配器逐帧校验 JSON/文本/RTT 时限并自动落盘请求响应证据，纯日志模式只作证据。三种适配器的动作、自动检查、证据与报告章节均已打通，且不支持的能力在配置加载阶段明确拒绝。
 
 P3-B 能做到：把自主探索发现的 Bug 用稳定指纹跨运行归类，区分首次出现与复发，累计出现次数与连续未出现次数，保留首见/最近运行和最多 5 条证据链；正常完成的探索若没有复现旧 Bug，会把条目标记为未再出现，但绝不自动声称已修复；结果、Markdown/HTML 报告、控制台、CLI `bugs` 与 MCP `list_bug_history` 都能看到同一份索引，损坏索引会先备份再重建且不阻断本次运行，索引写入失败则会阻断以免证据链静默丢失。
 
@@ -2720,8 +2760,9 @@ examples/library-demo/
   eyeguard.bug.yaml      库测试失败演示配置
   eyeguard.noreport.yaml 不产出报告的演示配置
 examples/perf-demo/
-  server.mjs      性能演示服务
+  server.mjs      性能演示服务（HTTP + /ws WebSocket 回显）
   eyeguard.yaml   两轮压测演示配置
+  eyeguard.ws.yaml       WebSocket 消息往返演示配置
   eyeguard.bug.yaml      不可能阈值演示配置
   eyeguard.notisolated.yaml 未隔离压测演示配置
   eyeguard.prod.yaml     生产地址拒绝演示配置

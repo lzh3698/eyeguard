@@ -206,6 +206,8 @@ function buildPerfContext(loads: PerfLoadRecord[]): Record<string, unknown> {
     failure: last?.failure ?? 0,
     errorRate: last?.errorRate ?? 0,
     rps: last?.rps ?? 0,
+    transport: last?.transport ?? 'http',
+    replyBytes: last?.replyBytes ?? 0,
     minMs: last?.minMs ?? 0,
     avgMs: last?.avgMs ?? 0,
     p50Ms: last?.p50Ms ?? 0,
@@ -219,6 +221,7 @@ function buildPerfContext(loads: PerfLoadRecord[]): Record<string, unknown> {
       name: record.name,
       url: record.url,
       method: record.method,
+      transport: record.transport,
       total: record.total,
       success: record.success,
       failure: record.failure,
@@ -233,6 +236,7 @@ function buildPerfContext(loads: PerfLoadRecord[]): Record<string, unknown> {
     lastLoad: last
       ? {
         name: last.name,
+        transport: last.transport,
         total: last.total,
         success: last.success,
         failure: last.failure,
@@ -497,6 +501,10 @@ export async function runAdapterScene(
       continue;
     }
     if (config.type === 'perf' && action.kind === 'load') {
+      const actionLabel = describePerfLoad(action, config.perf.transport, {
+        message: config.perf.websocket.message,
+        expectReply: config.perf.websocket.expectReply,
+      });
       try {
         const outcome = await runPerfLoad(config, action, {
           sceneName: scene.name,
@@ -507,25 +515,25 @@ export async function runAdapterScene(
         perfLoads.push(outcome.record);
         actions.push({
           index: index + 1,
-          action: describePerfLoad(action),
+          action: actionLabel,
           ok: !outcome.record.error,
           durationMs: Date.now() - actionStart,
           ...(outcome.record.error ? { error: outcome.record.error } : {}),
         });
         if (outcome.record.error) {
-          sceneError = `动作 ${index + 1}（${describePerfLoad(action)}）失败：${outcome.record.error}`;
+          sceneError = `动作 ${index + 1}（${actionLabel}）失败：${outcome.record.error}`;
           break;
         }
       } catch (error) {
         const message = (error as Error).message ?? String(error);
         actions.push({
           index: index + 1,
-          action: describePerfLoad(action),
+          action: actionLabel,
           ok: false,
           durationMs: Date.now() - actionStart,
           error: message,
         });
-        sceneError = `动作 ${index + 1}（${describePerfLoad(action)}）失败：${message}`;
+        sceneError = `动作 ${index + 1}（${actionLabel}）失败：${message}`;
         break;
       }
       continue;
@@ -728,12 +736,14 @@ export async function runAdapterScene(
     }
     if (config.type === 'perf') {
       for (const record of perfLoads) {
+        const firstError = record.samples?.find((sample) => sample.error !== undefined)?.error;
         checks.push(actionCheck(
           `auto-perf-${record.index}-alive`,
           'metric',
           `压测「${record.name}」至少有一个成功请求`,
           record.total > 0 && record.success > 0,
-          `total=${record.total}，success=${record.success}，failure=${record.failure}`,
+          `total=${record.total}，success=${record.success}，failure=${record.failure}`
+            + (firstError ? `，首个错误：${firstError}` : ''),
         ));
       }
     }

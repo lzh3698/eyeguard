@@ -498,15 +498,38 @@ function parsePerfBaseline(value: unknown): PerfBaselineConfig {
 
 function parsePerf(value: unknown, required: boolean): PerfConfig {
   const obj = isObject(value) ? value : {};
+  const transportRaw = optionalString(obj.transport, 'perf.transport') ?? 'http';
+  if (transportRaw !== 'http' && transportRaw !== 'websocket') {
+    throw new ConfigError(`perf.transport 不支持 ${transportRaw}（可用：http、websocket）`);
+  }
+  const transport = transportRaw;
   const method = (optionalString(obj.method, 'perf.method') ?? 'GET').toUpperCase();
   if (!HTTP_METHODS.includes(method)) {
     throw new ConfigError(`perf.method 不支持 ${method}（可用：${HTTP_METHODS.join('、')}）`);
+  }
+  if (transport === 'websocket' && method !== 'GET') {
+    throw new ConfigError('perf.transport=websocket 时 perf.method 只能是 GET（WebSocket 握手固定为 GET）');
+  }
+  if (obj.websocket !== undefined && !isObject(obj.websocket)) {
+    throw new ConfigError('perf.websocket 必须是对象');
+  }
+  const wsObj = isObject(obj.websocket) ? obj.websocket : {};
+  if (transport === 'http' && Object.keys(wsObj).length > 0) {
+    throw new ConfigError('perf.websocket 只在 perf.transport=websocket 时可用，不会静默忽略');
+  }
+  const timeoutMs = obj.timeout_ms === undefined
+    ? 3000
+    : asInt(obj.timeout_ms, 'perf.timeout_ms', 100, 60000);
+  const wsMessage = optionalString(wsObj.message, 'perf.websocket.message');
+  if (wsMessage !== undefined && Buffer.byteLength(wsMessage, 'utf8') > 65536) {
+    throw new ConfigError('perf.websocket.message 不能超过 65536 字节');
   }
   const perf: PerfConfig = {
     isolated: obj.isolated === undefined ? false : asBool(obj.isolated, 'perf.isolated'),
     allowOnProduction: obj.allow_on_production === undefined
       ? false
       : asBool(obj.allow_on_production, 'perf.allow_on_production'),
+    transport,
     durationMs: obj.duration_ms === undefined
       ? 5000
       : asInt(obj.duration_ms, 'perf.duration_ms', 100, 300000),
@@ -516,9 +539,7 @@ function parsePerf(value: unknown, required: boolean): PerfConfig {
     warmupMs: obj.warmup_ms === undefined
       ? 500
       : asInt(obj.warmup_ms, 'perf.warmup_ms', 0, 60000),
-    timeoutMs: obj.timeout_ms === undefined
-      ? 3000
-      : asInt(obj.timeout_ms, 'perf.timeout_ms', 100, 60000),
+    timeoutMs,
     method,
     path: optionalString(obj.path, 'perf.path') ?? '/',
     headers: parseStringMap(obj.headers, 'perf.headers'),
@@ -526,6 +547,15 @@ function parsePerf(value: unknown, required: boolean): PerfConfig {
       ? 2000
       : asInt(obj.max_samples, 'perf.max_samples', 0, 20000),
     metricsPath: optionalString(obj.metrics_path, 'perf.metrics_path'),
+    websocket: {
+      ...(wsMessage === undefined ? {} : { message: wsMessage }),
+      expectReply: wsObj.expect_reply === undefined
+        ? wsMessage !== undefined
+        : asBool(wsObj.expect_reply, 'perf.websocket.expect_reply'),
+      replyTimeoutMs: wsObj.reply_timeout_ms === undefined
+        ? timeoutMs
+        : asInt(wsObj.reply_timeout_ms, 'perf.websocket.reply_timeout_ms', 100, 60000),
+    },
     baseline: parsePerfBaseline(obj.baseline),
   };
   if (required && perf.isolated && perf.allowOnProduction) {
@@ -1608,11 +1638,19 @@ function parsePerfLoadAction(value: unknown, label: string): ActionConfig {
       throw new ConfigError(`${label}.method 不支持 ${upper}（可用：${HTTP_METHODS.join('、')}）`);
     }
   }
+  const message = obj.message === undefined ? undefined : asString(obj.message, `${label}.message`);
+  if (message !== undefined && Buffer.byteLength(message, 'utf8') > 65536) {
+    throw new ConfigError(`${label}.message 不能超过 65536 字节`);
+  }
   return {
     kind: 'load',
     name: optionalString(obj.name, `${label}.name`),
     path: optionalString(obj.path, `${label}.path`),
     ...(method === undefined ? {} : { method: method.toUpperCase() }),
+    ...(message === undefined ? {} : { message }),
+    ...(obj.expect_reply === undefined
+      ? {}
+      : { expectReply: asBool(obj.expect_reply, `${label}.expect_reply`) }),
     ...(obj.duration_ms === undefined
       ? {}
       : { durationMs: asInt(obj.duration_ms, `${label}.duration_ms`, 100, 300000) }),
@@ -2559,6 +2597,24 @@ function buildJointChannelConfig(
       `${label} 的 perf base_url「${baseUrl}」不是本机地址；请设置 perf.allow_on_production: true 或改用本机地址`,
     );
   }
+  if (type === 'perf') {
+    for (const scene of scenes) {
+      for (const [index, action] of scene.actions.entries()) {
+        if (action.kind !== 'load') continue;
+        if (perf.transport === 'http'
+          && (action.message !== undefined || action.expectReply !== undefined)) {
+          throw new ConfigError(
+            `${label} 场景「${scene.name}」的动作 ${index + 1} 使用 message/expect_reply，但 perf.transport 不是 websocket`,
+          );
+        }
+        if (perf.transport === 'websocket' && action.method !== undefined && action.method !== 'GET') {
+          throw new ConfigError(
+            `${label} 场景「${scene.name}」的动作 ${index + 1} 在 WebSocket 传输下只能使用 GET 握手`,
+          );
+        }
+      }
+    }
+  }
 
   if (type === 'library') {
     for (const scene of scenes) {
@@ -2923,6 +2979,24 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
       `perf base_url「${baseUrl}」不是本机地址；性能压测默认禁止指向非本地环境，确需运行时设置 perf.allow_on_production: true`,
     );
   }
+  if (type === 'perf') {
+    for (const scene of scenes) {
+      for (const [index, action] of scene.actions.entries()) {
+        if (action.kind !== 'load') continue;
+        if (perf.transport === 'http'
+          && (action.message !== undefined || action.expectReply !== undefined)) {
+          throw new ConfigError(
+            `场景「${scene.name}」的动作 ${index + 1} 使用 message/expect_reply，但 perf.transport 不是 websocket`,
+          );
+        }
+        if (perf.transport === 'websocket' && action.method !== undefined && action.method !== 'GET') {
+          throw new ConfigError(
+            `场景「${scene.name}」的动作 ${index + 1} 在 WebSocket 传输下只能使用 GET 握手`,
+          );
+        }
+      }
+    }
+  }
   if (type === 'library') {
     for (const scene of scenes) {
       for (const [index, action] of scene.actions.entries()) {
@@ -3181,15 +3255,20 @@ game:
 # 性能适配器（type: perf）：
 # perf:
 #   isolated: true              # 必须显式标记隔离环境，否则结论最高只到需复核
+#   transport: http             # http（默认）| websocket（每条采样独立握手，可发一条消息并等回复）
 #   duration_ms: 5000
 #   concurrency: 5
 #   warmup_ms: 500
-#   method: GET
+#   method: GET                 # websocket 传输下只能是 GET（握手固定 GET）
 #   path: /
 #   headers: {}
-#   metrics_path: /metrics      # 可选：压测后读取 JSON 指标端点
+#   metrics_path: /metrics      # 可选：压测后读取 JSON 指标端点（走 http(s)）
 #   max_samples: 2000
 #   allow_on_production: false  # 非本机 base_url 默认拒绝压测
+#   websocket:                  # 仅 transport: websocket；配置在 http 下会被拒绝
+#     message: '{"ping":1}'     # 可选：握手后发送一条文本消息
+#     expect_reply: true        # 默认：有 message 时为 true，否则 false（只测握手）
+#     reply_timeout_ms: 3000    # 等待首条回复的超时，默认同 timeout_ms
 #   baseline:                   # 可选：性能基线治理，默认关闭
 #     enabled: false            # true 时缺基线/回退/环境不一致会降到需复核
 #     tolerance_pct: 20         # p95/p99 允许上浮百分比

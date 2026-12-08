@@ -1,6 +1,6 @@
 # 优化待办（2026-12-06）
 
-来源：2026-12-06 完成度审计的「建议优化」部分 + 同日「彻底消除」讨论。状态：**L1、L2-1、L2-2、L2-3、L2-4、L2-5、L3-1、L3-2、L3-3（规则规格 + 基线绑定）与 L3-4 已完成；OPT-P3-1 单测与覆盖率门槛、OPT-P3-2 CI 分片/夜间全量/抖动重试、OPT-P3-3 / OPT-L4-6 高频端到端锚点、OPT-L4-1 视觉采样到人眼极限、OPT-L4-5 模型与外部服务稳定性、OPT-G1 有界承诺、OPT-G2 运行时监控兜底、OPT-L4-4 运行时闭环（由 G2 承载）、OPT-L2-3 TLA+/TLC 有限模型检查已完成；OPT-G3 工程机制已完成但实际人工签署待责任人；OPT-L4-2 Linux AT-SPI 部分已完成，WGC/macOS 未完成；L2-6、L4-3、G4 未动工/暂缓**（2026-12-07：OPT-L2-3 三态聚合与状态机 TLA+ 模型检查、OPT-L2-4 多检测器共识、OPT-L2-5 Swagger 2.0 契约兼容、OPT-L3-3 验证规则一次性签名审批与截图/性能基线绑定、OPT-L3-4 签名例外与自动关闭、OPT-P3-1 纯逻辑单测与覆盖率门禁、OPT-P3-2 CI 工程治理、OPT-P3-3 高频端到端锚点、OPT-L4-1 ROI 全分辨率与视频多帧复核、OPT-L4-5 单 provider 故障 fail-closed、OPT-G1 检测器包络清单与机器校验、OPT-G2 运行时合成监控与告警回灌、OPT-G3 不可消除项签署台账与 HMAC 校验完成）。执行顺序与按需触发项见「〇、执行顺序」。
+来源：2026-12-06 完成度审计的「建议优化」部分 + 同日「彻底消除」讨论。状态：**L1、L2-1、L2-2、L2-3、L2-4、L2-5、L3-1、L3-2、L3-3（规则规格 + 基线绑定）与 L3-4 已完成；OPT-P3-1 单测与覆盖率门槛、OPT-P3-2 CI 分片/夜间全量/抖动重试、OPT-P3-3 / OPT-L4-6 高频端到端锚点、OPT-L4-1 视觉采样到人眼极限、OPT-L4-5 模型与外部服务稳定性、OPT-G1 有界承诺、OPT-G2 运行时监控兜底、OPT-L4-4 运行时闭环（由 G2 承载）、OPT-L2-3 TLA+/TLC 有限模型检查已完成；OPT-G3 工程机制已完成但实际人工签署待责任人；OPT-L4-2 Linux AT-SPI 部分已完成，WGC/macOS 未完成；L2-6、L4-3（WebSocket 部分已完成，串口/CAN、gRPC 与消息队列未完成）、G4 未动工/暂缓**（2026-12-07：OPT-L2-3 三态聚合与状态机 TLA+ 模型检查、OPT-L2-4 多检测器共识、OPT-L2-5 Swagger 2.0 契约兼容、OPT-L3-3 验证规则一次性签名审批与截图/性能基线绑定、OPT-L3-4 签名例外与自动关闭、OPT-P3-1 纯逻辑单测与覆盖率门禁、OPT-P3-2 CI 工程治理、OPT-P3-3 高频端到端锚点、OPT-L4-1 ROI 全分辨率与视频多帧复核、OPT-L4-5 单 provider 故障 fail-closed、OPT-G1 检测器包络清单与机器校验、OPT-G2 运行时合成监控与告警回灌、OPT-G3 不可消除项签署台账与 HMAC 校验完成）。执行顺序与按需触发项见「〇、执行顺序」。
 
 总则：
 
@@ -339,10 +339,13 @@
 - 未完成/阻塞：Windows 仍用 PrintWindow（约 15fps），未接入 WGC 60fps；macOS AXUIElement 无真机/CI，明确不支持；Linux Wayland 原生无障碍树未验证（只在 X11/Xvfb）。因此本项不能标「全部完成」。
 - 边界：Linux 适配只覆盖 X11 + AT-SPI，不覆盖 Wayland 原生、系统对话框与自绘控件；WGC/macOS 需要对应平台与图形栈实测，不能用 WSL 或模拟替代。
 
-#### OPT-L4-3 嵌入式串口/CAN 与性能协议扩展
+#### OPT-L4-3 嵌入式串口/CAN 与性能协议扩展（WebSocket 部分完成；串口/CAN、gRPC、消息队列未完成，2026-12-08）
 
 - 待办：新增串口/CAN 传输适配器（需真实硬件验证）；性能适配器扩展 gRPC/WebSocket/消息队列；仍不承诺生产容量。
 - 完成标准：真实设备/网关证据；仿真通过不计入真实通过。
+- 完成（2026-12-08，仅 WebSocket 子项）：性能适配器新增 `perf.transport: websocket`，每条采样独立执行 RFC 6455 握手；`perf.websocket.message` 可发送一条文本消息，`expect_reply` 等待首帧（`reply_timeout_ms` 独立超时），`load` 动作可逐条覆盖 `message` / `expect_reply`。握手复用 `perf.headers`，`base_url` 仍要求 http(s)，按 `ws://` / `wss://` 派生，以便复用就绪探测与 `metrics_path`。握手非 101、`Sec-WebSocket-Accept` 校验失败、超时、服务端提前 close 均计为失败，并把首个错误写入自动检查原因，不静默通过。证据新增 `transport` 与 `websocket.{message_bytes,reply_bytes}`，检查上下文新增 `transport` / `replyBytes`。
+- 验收（2026-12-08）：`acceptance:p2f` **117/117**——新增 WebSocket 往返通过场景（真实 HTTP+WS 服务、指标记录 `wsConnections` / `wsMessages`、样本状态 101 且 `replyBytes > 0`）、关闭端口失败不静默（退出 2、blocked、原因含首个 WebSocket 错误），以及「http 下配置 websocket 块」「websocket 使用非 GET」「http 下使用 message」三项配置加载拒绝。单测新增 6 个用例，对端使用 Playwright 自带的 `ws` 实现做互操作，覆盖握手、126 长度帧、仅握手、提前关闭、协议/连接错误、Accept 与 HTTP 状态校验。
+- 未完成：串口/CAN 仍需真实硬件或网关证据；gRPC 与消息队列未实现；WebSocket 只覆盖独立短连接的消息往返，不覆盖长连接持续吞吐、子协议、压缩与客户端认证，也不能据此声明生产容量。
 
 #### OPT-L4-4 运行时闭环（已完成，2026-12-07，由 OPT-G2 承载）
 
