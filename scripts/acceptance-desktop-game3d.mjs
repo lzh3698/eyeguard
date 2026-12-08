@@ -190,8 +190,9 @@ async function scenarioRegistry() {
   record('adapters 可靠性声明', text.includes('desktop · 桌面应用适配器（可用）· 可靠性 medium-high')
     && text.includes('game2d · 2D 游戏适配器（可用）· 可靠性 high')
     && text.includes('game3d · 3D 游戏适配器（可用）· 可靠性 medium'));
-  record('adapters 桌面能力与限制', text.includes('UI Automation 控件树')
-    && text.includes('当前仅支持 Windows（UI Automation）'));
+  record('adapters 桌面能力与限制', text.includes('UI Automation / AT-SPI 控件树')
+    && text.includes('Linux AT-SPI')
+    && text.includes('Windows 使用 UI Automation；Linux 仅覆盖 X11 + AT-SPI；macOS 明确不支持'));
   record('adapters 3D 游历能力', text.includes('3D 导航网格随机游历与节点脚本路径（WASD 移动，检测卡住/偏离网格/坠落/出界）')
     && text.includes('导航网格游历依赖探针暴露 navmesh.nodes/edges 与 player.x/y/z'));
 }

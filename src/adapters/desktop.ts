@@ -16,6 +16,7 @@ import type {
 import { truncate } from '../util.js';
 import { evaluateAdapterExpr, getPath } from './evaluate.js';
 import { DESKTOP_HELPER_SCRIPT } from './desktop-script.js';
+import { DESKTOP_LINUX_HELPER_SCRIPT } from './desktop-linux-script.js';
 
 const LOG_TAIL_BYTES = 262144;
 
@@ -133,6 +134,16 @@ function mapControls(value: unknown): DesktopControlInfo[] {
 }
 
 export async function ensureDesktopHelper(runDir: string): Promise<string> {
+  if (process.platform === 'linux') {
+    const scriptPath = path.join(runDir, 'desktop-helper.py');
+    await writeFile(scriptPath, DESKTOP_LINUX_HELPER_SCRIPT, 'utf8');
+    return scriptPath;
+  }
+  if (process.platform !== 'win32') {
+    throw new Error(
+      `当前平台 ${process.platform} 没有桌面采集适配器：Windows 使用 UI Automation，Linux 使用 AT-SPI；macOS 明确不支持，不会静默通过。`,
+    );
+  }
   const scriptPath = path.join(runDir, 'desktop-helper.ps1');
   // Windows PowerShell 5.1 需要 BOM 才能按 UTF-8 读取脚本
   await writeFile(scriptPath, `\uFEFF${DESKTOP_HELPER_SCRIPT}`, 'utf8');
@@ -196,49 +207,67 @@ async function invokeDesktop(
     settleMs?: number;
   },
 ): Promise<DesktopActionOutcome> {
-  const args = [
-    '-NoProfile',
-    '-NonInteractive',
-    '-ExecutionPolicy',
-    'Bypass',
-    '-File',
-    scriptPath,
-    '-Action',
-    action,
-    '-Out',
-    options.outPath,
-    '-WindowTitle',
-    config.desktop.windowTitle ?? '',
-    '-ProcessName',
-    config.desktop.processName ?? '',
-    '-ControlName',
-    options.controlName ?? '',
-    '-Value',
-    options.value ?? '',
-    '-Keys',
-    options.keys ?? '',
-    '-ScreenshotOut',
-    options.screenshotPath ?? '',
-    '-SettleMs',
-    String(options.settleMs ?? 0),
-    '-TimeoutMs',
-    String(config.desktop.timeoutMs),
-    '-ControlTimeoutMs',
-    String(config.desktop.controlTimeoutMs),
-  ];
+  const linux = scriptPath.endsWith('.py');
+  const args = linux
+    ? [
+      scriptPath,
+      '--action', action,
+      '--out', options.outPath,
+      '--window-title', config.desktop.windowTitle ?? '',
+      '--process-name', config.desktop.processName ?? '',
+      '--control-name', options.controlName ?? '',
+      '--value', options.value ?? '',
+      '--keys', options.keys ?? '',
+      '--screenshot-out', options.screenshotPath ?? '',
+      '--settle-ms', String(options.settleMs ?? 0),
+      '--timeout-ms', String(config.desktop.timeoutMs),
+      '--control-timeout-ms', String(config.desktop.controlTimeoutMs),
+    ]
+    : [
+      '-NoProfile',
+      '-NonInteractive',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-File',
+      scriptPath,
+      '-Action',
+      action,
+      '-Out',
+      options.outPath,
+      '-WindowTitle',
+      config.desktop.windowTitle ?? '',
+      '-ProcessName',
+      config.desktop.processName ?? '',
+      '-ControlName',
+      options.controlName ?? '',
+      '-Value',
+      options.value ?? '',
+      '-Keys',
+      options.keys ?? '',
+      '-ScreenshotOut',
+      options.screenshotPath ?? '',
+      '-SettleMs',
+      String(options.settleMs ?? 0),
+      '-TimeoutMs',
+      String(config.desktop.timeoutMs),
+      '-ControlTimeoutMs',
+      String(config.desktop.controlTimeoutMs),
+    ];
+  const command = linux ? (process.env.EYEGUARD_PYTHON ?? 'python3') : 'powershell.exe';
+  const helperLabel = linux ? 'Linux AT-SPI 桌面助手' : 'PowerShell 桌面助手';
   const timeout = config.desktop.timeoutMs + config.desktop.controlTimeoutMs + 15000;
 
   const { code, stderr } = await new Promise<{ code: number | null; stderr: string }>((resolve, reject) => {
     let child;
     try {
-      child = spawn('powershell.exe', args, {
+      child = spawn(command, args, {
         windowsHide: true,
         stdio: ['ignore', 'ignore', 'pipe'],
       });
     } catch (error) {
       reject(new DesktopInvokeError(
         'helper_start_failed',
-        `无法启动 PowerShell 桌面助手：${(error as Error).message}`,
+        `无法启动 ${helperLabel}：${(error as Error).message}`,
       ));
       return;
     }
@@ -248,7 +277,7 @@ async function invokeDesktop(
       child.kill();
       if (!settled) {
         settled = true;
-        reject(new DesktopInvokeError('helper_timeout', `桌面助手执行超时（${timeout}ms）`));
+        reject(new DesktopInvokeError('helper_timeout', `${helperLabel}执行超时（${timeout}ms）`));
       }
     }, timeout);
     child.stderr?.on('data', (chunk: Buffer) => {
@@ -258,7 +287,7 @@ async function invokeDesktop(
       clearTimeout(timer);
       if (!settled) {
         settled = true;
-        reject(new DesktopInvokeError('helper_start_failed', `桌面助手启动失败：${error.message}`));
+        reject(new DesktopInvokeError('helper_start_failed', `${helperLabel}启动失败：${error.message}`));
       }
     });
     child.on('close', (exitCode) => {

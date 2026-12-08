@@ -1305,8 +1305,29 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 验收（2026-12-07，TLC 2.19 / Java 17）：
 
 - 新增 `acceptance-formal` **15/15**：内置模型通过并报告 TLC 版本；健康状态机可达数=声明数（4/4）；可达非终态死锁退出 2 且轨迹含 `state = "b"`；非确定性、活锁、不可达状态退出 1 并给出 findings；外部安全模型通过；外部不变量反例退出 2；工具链缺失退出 2 且提示 setup；关闭全部模型与 `--only` 无匹配不静默通过；非法 `terminal` 在配置加载期被拒绝；`formal.json`/`formal.md` 落盘且 schema 为 `eyguard.formal/1`。
-- `node --test` **80/80**（新增 12 个形式化用例，8 套），`claims:check` **10/10**，行覆盖保持 **86.65%**，`tsc -p tsconfig.json` 通过；`acceptance-runner --check` 通过（5 分片覆盖 38 套件，formal 加入分片 5）。
+- `node --test` **83/83**（新增 12 个形式化用例，后续 L4-2 再新增 3 个桌面用例，当前 9 套），`claims:check` **10/10**，行覆盖保持 **86.65%**，`tsc -p tsconfig.json` 通过；`acceptance-runner --check` 通过（5 分片覆盖 38 套件，formal 加入分片 5）。
 
 改动文件：`formal/VerdictAggregation.tla`、`formal/VerdictAggregation.cfg`、`src/formal/{types,graph,tla,tlc,run,report}.ts`、`src/cli/index.ts`、`src/types.ts`、`src/config/load.ts`、`test/formal.test.ts`、`scripts/setup-tla.mjs`、`scripts/acceptance-formal.mjs`、`scripts/acceptance-runner.mjs`、`package.json`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
 
 边界：TLC 的「无错误」只表示声明的有限模型在该参数内未找到反例，不证明 TypeScript 实现与模型逐行一致；内置模型镜像聚合语义而非直接读取代码。状态机模型只覆盖 `[from,to]` 转移，不含事件、守卫、时序与并发；非确定性只提示复核。未做 angr/KLEE 类源码级符号执行。工具链下载依赖网络，CI 需缓存 `.tools/` 或设置环境变量；仓库不提交二进制。
+
+## OPT-L4-2 Linux AT-SPI 桌面适配（部分完成，2026-12-07）
+
+问题：桌面适配器此前只支持 Windows UI Automation；WSL 能否验证 Linux 是本次要回答的问题。结论：WSL2 不能验证 macOS 或 Windows WGC，但可以在真实 Linux 用户态（WSL2 Alpine）中启动 Xvfb + DBus + AT-SPI + GTK3，验证 Linux 的控件采集、填写、点击与截图。
+
+实现：
+
+- `src/adapters/desktop-linux-script.ts`：内嵌 Python 3 助手，用 `pyatspi` 枚举 AT-SPI 应用/窗口/控件，`AtkEditableText.setTextContents` 填写，`xdotool` 点击与按键，`scrot` 截图；输出与 Windows PowerShell 助手相同的 JSON 契约。
+- `src/adapters/desktop.ts`：`ensureDesktopHelper` 在 Linux 写 `desktop-helper.py`，在 Windows 保持 PowerShell；macOS 明确报「不支持」而不是静默失败；`invokeDesktop` 按 `.py` / `.ps1` 选择 `python3` 或 `powershell.exe`，沿用同一重试、超时与错误码。
+- `scripts/linux-desktop-demo.py`：GTK3 演示窗口（`note-entry`、`submit-button`、`result-label`），点击后把标题改为 `EyeGuard Linux Demo - clicked:<值>`，用于端到端断言。
+- `scripts/acceptance-desktop-linux.mjs`：启动 Xvfb、session DBus、`org.a11y.Bus`（通过 `gdbus` 激活）与 GTK 窗口，直接调用 `ensureDesktopHelper` / `desktopSnapshot` / `desktopFill` / `desktopClick` / `desktopScreenshot`。
+- `scripts/setup-desktop-linux-wsl.sh` / `setup-desktop-linux-wsl.mjs`：在 WSL2 Alpine 中安装 nodejs、Xvfb、at-spi2-core、py3-atspi、py3-gobject3、gtk+3.0、dbus、xdotool、scrot 等依赖；`acceptance-desktop-linux-wsl.mjs` 负责 Windows 路径到 WSL 路径的转换。
+
+验收（2026-12-07，WSL2 Alpine 3.24 / GTK 3.24 / AT-SPI 2.60 / TLC 无关）：
+
+- `acceptance:desktop-linux` **11/11**：依赖检查、pyatspi、助手选择 `.py`、DBus 会话、`org.a11y.Bus`、窗口采集（`EyeGuard Linux Demo`，pid 92）、5 个控件（`note-entry` / `submit-button` / `result-label` 等）、`atspi-editable-text` 填写、点击后标题 `EyeGuard Linux Demo - clicked:hello`、动作后快照、`scrot` PNG 截图 6872 字节。
+- `node --test` **83/83**（新增 3 个 Linux 助手/适配器声明用例），`tsc -p tsconfig.json` 通过；Windows 桌面既有套件未改判定逻辑。
+
+改动文件：`src/adapters/desktop.ts`、`src/adapters/desktop-linux-script.ts`、`src/adapters/registry.ts`、`scripts/linux-desktop-demo.py`、`scripts/acceptance-desktop-linux.mjs`、`scripts/acceptance-desktop-linux-wsl.mjs`、`scripts/setup-desktop-linux-wsl.sh`、`scripts/setup-desktop-linux-wsl.mjs`、`package.json`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
+
+边界：Linux 部分只覆盖 X11 + AT-SPI；Wayland 原生无障碍树、系统对话框与自绘控件未验证。WSL2 是真实 Linux 用户态但不是原生桌面，Xvfb 下的 AT-SPI 证据不能外推到 Wayland/GNOME/KDE 原生会话。Windows WGC 60fps 与 macOS AXUIElement 仍未实现；WGC 需要 Windows 图形栈与 D3D11/WinRT 实测，macOS 需要真机/CI，二者不能用 WSL 或模拟替代，因此 OPT-L4-2 不能标「全部完成」。

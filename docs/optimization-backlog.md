@@ -1,6 +1,6 @@
 # 优化待办（2026-12-06）
 
-来源：2026-12-06 完成度审计的「建议优化」部分 + 同日「彻底消除」讨论。状态：**L1、L2-1、L2-2、L2-3、L2-4、L2-5、L3-1、L3-2、L3-3（规则规格 + 基线绑定）与 L3-4 已完成；OPT-P3-1 单测与覆盖率门槛、OPT-P3-2 CI 分片/夜间全量/抖动重试、OPT-P3-3 / OPT-L4-6 高频端到端锚点、OPT-L4-1 视觉采样到人眼极限、OPT-L4-5 模型与外部服务稳定性、OPT-G1 有界承诺、OPT-G2 运行时监控兜底、OPT-L4-4 运行时闭环（由 G2 承载）、OPT-L2-3 TLA+/TLC 有限模型检查已完成；OPT-G3 工程机制已完成但实际人工签署待责任人；L2-6 与 L4-2~L4-3、G4 未动工/暂缓**（2026-12-07：OPT-L2-3 三态聚合与状态机 TLA+ 模型检查、OPT-L2-4 多检测器共识、OPT-L2-5 Swagger 2.0 契约兼容、OPT-L3-3 验证规则一次性签名审批与截图/性能基线绑定、OPT-L3-4 签名例外与自动关闭、OPT-P3-1 纯逻辑单测与覆盖率门禁、OPT-P3-2 CI 工程治理、OPT-P3-3 高频端到端锚点、OPT-L4-1 ROI 全分辨率与视频多帧复核、OPT-L4-5 单 provider 故障 fail-closed、OPT-G1 检测器包络清单与机器校验、OPT-G2 运行时合成监控与告警回灌、OPT-G3 不可消除项签署台账与 HMAC 校验完成）。执行顺序与按需触发项见「〇、执行顺序」。
+来源：2026-12-06 完成度审计的「建议优化」部分 + 同日「彻底消除」讨论。状态：**L1、L2-1、L2-2、L2-3、L2-4、L2-5、L3-1、L3-2、L3-3（规则规格 + 基线绑定）与 L3-4 已完成；OPT-P3-1 单测与覆盖率门槛、OPT-P3-2 CI 分片/夜间全量/抖动重试、OPT-P3-3 / OPT-L4-6 高频端到端锚点、OPT-L4-1 视觉采样到人眼极限、OPT-L4-5 模型与外部服务稳定性、OPT-G1 有界承诺、OPT-G2 运行时监控兜底、OPT-L4-4 运行时闭环（由 G2 承载）、OPT-L2-3 TLA+/TLC 有限模型检查已完成；OPT-G3 工程机制已完成但实际人工签署待责任人；OPT-L4-2 Linux AT-SPI 部分已完成，WGC/macOS 未完成；L2-6、L4-3、G4 未动工/暂缓**（2026-12-07：OPT-L2-3 三态聚合与状态机 TLA+ 模型检查、OPT-L2-4 多检测器共识、OPT-L2-5 Swagger 2.0 契约兼容、OPT-L3-3 验证规则一次性签名审批与截图/性能基线绑定、OPT-L3-4 签名例外与自动关闭、OPT-P3-1 纯逻辑单测与覆盖率门禁、OPT-P3-2 CI 工程治理、OPT-P3-3 高频端到端锚点、OPT-L4-1 ROI 全分辨率与视频多帧复核、OPT-L4-5 单 provider 故障 fail-closed、OPT-G1 检测器包络清单与机器校验、OPT-G2 运行时合成监控与告警回灌、OPT-G3 不可消除项签署台账与 HMAC 校验完成）。执行顺序与按需触发项见「〇、执行顺序」。
 
 总则：
 
@@ -227,7 +227,7 @@
   - 新增 `src/formal/`：`graph.ts` 做可达性、死锁、非确定性、活锁与未声明 initial/terminal 分析；`tla.ts` 从 `state_machine` 契约生成 TLA+（终态通过 `state \in Terminal /\ UNCHANGED state` 显式允许停驻）；`tlc.ts` 发现 Java/tla2tools、运行 TLC 并解析成功/死锁/不变量反例/错误；`run.ts` 编排、落盘 `.eyguard/formal/<id>/formal.json|formal.md` 与生成的 `.tla/.cfg`，退出码 `pass=0`、`needs_review=1`、`blocked=2`。
   - CLI `eyeguard formal-check <project>`：默认运行内置三态模型 + 配置中全部 `state_machine` 模板；支持 `--spec` 外部 TLA+（自动按 `---- MODULE` 名复制为 `<Module>.tla`，需要同名 `.cfg`）、`--no-builtin`、`--no-state-machine`、`--only <text>`、`--timeout`、`--java`、`--tla-jar`、`--json`。`StateMachineTemplateConfig` 新增可选 `terminal`，配置加载期校验终态必须已声明；未声明时由无出边状态推断并记 `needs_review`。
   - 工具链：新增 `scripts/setup-tla.mjs`（下载 Java 17 JRE 与 `tla2tools.jar` 到 gitignored 的 `.tools/`；优先清华 Adoptium 镜像与 GitHub 代理），也支持 `EYEGUARD_JAVA` / `EYEGUARD_TLA_JAR`。工具链缺失、TLC 超时、解析/semantic 错误一律 `blocked`，不视为通过。
-- 验收（2026-12-07）：新增 `acceptance-formal` **15/15**（内置模型通过并报告 TLC 2.19；健康状态机可达数=声明数；死锁反例轨迹；非确定性/活锁/不可达需复核；外部安全模型通过；外部不变量反例阻塞；工具链缺失退出 2；关闭全部模型与 `--only` 无匹配不静默通过；非法 `terminal` 配置拒绝；产物与 JSON schema）。`node --test` **80/80**（新增 12 个形式化用例），覆盖率保持 **86.65%**（门槛 80%），`claims:check` **10/10**，`tsc` 通过；`acceptance-runner --check` 通过（5 分片覆盖 38 套件，formal 加入分片 5）。
+- 验收（2026-12-07）：新增 `acceptance-formal` **15/15**（内置模型通过并报告 TLC 2.19；健康状态机可达数=声明数；死锁反例轨迹；非确定性/活锁/不可达需复核；外部安全模型通过；外部不变量反例阻塞；工具链缺失退出 2；关闭全部模型与 `--only` 无匹配不静默通过；非法 `terminal` 配置拒绝；产物与 JSON schema）。`node --test` **83/83**（新增 12 个形式化用例，后续 L4-2 再新增 3 个桌面用例），覆盖率保持 **86.65%**（门槛 80%），`claims:check` **10/10**，`tsc` 通过；`acceptance-runner --check` 通过（5 分片覆盖 38 套件，formal 加入分片 5）。
 - 边界：TLC 的「无错误」只证明声明的有限模型在该参数内没有反例，不证明 TypeScript 实现与模型逐行一致，也不覆盖模型外行为；内置模型镜像的是聚合语义而非读取实际代码。`state_machine` 生成模型只覆盖 `[from,to]` 转移关系，不含事件/守卫/时序与并发；非确定性只提示人工确认，不自动判缺陷。未做 angr/KLEE 类源码级符号执行（TS/JS 动态特性与工具链成本不适合本项）；需要更强证明时应单独引入源码级工具并重新定义验收。工具链下载依赖网络，CI 需缓存 `.tools/` 或设置环境变量；仓库不提交二进制。
 
 #### OPT-L2-4 多检测器共识与 fail-closed（已完成，2026-12-07）
@@ -329,10 +329,15 @@
 - 验收（2026-12-07）：`acceptance-game-visual` **212/212**（新增 ROI 运行 11 项）：下半区 ROI（`y=0.3,h=0.7`）排除顶部 8Hz 闪烁后两个场景均 `pass`、零异常、`region` 与产物记录一致、块网格仍 10×6；默认全区仍检出 8Hz/12Hz。既有 8Hz、12Hz、亚块、重放、运动过滤、剧本与配置拒绝项全部保持通过。
 - 边界：ROI 裁剪后仍会缩放到块网格，块内是浏览器缩放采样而非逐像素面积平均；极小 ROI 可提高有效分辨率，但不承诺捕获小于块中心间距的缺陷。视频复核是异常时刻接触表，不是全片逐帧模型推理；人眼极高频（显示器/PWM/GPU 层）与任意低帧率通道仍不在包络内。
 
-#### OPT-L4-2 桌面 WGC 60fps 与 macOS/Linux 适配
+#### OPT-L4-2 桌面 WGC 60fps 与 macOS/Linux 适配（Linux 部分完成；WGC/macOS 未完成，2026-12-07）
 
-- 待办：Windows Graphics Capture 替代约 15fps 的 PrintWindow 采集；macOS `AXUIElement`、Linux `AT-SPI` 适配器；每个平台单独基线。
+- 待办：Windows Graphics Capture 替代约 15fps 的 PrintWindow 采集；macOS AXUIElement、Linux AT-SPI 适配器；每个平台单独基线。
 - 完成标准：声明平台矩阵内控件采集/截图/输入可用；矩阵外明确不支持，不静默通过。
+- 完成（2026-12-07，Linux 部分）：`src/adapters/desktop.ts` 按平台选择助手；Linux 写出 `desktop-helper.py`，用 `pyatspi` 枚举 AT-SPI 控件、`AtkEditableText` 填写、`xdotool` 点击/按键、`scrot` 截图；`window_title` / `process_name` / `control_name` / 重试与超时语义与 Windows 一致；macOS 明确报「不支持」，不静默通过。
+- 验收（2026-12-07）：`acceptance:desktop-linux` **11/11**（WSL2 Alpine + Xvfb + DBus + `org.a11y.Bus` + GTK3 演示窗口）：控件树 5 个、EditableText 填写、点击后窗口标题 `clicked:hello`、PNG 截图 6872 字节；`npm run setup:desktop-linux` 可复现安装依赖。
+- 回归（2026-12-07）：`node --test` **83/83**（新增 3 个 Linux 助手/适配器声明用例），`tsc -p tsconfig.json` 通过；Windows 桌面既有套件未改判定逻辑。
+- 未完成/阻塞：Windows 仍用 PrintWindow（约 15fps），未接入 WGC 60fps；macOS AXUIElement 无真机/CI，明确不支持；Linux Wayland 原生无障碍树未验证（只在 X11/Xvfb）。因此本项不能标「全部完成」。
+- 边界：Linux 适配只覆盖 X11 + AT-SPI，不覆盖 Wayland 原生、系统对话框与自绘控件；WGC/macOS 需要对应平台与图形栈实测，不能用 WSL 或模拟替代。
 
 #### OPT-L4-3 嵌入式串口/CAN 与性能协议扩展
 

@@ -65,6 +65,9 @@
     "acceptance:unreal-real": "node scripts/acceptance-unreal-real.mjs",
     "acceptance:cocos-real": "node scripts/acceptance-cocos-real.mjs",
     "acceptance:isolated-wsl": "node scripts/acceptance-isolated-wsl.mjs",
+    "setup:desktop-linux": "node scripts/setup-desktop-linux-wsl.mjs",
+    "acceptance:desktop-linux": "node scripts/acceptance-desktop-linux-wsl.mjs",
+    "acceptance:desktop-linux:direct": "node scripts/acceptance-desktop-linux.mjs",
     "acceptance:free-vision-real": "node scripts/acceptance-free-vision-real.mjs",
     "acceptance:hardware-real": "node scripts/acceptance-hardware-real.mjs"
   },

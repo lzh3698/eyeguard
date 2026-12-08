@@ -6,7 +6,7 @@
 - 页面确定性断言（表达式 + 内置短语）、控制台错误 / 未捕获异常、资源 404 / 网络请求失败、基线像素差异；
 - API 接口断言：请求序列、状态码、响应头、JSON 结构、业务字段、延迟 p95，产物保留请求/响应证据；
 - CLI 命令断言：退出码、stdout/stderr、执行时长、文件哈希变更与幂等性，产物保留执行证据；
-- 桌面断言：PowerShell + UI Automation 采集窗口截图、控件树、进程状态与日志，按控件名 click/fill、按快捷键 press；
+- 桌面断言：Windows 用 PowerShell + UI Automation，Linux 用 Python + AT-SPI 采集窗口截图、控件树、进程状态与日志，按控件名 click/fill、按快捷键 press；
 - 桌面链路重试：窗口晚出现时按 `desktop.retries` 重试、控件晚加载时按 `desktop.control_timeout_ms` 轮询；只读动作在助手超时后也会重试，点击/输入只在窗口或控件未找到时安全重试，每次尝试写入 `desktop-*-attempts.json` 并在报告标注失败原因；
 - 检查项能否编译；
 - 两个及以上视觉模型对截图交叉判断，冲突交给人工；
@@ -56,7 +56,7 @@
 - 项目安全审查：`standard` 默认保持辅助审查；`release` 发布预设强制启用安全、失败闭合、全部场景覆盖、零风险预算、容器/IaC 与 OSV/Trivy/Semgrep/Gitleaks 外置扫描；支持例外治理、SARIF/JSON/SBOM 产物、安全容器与证据脱敏，扫描通过不代表没有漏洞；
 - MCP 工具：`run_check` / `run_explore` / `run_security_review` / `triage_review` / `get_report` / `approve_baseline` / `approve_perf_baseline` / `baseline_impact` / `list_baselines` / `list_projects` / `list_adapters` / `list_bug_history` / `list_causal_hypotheses` / `get_trend` / `get_strategy`。
 
-`eyeguard adapters` 与 MCP `list_adapters` 会列出全部适配器的输入类型、能力、限制、判定可靠性与人工介入点。九类适配器均已可用；桌面适配器目前仅支持 Windows，支持窗口/控件晚出现的重试、控件枚举轮询与逐次尝试诊断，桌面自主探索与桌面录屏均已可用（基于 UI Automation 与后台窗口帧采集，能力边界见适配器声明），嵌入式 HIL 已可用（需要外部夹具提供 `POST /power` 与 `POST /firmware`）。录屏需要 ffmpeg（PATH、Playwright 缓存或 `record.ffmpeg_path` 三选一），找不到时只降级为需复核，不会崩溃。
+`eyeguard adapters` 与 MCP `list_adapters` 会列出全部适配器的输入类型、能力、限制、判定可靠性与人工介入点。九类适配器均已可用；桌面适配器支持 Windows UIA 与 Linux X11 AT-SPI（macOS 明确不支持；Windows 仍用 PrintWindow，未接入 WGC 60fps），支持窗口/控件晚出现的重试、控件枚举轮询与逐次尝试诊断，桌面自主探索与桌面录屏均已可用（基于 UIA/AT-SPI 与后台窗口帧采集，能力边界见适配器声明），嵌入式 HIL 已可用（需要外部夹具提供 `POST /power` 与 `POST /firmware`）。录屏需要 ffmpeg（PATH、Playwright 缓存或 `record.ffmpeg_path` 三选一），找不到时只降级为需复核，不会崩溃。
 
 ---
 
@@ -379,6 +379,21 @@ node scripts\mock-explorer-server.mjs
 
 桌面探索当前边界：不支持混沌探索、组合动作与不变式；这些字段在加载配置时直接拒绝。录屏已支持（场景与探索）。控件必须能被 UI Automation 发现且有非空名称；纯视觉反馈（颜色、对齐、动画）无法自动判定，只会作为模型发现登记。
 
+### 1.12.1 Linux AT-SPI 桌面适配（OPT-L4-2 部分）
+
+同一套 `type: desktop` 配置在 Linux 上走 AT-SPI 分支：`desktop.ts` 检测平台后写出 `desktop-helper.py`，用 `pyatspi` 枚举控件、`AtkEditableText` 填写、`xdotool` 点击/按键、`scrot` 截图；`window_title`、`process_name`、`control_name`、`desktop.retries` / `control_timeout_ms` 与 Windows 语义一致。它只覆盖 X11 + AT-SPI；Wayland 原生、macOS AXUIElement 与 Windows Graphics Capture 不在本分支。
+
+在 WSL2 Alpine（`EyeGuard-Container`）中已做真实 AT-SPI 验收：
+
+```bat
+npm run setup:desktop-linux
+npm run acceptance:desktop-linux
+```
+
+`acceptance:desktop-linux` 启动 Xvfb、session DBus、`org.a11y.Bus` 与一个 GTK3 演示窗口，直接调用 `ensureDesktopHelper` / `snapshot` / `fill` / `click` / `screenshot`，断言控件树、EditableText 填写、点击后标题变化与 PNG 截图，当前 **11/11**。它不替代 Windows UIA 验收，也不代表 Wayland/macOS 已支持。
+
+边界：Windows 仍使用 PrintWindow（约 15fps），未接入 WGC 60fps；macOS 明确不支持；Linux 只验证 X11/AT-SPI，Wayland 原生无障碍树未验证。因此 OPT-L4-2 只完成了 Linux 适配部分，WGC 与 macOS 仍保持阻塞/明确不支持。
+
 ### 1.13 跑 2D/3D 游戏适配器演示（P1 适配器 / P2-G 游历）
 
 `examples/game3d-site` 是一个纯 Canvas 伪 3D 场景，通过 `window.__EYEGUARD_PROBE__` 暴露相机、骨骼、材质、角色与渲染字段，契约与 Three.js / Babylon.js 项目一致：
@@ -497,9 +512,9 @@ npm run acceptance
 
 （`npm` 需要先执行 `set PATH=%CD%\.tools\node;%PATH%`。）也可以分开跑：`npm run acceptance:p0`、`npm run acceptance:p1`、`npm run acceptance:p2a`、`npm run acceptance:p2b`、`npm run acceptance:p2c`、`npm run acceptance:p2d`、`npm run acceptance:p2e`、`npm run acceptance:adapters`、`npm run acceptance:desktop-game3d`、`npm run acceptance:p2f`、`npm run acceptance:p2g`、`npm run acceptance:p2h`、`npm run acceptance:p2i`、`npm run acceptance:p3a`、`npm run acceptance:p3b`、`npm run acceptance:p3c`、`npm run acceptance:p3d`、`npm run acceptance:p3e`、`npm run acceptance:p3f`、`npm run acceptance:p3g`、`npm run acceptance:p3h`、`npm run acceptance:p3i`、`npm run acceptance:p3j`、`npm run acceptance:p3k`、`npm run acceptance:p3l`、`npm run acceptance:p3m`、`npm run acceptance:monitor`、`npm run acceptance:governance`、`npm run acceptance:formal`、`npm run acceptance:security`。
 
-`acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` / `acceptance:p2h` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`；P2-H 端口 5208，并驱动真实 WinForms 桌面窗口），`acceptance:p2e` 使用游戏演示站点与本地 mock 探针服务（`scripts/mock-probe-server.mjs`），`acceptance:adapters` 使用 API 演示服务（端口 5204）与临时 CLI 工作目录，`acceptance:desktop-game3d` 使用 Windows UI Automation 桌面演示、3D/2D 游戏站点（端口 5206 / 5184）与 `.tmp` 临时副本，`acceptance:p2f` 把库 / 性能 / 嵌入式的演示复制到 `.tmp` 后串行运行（性能 5212、嵌入式 5213），`acceptance:p3a` 使用 HIL 夹具与设备模拟器（设备 5311、夹具 5312），`acceptance:p3b` 使用探索演示站点与本地 mock 决策服务（站点 5331、决策 5332）验证跨运行 Bug 历史，`acceptance:p3c` 复用 API/CLI/性能演示与本地 mock 因果服务（主端口 5333，另用 5342/5344/5345/5346 覆盖契约漂移、无失败证据与生成异常）验证跨系统因果假设，`acceptance:p2g` 使用 3D 导航网格演示站点（端口 5206）与 `.tmp` 临时副本，`acceptance:p2i` 使用真实 WinForms 桌面窗口与本地 mock 决策服务（端口 5209）验证桌面场景与探索录屏，`acceptance:p3d` 使用本地静态基线演示站点（端口 5380）在三种页面状态下验证影响分析、漂移、损坏与审计，`acceptance:p3e` 用临时目录中的合成运行记录验证趋势聚合、CLI/MCP 与产物（无端口、无模型调用），`acceptance:p3g` 使用探索演示站点（站点 5188）与本地 mock 决策服务（决策 5221）验证策略档案、跨项目迁移提示、导出/导入清洗与 MCP 只读视图，`acceptance:p3f` 使用 `.tmp` 中的 `late-app.ps1` 与四份临时配置验证桌面窗口晚出现/控件晚加载的重试与诊断，`acceptance:p3h` 使用 `examples/joint-demo` 的本地 API+UI 服务（端口 5219）验证联合场景、模板变量、脱敏、覆盖率与 MCP，`acceptance:p3i` 使用 3D 导航网格站点（端口 5206）与本地 mock VLM（端口 5207）验证目标选择、无效/不连通目标、解析重试、撞墙阻断、成本与 MCP，`acceptance:p3j` 使用性能演示（5214/5215）与本地 mock 视觉服务（5216）验证性能基线生命周期、阻断场景审批、成本预算熔断、未配置单价的诚实标记与缓存条目上限，`acceptance:p3k` 使用本地 mock 引擎服务（5217）验证 7 种引擎桥包、HTTP 端点、Three.js 浏览器页面探针、标记策略与 CLI/MCP，`acceptance:p3l` 使用本地 HTTP 5231 与 TCP 5232 夹具验证 API/CLI/协议帧跨运行差异、脱敏、截断、证据路径与结构、损坏历史、全部移除与门禁隔离，`acceptance:security` 使用临时目录中的 clean/vulnerable 夹具与本地 HTTP 服务验证安全扫描、授权边界、动态正反例、脱敏指纹、失败闭合和门禁，`acceptance:monitor` 使用本地临时站点（5391/5392）验证目标覆盖、重复运行、Webhook、告警抑制与回归种子，`acceptance:governance` 在 `.tmp` 临时项目中验证签署、到期、篡改、台账变更与审计记录（不写仓库台账、不冒充真实责任人），`acceptance:formal` 使用 `.tmp` 临时状态机配置与内置 TLA+ 模型验证死锁、非确定性、活锁、不可达、外部模型与工具链缺失（首次运行前执行 `npm run formal:setup` 下载 .tools 工具链），都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。
+`acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` / `acceptance:p2h` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`；P2-H 端口 5208，并驱动真实 WinForms 桌面窗口），`acceptance:p2e` 使用游戏演示站点与本地 mock 探针服务（`scripts/mock-probe-server.mjs`），`acceptance:adapters` 使用 API 演示服务（端口 5204）与临时 CLI 工作目录，`acceptance:desktop-game3d` 使用 Windows UI Automation 桌面演示、3D/2D 游戏站点（端口 5206 / 5184）与 `.tmp` 临时副本，`acceptance:p2f` 把库 / 性能 / 嵌入式的演示复制到 `.tmp` 后串行运行（性能 5212、嵌入式 5213），`acceptance:p3a` 使用 HIL 夹具与设备模拟器（设备 5311、夹具 5312），`acceptance:p3b` 使用探索演示站点与本地 mock 决策服务（站点 5331、决策 5332）验证跨运行 Bug 历史，`acceptance:p3c` 复用 API/CLI/性能演示与本地 mock 因果服务（主端口 5333，另用 5342/5344/5345/5346 覆盖契约漂移、无失败证据与生成异常）验证跨系统因果假设，`acceptance:p2g` 使用 3D 导航网格演示站点（端口 5206）与 `.tmp` 临时副本，`acceptance:p2i` 使用真实 WinForms 桌面窗口与本地 mock 决策服务（端口 5209）验证桌面场景与探索录屏，`acceptance:p3d` 使用本地静态基线演示站点（端口 5380）在三种页面状态下验证影响分析、漂移、损坏与审计，`acceptance:p3e` 用临时目录中的合成运行记录验证趋势聚合、CLI/MCP 与产物（无端口、无模型调用），`acceptance:p3g` 使用探索演示站点（站点 5188）与本地 mock 决策服务（决策 5221）验证策略档案、跨项目迁移提示、导出/导入清洗与 MCP 只读视图，`acceptance:p3f` 使用 `.tmp` 中的 `late-app.ps1` 与四份临时配置验证桌面窗口晚出现/控件晚加载的重试与诊断，`acceptance:p3h` 使用 `examples/joint-demo` 的本地 API+UI 服务（端口 5219）验证联合场景、模板变量、脱敏、覆盖率与 MCP，`acceptance:p3i` 使用 3D 导航网格站点（端口 5206）与本地 mock VLM（端口 5207）验证目标选择、无效/不连通目标、解析重试、撞墙阻断、成本与 MCP，`acceptance:p3j` 使用性能演示（5214/5215）与本地 mock 视觉服务（5216）验证性能基线生命周期、阻断场景审批、成本预算熔断、未配置单价的诚实标记与缓存条目上限，`acceptance:p3k` 使用本地 mock 引擎服务（5217）验证 7 种引擎桥包、HTTP 端点、Three.js 浏览器页面探针、标记策略与 CLI/MCP，`acceptance:p3l` 使用本地 HTTP 5231 与 TCP 5232 夹具验证 API/CLI/协议帧跨运行差异、脱敏、截断、证据路径与结构、损坏历史、全部移除与门禁隔离，`acceptance:security` 使用临时目录中的 clean/vulnerable 夹具与本地 HTTP 服务验证安全扫描、授权边界、动态正反例、脱敏指纹、失败闭合和门禁，`acceptance:monitor` 使用本地临时站点（5391/5392）验证目标覆盖、重复运行、Webhook、告警抑制与回归种子，`acceptance:governance` 在 `.tmp` 临时项目中验证签署、到期、篡改、台账变更与审计记录（不写仓库台账、不冒充真实责任人），`acceptance:formal` 使用 `.tmp` 临时状态机配置与内置 TLA+ 模型验证死锁、非确定性、活锁、不可达、外部模型与工具链缺失（首次运行前执行 `npm run formal:setup` 下载 .tools 工具链），都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。`acceptance:desktop-linux` 单独在 WSL2 Alpine 中运行，需要先执行 `npm run setup:desktop-linux`，不进入 Windows 主链的分片计数。
 
-单测快速反馈与上面的验收分开：`npm test` 先把 `src/` 与 `test/` 编译到 `.tmp/test-build`（`tsconfig.test.json`），再跑 `node --test`。当前 9 套、**80 个用例**，覆盖 temporal（FFT / 帧间检测 / 时序闪烁、漂移、色度、子块、噪声自适应、抑制）、security（脱敏、指纹、SARIF、版本比较、CVSS、例外与门禁）、verdict 三态矩阵、检测器包络声明、监控告警分级、不可消除项签署状态与形式化模型分析/生成/解析；对 `fft/detector/flicker/common/model/redact/sarif/engine` 设**行覆盖 ≥80%**，当前 **86.65%**。CI 的 `unit` job 独立执行该命令（ubuntu-latest，15 分钟超时），只做纯逻辑回归，不替代全量验收、真实容器/引擎/硬件专项，也不改变三态判定口径。
+单测快速反馈与上面的验收分开：`npm test` 先把 `src/` 与 `test/` 编译到 `.tmp/test-build`（`tsconfig.test.json`），再跑 `node --test`。当前 9 套、**83 个用例**，覆盖 temporal（FFT / 帧间检测 / 时序闪烁、漂移、色度、子块、噪声自适应、抑制）、security（脱敏、指纹、SARIF、版本比较、CVSS、例外与门禁）、verdict 三态矩阵、检测器包络声明、监控告警分级、不可消除项签署状态与形式化模型分析/生成/解析；对 `fft/detector/flicker/common/model/redact/sarif/engine` 设**行覆盖 ≥80%**，当前 **86.65%**。CI 的 `unit` job 独立执行该命令（ubuntu-latest，15 分钟超时），只做纯逻辑回归，不替代全量验收、真实容器/引擎/硬件专项，也不改变三态判定口径。
 
 检测器包络的机器可读清单在 `docs/detector-envelopes.json`（schema `eyeguard.claims/1`），用 `npm run claims:check` 校验：已交付检测器不得缺包络、不覆盖清单不得为空、验收套件必须真实存在、README 必须能查到每个检测器，并拒绝「万无一失」「零缺陷」等绝对声明（否定上下文不算）。采样/平台条件不足时结论必须是 `unknown`；信号幅度/频率/噪声超出校准带时统一标为 `no_claim`（不作检出承诺），清单不会把未覆盖伪装成已覆盖。
 
@@ -514,6 +529,7 @@ npm run acceptance
 | Unreal | `npm run acceptance:unreal-real` | 工程结构检查通过；官方 UE 5.6 工程与 BuildCookRun 入口已就绪 | 无 Epic Launcher、官方引擎、UnrealBuildTool 或授权缓存，标为 `blocked_missing_official_engine` |
 | 串口 / CAN / HIL | `npm run acceptance:hardware-real` | 设备枚举完成；仅有逻辑 COM1，无真实 USB 串口、CAN、调试探针或 HIL 台架 | 长稳未运行，标为 `blocked_missing_real_hardware`；mock/fixture/仿真器不计入真实硬件验证 |
 | WSL2 隔离压测 | `npm run acceptance:isolated-wsl` | 6 个不重复用例、73 条断言通过 | 只在隔离 WSL 中执行，不代表未隔离宿主环境 |
+| Linux 桌面 AT-SPI | `npm run acceptance:desktop-linux` | 11/11 断言通过；WSL2 Alpine + Xvfb + DBus + GTK3 演示窗口，控件树、EditableText 填写、点击后标题变化与 PNG 截图均通过 | 只验证 X11 + AT-SPI；Wayland 原生、macOS 与 Windows WGC 60fps 不在本项结论内 |
 | 安全容器 | `npm run acceptance:security:containers` | 在隔离 `EyeGuard-Container` WSL2 + Docker 29.10.1 中通过；OSV 4 项、Trivy 4 项、Semgrep 1 项、Gitleaks 1 项，合计 15 项预期发现、0 个扫描错误 | 使用四类固定 digest 镜像；结果不外推为没有未知漏洞 |
 | 仓库 Git 历史 | `npm run acceptance:security:repository` | 真实仓库 Git 全历史 Gitleaks 扫描通过，0 项发现 | 只覆盖已提交历史与当前规则，不等于完整供应链审计 |
 
@@ -851,7 +867,7 @@ rem 只跑某个状态机，或只跑外部 TLA+（外部模型需要同名 .cfg
 
 ## 3. 配置（统一门禁）
 
-`type` 决定适配器：`web` 使用浏览器采集，`api` 使用 HTTP 请求，`cli` 使用命令执行，`desktop` 使用 Windows UI Automation，`game2d` / `game3d` 在浏览器通道上启用引擎探针与 2D 网格 / 3D 导航网格游历，`library` 执行测试命令并读取 JSON 报告，`perf` 发 HTTP 并发压测，`embedded` 走 TCP 帧仿真或纯日志。不同适配器的可用动作、检查类型与产物不同；`eyeguard adapters` 会打印完整声明。P0/P1 的字段全部保留，P2-A 新增 `explorer`，P2-B 新增 `explorer.chaos`，P2-C 新增 `critic`，P2-D 新增 `record`、`temporal` 与 `frames` 动作，P2-E 新增 `engine`、`game`、`probe`/`traverse` 动作与 `type: probe` 检查项，P2-F 新增 `type: library | perf | embedded`、`library`/`perf`/`embedded` 配置块与 `library_run`/`load`/`frame` 动作，P2-G 把 3D 游历扩展为导航网格节点图并新增 `game.traversal.navmesh` 与 3D 脚本路径 `nodes`，P2-H 让 `explorer` 支持桌面适配器并新增桌面决策 prompt、控件树快照与死控件检测，P3-H 新增 `joint` 配置块与多适配器联合场景（通道顺序、提取变量、模板替换与联合检查），P0 适配器加入 `type: api | cli`、`protocol`/`metric` 检查项与 `api`/`cli` 配置块，P1 适配器加入 `type: desktop | game2d | game3d`、`desktop` 配置块与 3D 探针约定；`gate.risk_budget.max_autonomous_high_issues`、`max_chaos_high_issues` 与 `gate.coverage.required_states` 均已生效：
+`type` 决定适配器：`web` 使用浏览器采集，`api` 使用 HTTP 请求，`cli` 使用命令执行，`desktop` 在 Windows 使用 UI Automation、在 Linux 使用 AT-SPI（X11），`game2d` / `game3d` 在浏览器通道上启用引擎探针与 2D 网格 / 3D 导航网格游历，`library` 执行测试命令并读取 JSON 报告，`perf` 发 HTTP 并发压测，`embedded` 走 TCP 帧仿真或纯日志。不同适配器的可用动作、检查类型与产物不同；`eyeguard adapters` 会打印完整声明。P0/P1 的字段全部保留，P2-A 新增 `explorer`，P2-B 新增 `explorer.chaos`，P2-C 新增 `critic`，P2-D 新增 `record`、`temporal` 与 `frames` 动作，P2-E 新增 `engine`、`game`、`probe`/`traverse` 动作与 `type: probe` 检查项，P2-F 新增 `type: library | perf | embedded`、`library`/`perf`/`embedded` 配置块与 `library_run`/`load`/`frame` 动作，P2-G 把 3D 游历扩展为导航网格节点图并新增 `game.traversal.navmesh` 与 3D 脚本路径 `nodes`，P2-H 让 `explorer` 支持桌面适配器并新增桌面决策 prompt、控件树快照与死控件检测，P3-H 新增 `joint` 配置块与多适配器联合场景（通道顺序、提取变量、模板替换与联合检查），P0 适配器加入 `type: api | cli`、`protocol`/`metric` 检查项与 `api`/`cli` 配置块，P1 适配器加入 `type: desktop | game2d | game3d`、`desktop` 配置块与 3D 探针约定；`gate.risk_budget.max_autonomous_high_issues`、`max_chaos_high_issues` 与 `gate.coverage.required_states` 均已生效：
 
 ```yaml
 project: my-project
@@ -1307,7 +1323,7 @@ scenes:
 
 嵌入式检查上下文：`framesOk`、`framesFailed`、`minRttMs`、`p50RttMs`、`p95RttMs`、`maxRttMs`、`jitterMs`、`timing`、`frames`、`hilActions`、`hilOk`、`hilFailed`、`hil(name)`、`frame(name)`、`logs`、`logText`、`logFiles`、`get()`。每帧自动追加“符合协议与时限预期”（无预期时为“收到响应”）；HIL 模式还会自动追加每次控制、至少一次掉电/固件动作、控制后有成功验证帧、RTT 可统计四项检查。`embedded.mode: log` 不建立连接，`frame` 动作在加载配置时被拒绝，结论最高只到需复核；HIL 控制接口不可达会作为执行错误阻断，未执行掉电/固件动作或缺少成功验证帧则只标记低可靠并降级。
 
-桌面适配器配置（完整示例见 `examples/desktop-demo/eyeguard.yaml`，仅 Windows）：
+桌面适配器配置（Windows 示例见 `examples/desktop-demo/eyeguard.yaml`；Linux 使用同一 `desktop` 配置，窗口标题/进程名/控件名语义一致，见 1.12.1）：
 
 ```yaml
 project: desktop-demo
@@ -1318,7 +1334,7 @@ desktop:
   window_title: 火眼桌面验收演示        # 匹配窗口标题（正则或原生标题）
   process_name: powershell              # 可选；进一步限定进程
   logs: [demo.log]                      # 相对配置文件目录；日志进入 logText()/logHasError()
-  timeout_ms: 10000                     # 每次 UIA 操作等待窗口的超时
+  timeout_ms: 10000                     # 每次桌面助手操作等待窗口的超时（Windows UIA / Linux AT-SPI）
   retries: 1                            # 额外尝试次数 0~3；只读动作总可重试，变更动作仅未找到窗口/控件时重试
   retry_backoff_ms: 400                 # 两次尝试间隔 0~5000ms
   control_timeout_ms: 2000              # 等待控件出现的轮询时长 200~15000ms
@@ -1421,7 +1437,7 @@ game:
     - "materials.status === 'ready' && materials.missing.length === 0"
 ```
 
-3D 的 `probe_checks` 会附加到每个场景，检查失败计入确定性失败与风险预算；桌面的 `explore` 已支持（P2-H，仅 Windows UI Automation），混沌/组合动作与不变式在加载配置时直接拒绝并说明后续阶段，不会静默跳过。`vision` 与 `critic` 对游戏页面与桌面可用；录屏对浏览器与 Windows 桌面场景/探索都可用（桌面 P2-I）。
+3D 的 `probe_checks` 会附加到每个场景，检查失败计入确定性失败与风险预算；桌面的 `explore` 已支持（P2-H，Windows UIA；Linux AT-SPI 探索通道未单独验收），混沌/组合动作与不变式在加载配置时直接拒绝并说明后续阶段，不会静默跳过。`vision` 与 `critic` 对游戏页面与桌面可用；录屏对浏览器与 Windows 桌面场景/探索都可用（桌面 P2-I）。
 
 3D 导航网格游历（P2-G）需要探针同时暴露 `navmesh` 与 `player.x/y/z`：
 
@@ -2414,7 +2430,7 @@ security:
 
 历轮验收的完整记录（2026-11-22 起：各轮回归数字、失败分类与修复、CI 修复与外部实证）见 **`docs/acceptance-records.md`**。
 
-当前口径（2026-12-07）：master push/手动触发/夜间全量由 `acceptance-shard` 的 5 个 windows 分片承担（每片内部串行），`security-smoke` 承担安全专项、真实容器与真仓历史；PR/非 master 分支只跑核心冒烟与受影响套件。最近一次单机全量复验为 35 个断言套件 **2465/2465**、安全专项 **132/132 用例（784 断言）**，0 失败；其中 consensus **36/36**、spec **36/36**、exceptions **27/27**。OPT-L4-1 后受影响的 `game-visual` 为 **212/212**、`screencast` 为 **58/58**；OPT-L4-5 后 `p1` 为 **25/25**（新增单 provider 故障 3 项）；OPT-G2 新增 `monitor` 套件 **15/15**、OPT-G3 新增 `governance` 套件 **14/14**、OPT-L2-3 新增 `formal` 套件 **15/15**，因此当前共 **38 个断言套件**，其余套件未重跑，分片全量计数待 CI 重跑。另有 `unit` job（ubuntu-latest）运行 `npm test` 与 `claims:check`，对八个纯逻辑模块执行 **80 个单测 + 行覆盖 ≥80% 门禁**（当前 86.65%），与全量验收并行作为快速反馈，不替代检出能力验收。
+当前口径（2026-12-07）：master push/手动触发/夜间全量由 `acceptance-shard` 的 5 个 windows 分片承担（每片内部串行），`security-smoke` 承担安全专项、真实容器与真仓历史；PR/非 master 分支只跑核心冒烟与受影响套件。最近一次单机全量复验为 35 个断言套件 **2465/2465**、安全专项 **132/132 用例（784 断言）**，0 失败；其中 consensus **36/36**、spec **36/36**、exceptions **27/27**。OPT-L4-1 后受影响的 `game-visual` 为 **212/212**、`screencast` 为 **58/58**；OPT-L4-5 后 `p1` 为 **25/25**（新增单 provider 故障 3 项）；OPT-G2 新增 `monitor` 套件 **15/15**、OPT-G3 新增 `governance` 套件 **14/14**、OPT-L2-3 新增 `formal` 套件 **15/15**，因此当前共 **38 个断言套件**，其余套件未重跑，分片全量计数待 CI 重跑。另有 `unit` job（ubuntu-latest）运行 `npm test` 与 `claims:check`，对八个纯逻辑模块执行 **83 个单测 + 行覆盖 ≥80% 门禁**（当前 86.65%），与全量验收并行作为快速反馈，不替代检出能力验收。
 
 ---
 
@@ -2462,7 +2478,7 @@ security:
 - **桥只统一标记与基础字段**：`eyeguard_bridge`、引擎/契约校验只证明快照来源，其余字段按各引擎桥的映射输出；未提供的字段会以默认值或缺失出现，FPS 与帧数也需游戏自行提供。
 - **WebGL / Canvas 采样是离散快照**：桥不拦截渲染循环，瞬时碰撞、单帧穿模与快速动画可能落在两次采样之间，需要缩小轮询间隔或在游戏内埋点。
 - **桥契约需与桥代码同步升级**：修改字段语义或标记时应同时升级 `eyeguard.probe-bridge/1` 契约与各语言桥，并重新跑 P3-K；旧桥仍可读取，但不保证新增字段。
-- **桌面适配器只覆盖 Windows**：依赖 PowerShell 5.1 与 UI Automation；自绘控件、缺少无障碍名称的控件可能无法发现或操作，系统对话框、文件选择器与权限弹窗需要人工介入；高 DPI 与多显示器会改变坐标和截图尺寸，需要分基线；截图按窗口屏幕区域采集，被测窗口被其他置顶窗口遮挡时会误判，运行前应让被测窗口可见。桌面自主探索已支持（P2-H），但只把控件树可发现且有名称的控件交给决策模型，纯视觉反馈与覆盖不保证；死控件按“点击后标题与控件树都不变”判定，异步慢响应可能误判，可调大 `settle_ms` 缓解；桌面探索不生成自动复现 Bug 单，结论最高只到需复核；混沌、组合动作与不变式在加载配置时拒绝；桌面录屏已支持（P2-I/P5-7），默认目标约 15 fps（`record.desktop.interval_ms` 可调，实际有效帧率受窗口大小与机器负载影响），按初始窗口区域采集，窗口被遮挡、最小化或移动时画面会缺失。
+- **桌面适配器按平台覆盖**：Windows 依赖 PowerShell 5.1 + UI Automation（截图仍用 PrintWindow，约 15fps，未接入 Windows Graphics Capture 60fps）；Linux 走 X11 + AT-SPI（pyatspi / xdotool / scrot），Wayland 原生无障碍树未验证；macOS 明确不支持，不会静默通过。自绘控件、缺少无障碍名称的控件可能无法发现或操作，系统对话框、文件选择器与权限弹窗需要人工介入；高 DPI 与多显示器会改变坐标和截图尺寸，需要分基线；截图按窗口屏幕区域采集，被测窗口被其他置顶窗口遮挡时会误判，运行前应让被测窗口可见。桌面自主探索已支持（P2-H），但只把控件树可发现且有名称的控件交给决策模型，纯视觉反馈与覆盖不保证；死控件按“点击后标题与控件树都不变”判定，异步慢响应可能误判，可调大 `settle_ms` 缓解；桌面探索不生成自动复现 Bug 单，结论最高只到需复核；混沌、组合动作与不变式在加载配置时拒绝；桌面录屏已支持（P2-I/P5-7），默认目标约 15 fps（`record.desktop.interval_ms` 可调，实际有效帧率受窗口大小与机器负载影响），按初始窗口区域采集，窗口被遮挡、最小化或移动时画面会缺失。
 - **库适配器只认结构化报告**：只能读取 JSON 报告，测试框架需要自行输出该文件；报告可能包含敏感数据（环境变量、内部路径），落盘前请确认；旧报告按 mtime 判定，系统时间异常或命令立即读旧文件时可能误判。安全容器下源码 `/workspace` 只读，命令必须把报告写入 `EYEGUARD_LIBRARY_REPORT_PATH`，不能沿用宿主路径直接写报告。
 - **性能适配器只压 HTTP**：结果受本机负载、网络与并发调度影响，不能单独证明生产容量；`perf.isolated` 是人工承诺，工具无法验证环境是否真的隔离；非本机地址默认拒绝，但显式允许后仍可能对真实环境产生压力。
 - **性能基线只比较 p95/p99 与错误率**：容差与最小增量需自行调校，机器负载、并发调度与短暂抖动都可能触发回退提示；`environment_mismatch` 只核对 `perf.isolated` 布尔值，不比较 CPU、内存、网络距离或部署版本。缺基线、回退与环境不一致都只降到需复核；批准是对“这个结果可接受”的人工判断，工具不能证明基线本身合理。
@@ -2493,7 +2509,7 @@ security:
 - **状态指纹不看像素**：同 URL、同 DOM 但内容由 Canvas 绘制的变化可能被合并为一个状态。
 - **探索有真实费用**：每步一次决策调用，混沌假设还会额外调用一次；建议先设 `budget.max_tokens` 与 `chaos.budget.max_tokens`。
 - **MCP 一次绑定一个默认配置**：多项目可传 `project` 参数，但没有跨项目聚合视图。
-- **浏览器内游戏需要 Web 页面承载**：原生客户端游戏仍只能通过自身暴露的 HTTP 探针间接接入；桌面窗口截图与输入自动化目前仅覆盖 Windows UI Automation，不做内存注入或引擎内部 API 读取。
+- **浏览器内游戏需要 Web 页面承载**：原生客户端游戏仍只能通过自身暴露的 HTTP 探针间接接入；桌面窗口截图与输入自动化覆盖 Windows UI Automation 与 Linux X11 AT-SPI；macOS、Wayland 原生与 Windows WGC 60fps 未覆盖，不做内存注入或引擎内部 API 读取。
 - **`expr` 依赖页面 eval**：严格 CSP 的站点会失败（会报错，不会假通过）。
 - **截图稳定性**依赖固定视口、禁用动画；强动态页面需要配置忽略区域。
 - **基线只按视口区分**，尚未按平台/主题分基线。
@@ -2509,9 +2525,9 @@ security:
 
 P0 适配器能做到：用同一套三态门禁处理 Web 页面、HTTP 接口与 CLI 命令；每个适配器明确声明能力、限制、判定可靠性与人工介入点；API 请求序列、状态码、响应结构、延迟与 CLI 退出码、文件哈希变更、幂等性可做确定性断言并阻断发布；请求/执行证据可追溯且默认不落敏感头与环境变量值。
 
-P1 适配器能做到：把同一套三态门禁扩展到 Windows 桌面窗口（UI Automation 控件树、截图、进程/日志）与 2D/3D 游戏页面（引擎探针断言、2D 网格游历）；桌面可断言控件存在/启用、窗口尺寸、进程存活与日志错误；3D 可断言相机、骨骼、材质与角色可见性，失败与确定性检查一样阻断；不支持的动作与检查在配置加载阶段明确拒绝，不会静默通过。
+P1 适配器能做到：把同一套三态门禁扩展到 Windows 桌面窗口（UI Automation）与 Linux X11 桌面窗口（AT-SPI）的控件树、截图、进程/日志，以及 2D/3D 游戏页面（引擎探针断言、2D 网格游历）；桌面可断言控件存在/启用、窗口尺寸、进程存活与日志错误；3D 可断言相机、骨骼、材质与角色可见性，失败与确定性检查一样阻断；不支持的动作与检查在配置加载阶段明确拒绝，不会静默通过。
 
-P2-H 能做到：把 AI 自主探索从 Web 页面扩展到 Windows 桌面应用——用 UI Automation 控件树作为决策输入，按控件名执行点击、填写与按键，逐步记录窗口标题、控件树指纹与前后截图；点击后标题与控件树都不变时登记死控件，日志错误、应用崩溃、无响应与窗口丢失可形成确定性发现，并产出带 `adapter: desktop` 的状态图与动作轨迹。桌面探索不生成自动复现 Bug 单，混沌、组合动作与不变式在配置加载阶段明确拒绝。
+P2-H 能做到：把 AI 自主探索从 Web 页面扩展到 Windows 桌面应用（Linux AT-SPI 的探索通道尚未单独验收）——用 UI Automation 控件树作为决策输入，按控件名执行点击、填写与按键，逐步记录窗口标题、控件树指纹与前后截图；点击后标题与控件树都不变时登记死控件，日志错误、应用崩溃、无响应与窗口丢失可形成确定性发现，并产出带 `adapter: desktop` 的状态图与动作轨迹。桌面探索不生成自动复现 Bug 单，混沌、组合动作与不变式在配置加载阶段明确拒绝。
 
 P2-I 能做到：把录屏从 Web 页面扩展到 Windows 桌面——桌面场景与桌面探索都会在后台按约 4 fps 抓取窗口可见区域，结束后合成可解码的 VP9 WebM、复制 3 张关键帧并记录帧数/尺寸元数据；原始帧与信号文件自动清理，报告、结果摘要与 MCP 都能看到录屏路径。找不到 ffmpeg、录屏启动失败或没有产生画面时只降级为需复核，预设场景的确定性检查照常执行。
 
@@ -2555,7 +2571,7 @@ formal/
   VerdictAggregation.cfg  TLC 配置与不变量
 src/
   cli/            命令入口（薄层）
-  adapters/       适配器路由：Web / API / CLI / 桌面 / 2D / 3D 游戏 / 库 / 性能 / 嵌入式的能力声明、执行、UI Automation 助手脚本与断言上下文
+  adapters/       适配器路由：Web / API / CLI / 桌面 / 2D / 3D 游戏 / 库 / 性能 / 嵌入式的能力声明、执行、UI Automation / AT-SPI 助手脚本与断言上下文
   config/         YAML 加载、校验、init 模板
   checks/         检查项编译器
   assertions/     确定性断言执行
@@ -2627,6 +2643,11 @@ scripts/
   acceptance-unreal-real.mjs      官方 UE 5.6 工程、BuildCookRun 与引擎缺失边界
   acceptance-hardware-real.mjs    真实串口 / CAN / 调试探针 / HIL 设备盘点
   acceptance-isolated-wsl.mjs     一次性 WSL2 隔离环境真实 soak
+  acceptance-desktop-linux.mjs    Linux X11/AT-SPI：控件树、EditableText 填写、点击、截图验收（在 Linux 运行）
+  acceptance-desktop-linux-wsl.mjs 在 WSL2 中执行 Linux 桌面验收（Windows 包装器）
+  setup-desktop-linux-wsl.sh      WSL2 Alpine 安装 AT-SPI/Xvfb/GTK/xdotool/scrot 依赖
+  setup-desktop-linux-wsl.mjs     setup-desktop-linux-wsl.sh 的 Windows/WSL 包装器
+  linux-desktop-demo.py           GTK3 演示窗口（note-entry / submit-button / result-label）
   mock-baseline-site.mjs     基线治理演示站点（三种页面状态与固定尺寸色块）
   mock-vision-server.mjs     视觉检查与 Critic 评分 mock
   mock-explorer-server.mjs   探索决策（Web / 桌面）与混沌假设 mock
