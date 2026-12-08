@@ -1325,7 +1325,7 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 
 验收（2026-12-07，WSL2 Alpine 3.24 / GTK 3.24 / AT-SPI 2.60 / TLC 无关）：
 
-- `acceptance:desktop-linux` **11/11**：依赖检查、pyatspi、助手选择 `.py`、DBus 会话、`org.a11y.Bus`、窗口采集（`EyeGuard Linux Demo`，pid 92）、5 个控件（`note-entry` / `submit-button` / `result-label` 等）、`atspi-editable-text` 填写、点击后标题 `EyeGuard Linux Demo - clicked:hello`、动作后快照、`scrot` PNG 截图 6872 字节。
+- `acceptance:desktop-linux` **11/11**：依赖检查、pyatspi、助手选择 `.py`、DBus 会话、`org.a11y.Bus`、窗口采集（`EyeGuard Linux Demo`）、5 个控件（`note-entry` / `submit-button` / `result-label` 等）、`atspi-editable-text` 填写、点击后标题 `EyeGuard Linux Demo - clicked:hello`、动作后快照、`scrot` PNG 截图 6872 字节。
 - `node --test` **83/83**（新增 3 个 Linux 助手/适配器声明用例），`tsc -p tsconfig.json` 通过；Windows 桌面既有套件未改判定逻辑。
 
 改动文件：`src/adapters/desktop.ts`、`src/adapters/desktop-linux-script.ts`、`src/adapters/registry.ts`、`scripts/linux-desktop-demo.py`、`scripts/acceptance-desktop-linux.mjs`、`scripts/acceptance-desktop-linux-wsl.mjs`、`scripts/setup-desktop-linux-wsl.sh`、`scripts/setup-desktop-linux-wsl.mjs`、`package.json`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
