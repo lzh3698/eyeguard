@@ -154,7 +154,12 @@ export async function buildSpecSections(
     ['api', { timeoutMs: config.api.timeoutMs }],
     ['cli', { timeoutMs: config.cli.timeoutMs, watchFiles: config.cli.watchFiles }],
     ['library', { timeoutMs: config.library.timeoutMs, testCommand: config.library.testCommand, reportPath: config.library.reportPath }],
-    ['perf', { ...config.perf, headers: undefined }],
+    ['perf', {
+      ...config.perf,
+      headers: undefined,
+      // 密码轮换不应让规格审批失效；哈希本就不保存明文，排除后仍能约束其余参数。
+      mqtt: config.perf.mqtt ? { ...config.perf.mqtt, password: undefined } : undefined,
+    }],
     ['embedded', {
       mode: config.embedded.mode,
       transport: config.embedded.transport,

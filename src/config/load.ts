@@ -554,17 +554,26 @@ function parsePerf(value: unknown, required: boolean): PerfConfig {
     if (Buffer.byteLength(message, 'utf8') > 65536) {
       throw new ConfigError('perf.mqtt.message 不能超过 65536 字节');
     }
+    const clientIdPrefix = optionalString(mqttObj.client_id_prefix, 'perf.mqtt.client_id_prefix') ?? 'eyeguard';
+    if (Buffer.byteLength(clientIdPrefix, 'utf8') > 65000) {
+      throw new ConfigError('perf.mqtt.client_id_prefix 过长（加上进程号后必须不超过 65535 字节）');
+    }
+    const username = mqttObj.username === undefined
+      ? undefined
+      : optionalString(mqttObj.username, 'perf.mqtt.username');
+    const password = mqttObj.password === undefined
+      ? undefined
+      : optionalString(mqttObj.password, 'perf.mqtt.password');
+    if (password !== undefined && username === undefined) {
+      throw new ConfigError('perf.mqtt.password 必须与 perf.mqtt.username 同时配置（MQTT 3.1.1 不允许只设置密码）');
+    }
     mqtt = {
       topic,
       message,
       qos: mqttObj.qos === undefined ? 0 : asInt(mqttObj.qos, 'perf.mqtt.qos', 0, 1) as 0 | 1,
-      clientIdPrefix: optionalString(mqttObj.client_id_prefix, 'perf.mqtt.client_id_prefix') ?? 'eyeguard',
-      ...(mqttObj.username === undefined
-        ? {}
-        : { username: optionalString(mqttObj.username, 'perf.mqtt.username') }),
-      ...(mqttObj.password === undefined
-        ? {}
-        : { password: optionalString(mqttObj.password, 'perf.mqtt.password') }),
+      clientIdPrefix,
+      ...(username === undefined ? {} : { username }),
+      ...(password === undefined ? {} : { password }),
       ...(mqttObj.port === undefined ? {} : { port: asInt(mqttObj.port, 'perf.mqtt.port', 1, 65535) }),
       ...(mqttObj.tls === undefined ? {} : { tls: asBool(mqttObj.tls, 'perf.mqtt.tls') }),
     };
@@ -636,6 +645,14 @@ function parsePerf(value: unknown, required: boolean): PerfConfig {
     ...(grpc === undefined ? {} : { grpc }),
     baseline: parsePerfBaseline(obj.baseline),
   };
+  if (transport === 'grpc') {
+    for (const name of Object.keys(perf.headers)) {
+      const lower = name.toLowerCase();
+      if (lower.startsWith(':') || ['content-type', 'te', 'grpc-timeout', 'user-agent'].includes(lower)) {
+        throw new ConfigError(`perf.headers 不能覆盖 gRPC 强制头「${name}」（content-type/te/grpc-timeout/user-agent 与伪头由客户端管理）`);
+      }
+    }
+  }
   if (required && perf.isolated && perf.allowOnProduction) {
     throw new ConfigError('perf.isolated=true 与 perf.allow_on_production=true 不应同时设置；隔离环境不应指向生产');
   }
@@ -2149,6 +2166,12 @@ function parseTemplate(raw: unknown, index: number): TemplateConfig {
       throw new ConfigError(`${label}.request 必须是 JSON 对象`);
     }
     const headers = parseStringMap(obj.headers, `${label}.headers`);
+    for (const name of Object.keys(headers)) {
+      const lower = name.toLowerCase();
+      if (lower.startsWith(':') || ['content-type', 'te', 'grpc-timeout', 'user-agent'].includes(lower)) {
+        throw new ConfigError(`${label}.headers 不能覆盖 gRPC 强制头「${name}」（content-type/te/grpc-timeout/user-agent 与伪头由客户端管理）`);
+      }
+    }
     const minMessages = obj.min_messages === undefined
       ? undefined
       : asInt(obj.min_messages, `${label}.min_messages`, 1, 1000);

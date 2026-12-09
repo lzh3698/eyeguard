@@ -120,6 +120,24 @@ export async function mqttPublish(options: MqttPublishOptions): Promise<MqttPubl
   if (Buffer.byteLength(options.topic, 'utf8') > 65535) {
     return { ok: false, status: null, bytes: 0, error: 'MQTT topic 超过 65535 字节' };
   }
+  if (options.password !== undefined && options.username === undefined) {
+    return {
+      ok: false,
+      status: null,
+      bytes: 0,
+      error: 'MQTT password 必须与 username 同时配置（MQTT 3.1.1 不允许只设置密码标志）',
+    };
+  }
+  const lengthFields: Array<[string, string | undefined]> = [
+    ['clientId', options.clientId],
+    ['username', options.username],
+    ['password', options.password],
+  ];
+  for (const [label, value] of lengthFields) {
+    if (value !== undefined && Buffer.byteLength(value, 'utf8') > 65535) {
+      return { ok: false, status: null, bytes: 0, error: `MQTT ${label} 超过 65535 字节` };
+    }
+  }
   const payloadBytes = Buffer.byteLength(options.message, 'utf8');
 
   return new Promise<MqttPublishOutcome>((resolve) => {

@@ -45,6 +45,25 @@ function normalizeHeaders(headers: http2.IncomingHttpHeaders): Record<string, st
   return result;
 }
 
+const GRPC_RESERVED_HEADERS = new Set(['content-type', 'te', 'grpc-timeout', 'user-agent']);
+
+/**
+ * 用户 headers 统一小写并剔除 gRPC 强制头。
+ * 不剔除会带来两种故障：大小写不同的同名头使 http2 抛错；小写同名头会静默覆盖
+ * content-type/te/grpc-timeout，导致请求实际不是合法 gRPC 却可能被宽松服务端放行。
+ */
+function requestHeaders(headers: Record<string, string> | undefined): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(headers ?? {})) {
+    const name = key.toLowerCase();
+    // 伪头（:method/:path/:authority 等）由客户端根据服务/方法推导，用户不能覆盖，
+    // 否则可以把调用重定向到别的方法，产生“假通过”。
+    if (name.startsWith(':') || GRPC_RESERVED_HEADERS.has(name)) continue;
+    result[name] = value;
+  }
+  return result;
+}
+
 function decodeGrpcMessage(value: string | undefined): string | undefined {
   if (value === undefined) return undefined;
   try {
@@ -68,29 +87,22 @@ export async function grpcCall(options: GrpcCallOptions): Promise<GrpcCallOutcom
     let responseTrailers: Record<string, string> | undefined;
     let streamEnded = false;
 
+    let request: http2.ClientHttp2Stream | undefined;
+
     const session = http2.connect(url, options.tls
       ? { servername: options.host }
       : {});
-    const request = session.request({
-      ':method': 'POST',
-      ':path': options.path,
-      ':scheme': scheme,
-      ':authority': authority,
-      'content-type': 'application/grpc',
-      te: 'trailers',
-      'user-agent': 'eyeguard-grpc/1',
-      'grpc-timeout': `${options.timeoutMs}m`,
-      ...options.headers,
-    });
 
     const finish = (outcome: GrpcCallOutcome): void => {
       if (settled) return;
       settled = true;
       if (timer) clearTimeout(timer);
-      try {
-        request.close();
-      } catch {
-        // 请求可能已经结束
+      if (request) {
+        try {
+          request.close();
+        } catch {
+          // 请求可能已经结束
+        }
       }
       try {
         session.close();
@@ -103,6 +115,31 @@ export async function grpcCall(options: GrpcCallOptions): Promise<GrpcCallOutcom
     const fail = (error: string, status: number | null = null): void => {
       finish({ ok: false, status, bytes: 0, messages, error });
     };
+
+    // 必须在 request() 之前注册：request() 同步抛错时不能让 session 成为无 error 监听器的孤儿。
+    session.on('error', (error: Error) => {
+      fail(`gRPC 连接错误：${error.message}`, null);
+    });
+    session.on('close', () => {
+      if (!settled && !streamEnded) fail('gRPC 会话在响应完成前关闭', null);
+    });
+
+    try {
+      request = session.request({
+        ':method': 'POST',
+        ':path': options.path,
+        ':scheme': scheme,
+        ':authority': authority,
+        'content-type': 'application/grpc',
+        te: 'trailers',
+        'user-agent': 'eyeguard-grpc/1',
+        'grpc-timeout': `${options.timeoutMs}m`,
+        ...requestHeaders(options.headers),
+      });
+    } catch (error) {
+      fail(`gRPC 请求无法发送：${(error as Error).message ?? String(error)}`);
+      return;
+    }
 
     const consume = (): void => {
       for (;;) {
@@ -194,39 +231,39 @@ export async function grpcCall(options: GrpcCallOptions): Promise<GrpcCallOutcom
       finish({ ok: true, status: 0, bytes, messages, headers, trailers });
     };
 
+    const stream = request;
+    if (!stream) {
+      fail('gRPC 请求创建失败：未返回请求流');
+      return;
+    }
+
     timer = setTimeout(() => {
       fail(`gRPC 调用超时（${options.timeoutMs}ms）`);
     }, options.timeoutMs);
 
-    session.on('error', (error: Error) => {
-      fail(`gRPC 连接错误：${error.message}`, null);
-    });
-    session.on('close', () => {
-      if (!settled && !streamEnded) fail('gRPC 会话在响应完成前关闭', null);
-    });
-    request.on('error', (error: Error) => {
+    stream.on('error', (error: Error) => {
       fail(`gRPC 请求错误：${error.message}`, null);
     });
-    request.on('response', (headers) => {
+    stream.on('response', (headers) => {
       responseHeaders = normalizeHeaders(headers);
       const httpStatus = Number(responseHeaders[':status'] ?? 0);
       if (httpStatus !== 200) {
         fail(`gRPC HTTP 状态异常：${httpStatus}`, null);
       }
     });
-    request.on('trailers', (trailers) => {
+    stream.on('trailers', (trailers) => {
       responseTrailers = normalizeHeaders(trailers);
     });
-    request.on('data', (chunk: Buffer) => {
+    stream.on('data', (chunk: Buffer) => {
       responseBuffer = Buffer.concat([responseBuffer, chunk]);
       consume();
     });
-    request.on('end', () => {
+    stream.on('end', () => {
       streamEnded = true;
       consume();
       if (!settled) complete();
     });
 
-    request.end(frame(options.request));
+    stream.end(frame(options.request));
   });
 }

@@ -369,6 +369,9 @@ class ProtoParser {
     this.expect('enum');
     const name = this.expectIdent();
     const fullName = scope ? `${scope}.${name}` : name;
+    if (this.schema.enums.has(fullName)) {
+      throw new Error(`${this.file}:${this.peek().line} 重复的 enum「${fullName}」`);
+    }
     const def: ProtoEnumDef = { name, fullName, values: new Map(), byName: new Map() };
     this.schema.enums.set(fullName, def);
     this.expect('{');
@@ -394,6 +397,9 @@ class ProtoParser {
     this.expect('service');
     const name = this.expectIdent();
     const fullName = this.packageName ? `${this.packageName}.${name}` : name;
+    if (this.schema.services.has(fullName)) {
+      throw new Error(`${this.file}:${this.peek().line} 重复的 service「${fullName}」`);
+    }
     const def: ProtoServiceDef = { name, fullName, methods: new Map() };
     this.schema.services.set(fullName, def);
     this.expect('{');
@@ -421,6 +427,9 @@ class ProtoParser {
         this.skipBraces();
       } else {
         this.expect(';');
+      }
+      if (def.methods.has(methodName)) {
+        throw new Error(`${this.file}:${this.peek().line} service「${name}」中 rpc「${methodName}」重复`);
       }
       def.methods.set(methodName, {
         name: methodName,
@@ -865,12 +874,22 @@ function encodeMessage(
 ): Buffer {
   const object = asObject(value, label);
   const chunks: Buffer[] = [];
+  const oneofSeen = new Map<string, string>();
   for (const [key, raw] of Object.entries(object)) {
     const field = fieldFor(message, key);
     if (!field) {
       throw new Error(`${label} 含未声明字段「${key}」（message ${message.fullName}）`);
     }
     if (raw === undefined || raw === null) continue;
+    if (field.oneof !== undefined) {
+      const existing = oneofSeen.get(field.oneof);
+      if (existing !== undefined) {
+        throw new Error(
+          `${label} 的 oneof「${field.oneof}」同时设置了「${existing}」与「${field.name}」，只能设置一个成员`,
+        );
+      }
+      oneofSeen.set(field.oneof, field.name);
+    }
     const fieldLabel = `${label}.${field.name}`;
     if (field.map) {
       const encoded = encodeFieldValue(schema, field, raw, fieldLabel);
@@ -993,11 +1012,12 @@ function decodeScalar(reader: Reader, type: ProtoScalar, wireType: number): unkn
     case 'uint64':
       return BigInt.asUintN(64, raw).toString();
     case 'sint32': {
-      const n = BigInt.asIntN(32, raw);
+      // raw 是 zigzag 之后的无符号值；先按有符号取模会把 >= 2^31 的值错误地变成负数。
+      const n = BigInt.asUintN(32, raw);
       return Number((n >> 1n) ^ -(n & 1n));
     }
     case 'sint64': {
-      const n = BigInt.asIntN(64, raw);
+      const n = BigInt.asUintN(64, raw);
       return ((n >> 1n) ^ -(n & 1n)).toString();
     }
     case 'bool':
@@ -1018,9 +1038,14 @@ function decodeFieldValue(
     const entry = readLengthDelimited(reader);
     const entryReader: Reader = { buffer: entry, offset: 0 };
     let key: unknown = defaultMapKey(field.map.keyType);
-    let value: unknown = SCALARS.has(field.map.valueType)
-      ? defaultScalar(field.map.valueType as ProtoScalar)
-      : {};
+    let value: unknown;
+    if (SCALARS.has(field.map.valueType)) {
+      value = defaultScalar(field.map.valueType as ProtoScalar);
+    } else {
+      const enumDef = schema.enums.get(field.map.valueType);
+      // 枚举 map 的缺省值必须是 0 值（首个枚举名），不能是空对象。
+      value = enumDef ? (enumDef.values.get(0) ?? 0) : {};
+    }
     while (entryReader.offset < entryReader.buffer.length) {
       const tag = Number(readVarint(entryReader));
       const number = Math.floor(tag / 8);
@@ -1082,6 +1107,13 @@ function defaultMapKey(type: ProtoScalar): unknown {
 function decodeMessage(schema: ProtoSchema, message: ProtoMessageDef, buffer: Buffer): Record<string, unknown> {
   const reader: Reader = { buffer, offset: 0 };
   const result: Record<string, unknown> = {};
+  const oneofMembers = new Map<string, string[]>();
+  for (const field of message.fields) {
+    if (field.oneof === undefined) continue;
+    const list = oneofMembers.get(field.oneof) ?? [];
+    list.push(field.jsonName);
+    oneofMembers.set(field.oneof, list);
+  }
   while (reader.offset < reader.buffer.length) {
     const tag = Number(readVarint(reader));
     const number = Math.floor(tag / 8);
@@ -1117,6 +1149,12 @@ function decodeMessage(schema: ProtoSchema, message: ProtoMessageDef, buffer: Bu
       }
       result[field.jsonName] = current;
       continue;
+    }
+    if (field.oneof !== undefined) {
+      // protobuf 语义：同一个 oneof 中后出现的成员胜出，先前成员必须被清除。
+      for (const member of oneofMembers.get(field.oneof) ?? []) {
+        if (member !== field.jsonName) delete result[member];
+      }
     }
     result[field.jsonName] = decodeFieldValue(schema, field, reader, wireType);
   }

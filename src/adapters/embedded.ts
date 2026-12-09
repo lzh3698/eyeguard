@@ -64,6 +64,7 @@ export class EmbeddedTcpSession implements EmbeddedSession {
         pending.resolve(line);
       } else {
         this.lines.push(line);
+        if (this.lines.length > 100) this.lines.shift();
       }
       index = this.buffer.indexOf('\n');
     }
@@ -71,6 +72,8 @@ export class EmbeddedTcpSession implements EmbeddedSession {
 
   async connect(timeoutMs: number): Promise<void> {
     if (this.socket) return;
+    this.buffer = '';
+    this.lines.length = 0;
     await new Promise<void>((resolve, reject) => {
       const socket = net.createConnection({
         host: this.config.embedded.host,
@@ -132,6 +135,8 @@ export class EmbeddedTcpSession implements EmbeddedSession {
     this.fail(new Error('会话已关闭'));
     this.socket?.destroy();
     this.socket = null;
+    this.buffer = '';
+    this.lines.length = 0;
   }
 }
 
@@ -183,6 +188,7 @@ export class EmbeddedSerialSession implements EmbeddedSession {
         pending.resolve(line);
       } else {
         this.lines.push(line);
+        if (this.lines.length > 100) this.lines.shift();
       }
       index = this.buffer.indexOf('\n');
     }
@@ -196,6 +202,8 @@ export class EmbeddedSerialSession implements EmbeddedSession {
       throw new Error('embedded.transport=serial 缺少 embedded.serial 配置');
     }
     this.stderr = '';
+    this.buffer = '';
+    this.lines.length = 0;
     const child = spawn(serial.bridgeCommand, serial.bridgeArgs, {
       cwd: this.config.configDir,
       env: {
@@ -210,6 +218,11 @@ export class EmbeddedSerialSession implements EmbeddedSession {
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => {
         if (this.child === child) this.child = null;
+        // 启动超时后保留退出原因，避免下一次 connect 静默重启并掩盖故障。
+        if (!this.exitInfo) {
+          this.exitInfo = { code: null, signal: null };
+          this.stderr = truncate(`启动超时（${timeoutMs}ms）`, 300);
+        }
         child.kill();
         reject(new Error(`串口桥接进程启动超时（${timeoutMs}ms）`));
       }, timeoutMs);
@@ -222,13 +235,17 @@ export class EmbeddedSerialSession implements EmbeddedSession {
         if (this.child === child) this.child = null;
         reject(new Error(`串口桥接进程启动失败：${error.message}`));
       });
-      child.stdout.on('data', (chunk) => this.onData(chunk));
+      child.stdout.on('data', (chunk) => {
+        // 已被 kill/替换的旧进程数据必须丢弃，否则会污染新进程的首帧。
+        if (this.child === child) this.onData(chunk);
+      });
       child.stdin.on('error', (error) => {
         this.fail(new Error(this.exitInfo
           ? this.exitMessage()
           : `串口桥接进程 stdin 写入失败：${error.message}`));
       });
       child.stderr.on('data', (chunk) => {
+        if (this.child !== child) return;
         this.stderr = truncate(this.stderr + (typeof chunk === 'string' ? chunk : chunk.toString('utf8')), 4000);
       });
       child.once('exit', (code, signal) => {
@@ -284,6 +301,8 @@ export class EmbeddedSerialSession implements EmbeddedSession {
     const child = this.child;
     this.child = null;
     this.exitInfo = null;
+    this.buffer = '';
+    this.lines.length = 0;
     if (!child) return;
     try {
       child.stdin.end();

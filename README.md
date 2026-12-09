@@ -741,6 +741,7 @@ scenes:
         method: SayHello
         url: http://127.0.0.1:5218
         request: { name: eyeguard, count: 2 }
+        # headers: { x-token: abc }   # 不得覆盖 content-type/te/grpc-timeout/user-agent 或伪头
       - kind: sum_conservation    # 金额守恒：items[].amount 之和 == total（或 expected）
         array_path: items
         field_path: amount
@@ -1034,7 +1035,7 @@ perf:                          # P2-F 性能适配器
   timeout_ms: 3000             # 单请求/握手/发布/调用超时，100~60000ms
   method: GET                  # websocket=GET、mqtt=PUBLISH、grpc=POST
   path: /
-  headers: {}
+  headers: {}                  # 自定义请求头；transport=grpc 时不得覆盖 content-type/te/grpc-timeout/user-agent 或伪头
   max_samples: 2000            # 证据里最多保留的样本数，0~20000
   # metrics_path: /metrics     # 可选指标端点（http(s)），响应必须是 JSON 对象
   websocket:                   # 仅 transport: websocket；其他传输下出现会被拒绝
@@ -1046,7 +1047,7 @@ perf:                          # P2-F 性能适配器
   #   message: ping
   #   qos: 0                   # 0（不等回执）| 1（等待 PUBACK）
   #   client_id_prefix: eyeguard
-  #   # username / password / port / tls
+  #   # username / password / port / tls；password 必须与 username 同时配置
   # grpc:                      # 仅 transport: grpc；proto 相对配置文件目录
   #   proto: hello.proto
   #   service: demo.Greeter
@@ -1068,6 +1069,7 @@ embedded:                      # P2-F 仿真 / 串口桥接 / P3-A HIL 嵌入式
   #   bridge_args: [serial-bridge.mjs]
   #   device: COM3             # 仅通过 EYEGUARD_SERIAL_DEVICE 传给桥接进程
   #   baud_rate: 115200        # 仅通过 EYEGUARD_SERIAL_BAUD 传给桥接进程
+  #   # 桥接进程按行输出；启动横幅也应带换行，避免半行被当作首帧响应
   timeout_ms: 1500             # 单帧超时，100~60000ms
   logs: []                     # log 模式必填；相对路径按配置目录解析
   max_log_bytes: 262144        # 单个日志最多读取量，1024~10485760

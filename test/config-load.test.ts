@@ -151,3 +151,76 @@ ${extra}
     await assert.rejects(() => loadConfig(file), /min_messages/);
   });
 });
+
+test('配置加载：grpc_contract headers 不能覆盖 gRPC 强制头', async () => {
+  const base = (headers: string): string => apiScene(`      - kind: grpc_contract
+        proto: hello.proto
+        service: demo.Greeter
+        method: SayHello
+        url: http://127.0.0.1:1
+        headers: ${headers}
+`);
+  await withConfig(base('{ "Content-Type": application/json }'), async (file) => {
+    await assert.rejects(() => loadConfig(file), /不能覆盖 gRPC 强制头/);
+  });
+  await withConfig(base('{ "te": nope }'), async (file) => {
+    await assert.rejects(() => loadConfig(file), /不能覆盖 gRPC 强制头/);
+  });
+  await withConfig(base('{ "grpc-timeout": 1H }'), async (file) => {
+    await assert.rejects(() => loadConfig(file), /不能覆盖 gRPC 强制头/);
+  });
+});
+
+const perfScene = (perfBody: string): string => `project: perf-check
+type: perf
+base_url: http://127.0.0.1:1
+perf:
+${perfBody}
+scenes:
+  - name: sample
+    actions:
+      - load: /
+    checks: []
+`;
+
+test('配置加载：perf.mqtt 仅 password 被拒绝', async () => {
+  await withConfig(perfScene(`  isolated: true
+  transport: mqtt
+  mqtt:
+    topic: t
+    message: m
+    password: secret`), async (file) => {
+    await assert.rejects(() => loadConfig(file), /perf\.mqtt\.password 必须与 perf\.mqtt\.username 同时配置/);
+  });
+});
+
+test('配置加载：perf.mqtt client_id_prefix 超长被拒绝', async () => {
+  await withConfig(perfScene(`  isolated: true
+  transport: mqtt
+  mqtt:
+    topic: t
+    message: m
+    client_id_prefix: ${'x'.repeat(65001)}`), async (file) => {
+    await assert.rejects(() => loadConfig(file), /client_id_prefix 过长/);
+  });
+});
+
+test('配置加载：perf.headers 在 gRPC 传输下不能覆盖强制头', async () => {
+  const body = (headers: string): string => perfScene(`  isolated: true
+  transport: grpc
+  headers:
+${headers}
+  grpc:
+    proto: hello.proto
+    service: demo.Greeter
+    method: SayHello`);
+  await withConfig(body('    Content-Type: application/json'), async (file) => {
+    await assert.rejects(() => loadConfig(file), /perf\.headers 不能覆盖 gRPC 强制头/);
+  });
+  await withConfig(body('    te: nope'), async (file) => {
+    await assert.rejects(() => loadConfig(file), /perf\.headers 不能覆盖 gRPC 强制头/);
+  });
+  await withConfig(body('    ":path": /demo.Greeter/Other'), async (file) => {
+    await assert.rejects(() => loadConfig(file), /perf\.headers 不能覆盖 gRPC 强制头/);
+  });
+});
