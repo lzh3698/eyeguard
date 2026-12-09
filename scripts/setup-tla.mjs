@@ -9,7 +9,7 @@
  * 或通过 EYEGUARD_JAVA / EYEGUARD_TLA_JAR 指向已有工具链。
  */
 import { spawnSync } from 'node:child_process';
-import { createWriteStream, existsSync, readdirSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { mkdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -101,15 +101,45 @@ async function downloadAny(urls, dest, label) {
 }
 
 function extractZip(zip, destination) {
-  if (process.platform === 'win32') {
-    run('powershell.exe', [
-      '-NoProfile',
-      '-Command',
-      `Expand-Archive -LiteralPath '${zip.replace(/'/g, "''")}' -DestinationPath '${destination.replace(/'/g, "''")}' -Force`,
-    ]);
-  } else {
-    run('unzip', ['-o', zip, '-d', destination]);
+  // Expand-Archive 在部分 PowerShell 7 + .NET 组合下会因缺少
+  // ZipFileExtensions.ExtractToDirectory 三参数重载而直接失败（CI shard 5 已复现），
+  // 因此按 tar（Windows 10+ 自带 bsdtar，可解 zip）→ Windows PowerShell 5.1 →
+  // PowerShell 7 的 .NET API 顺序尝试，每次失败都清空半成品再换下一种方式。
+  const escaped = (value) => value.replace(/'/g, "''");
+  const windowsPowerShell = path.join(
+    process.env.SystemRoot ?? 'C:\\Windows',
+    'System32',
+    'WindowsPowerShell',
+    'v1.0',
+    'powershell.exe',
+  );
+  const attempts = process.platform === 'win32'
+    ? [
+        ['tar.exe', ['-xf', zip, '-C', destination]],
+        [windowsPowerShell, [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          `Expand-Archive -LiteralPath '${escaped(zip)}' -DestinationPath '${escaped(destination)}' -Force`,
+        ]],
+        ['pwsh.exe', [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          `[System.IO.Compression.ZipFile]::ExtractToDirectory('${escaped(zip)}', '${escaped(destination)}', $true)`,
+        ]],
+      ]
+    : [['unzip', ['-o', zip, '-d', destination]]];
+
+  const errors = [];
+  for (const [command, args] of attempts) {
+    rmSync(destination, { recursive: true, force: true });
+    mkdirSync(destination, { recursive: true });
+    const result = spawnSync(command, args, { stdio: 'inherit', windowsHide: true });
+    if (!result.error && result.status === 0) return;
+    errors.push(`${command} → ${result.error ? result.error.message : `退出码 ${result.status}`}`);
   }
+  throw new Error(`解压 ${path.basename(zip)} 失败：${errors.join('；')}`);
 }
 
 async function main() {
@@ -137,7 +167,14 @@ async function main() {
   console.log('工具链已就绪。首次运行前也可设置 EYEGUARD_JAVA / EYEGUARD_TLA_JAR 指向其他安装。');
 }
 
-main().catch((error) => {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exitCode = 1;
-});
+export { extractZip, findJavaUnder };
+
+const invokedDirectly = process.argv[1] !== undefined
+  && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (invokedDirectly) {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  });
+}

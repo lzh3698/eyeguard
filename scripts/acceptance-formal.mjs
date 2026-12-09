@@ -200,8 +200,9 @@ async function main() {
   record('TLA+ 工具链接入', true, `${toolchain.javaPath} + ${toolchain.jarPath}`);
 
   const builtin = runCli(['formal-check', 'acceptance-formal', '-c', configName, '--no-state-machine']);
+  // TLC 版本号格式随发行版变化（2.19 → 2026.12.06.053005），只校验确实报告了版本号。
   record('内置三态聚合模型通过并报告 TLC 版本', builtin.status === 0
-    && output(builtin).includes('TLC 2.')
+    && /TLC\s+\d/.test(output(builtin))
     && output(builtin).includes('不证明 TypeScript 实现与模型逐行一致'),
   `exit=${builtin.status} ${tail(output(builtin), 300)}`);
 

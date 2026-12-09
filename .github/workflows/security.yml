@@ -89,8 +89,21 @@ jobs:
         run: npm ci
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
+      - name: Cache TLA+ toolchain
+        if: matrix.shard == '5'
+        uses: actions/cache@v4
+        with:
+          path: |
+            .tools/jre
+            .tools/tla2tools.jar
+          key: tla-tools-${{ runner.os }}-17-${{ hashFiles('scripts/setup-tla.mjs') }}
+          restore-keys: |
+            tla-tools-${{ runner.os }}-17-
       - name: Build
         run: npm run build
+      - name: Prepare TLA+ toolchain
+        if: matrix.shard == '5'
+        run: node scripts/setup-tla.mjs
       - name: Validate shard layout
         run: node scripts/acceptance-runner.mjs --check
       - name: Acceptance shard ${{ matrix.shard }}
