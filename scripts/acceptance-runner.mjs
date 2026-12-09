@@ -50,12 +50,13 @@ export const SUITES = {
   security: 'acceptance-security.mjs',
   'video-evidence': 'acceptance-video-evidence.mjs',
   'replay-evidence': 'acceptance-replay-evidence.mjs',
+  matrix: 'acceptance-matrix.mjs',
 };
 
 // 分片只放兼容 Windows runner 的套件；security 由 security-smoke 执行。
 // 每个分片内部严格串行（固定端口、桌面 UIA 与浏览器冷启动不能并发）。
 export const SHARDS = {
-  '1': ['p0', 'p1', 'adapters', 'consensus', 'spec', 'exceptions'],
+  '1': ['p0', 'p1', 'adapters', 'consensus', 'spec', 'exceptions', 'matrix'],
   '2': ['p2a', 'p2b', 'p2c', 'p2d', 'p2e', 'desktop-game3d'],
   '3': ['p2f', 'p2g', 'p2h', 'p2i', 'p3a', 'p3b', 'p3c'],
   '4': ['p3d', 'p3e', 'p3f', 'p3g', 'p3h', 'p3i', 'p3j', 'p3k'],
@@ -77,6 +78,10 @@ const AFFECTED_RULES = [
   {
     pattern: /^(?:package-lock\.json|package\.json|tsconfig[^/]*\.json)$|^(?:src\/(?:types|util|run|config\/load)\.ts)$|^scripts\/lib\//,
     suites: 'all',
+  },
+  {
+    pattern: /^(?:src\/coverage\/|scripts\/acceptance-matrix\.mjs$|examples\/(?:api-demo|cli-demo|library-demo|joint-demo)\/)/,
+    suites: ['matrix'],
   },
   {
     pattern: /^(?:src\/temporal\/|examples\/(?:game-visual-site|game2d-site|game3d-site|screencast-site|probe-series-site)\/|scripts\/acceptance-(?:calibration|game-visual|screencast|probe-series|video-evidence|replay-evidence)\.mjs$)/,

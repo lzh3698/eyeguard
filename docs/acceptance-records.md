@@ -1387,3 +1387,23 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 改动文件：`src/adapters/proto.ts`、`src/templates/evaluate.ts`、`src/config/load.ts`、`src/types.ts`、`examples/api-demo/server.mjs`、`examples/api-demo/eyeguard.proto.yaml`、`examples/api-demo/eyeguard.proto.bug.yaml`、`examples/perf-demo/eyeguard.grpc-contract.yaml`、`test/proto-contract.test.ts`、`test/grpc-contract.test.ts`、`scripts/acceptance-adapters.mjs`、`scripts/acceptance-p2f.mjs`、`README.md`、`docs/optimization-backlog.md`、`docs/acceptance-records.md`。
 
 边界：proto3 JSON 分支校验的是 JSON 形态；`grpc_contract` 校验的是二进制解码后的消息结构，不是业务语义。一元要求正好 1 条消息，服务端流式按 `min_messages` 至少 N 条；字段名同时接受 camelCase 与 proto 原名；不实现 gRPC 反射、客户端/双向流式、压缩、拦截器与跨消息业务断言；`map` 不逐项校验键值，递归 message 的循环处不展开；仅内置 `google/protobuf/empty.proto`，其他 well-known import 会明确报错。未声明字段不视为错误（proto3 允许未知字段）。
+
+## 组合测试补齐：两两/三三 + 组合 ID + 覆盖台账（2026-12-09）
+
+问题：既有套件以功能域纵向断言为主，缺少系统化的全维度两两/三三覆盖、组合 ID 与覆盖台账；`REVIEW_SPEC.md` 阶段 2/3 的要求未落地。
+
+实现：
+
+- `src/coverage/matrix.ts`：通用覆盖阵列生成器（两两/三三、显式约束、组合空间上限保护、`verifyCoverage` 独立复核）。
+- `src/coverage/matrices.ts`：结论引擎两两维度（7×7×2×5×6×8=23520）与高风险三三维度（6×6×2×4=288）。
+- `test/combination.test.ts`：两两 62 行覆盖 484/484 合法元组；三三 144 行覆盖 312/312；逐行调用真实 `evaluateSceneVerdict`，与测试内独立规则表比对；名称带 `C-P-VERDICT-*` / `C-T-VERDICT-*`。
+- `scripts/acceptance-matrix.mjs`：适配器（api/cli/library）× 结果（pass/bug）× 入口（CLI/MCP）12 行全组合（`C-E-*`），新增 api+web+cli 三通道（`C-T-JOINT-001`）与 api+library 双通道（`C-P-JOINT-001`）联合场景。
+- `docs/coverage-ledger.md`：登记维度、生成行数、覆盖数、组合 ID、豁免与未覆盖原因；CI 分片 1 新增 `matrix` 套件；覆盖率门禁纳入 `coverage/matrix.js`。
+
+验收（2026-12-09，本机）：
+
+- `node --test` **370/370**；行覆盖 **87.39%**（13 个模块；`matrix.js` 94.03%）。
+- `node scripts/acceptance-matrix.mjs`：**66/66** 断言通过（12 行 + 三通道 + 双通道联合）。
+- `node scripts/acceptance-runner.mjs --check`：5 个分片覆盖 39 个套件。
+
+边界：真实引擎/硬件/Linux 桌面/外部视觉模型仍为手动专项；适配器×全部 7 类检查只组合 deterministic/protocol/metric；权限矩阵不适用（无角色/租户模型）；未覆盖项已在台账登记，不能把 CI 全绿表述为全量组合已验证。
