@@ -88,7 +88,7 @@
 
 ### 1.2 验证“改颜色能报差异”
 
-把 [styles.css:7](file:///F:/李子涵文件/Qoder_projects/项目审查工具/examples/demo-site/styles.css#L7) 的 `--accent: #2f6f5e;` 改成 `--accent: #b45309;`，再跑一次 `home`。结果会变成 **需复核**，差异约 0.6%（阈值 0.1%），报告里有并排的基线图、当前图、差异图。
+把 [styles.css:7](examples/demo-site/styles.css#L7) 的 `--accent: #2f6f5e;` 改成 `--accent: #b45309;`，再跑一次 `home`。结果会变成 **需复核**，差异约 0.6%（阈值 0.1%），报告里有并排的基线图、当前图、差异图。
 
 ### 1.3 验证四条阻断路径
 
@@ -2337,12 +2337,12 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 {
   "mcpServers": {
     "eyeguard": {
-      "command": "F:/李子涵文件/Qoder_projects/项目审查工具/.tools/node/node.exe",
+      "command": "C:/path/to/eyeguard/.tools/node/node.exe",
       "args": [
-        "F:/李子涵文件/Qoder_projects/项目审查工具/dist/cli/index.js",
+        "C:/path/to/eyeguard/dist/cli/index.js",
         "mcp",
         "--config",
-        "F:/李子涵文件/Qoder_projects/项目审查工具/examples/demo-site/eyeguard.yaml"
+        "C:/path/to/eyeguard/examples/demo-site/eyeguard.yaml"
       ]
     }
   }

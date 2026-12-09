@@ -69,7 +69,7 @@ engine:
 准备官方 Godot 4.7.2 stable 与同版本导出模板，把模板安装到 `%APPDATA%\Godot\export_templates\4.7.2.stable`；本机需有 Node 20+、已构建的 `dist/cli/index.js` 和 Microsoft Edge。便携环境可执行：
 
 ```powershell
-$env:GODOT_EXE = "F:\李子涵文件\Qoder_projects\项目审查工具\.tools\godot\Godot_v4.7.2-stable_win64_console.exe"
+$env:GODOT_EXE = "$PWD\.tools\godot\Godot_v4.7.2-stable_win64_console.exe"
 npm run build
 npm run acceptance:godot-real
 ```
