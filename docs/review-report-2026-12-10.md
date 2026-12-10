@@ -224,7 +224,7 @@ R-01…R-06 都在覆盖/验收基础设施内，**本次变更本身**没有引
 | 适配器×全部 7 类检查 | 部分覆盖 | vision/subjective 需模型/人工；E2E 只组合 deterministic/protocol/metric |
 | `error` 维度、`requireAllChecksCompiled=false`、`size_mismatch`、视觉 high、console/network 开关 | 不在矩阵 | 由 `test/verdict-engine.test.ts` 专项覆盖，矩阵不声称全分支 |
 | 进程级并发交错、竞态注入 | 部分覆盖 | 例外文件已用真实 CLI 子进程并发写实测（R-07，20×18 轮 360 次写零丢失）；交付物、缓存目录、端口绑定等其它共享状态仍无交替调度注入；soak/monitor 只有多轮 |
-| 变异测试 | 未覆盖 | 拉长 CI；用独立规则表 + 属性测试替代 |
+| 变异测试 | 未覆盖 | 仓库未引入变异工具；主要验证在 `scripts/acceptance-*.mjs`（spawn CLI、真实进程），常规变异工具插桩不到；全量运行会显著拉长 CI。独立规则表、`claims:check` 与属性测试只能部分替代，给不出变异分数 |
 | 权限/租户矩阵 | 不适用 | 产品无角色/租户模型；等价维度是可信配置根/命令白名单 |
 | 未覆盖项签字 | 未完成 | 需要责任人签署；见 `docs/irreducible-items.json`/治理记录 |
 
