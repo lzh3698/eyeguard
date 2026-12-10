@@ -1407,3 +1407,38 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 - `node scripts/acceptance-runner.mjs --check`：5 个分片覆盖 39 个套件。
 
 边界：真实引擎/硬件/Linux 桌面/外部视觉模型仍为手动专项；适配器×全部 7 类检查只组合 deterministic/protocol/metric；权限矩阵不适用（无角色/租户模型）；未覆盖项已在台账登记，不能把 CI 全绿表述为全量组合已验证。
+
+## REVIEW_SPEC 全量复审与组合矩阵修正（2026-12-10）
+
+对 2026-12-09 组合测试补齐提交做阶段 0-8 复审，发现并修复 4 类问题（均为测试/覆盖有效性，不是产品运行时判定逻辑）：
+
+1. **覆盖标签碰撞**：`src/coverage/matrix.ts` 原用 `${id}=${value}` 拼接元组标签，取值含 `|`/`=` 时不同组合会拼成同一标签。构造 `a=['x|b=y','x']`、`b=['z','y|b=z']`，真实 4 个两两元组被记成 3 个且 `missingTuples=[]`。改为对 id/value 做 JSON 转义；新增 `C-P-MATRIX 覆盖标签` 回归用例，断言 `totalTuples=4`。
+2. **物理约束不完整/不双向**：原约束只禁止 `checkType=uncompiled` 搭配非 `uncompiled` 状态，未禁止反向，也未约束 `manual` 只能配 `subjective`。复审统计：两两 6 行、三三 24 行是 `deterministic/metric/... + uncompiled`；两两 7 行/8 行、三三 20 行/20 行违反 `manual⇔subjective`；两两 8 行是孤立 `not_run`。已改为双向约束，并把 `diff` 加入三三维度（否则“候选/缺失基线 + 无截图”物理上不存在，原 144 行中 108 行属于该情况）。
+3. **MCP 组合行断言弱于台账**：原 MCP pass 行只断言零失败，未断言 `protocol/metric` 检查存在；MCP bug 行只断言 `blocked`，未断言失败被识别。已补 `protocol_checks>0 && metric_checks>0` 与三类失败计数之和 `>0`；MCP 摘要没有 deterministic 计数，三类型同时存在仍由同 adapter 的 CLI 行证明，台账已如实降级表述。
+4. **`--affected` 漏选**：`test/combination.test.ts` 变更只选 CORE，`src/verdict/engine.ts` 变更不选 `matrix`。已补映射；实测 `test/combination.test.ts => p0,p1,adapters,matrix`、`src/verdict/engine.ts => p0,p1,adapters,security,p2c,matrix`。
+
+复审后真实验收（本机 Windows，Node v24.22.3，全部实际执行）：
+
+- `npm test`：**310/310 通过**；行覆盖 **87.42%**，`coverage/matrix.js` **94.31%**（原 370/370、87.39%、94.03%；测试数下降是移除了 61 个不可发生组合行，不是删断言）。
+- 两两：**57 行覆盖 442/442 合法元组，0 缺失、0 非法行**；三三：**88 行覆盖 434/434，0 缺失、0 非法行**。
+- `node scripts/acceptance-matrix.mjs`：**72/72** 断言通过（原 66/66；新增 6 条 MCP 类型/失败断言）。
+- `node scripts/acceptance-runner.mjs --shard 1`：p0 27.3s、p1 84.5s、adapters 83.3s、consensus 8.9s、spec 18.0s、exceptions 18.0s、matrix 44.5s，**7/7 套件 PASS**。
+- `node scripts/acceptance-runner.mjs --check`：5 个分片覆盖 39 个套件，通过。
+
+剩余风险：真实引擎/硬件/Linux 桌面/外部视觉模型仍为手动专项；适配器×全部 7 类检查只组合 deterministic/protocol/metric；矩阵未建模 `error`、`gate.requireAllChecksCompiled=false`、`diff=size_mismatch`、视觉 high severity、控制台/网络开关（由 `test/verdict-engine.test.ts` 专项用例覆盖）；无权限/租户模型；未做全局进程级并发交错与变异测试。未覆盖项已在 `docs/coverage-ledger.md` 登记，未签字。
+
+## 例外文件并发写缺陷（2026-12-10，复审追加）
+
+复审发现并修复一个**产品运行时缺陷**（不是测试基础设施问题）：
+
+- 位置：`src/review-exceptions/engine.ts` 的 `addException` / `revokeException`，原实现是 `readFile → 修改 → writeFile`，无跨进程互斥、非原子写。
+- 复现（修复前，黑盒，真实 CLI 子进程）：12 个进程同时对同一 `eyeguard.yaml` 执行 `exception-add`，6 轮结果：第 1 轮 12 启动 / 10 落盘（丢 2，另有 1 个进程报 `Expected property name or '}' in JSON at position 1160`）；第 2 轮 12 启动 / 0 可读（整文件损坏，`Unexpected non-whitespace character after JSON at position 4002`）；第 5 轮 12 启动 / 10 落盘（丢 2，`Unexpected end of JSON input`）。**合计丢 16 条，2 次写坏文件，且部分进程退出码为 0（静默丢数据）。**
+- 修复：`withExceptionLock`（`open(..., 'wx')` 跨进程锁 + 过期锁用 `rename` 原子接管 + Windows `EPERM/EACCES/EBUSY` 视为占用重试）、`writeFileAtomic`（临时文件 + `rename` 重试），本地签名密钥改为 `flag: 'wx'` 创建并在 `EEXIST` 时复用，避免并发首建导致密钥被覆盖、已写条目验签失效。
+- 回归：`test/review-exceptions-concurrency.test.ts`（3 个用例：24 路并发添加不丢条目、添加与撤销混跑、过期锁接管）。用旧实现跑该文件为 **1 pass / 2 fail**，修复后 **3/3 pass**，证明不是“恒真测试”。
+
+修复后真实验收（本机 Windows，Node v24.16.0）：
+
+- `node --test`（`npm test` 等价命令）：**313/313 通过**，行覆盖 **87.42%**（新增测试文件不在覆盖率门禁清单内，门禁口径未变）。
+- `node scripts/acceptance-exceptions.mjs`：**27/27 通过，77 断言**。
+- 黑盒并发实测（修复后）：20 进程 × 18 轮（含锁令牌校验版本复测），共 **360 次写零丢失、零损坏**，`exception-list` 每轮都能验出全部 20 条有效签名。
+- 说明：`npm` 不在当前非交互 shell 的 PATH 中，上述命令用 `node node_modules/typescript/bin/tsc -p ...` 与 `node --test ...` 直接执行，等价于 `package.json` 中的脚本；CI 仍走 `npm test`。

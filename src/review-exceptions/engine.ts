@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type {
   AppliedReviewException,
@@ -39,6 +39,92 @@ function keyPath(config: Config): string {
   return `${exceptionFilePath(config)}.key`;
 }
 
+const LOCK_RETRY_MS = 15;
+const LOCK_STALE_MS = 5_000;
+const LOCK_TIMEOUT_MS = 30_000;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+const RENAME_RETRY_CODES = new Set(['EPERM', 'EACCES', 'EBUSY', 'ENOTEMPTY']);
+const LOCK_BUSY_CODES = new Set(['EEXIST', 'EPERM', 'EACCES', 'EBUSY']);
+
+async function renameWithRetry(from: string, to: string): Promise<void> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await rename(from, to);
+      return;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      // Windows 上目标文件被占用/杀软扫描时 rename 会短暂失败，重试即可。
+      if (!code || !RENAME_RETRY_CODES.has(code) || attempt >= 20) throw error;
+      await sleep(LOCK_RETRY_MS * (attempt + 1));
+    }
+  }
+}
+
+async function writeFileAtomic(file: string, content: string): Promise<void> {
+  const temp = `${file}.tmp-${process.pid}-${randomBytes(6).toString('hex')}`;
+  await writeFile(temp, content, 'utf8');
+  try {
+    await renameWithRetry(temp, file);
+  } catch (error) {
+    await unlink(temp).catch(() => undefined);
+    throw error;
+  }
+}
+
+async function stealStaleLock(lockPath: string): Promise<boolean> {
+  const grave = `${lockPath}.stale-${process.pid}-${randomBytes(4).toString('hex')}`;
+  try {
+    // rename 对同一个锁文件只有一个进程能成功，避免多个进程同时“偷锁”后互相覆盖。
+    await rename(lockPath, grave);
+  } catch {
+    return false;
+  }
+  await unlink(grave).catch(() => undefined);
+  return true;
+}
+
+/**
+ * 例外的读改写必须跨进程互斥：CLI 是短进程，两个 `exception-add` 并发时
+ * read-modify-write 会丢更新，甚至把 JSON 写成半截。
+ */
+async function withExceptionLock<T>(file: string, run: () => Promise<T>): Promise<T> {
+  const lockPath = `${file}.lock`;
+  // token 用来在释放时确认锁仍属于自己：若锁已被判定过期并被别的进程接管，
+  // 原持有者不能删掉新持有者的锁。
+  const token = `${process.pid}-${randomBytes(6).toString('hex')}`;
+  await mkdir(path.dirname(lockPath), { recursive: true });
+  const deadline = Date.now() + LOCK_TIMEOUT_MS;
+  for (;;) {
+    try {
+      const handle = await open(lockPath, 'wx');
+      await handle.writeFile(`${token}\n`, 'utf8').catch(() => undefined);
+      await handle.close();
+      break;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      // Windows 上锁文件处于删除中（delete pending）时 open('wx') 可能返回 EPERM/EACCES，
+      // 与“已被占用”等价，按重试处理。
+      if (!code || !LOCK_BUSY_CODES.has(code)) throw error;
+      const info = await stat(lockPath).catch(() => null);
+      if (info && Date.now() - info.mtimeMs > LOCK_STALE_MS && (await stealStaleLock(lockPath))) continue;
+      if (Date.now() > deadline) throw new Error(`等待例外文件锁超时：${lockPath}`);
+      await sleep(LOCK_RETRY_MS);
+    }
+  }
+  try {
+    return await run();
+  } finally {
+    const holder = (await readFile(lockPath, 'utf8').catch(() => '')).trim();
+    if (holder === token) await unlink(lockPath).catch(() => undefined);
+  }
+}
+
 function envKey(config: Config): string | undefined {
   const key = process.env[config.reviewExceptions.keyEnv];
   return key && key.length >= 32 ? key : undefined;
@@ -52,8 +138,16 @@ async function localKey(config: Config, create: boolean): Promise<string | undef
     if (!create) return undefined;
     await mkdir(path.dirname(keyPath(config)), { recursive: true });
     const key = randomBytes(32).toString('hex');
-    await writeFile(keyPath(config), `${key}\n`, 'utf8');
-    return key;
+    try {
+      // 并发首次创建时只允许一个进程落地密钥，其余进程复用同一把密钥，
+      // 否则先写入的条目会因为密钥被覆盖而全部验签失败。
+      await writeFile(keyPath(config), `${key}\n`, { encoding: 'utf8', flag: 'wx' });
+      return key;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      const existing = (await readFile(keyPath(config), 'utf8').catch(() => '')).trim();
+      return existing.length >= 32 ? existing : undefined;
+    }
   }
 }
 
@@ -377,34 +471,38 @@ export async function addException(config: Config, options: AddExceptionOptions)
   };
   const entry: ReviewExceptionEntry = { ...base, signature: sign(base, signing.key) };
   const file = exceptionFilePath(config);
-  let existing: ReviewExceptionFile;
-  try {
-    existing = JSON.parse(await readFile(file, 'utf8')) as ReviewExceptionFile;
-    if (existing.schema !== 'eyeguard.review-exceptions/1' || existing.project !== config.project) {
-      throw new Error('现有例外文件 schema 或项目不匹配，拒绝追加');
+  await withExceptionLock(file, async () => {
+    let existing: ReviewExceptionFile;
+    try {
+      existing = JSON.parse(await readFile(file, 'utf8')) as ReviewExceptionFile;
+      if (existing.schema !== 'eyeguard.review-exceptions/1' || existing.project !== config.project) {
+        throw new Error('现有例外文件 schema 或项目不匹配，拒绝追加');
+      }
+      if (!Array.isArray(existing.exceptions)) throw new Error('现有例外文件 exceptions 不是数组');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      existing = { schema: 'eyeguard.review-exceptions/1', project: config.project, exceptions: [] };
     }
-    if (!Array.isArray(existing.exceptions)) throw new Error('现有例外文件 exceptions 不是数组');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    existing = { schema: 'eyeguard.review-exceptions/1', project: config.project, exceptions: [] };
-  }
-  existing.exceptions.push(entry);
-  await mkdir(path.dirname(file), { recursive: true });
-  await writeFile(file, `${JSON.stringify(existing, null, 2)}\n`, 'utf8');
+    existing.exceptions.push(entry);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFileAtomic(file, `${JSON.stringify(existing, null, 2)}\n`);
+  });
   return entry;
 }
 
 export async function revokeException(config: Config, id: string): Promise<boolean> {
   const file = exceptionFilePath(config);
-  let existing: ReviewExceptionFile;
-  try {
-    existing = JSON.parse(await readFile(file, 'utf8')) as ReviewExceptionFile;
-  } catch {
-    return false;
-  }
-  const before = existing.exceptions?.length ?? 0;
-  existing.exceptions = (existing.exceptions ?? []).filter((entry) => entry.id !== id);
-  if (existing.exceptions.length === before) return false;
-  await writeFile(file, `${JSON.stringify(existing, null, 2)}\n`, 'utf8');
-  return true;
+  return withExceptionLock(file, async () => {
+    let existing: ReviewExceptionFile;
+    try {
+      existing = JSON.parse(await readFile(file, 'utf8')) as ReviewExceptionFile;
+    } catch {
+      return false;
+    }
+    const before = existing.exceptions?.length ?? 0;
+    existing.exceptions = (existing.exceptions ?? []).filter((entry) => entry.id !== id);
+    if (existing.exceptions.length === before) return false;
+    await writeFileAtomic(file, `${JSON.stringify(existing, null, 2)}\n`);
+    return true;
+  });
 }

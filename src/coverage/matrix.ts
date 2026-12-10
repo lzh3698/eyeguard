@@ -42,6 +42,12 @@ export interface CoverageReport {
 
 const DEFAULT_MAX_ASSIGNMENTS = 250_000;
 
+function assertMaxAssignments(maxAssignments: number): void {
+  if (!Number.isInteger(maxAssignments) || maxAssignments < 1) {
+    throw new Error(`组合空间上限必须是正整数：${maxAssignments}`);
+  }
+}
+
 function assertDimensions(dimensions: readonly MatrixDimension[], strength: number): void {
   if (dimensions.length === 0) throw new Error('组合矩阵至少需要一个维度');
   if (!Number.isInteger(strength) || strength < 1) {
@@ -111,8 +117,11 @@ function tupleLabel(
   dimensions: readonly MatrixDimension[],
   values: Readonly<MatrixAssignment>,
 ): string {
+  // id/value 都做 JSON 转义：取值里出现 "|"、"=" 等分隔符时，标签仍然唯一。
+  // 直接用 `${id}=${value}` 拼接会让不同元组产生同一标签，导致 verifyCoverage
+  // 误报“已覆盖”（见 test/combination.test.ts 的 C-P-MATRIX 分隔符用例）。
   return combination
-    .map((index) => `${dimensions[index]!.id}=${values[dimensions[index]!.id]}`)
+    .map((index) => `${JSON.stringify(dimensions[index]!.id)}=${JSON.stringify(values[dimensions[index]!.id])}`)
     .join('|');
 }
 
@@ -123,6 +132,7 @@ export function generateCoveringArray(
   const strength = options.strength ?? 2;
   assertDimensions(dimensions, strength);
   const maxAssignments = options.maxAssignments ?? DEFAULT_MAX_ASSIGNMENTS;
+  assertMaxAssignments(maxAssignments);
   const validRows = enumerateAssignments(dimensions, options.constraints, maxAssignments);
   if (validRows.length === 0) throw new Error('约束过滤后没有任何合法组合');
 
@@ -205,6 +215,7 @@ export function verifyCoverage(
   const strength = options.strength ?? 2;
   assertDimensions(dimensions, strength);
   const maxAssignments = options.maxAssignments ?? DEFAULT_MAX_ASSIGNMENTS;
+  assertMaxAssignments(maxAssignments);
   const validRows = enumerateAssignments(dimensions, options.constraints, maxAssignments);
   const combinations = dimensionCombinations(dimensions.length, strength);
 

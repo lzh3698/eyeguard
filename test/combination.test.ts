@@ -225,6 +225,37 @@ test('C-P-MATRIX 覆盖阵列：非法输入直接报错', () => {
     ),
     /超过上限/,
   );
+  assert.throws(
+    () => generateCoveringArray(
+      [{ id: 'a', values: ['0', '1'] }, { id: 'b', values: ['0', '1'] }],
+      { maxAssignments: Number.NaN },
+    ),
+    /上限必须是正整数/,
+  );
+  assert.throws(
+    () => verifyCoverage(
+      [{ id: 'a', values: ['0', '1'] }],
+      [{ values: { a: '0' } }],
+      { strength: 1, maxAssignments: 0 },
+    ),
+    /上限必须是正整数/,
+  );
+});
+
+test('C-P-MATRIX 覆盖标签：取值包含分隔符时不能误判为已覆盖', () => {
+  const dimensions: MatrixDimension[] = [
+    { id: 'a', values: ['x|b=y', 'x'] },
+    { id: 'b', values: ['z', 'y|b=z'] },
+  ];
+  const options = { strength: 2, idPrefix: 'C-P-MATRIX' };
+  const rows = generateCoveringArray(dimensions, options);
+  const report = verifyCoverage(dimensions, rows, options);
+
+  // 朴素 `${id}=${value}` 标签会把 {a:'x|b=y',b:'z'} 与 {a:'x',b:'y|b=z'}
+  // 拼成同一个标签，导致 4 个真实组合只被记成 3 个。
+  assert.equal(report.totalTuples, 4, `标签必须区分全部 4 个两两元组：${rows.length} 行`);
+  assert.equal(report.coveredTuples, 4);
+  assert.deepEqual(report.missingTuples, []);
 });
 
 test('C-P-MATRIX 覆盖校验：缺行必须被检出', () => {
@@ -250,6 +281,7 @@ test('C-P-VERDICT 结论引擎全维度两两组合', async (t) => {
   assert.deepEqual(report.missingTuples, [], '两两组合必须全覆盖');
   assert.equal(report.invalidRows, 0);
   assert.ok(report.coveredTuples > 0);
+  assert.ok(rows.every((row) => verdictPairwiseConstraint(row.values)), '生成行必须全部满足物理约束');
 
   for (const row of rows) {
     await t.test(`${row.id} ${describeRow(row)}`, () => {
@@ -263,6 +295,7 @@ test('C-P-VERDICT 结论引擎全维度两两组合', async (t) => {
 test('C-T-VERDICT 结论引擎高风险三三组合', async (t) => {
   const options = {
     strength: 3,
+    constraints: verdictPairwiseConstraint,
     idPrefix: 'C-T-VERDICT',
   } as const;
   const rows = generateCoveringArray(VERDICT_TRIPLE_DIMENSIONS, options);
@@ -270,6 +303,7 @@ test('C-T-VERDICT 结论引擎高风险三三组合', async (t) => {
 
   assert.deepEqual(report.missingTuples, [], '三三组合必须全覆盖');
   assert.equal(report.invalidRows, 0);
+  assert.ok(rows.every((row) => verdictPairwiseConstraint(row.values)), '三三生成行必须全部满足物理约束');
   assert.ok(rows.length < VERDICT_TRIPLE_DIMENSIONS
     .reduce((total, dimension) => total * dimension.values.length, 1), '三三组合应少于全组合');
 

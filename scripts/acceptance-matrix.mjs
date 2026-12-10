@@ -423,11 +423,22 @@ async function scenarioRows(configs) {
         JSON.stringify({ type: payload.type, adapter: payload.adapter?.id }));
       record(`${label} 运行 ID`, typeof payload.run_id === 'string' && payload.run_id.length > 0);
       if (variant === 'pass') {
+        // MCP 摘要没有 deterministic_checks 计数，只能断言协议/指标检查确实存在；
+        // 三类型同时存在由同组合的 CLI 行（C-E-003/007/011）负责证明。
+        record(`${label} 检查类型组合`,
+          (payload.summary?.protocol_checks ?? 0) > 0
+          && (payload.summary?.metric_checks ?? 0) > 0,
+          JSON.stringify(payload.summary));
         record(`${label} 零失败`,
           payload.summary?.deterministic_failures === 0
           && payload.summary?.protocol_failures === 0
           && payload.summary?.metric_failures === 0,
           JSON.stringify(payload.summary));
+      } else {
+        const failures = (payload.summary?.deterministic_failures ?? 0)
+          + (payload.summary?.protocol_failures ?? 0)
+          + (payload.summary?.metric_failures ?? 0);
+        record(`${label} 失败被识别`, failures > 0, String(failures));
       }
       executed.push({ id: row.id, values: row.values, ok: payload.verdict === expected.verdict });
     }

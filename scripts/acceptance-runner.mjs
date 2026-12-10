@@ -80,7 +80,7 @@ const AFFECTED_RULES = [
     suites: 'all',
   },
   {
-    pattern: /^(?:src\/coverage\/|scripts\/acceptance-matrix\.mjs$|examples\/(?:api-demo|cli-demo|library-demo|joint-demo)\/)/,
+    pattern: /^(?:src\/coverage\/|test\/combination\.test\.ts$|scripts\/acceptance-matrix\.mjs$|examples\/(?:api-demo|cli-demo|library-demo|joint-demo)\/)/,
     suites: ['matrix'],
   },
   {
@@ -89,7 +89,7 @@ const AFFECTED_RULES = [
   },
   {
     pattern: /^(?:src\/security\/|src\/verdict\/|examples\/security-demo\/|scripts\/acceptance-security\.mjs$)/,
-    suites: ['security', 'p1', 'p2c'],
+    suites: ['security', 'p1', 'p2c', 'matrix'],
   },
   {
     pattern: /^(?:src\/templates\/|src\/probe\/|examples\/(?:api-demo|joint-demo)\/|scripts\/acceptance-(?:adapters|p3h)\.mjs$)/,

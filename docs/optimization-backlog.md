@@ -447,7 +447,7 @@
 #### OPT-G4 REVIEW_SPEC 覆盖台账（2026-12-09 恢复并完成首版）
 
 - 现状：用户 2026-12-05 曾明确「这个 review spec 先不做」；2026-12-09 恢复并落地首版。
-- 已完成：`src/coverage/matrix.ts` 生成两两/三三覆盖阵列；`test/combination.test.ts` 两两 62 行覆盖 484/484 合法元组、高风险三三 144 行覆盖 312/312；`scripts/acceptance-matrix.mjs` 执行适配器×结果×入口 12 行全组合与 api+web+cli 三通道联合；`docs/coverage-ledger.md` 登记维度、组合 ID、豁免与未覆盖原因。
+- 已完成：`src/coverage/matrix.ts` 生成两两/三三覆盖阵列；`test/combination.test.ts` 两两 57 行覆盖 442/442 合法元组、高风险三三 88 行覆盖 434/434（含 `diff` 维度）；`scripts/acceptance-matrix.mjs` 执行适配器×结果×入口 12 行全组合与 api+web+cli 三通道联合；`docs/coverage-ledger.md` 登记维度、组合 ID、豁免与未覆盖原因。
 - 剩余：真实引擎/硬件/Linux 桌面/外部视觉模型维度仍未自动化；适配器×全部 7 类检查只组合 deterministic/protocol/metric；未覆盖项仍需责任人签字。
 - 完成标准：台账覆盖已形式化属性与未覆盖原因；未覆盖项有签字。
 
