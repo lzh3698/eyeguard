@@ -182,6 +182,8 @@ R-01…R-06 都在覆盖/验收基础设施内，**本次变更本身**没有引
 - `acceptance-runner --check`：5 分片/39 套件。
 - `claims:check`：通过。
 
+后续（2026-12-10 晚，CI 分片 4 定位）：分片 4 在 `64385b1`/`192be6d` 两次运行都因 p3j 首个浏览器用例 `page.goto` 15s 超时失败；已把 p3j 夹具导航超时对齐到 30s，并把 `p3j` 加入 `scripts/acceptance-runner.mjs` 既有的已知抖动套件重试清单（首次失败注解并重试一次，仍失败保持 FAIL）。p3j 本机复跑 **56/56**，单测仍 **313/313**。证据与边界见 `docs/acceptance-records.md`「分片 4 浏览器导航超时」。
+
 ## 8. 阶段 7：新审查者独立复审
 
 独立从 `SceneVerdictInput`、`CheckStatus`、`DiffResult.status` 重新枚举，不沿用原台账，发现原矩阵漏掉的维度/约束：

@@ -66,7 +66,7 @@ export const SHARDS = {
 // 已知受桌面 UIA / 浏览器冷启动 / 资源压力影响的套件：仅重试一次，且必须在日志与
 // step summary 写明“首次失败”；重试仍失败时整体退出码保持非 0，绝不掩盖真实失败。
 const RETRYABLE = new Set([
-  'p2a', 'p2b', 'p2d', 'p2h', 'p2i', 'p3f', 'desktop-game3d',
+  'p2a', 'p2b', 'p2d', 'p2h', 'p2i', 'p3f', 'p3j', 'desktop-game3d',
   'game-visual', 'screencast', 'calibration',
 ]);
 

@@ -268,7 +268,9 @@ capture:
   ignore_network_patterns: []
   full_page: false
   stabilize: true
-  timeout_ms: 15000
+  # CI 上这个演示站点的首个浏览器用例偶发导航超过 15s（2026-12-10 分片 4 两次失败均在
+  # 动作 1 的 page.goto）；对齐其它浏览器夹具用 30s，服务未就绪仍由 start_command 报错。
+  timeout_ms: 30000
 gate:
   allow_unknown: false
   require_all_checks_compiled: true

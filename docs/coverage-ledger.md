@@ -150,7 +150,7 @@ node node_modules\typescript\bin\tsc -p tsconfig.json
 node scripts\acceptance-matrix.mjs
 ```
 
-最近一次本地结果（2026-12-10，复审修正后）：单元 310/310 通过，行覆盖 87.42%，
+最近一次本地结果（2026-12-10，复审修正后）：单元 313/313 通过，行覆盖 87.42%，
 `matrix.js` 行覆盖 94.31%；组合验收 72/72 断言通过（12 行 + 三通道联合 +
 api+library 双通道）。CI 由分片 1 的 `matrix` 套件执行，`--affected` 对
 `src/coverage/`、`test/combination.test.ts`、`src/verdict/` 与四个演示目录都会选中

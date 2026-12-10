@@ -1167,7 +1167,7 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
   - `acceptance-shard`：windows，master push、手动触发与夜间定时运行；matrix `1..5` 并行，片内串行。
   - `security-smoke`：ubuntu，master/手动/夜间运行 `acceptance:security`、真实容器 smoke 与真仓历史扫描。
 - 夜间定时 `cron: 0 18 * * *`（UTC，北京时间次日 02:00）。
-- 抖动治理：`p2a/p2b/p2d/p2h/p2i/p3f/desktop-game3d/game-visual/screencast/calibration` 首次失败后自动重试一次；输出 `::warning::` 并写入 `GITHUB_STEP_SUMMARY`（“首次失败 + 重试原因”）。重试仍失败时 runner 立即终止当前分片并返回非 0，不把失败伪装成通过。
+- 抖动治理：`p2a/p2b/p2d/p2h/p2i/p3f/p3j/desktop-game3d/game-visual/screencast/calibration` 首次失败后自动重试一次；输出 `::warning::` 并写入 `GITHUB_STEP_SUMMARY`（“首次失败 + 重试原因”）。重试仍失败时 runner 立即终止当前分片并返回非 0，不把失败伪装成通过。
 - `--check` 校验分片无重复、无遗漏；`--list` 输出分片；`--affected <file>` 读取变更文件清单；`--shard <n>` 执行指定分片。
 
 验收（本机，非 CI 冒充）：
@@ -1442,3 +1442,34 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 - `node scripts/acceptance-exceptions.mjs`：**27/27 通过，77 断言**。
 - 黑盒并发实测（修复后）：20 进程 × 18 轮（含锁令牌校验版本复测），共 **360 次写零丢失、零损坏**，`exception-list` 每轮都能验出全部 20 条有效签名。
 - 说明：`npm` 不在当前非交互 shell 的 PATH 中，上述命令用 `node node_modules/typescript/bin/tsc -p ...` 与 `node --test ...` 直接执行，等价于 `package.json` 中的脚本；CI 仍走 `npm test`。
+
+## 分片 4 浏览器导航超时（2026-12-10，复审后追加）
+
+CI 在 `64385b1` 与 `192be6d` 上两次运行都只有 `acceptance-shard (4)` 失败（`unit`、分片 1/2/3/5、`security-smoke` 全绿），失败点相同：
+
+```
+FAIL  成本熔断原因 — [home] 场景执行失败：动作 1（打开 /）失败：page.goto: Timeout 15000ms exceeded.
+验收结果：49/56 通过
+```
+
+同一 job 中紧接其后的 `acceptance-p3j-noprice`（同一演示站点 5173、同一 msedge）在 3 秒内通过，并拿到 2 次视觉调用；p3j 之前的 p3d…p3i 也全部 PASS（运行 48555625786 / 48555743838 的 job 日志）。
+
+判定与边界：
+
+- 失败运行的所有检查都是 `not_run`，说明没有拿到任何产品结论，属于执行层失败，不是判定逻辑错误。
+- 演示站点由 `start_command` 拉起，就绪探测已通过；若服务未起来，会先报「等待 … 就绪超时」，日志里没有这条。
+- **根因未确认**：CI 没有上传 artifacts，失败运行的 `start-command.log` / `result.json` 拿不到（job 日志可用本机凭据下载，匿名下载 403）。因此不能断言是 Edge 冷启动、杀软扫描还是 runner 磁盘抖动，只能确认「首个浏览器用例导航超时，紧接着的运行正常」。
+
+处理（只改验收夹具与调度，产品运行时代码未动）：
+
+1. `scripts/acceptance-p3j.mjs` 的 `capture.timeout_ms` 从 15000 对齐到 30000（其它浏览器夹具常用 30000）；服务未就绪仍由 `start_command` 拒绝，不会静默通过。
+2. `scripts/acceptance-runner.mjs` 的已知抖动套件清单加入 `p3j`：首次失败后按既有机制重试一次，输出 `::warning::` 注解并写入 step summary，重试仍失败时保持 FAIL。该机制原本就用于 p2a/p2b/p2d/p2h/p2i/p3f/desktop-game3d/game-visual/screencast/calibration，不新增第二套重试逻辑。
+3. 代价说明：重试作用于整个 p3j 套件（本机约 1–3 分钟），比只重跑单个用例贵；换来的是只用一套已验证的调度逻辑，且真实回归会在两次运行中连续失败。
+
+回归与复验（本机 Windows，Node v24.22.3）：
+
+- `node scripts/acceptance-p3j.mjs`：**56/56 通过**（单独复跑通过，本机未再命中导航超时）。
+- `node --test`（`npm test` 等价命令）：**313/313 通过**，行覆盖 **87.42%**（本轮无产品代码与单测变更）。
+- `node scripts/acceptance-runner.mjs --check`：5 分片/39 套件通过。
+
+说明：重试只在首次失败后发生一次，`::warning::` 注解保留首次失败证据；这里不声称根因已定位，也不把重试表述为「CI 抖动已根除」。
