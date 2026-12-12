@@ -178,8 +178,13 @@ D1/D3 优先、而不是重写核心的原因。
 - [ ] **D-105 适配器判定表导出**：把 `adapters/evaluate.ts` 的判定规则做成显式表，
       测试可枚举全部行。完成标准：判定表行数 = 分支数，无 `default` 黑洞。
 - [ ] **D-106 模块边界 ADR**：为 `pipeline`、`deps`、报告模板、适配器契约各写 1 页 ADR。
-- [ ] **D-107 代码规模门禁**：新增文件 ≤800 行、修改后核心文件不得增长；
-      CI 用脚本检查。完成标准：`scripts/check-file-size.mjs` 入 CI。
+- [x] **D-107 代码规模门禁（2026-12-12）**：新增 `scripts/check-file-size.mjs` 与
+      `docs/file-size-baseline.json`（37 个 >400 行文件，16 个 >800 行存量债务）。
+      规则：新增文件核心目录 >800 行、非核心 >1,200 行失败；存量文件超过基线即失败
+      （只许缩不许涨）；统计口径为非空行，与既有台账一致。已接入 `npm run size:check`
+      与 CI `unit` job。
+      验证：`src/config/` 放入 810 行新文件 → 退出码 1；给存量 `embedded.ts` 加 1 行 →
+      退出码 1；删除/还原后通过。
 
 ### P2 核心单测补到 90%（2–3 周）
 
@@ -338,8 +343,16 @@ npm run coverage:merged:update
 
 ### 6.3 文件规模门禁（D-107）
 
-`scripts/check-file-size.mjs`：核心目录单文件 >800 行失败；非核心 >1,200 行失败；
-豁免需在 `docs/waivers.md` 登记。
+```bash
+npm run size:check     # CI 执行
+npm run size:list      # 存量债务清单
+npm run size:update    # 人工确认后重写基线（集中拆分后使用）
+```
+
+`scripts/check-file-size.mjs`：新增文件核心目录 >800 行、非核心 >1,200 行失败；
+存量文件以 `docs/file-size-baseline.json` 为上限，超过即失败（只许缩不许涨）；
+统计非空行。豁免需在 `docs/waivers.md` 登记。当前存量债务 16 个文件 >800 行，
+最大的 `src/config/load.ts` 3,646 行、`src/run.ts` 2,988 行，由 D-101/D-102 消除。
 
 ---
 
@@ -366,6 +379,7 @@ npm run coverage:merged:update
 | D-005 | 仓库管理员 | - | - | 阻塞，见 `docs/waivers.md` W-001 | 需 GitHub 手动配置 |
 | D-007 | 本机 | 2026-12-12 | 2026-12-12 | `.tmp` 132.7→121.2MB；9 条命中均为假 token 夹具 | 保留验收证据 |
 | D-008 | 本机 | 2026-12-12 | 2026-12-12 | `eyeguard adapters` 含成熟度；schema `/11` | stable 4 / beta 3 / experimental 2 |
+| D-107 | 本机 | 2026-12-12 | 2026-12-12 | 810 行核心新文件 → exit 1；存量 +1 行 → exit 1 | 存量债务 16 个 >800 行 |
 | … |  |  |  |  |  |
 
 > 完成定义（DoD）：任务勾选前必须同时具备 ① 复现命令 ② 真实输出 ③ 产物路径
