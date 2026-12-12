@@ -1,28 +1,28 @@
 {
   "schema": "eyeguard.coverage-merged/1",
-  "measuredAt": "2026-12-12T12:57:48.047Z",
+  "measuredAt": "2026-12-12T13:18:26.566Z",
   "node": "v24.22.3",
   "suites": [
     "p0",
     "adapters"
   ],
   "unit": {
-    "line": 31.16,
+    "line": 31.25,
     "branch": 62.45,
-    "function": 31.23,
-    "statements": 31.16
+    "function": 31.51,
+    "statements": 31.25
   },
   "acceptance": {
-    "line": 33.12,
-    "branch": 51.05,
-    "function": 30.7,
-    "statements": 33.12
+    "line": 33.18,
+    "branch": 51.03,
+    "function": 30.76,
+    "statements": 33.18
   },
   "merged": {
-    "line": 42.9,
-    "branch": 61.5,
-    "function": 47.35,
-    "statements": 42.9
+    "line": 42.95,
+    "branch": 61.47,
+    "function": 47.39,
+    "statements": 42.95
   },
   "files": {
     "src/adapters/api.ts": {
@@ -85,6 +85,12 @@
       "function": 0,
       "statements": 12.77
     },
+    "src/adapters/maturity.ts": {
+      "line": 100,
+      "branch": 100,
+      "function": 100,
+      "statements": 100
+    },
     "src/adapters/metamorphic.ts": {
       "line": 86.63,
       "branch": 45.76,
@@ -110,10 +116,10 @@
       "statements": 83.92
     },
     "src/adapters/registry.ts": {
-      "line": 99.44,
+      "line": 99.46,
       "branch": 70,
       "function": 100,
-      "statements": 99.44
+      "statements": 99.46
     },
     "src/adapters/run.ts": {
       "line": 50.55,
@@ -428,10 +434,10 @@
       "statements": 9.19
     },
     "src/mcp/server.ts": {
-      "line": 39.67,
+      "line": 39.74,
       "branch": 40,
       "function": 58.33,
-      "statements": 39.67
+      "statements": 39.74
     },
     "src/monitor/report.ts": {
       "line": 68.68,
@@ -506,16 +512,16 @@
       "statements": 21.73
     },
     "src/report/html.ts": {
-      "line": 50.15,
-      "branch": 38.8,
+      "line": 50.21,
+      "branch": 38.67,
       "function": 76.92,
-      "statements": 50.15
+      "statements": 50.21
     },
     "src/report/markdown.ts": {
-      "line": 35.97,
-      "branch": 45.33,
+      "line": 36.01,
+      "branch": 45.13,
       "function": 72.41,
-      "statements": 35.97
+      "statements": 36.01
     },
     "src/report/metrics.ts": {
       "line": 31.3,
@@ -543,7 +549,7 @@
     },
     "src/review-exceptions/engine.ts": {
       "line": 60.82,
-      "branch": 46.53,
+      "branch": 45.45,
       "function": 94.73,
       "statements": 60.82
     },

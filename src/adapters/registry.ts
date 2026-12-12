@@ -1,4 +1,12 @@
-import type { AdapterDeclaration, AdapterId, AdapterReliabilityLevel } from '../types.js';
+import type {
+  AdapterDeclaration,
+  AdapterId,
+  AdapterMaturity,
+  AdapterReliabilityLevel,
+} from '../types.js';
+import { ADAPTER_MATURITY, adapterMaturityLabel } from './maturity.js';
+
+export { ADAPTER_MATURITY, adapterMaturityLabel };
 
 export interface AdapterDescriptor {
   id: string;
@@ -8,12 +16,14 @@ export interface AdapterDescriptor {
   summary: string;
   capabilities: string[];
   limitations: string[];
+  /** 能力成熟度：只有 stable 计入深度分（见 docs/depth-backlog.md 第 2 节）。 */
+  maturity: AdapterMaturity;
   reliability: AdapterReliabilityLevel;
   reliabilityNotes: string[];
   humanInLoop: string[];
 }
 
-const ADAPTERS: AdapterDescriptor[] = [
+const ADAPTERS: Array<Omit<AdapterDescriptor, 'maturity'>> = [
   {
     id: 'web',
     name: 'Web 页面适配器',
@@ -310,9 +320,10 @@ const ADAPTERS: AdapterDescriptor[] = [
   },
 ];
 
-function cloneAdapter(adapter: AdapterDescriptor): AdapterDescriptor {
+function cloneAdapter(adapter: Omit<AdapterDescriptor, 'maturity'>): AdapterDescriptor {
   return {
     ...adapter,
+    maturity: ADAPTER_MATURITY[adapter.id as AdapterId],
     capabilities: [...adapter.capabilities],
     limitations: [...adapter.limitations],
     reliabilityNotes: [...adapter.reliabilityNotes],
@@ -338,6 +349,7 @@ export function adapterDeclaration(id: AdapterId): AdapterDeclaration {
   return {
     id,
     name: adapter.name,
+    maturity: adapter.maturity,
     reliability: adapter.reliability,
     reliability_notes: [...adapter.reliabilityNotes],
     human_in_loop: [...adapter.humanInLoop],
@@ -348,8 +360,8 @@ export function renderAdapterTable(): string {
   const lines: string[] = [];
   lines.push('适配器清单：');
   lines.push('');
-  for (const adapter of ADAPTERS) {
-    lines.push(`${adapter.status === 'available' ? '●' : '○'} ${adapter.id} · ${adapter.name}（${adapter.status === 'available' ? '可用' : '计划中'}）· 可靠性 ${adapter.reliability}`);
+  for (const adapter of listAdapters()) {
+    lines.push(`${adapter.status === 'available' ? '●' : '○'} ${adapter.id} · ${adapter.name}（${adapter.status === 'available' ? '可用' : '计划中'}）· 成熟度 ${adapterMaturityLabel(adapter.maturity)}（${adapter.maturity}）· 可靠性 ${adapter.reliability}`);
     lines.push(`  输入：${adapter.input}`);
     lines.push(`  能力：${adapter.capabilities.join('；')}`);
     lines.push(`  限制：${adapter.limitations.join('；')}`);

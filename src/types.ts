@@ -15,9 +15,13 @@ export type AdapterId = ProjectType;
 
 export type AdapterReliabilityLevel = 'high' | 'medium-high' | 'medium' | 'low';
 
+/** 能力成熟度：只有 stable 计入深度分；beta/experimental 必须显式标注。 */
+export type AdapterMaturity = 'stable' | 'beta' | 'experimental';
+
 export interface AdapterDeclaration {
   id: AdapterId;
   name: string;
+  maturity: AdapterMaturity;
   reliability: AdapterReliabilityLevel;
   reliability_notes: string[];
   human_in_loop: string[];

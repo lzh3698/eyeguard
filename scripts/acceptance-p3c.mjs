@@ -310,7 +310,7 @@ function checkBasics(label, run, expected) {
   if (!run) return false;
   record(`${label} 退出码`, run.proc.status === expected.exit, `实际 ${run.proc.status}`);
   record(`${label} 总结论`, run.result.verdict === expected.verdict, run.result.verdict);
-  record(`${label} result schema`, run.result.schemaVersion === 'eyeguard.p2-adapters/10', String(run.result.schemaVersion));
+  record(`${label} result schema`, run.result.schemaVersion === 'eyeguard.p2-adapters/11', String(run.result.schemaVersion));
   return true;
 }
 

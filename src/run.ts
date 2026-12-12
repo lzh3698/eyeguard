@@ -2846,7 +2846,7 @@ export async function runProject(
   }
 
   const result: RunResult = {
-    schemaVersion: 'eyeguard.p2-adapters/10',
+    schemaVersion: 'eyeguard.p2-adapters/11',
     runId,
     project: config.project,
     type: config.type,

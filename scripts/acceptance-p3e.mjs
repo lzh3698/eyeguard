@@ -145,7 +145,7 @@ function makeScene(name, verdict, ratio, driftStatus) {
 function makeResult({ runId, at, project = 'trend-demo', verdict, scenes, summary = {}, review }) {
   const count = (target) => scenes.filter((scene) => scene.verdict === target).length;
   return {
-    schemaVersion: 'eyeguard.p2-adapters/10',
+    schemaVersion: 'eyeguard.p2-adapters/11',
     runId,
     project,
     type: 'web',

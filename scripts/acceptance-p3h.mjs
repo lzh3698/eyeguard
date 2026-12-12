@@ -292,7 +292,7 @@ async function scenarioVersionAndMainRun() {
   if (!run?.result) return null;
   const { result, runDir } = run;
   record('主运行退出码', run.proc.status === 0, String(run.proc.status));
-  record('主运行 schema', result.schemaVersion === 'eyeguard.p2-adapters/10',
+  record('主运行 schema', result.schemaVersion === 'eyeguard.p2-adapters/11',
     String(result.schemaVersion));
   record('主运行结论', result.verdict === 'pass' && result.verdictLabel === '可发布',
     `${result.verdict}/${result.verdictLabel}`);

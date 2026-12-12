@@ -180,6 +180,7 @@ function summarizeRun(result: RunResult, runDir: string): Record<string, unknown
     adapter: {
       id: result.adapter.id,
       name: result.adapter.name,
+      maturity: result.adapter.maturity,
       reliability: result.adapter.reliability,
       reliability_notes: result.adapter.reliability_notes,
       human_in_loop: result.adapter.human_in_loop,
@@ -1519,6 +1520,7 @@ export async function startMcpServer(options: { configPath: string; allowedConfi
             summary: adapter.summary,
             capabilities: adapter.capabilities,
             limitations: adapter.limitations,
+            maturity: adapter.maturity,
             reliability: adapter.reliability,
             reliability_notes: adapter.reliabilityNotes,
             human_in_loop: adapter.humanInLoop,

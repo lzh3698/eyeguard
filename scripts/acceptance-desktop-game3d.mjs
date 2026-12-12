@@ -142,7 +142,7 @@ function recordBasics(label, run, expected) {
   if (!run?.result) return false;
   record(`${label} 退出码`, run.proc.status === expected.exit, `实际 ${run.proc.status}`);
   record(`${label} 总结论`, run.result.verdict === expected.verdict, String(run.result.verdict));
-  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p2-adapters/10',
+  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p2-adapters/11',
     String(run.result.schemaVersion));
   return true;
 }
@@ -375,7 +375,7 @@ async function scenarioDesktopPass(config) {
   record('桌面辅助脚本落盘', await exists(helper) && await fileSize(helper) > 4000,
     `${await fileSize(helper)} 字节`);
   const md = await readFile(path.join(runDir, 'report.md'), 'utf8');
-  record('桌面 Markdown 报告', md.includes('适配器：桌面应用适配器（desktop）· 判定可靠性：中高')
+  record('桌面 Markdown 报告', md.includes('适配器：桌面应用适配器（desktop）· 成熟度：测试中（beta）· 判定可靠性：中高')
     && md.includes('### 桌面窗口与控件树')
     && md.includes('nameBox')
     && md.includes('保存日志写入且无错误'));
@@ -465,7 +465,7 @@ async function scenarioGame3dPass(config) {
   record('3D 截图产物', await fileSize(path.join(runDir, 'scenes', 'smoke-3d', 'current.png')) > 5000,
     `${await fileSize(path.join(runDir, 'scenes', 'smoke-3d', 'current.png'))} 字节`);
   const md = await readFile(path.join(runDir, 'report.md'), 'utf8');
-  record('3D Markdown 报告', md.includes('适配器：3D 游戏适配器（game3d）· 判定可靠性：中')
+  record('3D Markdown 报告', md.includes('适配器：3D 游戏适配器（game3d）· 成熟度：实验性（experimental）· 判定可靠性：中')
     && md.includes('### 引擎探针')
     && md.includes('scenes/smoke-3d/probes/final.json'));
   const html = await readFile(path.join(runDir, 'report.html'), 'utf8');
@@ -518,7 +518,7 @@ async function scenarioGame2dType(config) {
     && scene?.checks?.every((check) => check.status === 'pass'),
   JSON.stringify((scene?.checks ?? []).map((check) => `${check.type}:${check.status}`)));
   const md = await readFile(path.join(runDir, 'report.md'), 'utf8');
-  record('2D 类型 Markdown 报告', md.includes('适配器：2D 游戏适配器（game2d）· 判定可靠性：高')
+  record('2D 类型 Markdown 报告', md.includes('适配器：2D 游戏适配器（game2d）· 成熟度：实验性（experimental）· 判定可靠性：高')
     && md.includes('游历'));
 }
 

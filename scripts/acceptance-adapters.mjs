@@ -135,7 +135,7 @@ function recordBasics(label, run, expected) {
   if (!run?.result) return false;
   record(`${label} 退出码`, run.proc.status === expected.exit, `实际 ${run.proc.status}`);
   record(`${label} 总结论`, run.result.verdict === expected.verdict, String(run.result.verdict));
-  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p2-adapters/10',
+  record(`${label} schema`, run.result.schemaVersion === 'eyeguard.p2-adapters/11',
     String(run.result.schemaVersion));
   return true;
 }
@@ -228,7 +228,7 @@ async function scenarioApiPass() {
     && listRecord.bodyPreview.includes('Mechanical Keyboard'), String(listRecord?.bodyPreview).slice(0, 80));
   const md = await readFile(path.join(runDir, 'report.md'), 'utf8');
   record('API Markdown 适配器声明', md.includes('# 火眼验收报告')
-    && md.includes('适配器：API 接口适配器（api）· 判定可靠性：高')
+    && md.includes('适配器：API 接口适配器（api）· 成熟度：稳定（stable）· 判定可靠性：高')
     && md.includes('人工介入点：'));
   record('API Markdown 摘要', md.includes('- 协议/指标检查：协议 4（失败 0）/ 指标 2（失败 0）')
     && md.includes('- API 请求：8 次（失败 0）'));
@@ -746,7 +746,7 @@ async function scenarioCliPass() {
   const taskData = await readFile(path.join(tempDir, 'data/tasks.json'), 'utf8');
   record('CLI 产物文件内容', taskData.includes('write-acceptance-report') && taskData.includes('"done": true'));
   const md = await readFile(path.join(runDir, 'report.md'), 'utf8');
-  record('CLI Markdown 适配器声明', md.includes('适配器：CLI 命令适配器（cli）· 判定可靠性：中'));
+  record('CLI Markdown 适配器声明', md.includes('适配器：CLI 命令适配器（cli）· 成熟度：稳定（stable）· 判定可靠性：中'));
   record('CLI Markdown 执行证据', md.includes('#### CLI 执行序列')
     && md.includes('scenes/task-lifecycle/execs/05-done-again.json')
     && md.includes('截图基线与像素差异：不适用'));

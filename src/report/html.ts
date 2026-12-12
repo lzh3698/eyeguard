@@ -8,6 +8,7 @@ import type {
   Verdict,
   VisionVerdict,
 } from '../types.js';
+import { ADAPTER_MATURITY_LABELS } from '../adapters/maturity.js';
 import path from 'node:path';
 import { escapeHtml, formatPercent, truncate, verdictLabel } from '../util.js';
 import { SEAM_LABELS, systemLabel } from '../causal/evidence.js';
@@ -1846,6 +1847,7 @@ footer p{margin:6px 0}
     <p class="meta">
       人工介入点：${result.adapter.human_in_loop.map((point) => escapeHtml(point)).join('；') || '无'}
     </p>
+    <p class="meta">成熟度：${escapeHtml(ADAPTER_MATURITY_LABELS[result.adapter.maturity] ?? result.adapter.maturity)}（${escapeHtml(result.adapter.maturity)}）</p>
     ${result.adapter.reliability_notes.map((note) => `<p class="meta">可靠性说明：${escapeHtml(note)}</p>`).join('')}
   </section>
   <section class="stats">${statCards}</section>

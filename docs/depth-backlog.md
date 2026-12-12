@@ -21,8 +21,8 @@
 | 口径 | 行 | 分支 | 函数 | 统计范围 |
 | --- | --- | --- | --- | --- |
 | 旧门禁（D-002 前） | 87.13% | 79.91% | 91.96% | **仅 13 个文件**（编译产物 202,005 B） |
-| 全 `src` 单测（`npm test`） | **31.16%** | 62.43% | 31.23% | 133 个文件，未加载按 0% 计 |
-| 单测 + `p0` + `adapters` 验收（合并） | **42.90%** | 61.50% | 47.35% | 同左；验收单独贡献 33.12% |
+| 全 `src` 单测（`npm test`） | **31.25%** | 62.45% | 31.51% | 134 个文件，未加载按 0% 计 |
+| 单测 + `p0` + `adapters` 验收（合并） | **42.95%** | 61.47% | 47.39% | 同左；验收单独贡献 33.18% |
 
 - 旧门禁覆盖的代码量约占全仓编译产物的 **9.4%**；「87%」不是假数据，但它是窄口径。
 - 2026-12-12 起统一用 **c8 + `NODE_V8_COVERAGE`**：单测、验收、合并三列同一口径，
@@ -37,7 +37,7 @@ npm run coverage:merged:update # 人工确认后重写合并基线
 ```
 
 - 合并口径仍只含 `p0` 与 `adapters` 两个验收套件；其余 36 个套件尚未纳入（D-004 后续），
-  因此 42.90% 是**下界**，不是上限。
+  因此 42.95% 是**下界**，不是上限。
 - `run.ts` 从单测 5.24% 升到合并 37.51%，`cli/index.ts` 从 0% 升到 38.78%，
   `mcp/server.ts` 从 0% 升到 39.67%——证明此前「2% 覆盖」是口径缺陷，不是真实行为覆盖。
 
@@ -93,7 +93,7 @@ D1/D3 优先、而不是重写核心的原因。
 
 | 维度 | 权重 | 现状 | 满分线（可验收） | 对应阶段 |
 | --- | --- | --- | --- | --- |
-| D1 核心单测 | 25% | 单测 31.16% / 合并 42.90%；核心 8 模块中 7 个单测 <55% | 合并行 ≥70%、合并分支 ≥65%；核心 8 模块合并行 ≥90%、分支 ≥80% | P1/P2 |
+| D1 核心单测 | 25% | 单测 31.25% / 合并 42.95%；核心 8 模块中 7 个单测 <55% | 合并行 ≥70%、合并分支 ≥65%；核心 8 模块合并行 ≥90%、分支 ≥80% | P1/P2 |
 | D2 组合与故障注入 | 20% | 仅结论引擎/部分安全项 | 每个外部依赖四件套：超时/报错/畸形返回/部分失败；状态机合法+非法+恢复全转移 | P2/P4 |
 | D3 适配器真环境 | 20% | 部分 mock + 历史记录 | 每个 stable 适配器有「正常/失败/恢复」三类可复跑验收与签字 | P3 |
 | D4 变异测试 | 15% | **无** | 核心模块 mutation score ≥70%（首期 ≥60%） | P4 |
@@ -108,14 +108,17 @@ D1/D3 优先、而不是重写核心的原因。
 
 ## 2. 分级声明（先缩面，再谈满分）
 
-- [ ] **D-008 能力分级（P0）**：在 `eyeguard adapters`、MCP `list_adapters`、README 与
-      `docs/coverage-ledger.md` 中统一标注 `stable / beta / experimental`。
-      建议（**待责任人确认**）：
-      - stable：`cli`、`api`、`library`、`web`（Edge/Chromium headless）
-      - beta：`perf`、`embedded`（TCP 仿真）、`desktop`（Windows UIA）
-      - experimental：`game2d`、`game3d`、`desktop`（Linux）、HIL、VLM/混沌、真实引擎桥
+- [x] **D-008 能力分级（P0，2026-12-12 已落地）**：`AdapterDeclaration` 新增
+      `maturity: stable | beta | experimental`，`eyeguard adapters`、MCP `list_adapters` /
+      `get_report`、HTML/Markdown 报告均展示；`result.json` schema 升至
+      `eyeguard.p2-adapters/11`；README 增加分级对照表；单测
+      `test/adapter-maturity.test.ts` 锁定 stable 集合。
+      分级结果：
+      - stable：`web`、`api`、`cli`、`library`
+      - beta：`desktop`（Windows UIA）、`perf`、`embedded`（TCP 仿真）
+      - experimental：`game2d`、`game3d`、桌面 Linux 分支、HIL、VLM/混沌、真实引擎桥
       完成标准：深度分分母只含 stable；experimental 不计分但必须在报告中标 `experimental`。
-      证据：`adapters` 输出快照 + README 对照表。
+      证据：`node dist/cli/index.js adapters` 输出含「成熟度 稳定（stable）」。`
 
 > 不缩面的代价：9 适配器 × 3 环境 × 6 故障类 = 162 条真环境用例，单人无法维护。
 > 缩面不是放弃能力，而是**把「已交付」改成「已声明」**。
@@ -130,9 +133,9 @@ D1/D3 优先、而不是重写核心的原因。
       版本升至 `0.26.0`，tag `v0.26.0`。证据：`git status` 干净、`git log --oneline -3`。
 - [x] **D-002 覆盖率统一口径**：删除 `package.json` 中硬编码的 13 个
       `--test-coverage-include`；改用 `NODE_V8_COVERAGE` + c8 采集，按 source map
-      映射回 `src/**/*.ts`，含未加载文件（按 0% 计），共 **133 个文件**。
+      映射回 `src/**/*.ts`，含未加载文件（按 0% 计），共 **134 个文件**。
       完成（2026-12-12）：`npm test` 输出全量覆盖率并执行 ratchet，约 40s。
-- [x] **D-003 覆盖率 ratchet**：以 `docs/coverage-baseline.json`（31.16%/62.43%/31.23%）
+- [x] **D-003 覆盖率 ratchet**：以 `docs/coverage-baseline.json`（31.25%/62.45%/31.51%）
       为下限，只许升不许降；单文件与总体各 0.5pp 容差。
       完成（2026-12-12）：把基线临时改为 99% 后门禁退出码 1；恢复基线后通过。
       CI 的 `unit` job 运行 `npm test`，自动继承该门禁，无需改 workflow。
@@ -140,11 +143,13 @@ D1/D3 优先、而不是重写核心的原因。
       `NODE_V8_COVERAGE` 同时采集单测（`.tmp/test-build`）与验收（`dist`），
       c8 按 source map 合并到同一 `src/*.ts`，输出「单测 / 验收 / 合并」三列。
       完成（2026-12-12，套件 `p0` + `adapters`）：
-      - 全部 src：单测 31.16% → 验收 33.12% → **合并 42.90%**（分支 61.50%、函数 47.35%）
+      - 全部 src：单测 31.25% → 验收 33.18% → **合并 42.95%**（分支 61.47%、函数 47.39%）
       - `run.ts` 5.24% → **37.51%**；`cli/index.ts` 0% → **38.78%**；`mcp/server.ts` 0% → **39.67%**
       - 基线 `docs/coverage-baseline.merged.json`；尚未纳入其余 36 个套件，数字为下界。
-- [ ] **D-005 分支保护**：`npm test`、`claims:check`、`acceptance-runner --check`、
-      覆盖率 ratchet 设为 required checks。
+- [ ] **D-005 分支保护（阻塞：本机无 `gh` CLI）**：`npm test`、`claims:check`、
+      `acceptance-runner --check`、覆盖率 ratchet 设为 required checks。
+      需在 GitHub 仓库 Settings → Branches 手动添加；CI 已运行 `npm test`，
+      但「required」是平台配置，代码层无法替代。完成前在 `docs/waivers.md` 登记。
 - [x] **D-006 深度基线入账**：全量覆盖率基线、命令与口径已写入
       `docs/coverage-ledger.md` 第 7 节（2026-12-12），并与 `docs/coverage-baseline.json` 同源。
 - [ ] **D-007 清理调试产物**：`.tmp` 121MB 中只保留可复现证据，其余归档；
@@ -299,7 +304,7 @@ npm run coverage:merged:update
 
 | 阶段 | 单测行 | 单测分支 | 合并行 | 核心 8 模块合并行 |
 | --- | --- | --- | --- | --- |
-| 基线（2026-12-12） | 31.16% | 62.43% | 42.90% | 记录现状 |
+| 基线（2026-12-12） | 31.25% | 62.45% | 42.95% | 记录现状 |
 | P2 完成 | ≥45% | ≥65% | ≥60% | ≥85% |
 | P4 完成 | ≥55% | ≥70% | ≥70% | ≥90% |
 | 满分 | ≥55% | ≥70% | ≥70% | ≥90% |
@@ -350,9 +355,9 @@ npm run coverage:merged:update
 | 任务 | 负责人 | 开始 | 完成 | 证据（命令/产物/用例） | 备注 |
 | --- | --- | --- | --- | --- | --- |
 | D-001 | 本机 | 2026-12-12 | 2026-12-12 | `9600c74`、`47dee79`、tag `v0.26.0` | 工作区干净 |
-| D-002 | 本机 | 2026-12-12 | 2026-12-12 | `npm test` → 133 文件 / 31.16% | c8 + NODE_V8_COVERAGE |
+| D-002 | 本机 | 2026-12-12 | 2026-12-12 | `npm test` → 133 文件 / 31.25% | c8 + NODE_V8_COVERAGE |
 | D-003 | 本机 | 2026-12-12 | 2026-12-12 | 基线改 99% → exit 1；恢复 → exit 0 | 0.5pp 容差 |
-| D-004 | 本机 | 2026-12-12 | 2026-12-12 | `npm run coverage:merged` → 42.90%（p0+adapters） | 其余 36 套件未纳入 |
+| D-004 | 本机 | 2026-12-12 | 2026-12-12 | `npm run coverage:merged` → 42.95%（p0+adapters） | 其余 36 套件未纳入 |
 | … |  |  |  |  |  |
 
 > 完成定义（DoD）：任务勾选前必须同时具备 ① 复现命令 ② 真实输出 ③ 产物路径

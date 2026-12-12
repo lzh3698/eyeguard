@@ -2,7 +2,7 @@
 
 火眼是一个独立的验收 QA 工具：**统一的三态门禁内核**（可发布 / 需复核 / 阻断）+ **多适配器**（Web / API / CLI / 桌面 / 2D / 3D 游戏 / 库 / 性能 / 嵌入式全部可用）。P0 完成确定性基线闭环与 API/CLI 适配器，P1 加入**视觉交叉投票、覆盖率门禁、风险预算、成本统计与 MCP Server**，P2-A 加入**AI 自主探索**，P2-B 加入**Composer 组合动作与混沌探索**，P2-C 加入**Critic 界面评审**，P2-D 加入**录屏与帧间异常检查**，P2-E 加入**引擎探针与 2D 游戏网格游历**，P2-F 加入**库 / 性能 / 嵌入式适配器**，P2-G 加入**3D 导航网格游历**，P2-H 加入**Windows 桌面应用自主探索**，P2-I 加入**桌面场景与桌面探索录屏**，P3-A 加入**嵌入式 HIL（掉电恢复、固件回滚与 RTT 抖动）**，P3-B 加入**跨运行 Bug 历史追踪（稳定指纹、复发与未再出现、证据链与损坏重建）**，P3-C 加入**跨系统因果假设（确定性证据包、接缝覆盖、严格校验，有据假设只进需复核）**，P3-D 加入**基线变更影响分析与自动治理（批准影响预览、完整性校验、漂移提示与项目审计）**，P3-E 加入**跨运行趋势报告（结论/问题/性能/Bug/成本聚合、场景热点与较上次变化）**，P3-F 加入**桌面链路稳定性加固（窗口/控件晚出现轮询重试、只读动作超时恢复、逐次尝试诊断与可复现演示）**，P3-G 加入**跨项目探索策略迁移（语义策略档案自动累积、跨项目相关度筛选、只读提示注入与导出/导入清洗）**，P3-H 加入**多适配器联合场景（按顺序共享提取变量、跨通道联合检查、API+UI 跨层回归）**，P3-I 加入**3D VLM 目标驱动游历（模型结合画面选择导航节点目标、导航网格校验并寻路、逐决策截图与成本统计，模型错误只进需复核）**，P3-J 加入**性能基线治理与成本/缓存治理（人工批准基线、容差比较与环境一致性、成本预算熔断、视觉缓存条目上限）**，P3-K 加入**引擎探针桥适配（Unity / Unreal / Godot / Cocos / Three.js / Phaser / PixiJS 统一桥契约、桥包与 CLI/MCP 发现）**，P4 加入**视觉时序检测（timeline 的 raf/step/screencast 三通道、重放一致性与剧本化断言）**，P1 适配器阶段加入**桌面窗口适配器（UI Automation）**与**2D/3D 游戏适配器**：
 
-- 适配器路由：`type: web | api | cli | desktop | game2d | game3d | library | perf | embedded`（也接受 `game-2d` / `game-3d` 别名）选择适配器，每个适配器声明输入、能力、限制、判定可靠性与人工介入点；
+- 适配器路由：`type: web | api | cli | desktop | game2d | game3d | library | perf | embedded`（也接受 `game-2d` / `game-3d` 别名）选择适配器，每个适配器声明输入、能力、限制、能力成熟度、判定可靠性与人工介入点；
 - 页面确定性断言（表达式 + 内置短语）、控制台错误 / 未捕获异常、资源 404 / 网络请求失败、基线像素差异；
 - API 接口断言：请求序列、状态码、响应头、JSON 结构、业务字段、延迟 p95，产物保留请求/响应证据；
 - CLI 命令断言：退出码、stdout/stderr、执行时长、文件哈希变更与幂等性，产物保留执行证据；
@@ -56,7 +56,15 @@
 - 项目安全审查：`standard` 默认保持辅助审查；`release` 发布预设强制启用安全、失败闭合、全部场景覆盖、零风险预算、容器/IaC 与 OSV/Trivy/Semgrep/Gitleaks 外置扫描；支持例外治理、SARIF/JSON/SBOM 产物、安全容器与证据脱敏，扫描通过不代表没有漏洞；
 - MCP 工具：`run_check` / `run_explore` / `run_security_review` / `triage_review` / `get_report` / `approve_baseline` / `approve_perf_baseline` / `baseline_impact` / `list_baselines` / `list_projects` / `list_adapters` / `list_bug_history` / `list_causal_hypotheses` / `get_trend` / `get_strategy`。
 
-`eyeguard adapters` 与 MCP `list_adapters` 会列出全部适配器的输入类型、能力、限制、判定可靠性与人工介入点。九类适配器均已可用；桌面适配器支持 Windows UIA 与 Linux X11 AT-SPI（macOS 明确不支持；Windows 仍用 PrintWindow，未接入 WGC 60fps），支持窗口/控件晚出现的重试、控件枚举轮询与逐次尝试诊断，桌面自主探索与桌面录屏均已可用（基于 UIA/AT-SPI 与后台窗口帧采集，能力边界见适配器声明），嵌入式 HIL 已可用（需要外部夹具提供 `POST /power` 与 `POST /firmware`）。录屏需要 ffmpeg（PATH、Playwright 缓存或 `record.ffmpeg_path` 三选一），找不到时只降级为需复核，不会崩溃。
+`eyeguard adapters` 与 MCP `list_adapters` 会列出全部适配器的输入类型、能力、限制、能力成熟度、判定可靠性与人工介入点。九类适配器均已可用；桌面适配器支持 Windows UIA 与 Linux X11 AT-SPI（macOS 明确不支持；Windows 仍用 PrintWindow，未接入 WGC 60fps），支持窗口/控件晚出现的重试、控件枚举轮询与逐次尝试诊断，桌面自主探索与桌面录屏均已可用（基于 UIA/AT-SPI 与后台窗口帧采集，能力边界见适配器声明），嵌入式 HIL 已可用（需要外部夹具提供 `POST /power` 与 `POST /firmware`）。录屏需要 ffmpeg（PATH、Playwright 缓存或 `record.ffmpeg_path` 三选一），找不到时只降级为需复核，不会崩溃。
+
+能力成熟度是「已声明」而非「已保证」，深度评分只对 stable 计分（`docs/depth-backlog.md` 第 2 节）：
+
+| 成熟度 | 适配器 | 含义 |
+| --- | --- | --- |
+| `stable` | `web`、`api`、`cli`、`library` | 有真实环境验收与契约测试，结论可作为发布门禁依据 |
+| `beta` | `desktop`（Windows UIA）、`perf`、`embedded`（TCP 仿真） | 主链路可用，环境差异/资源争抢可能影响稳定性，结论需人工复核 |
+| `experimental` | `game2d`、`game3d`、桌面 Linux 分支、HIL、VLM/混沌、真实引擎桥 | 能力已交付但缺稳定环境或外部依赖，不计入深度分；报告中显式标注 |
 
 ---
 
@@ -549,7 +557,7 @@ npm run acceptance
 
 `acceptance:p1` 与 `acceptance:p2c` 使用本地 mock 视觉服务（`scripts/mock-vision-server.mjs`），`acceptance:p2a` / `acceptance:p2b` / `acceptance:p2d` / `acceptance:p2h` 使用本地 mock 决策服务（`scripts/mock-explorer-server.mjs`；P2-H 端口 5208，并驱动真实 WinForms 桌面窗口），`acceptance:p2e` 使用游戏演示站点与本地 mock 探针服务（`scripts/mock-probe-server.mjs`），`acceptance:adapters` 使用 API 演示服务（端口 5204）与临时 CLI 工作目录，`acceptance:desktop-game3d` 使用 Windows UI Automation 桌面演示、3D/2D 游戏站点（端口 5206 / 5184）与 `.tmp` 临时副本，`acceptance:p2f` 把库 / 性能 / 嵌入式的演示复制到 `.tmp` 后串行运行（性能 5212、嵌入式 5213），`acceptance:p3a` 使用 HIL 夹具与设备模拟器（设备 5311、夹具 5312），`acceptance:p3b` 使用探索演示站点与本地 mock 决策服务（站点 5331、决策 5332）验证跨运行 Bug 历史，`acceptance:p3c` 复用 API/CLI/性能演示与本地 mock 因果服务（主端口 5333，另用 5342/5344/5345/5346 覆盖契约漂移、无失败证据与生成异常）验证跨系统因果假设，`acceptance:p2g` 使用 3D 导航网格演示站点（端口 5206）与 `.tmp` 临时副本，`acceptance:p2i` 使用真实 WinForms 桌面窗口与本地 mock 决策服务（端口 5209）验证桌面场景与探索录屏，`acceptance:p3d` 使用本地静态基线演示站点（端口 5380）在三种页面状态下验证影响分析、漂移、损坏与审计，`acceptance:p3e` 用临时目录中的合成运行记录验证趋势聚合、CLI/MCP 与产物（无端口、无模型调用），`acceptance:p3g` 使用探索演示站点（站点 5188）与本地 mock 决策服务（决策 5221）验证策略档案、跨项目迁移提示、导出/导入清洗与 MCP 只读视图，`acceptance:p3f` 使用 `.tmp` 中的 `late-app.ps1` 与四份临时配置验证桌面窗口晚出现/控件晚加载的重试与诊断，`acceptance:p3h` 使用 `examples/joint-demo` 的本地 API+UI 服务（端口 5219）验证联合场景、模板变量、脱敏、覆盖率与 MCP，`acceptance:p3i` 使用 3D 导航网格站点（端口 5206）与本地 mock VLM（端口 5207）验证目标选择、无效/不连通目标、解析重试、撞墙阻断、成本与 MCP，`acceptance:p3j` 使用性能演示（5214/5215）与本地 mock 视觉服务（5216）验证性能基线生命周期、阻断场景审批、成本预算熔断、未配置单价的诚实标记与缓存条目上限，`acceptance:p3k` 使用本地 mock 引擎服务（5217）验证 7 种引擎桥包、HTTP 端点、Three.js 浏览器页面探针、标记策略与 CLI/MCP，`acceptance:p3l` 使用本地 HTTP 5231 与 TCP 5232 夹具验证 API/CLI/协议帧跨运行差异、脱敏、截断、证据路径与结构、损坏历史、全部移除与门禁隔离，`acceptance:security` 使用临时目录中的 clean/vulnerable 夹具与本地 HTTP 服务验证安全扫描、授权边界、动态正反例、脱敏指纹、失败闭合和门禁，`acceptance:monitor` 使用本地临时站点（5391/5392）验证目标覆盖、重复运行、Webhook、告警抑制与回归种子，`acceptance:governance` 在 `.tmp` 临时项目中验证签署、到期、篡改、台账变更与审计记录（不写仓库台账、不冒充真实责任人），`acceptance:formal` 使用 `.tmp` 临时状态机配置与内置 TLA+ 模型验证死锁、非确定性、活锁、不可达、外部模型与工具链缺失（首次运行前执行 `npm run formal:setup` 下载 .tools 工具链），都不需要真实 API Key、不产生费用；真实模型连通性需要自行用 1.4 / 1.5 的配置验证。`acceptance:desktop-linux` 单独在 WSL2 Alpine 中运行，需要先执行 `npm run setup:desktop-linux`，不进入 Windows 主链的分片计数。
 
-单测快速反馈与上面的验收分开：`npm test` 先把 `src/` 与 `test/` 编译到 `.tmp/test-build`（`tsconfig.test.json`），再跑 `node --test`。当前 **479 个测试**，覆盖 temporal（FFT / 帧间检测 / 时序闪烁、漂移、色度、子块、噪声自适应、抑制）、security（脱敏、指纹、SARIF、版本比较、CVSS、例外与门禁）、verdict 三态矩阵、检测器包络声明、监控告警分级、不可消除项签署状态、形式化模型分析/生成/解析、proto3 契约映射、嵌入式串口桥接（真实子进程，覆盖环境变量、超时、非零退出与 stderr）、二进制 gRPC 契约（真实 HTTP/2 服务端，一元/服务端流式、非 0 grpc-status、解码失败与连接失败）、属性测试（proto 编解码往返、p95 分位、脱敏幂等），以及 WebSocket / MQTT / gRPC 压测客户端（分别对真实 `ws` 服务端、原始 MQTT broker 与 HTTP/2 gRPC 服务端做互操作，覆盖帧长度、提前关闭、握手校验、CONNACK/PUBACK、grpc-status 与 proto 编解码往返）。覆盖率自 2026-12-12 改为**全 `src` 口径**（133 个文件，未加载按 0% 计），用 `NODE_V8_COVERAGE` + c8 采集并做 ratchet（只升不降）：单测 **31.16% / 62.43% / 31.23%**（行/分支/函数），合并 `p0`+`adapters` 验收后 **42.90%**（详见 `docs/depth-backlog.md` 与 `docs/coverage-baseline*.json`）。旧「13 个模块 ≥80%、87.13%」门禁已退役——它只覆盖约 9.4% 代码；这些模块现在作为基线中的单文件约束继续不降。CI 的 `unit` job 独立执行 `npm test`（ubuntu-latest），只做纯逻辑回归，不替代全量验收、真实容器/引擎/硬件专项，也不改变三态判定口径。
+单测快速反馈与上面的验收分开：`npm test` 先把 `src/` 与 `test/` 编译到 `.tmp/test-build`（`tsconfig.test.json`），再跑 `node --test`。当前 **479 个测试**，覆盖 temporal（FFT / 帧间检测 / 时序闪烁、漂移、色度、子块、噪声自适应、抑制）、security（脱敏、指纹、SARIF、版本比较、CVSS、例外与门禁）、verdict 三态矩阵、检测器包络声明、监控告警分级、不可消除项签署状态、形式化模型分析/生成/解析、proto3 契约映射、嵌入式串口桥接（真实子进程，覆盖环境变量、超时、非零退出与 stderr）、二进制 gRPC 契约（真实 HTTP/2 服务端，一元/服务端流式、非 0 grpc-status、解码失败与连接失败）、属性测试（proto 编解码往返、p95 分位、脱敏幂等），以及 WebSocket / MQTT / gRPC 压测客户端（分别对真实 `ws` 服务端、原始 MQTT broker 与 HTTP/2 gRPC 服务端做互操作，覆盖帧长度、提前关闭、握手校验、CONNACK/PUBACK、grpc-status 与 proto 编解码往返）。覆盖率自 2026-12-12 改为**全 `src` 口径**（134 个文件，未加载按 0% 计），用 `NODE_V8_COVERAGE` + c8 采集并做 ratchet（只升不降）：单测 **31.25% / 62.45% / 31.51%**（行/分支/函数），合并 `p0`+`adapters` 验收后 **42.95%**（详见 `docs/depth-backlog.md` 与 `docs/coverage-baseline*.json`）。旧「13 个模块 ≥80%、87.13%」门禁已退役——它只覆盖约 9.4% 代码；这些模块现在作为基线中的单文件约束继续不降。CI 的 `unit` job 独立执行 `npm test`（ubuntu-latest），只做纯逻辑回归，不替代全量验收、真实容器/引擎/硬件专项，也不改变三态判定口径。
 
 组合测试单独成账：`docs/coverage-ledger.md` 登记维度、生成行数、两两/三三覆盖数、组合 ID 与未覆盖原因。`test/combination.test.ts` 用 `src/coverage/matrix.ts` 生成 **58 行覆盖 434 个合法两两元组**、**94 行覆盖 477 个高风险三元组**（三三维度显式包含 `diff`），逐行调用真实结论引擎并与独立规则表比对；每行名称带 `C-P-VERDICT-*` / `C-T-VERDICT-*` 组合 ID。约束是双向的：`uncompiled` 类型/状态、`manual`/`subjective` 必须成对出现；场景失败才会产生的 `not_run` 不当作孤立可发生状态。`npm run acceptance:matrix` 执行适配器（api/cli/library）× 结果（pass/bug）× 入口（CLI/MCP）的 12 行全组合，并新增 api+web+cli 三通道与 api+library 双通道联合场景；每行带 `C-E-*` / `C-T-JOINT-*` / `C-P-JOINT-*` 组合 ID。生成器对非法组合使用显式约束，未覆盖项在台账中说明原因，不静默丢弃。
 
@@ -890,7 +898,7 @@ rem 只跑某个状态机，或只跑外部 TLA+（外部模型需要同名 .cfg
 | `eyeguard init [--dir <dir>] [--profile standard\|release] [--force]` | 生成 `eyeguard.yaml` 与 `.eyeguard/` 目录；`release` 写入强制发布预设 |
 | `eyeguard run <project> [--config <path>] [--scene <name>]` | 跑预设场景、出三态结论与报告（按 `type` 路由到 web / api / cli / desktop / game2d / game3d / library / perf / embedded 适配器）；联合配置下按 `joint.scenarios` 顺序执行，`--scene` 过滤联合场景名 |
 | `eyeguard security <project> [--config <path>] [--target <url>]` | 独立运行已启用的安全审查，输出发现、门禁影响与 JSON/SARIF/SBOM 路径；动态目标仍受授权、主机、同源、预算和限速约束 |
-| `eyeguard adapters` | 列出全部适配器的能力、限制、判定可靠性、人工介入点与可用状态 |
+| `eyeguard adapters` | 列出全部适配器的能力、限制、能力成熟度、判定可靠性、人工介入点与可用状态 |
 | `eyeguard engines [kind]` | 列出 Unity / Unreal / Godot / Cocos / Three.js / Phaser / PixiJS 引擎探针包、`custom` 兜底与桥契约；指定引擎或别名（如 `ue5`、`three.js`）查看接入步骤、配置示例与桥文件 |
 | `eyeguard explore <project> [--budget 10m] [--max-steps 20] [--max-tokens 200000] [--chaos]` | AI 自主探索 Web 页面或 Windows 桌面应用；Web 可选 Composer / 混沌探索，输出状态图、Bug 单与报告 |
 | `eyeguard soak <project> [--config <path>] [--runs <n>] [--duration <time>] [--interval <time>] [--stop-on needs_review\|block] [--scene <name>]` | 长时浸泡现有运行链路，汇总逐轮三态、成本、性能与 RSS，保留独立运行证据与检查点 |
@@ -2369,7 +2377,7 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
 | `baseline_impact { scene, run_id?, project?, force? }` | 只读预览批准影响：动作（新建/替换/无变化）、候选与旧基线哈希、像素差异、历史/审批计数、漂移、警告与阻断项；不写任何文件 |
 | `list_baselines {}` | 审计当前项目的基线：逐场景批准状态、完整性、哈希、视口、漂移、历史/审批次数与孤儿目录；不落盘 |
 | `list_projects {}` | 列出当前配置的项目、适配器声明、场景、视觉状态、探索配置、引擎探针与游历配置、因果假设开关与 provider 和运行数 |
-| `list_adapters {}` | 列出全部适配器的可用状态、输入、能力、限制、判定可靠性、可靠性说明与人工介入点 |
+| `list_adapters {}` | 列出全部适配器的可用状态、输入、能力、限制、能力成熟度、判定可靠性、可靠性说明与人工介入点 |
 
 设计约束：
 
@@ -2485,7 +2493,7 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
       BUG-001.json               # 可复现 Bug 单（schema eyeguard.bug/2，含指纹、路径、最小步骤、验证状态、截图）
 ```
 
-`result.json` 的 schema 版本为 `eyeguard.p2-adapters/10`，包含运行信息、适配器声明（名称、能力、可靠性、可靠性说明、人工介入点）、三态结论、逐场景检查、协议/指标计数、API 请求 / CLI 执行 / 库运行 / 性能压测 / 嵌入式帧 / HIL 控制与时序证据、联合场景与逐通道明细、视觉投票、界面评审、录屏与帧间结果、探针快照与 2D/3D 游历结果（探针带 `engine` 桥状态）、3D VLM 决策与成本、桌面控件树与逐次尝试诊断、跨运行 Bug 历史摘要、跨系统因果假设摘要与明细、跨项目策略迁移摘要与提示、基线漂移计数、性能基线比较（`perfLoads[].baseline`：状态、容差、当前/批准指标、回退项与环境标记）、按来源成本汇总（`cost.sources` / `totalUsd` / `limitUsd` / `unpricedCalls`）、覆盖率、风险预算、采集结果、差异统计、动作序列、探索与混沌摘要、证据路径与环境信息。HTML 报告提供适配器声明、统计卡片、覆盖率/风险门禁、联合场景汇总与逐通道证据、API 请求表 / CLI 执行表 / 库测试表 / 性能压测表 / 嵌入式帧表 / HIL 控制表、视觉对照表、布局与美观评审、录屏与帧间检查、引擎探针与 2D/3D 游历、三图并排、状态图、动作轨迹、混沌实验、Bug 历史追踪、跨系统因果假设、跨项目策略迁移、发现与 Bug 单明细；基线漂移提示会出现在差异区与控制台摘要。
+`result.json` 的 schema 版本为 `eyeguard.p2-adapters/11`，包含运行信息、适配器声明（名称、能力、成熟度、可靠性、可靠性说明、人工介入点）、三态结论、逐场景检查、协议/指标计数、API 请求 / CLI 执行 / 库运行 / 性能压测 / 嵌入式帧 / HIL 控制与时序证据、联合场景与逐通道明细、视觉投票、界面评审、录屏与帧间结果、探针快照与 2D/3D 游历结果（探针带 `engine` 桥状态）、3D VLM 决策与成本、桌面控件树与逐次尝试诊断、跨运行 Bug 历史摘要、跨系统因果假设摘要与明细、跨项目策略迁移摘要与提示、基线漂移计数、性能基线比较（`perfLoads[].baseline`：状态、容差、当前/批准指标、回退项与环境标记）、按来源成本汇总（`cost.sources` / `totalUsd` / `limitUsd` / `unpricedCalls`）、覆盖率、风险预算、采集结果、差异统计、动作序列、探索与混沌摘要、证据路径与环境信息。HTML 报告提供适配器声明、统计卡片、覆盖率/风险门禁、联合场景汇总与逐通道证据、API 请求表 / CLI 执行表 / 库测试表 / 性能压测表 / 嵌入式帧表 / HIL 控制表、视觉对照表、布局与美观评审、录屏与帧间检查、引擎探针与 2D/3D 游历、三图并排、状态图、动作轨迹、混沌实验、Bug 历史追踪、跨系统因果假设、跨项目策略迁移、发现与 Bug 单明细；基线漂移提示会出现在差异区与控制台摘要。
 
 ---
 
@@ -2614,9 +2622,9 @@ security:
 
 历轮验收的完整记录（2026-11-22 起：各轮回归数字、失败分类与修复、CI 修复与外部实证）见 **`docs/acceptance-records.md`**。
 
-深度提升的待办、评分卡（D1–D7）与量化验收口径见 **`docs/depth-backlog.md`**（2026-12-12 建立）。覆盖率自 2026-12-12 起改为全 `src` 口径（133 个文件）并做 ratchet：单测基线 **31.16%/62.43%/31.23%**，合并 `p0`+`adapters` 验收后 **42.90%**（见 `docs/coverage-baseline*.json`、`scripts/coverage-gate.mjs`、`scripts/coverage-merged.mjs`）；旧门禁 87.13% 仅统计 13 个文件（约 9.4% 代码），不再是全仓结论。
+深度提升的待办、评分卡（D1–D7）与量化验收口径见 **`docs/depth-backlog.md`**（2026-12-12 建立）。覆盖率自 2026-12-12 起改为全 `src` 口径（134 个文件）并做 ratchet：单测基线 **31.25%/62.45%/31.51%**，合并 `p0`+`adapters` 验收后 **42.95%**（见 `docs/coverage-baseline*.json`、`scripts/coverage-gate.mjs`、`scripts/coverage-merged.mjs`）；旧门禁 87.13% 仅统计 13 个文件（约 9.4% 代码），不再是全仓结论。
 
-当前口径（2026-12-07）：master push/手动触发/夜间全量由 `acceptance-shard` 的 5 个 windows 分片承担（每片内部串行），`security-smoke` 承担安全专项、真实容器与真仓历史；PR/非 master 分支只跑核心冒烟与受影响套件。最近一次单机全量复验为 35 个断言套件 **2465/2465**、安全专项 **132/132 用例（784 断言）**，0 失败；其中 consensus **36/36**、spec **36/36**、exceptions **27/27**。OPT-L4-1 后受影响的 `game-visual` 为 **212/212**、`screencast` 为 **58/58**；OPT-L4-5 后 `p1` 为 **25/25**（新增单 provider 故障 3 项）；OPT-G2 新增 `monitor` 套件 **15/15**、OPT-G3 新增 `governance` 套件 **14/14**、OPT-L2-3 新增 `formal` 套件 **15/15**，因此当前共 **38 个断言套件**，其余套件未重跑，分片全量计数待 CI 重跑。另有 `unit` job（ubuntu-latest）运行 `npm test` 与 `claims:check`，执行全量单测与全 `src` 覆盖率 ratchet（单测基线 31.16%/62.43%/31.23%，见 `docs/coverage-baseline.json`），与全量验收并行作为快速反馈，不替代检出能力验收。
+当前口径（2026-12-07）：master push/手动触发/夜间全量由 `acceptance-shard` 的 5 个 windows 分片承担（每片内部串行），`security-smoke` 承担安全专项、真实容器与真仓历史；PR/非 master 分支只跑核心冒烟与受影响套件。最近一次单机全量复验为 35 个断言套件 **2465/2465**、安全专项 **132/132 用例（784 断言）**，0 失败；其中 consensus **36/36**、spec **36/36**、exceptions **27/27**。OPT-L4-1 后受影响的 `game-visual` 为 **212/212**、`screencast` 为 **58/58**；OPT-L4-5 后 `p1` 为 **25/25**（新增单 provider 故障 3 项）；OPT-G2 新增 `monitor` 套件 **15/15**、OPT-G3 新增 `governance` 套件 **14/14**、OPT-L2-3 新增 `formal` 套件 **15/15**，因此当前共 **38 个断言套件**，其余套件未重跑，分片全量计数待 CI 重跑。另有 `unit` job（ubuntu-latest）运行 `npm test` 与 `claims:check`，执行全量单测与全 `src` 覆盖率 ratchet（单测基线 31.25%/62.45%/31.51%，见 `docs/coverage-baseline.json`），与全量验收并行作为快速反馈，不替代检出能力验收。
 
 ---
 
@@ -2631,6 +2639,7 @@ security:
 - **CLI 文本断言易受本地化影响**：stdout/stderr 的格式、语言、颜色控制符都可能变化，断言应尽量依赖退出码与结构化输出。
 - **API/CLI/库/性能/嵌入式无视觉与探针**：`vision`、`probe`、`traverse`、`frames` 在这些适配器下标记为不适用，不会产生截图或基线。
 - **适配器可靠性是声明不是保证**：`high` / `medium` / `low` 用来提示哪类结论更可信，不能替代人工终审。
+- **能力成熟度决定深度分母**：`stable` 才计入深度评分；`beta` / `experimental` 必须显式标注，不能用「已交付」冒充「已稳定」（分级清单见第 0 节与 `docs/depth-backlog.md`）。
 - **录屏依赖 ffmpeg**：优先用 `record.ffmpeg_path`，否则查 PATH 与 Playwright 缓存；都找不到时只降级为需复核，不会自动下载。
 - **帧间检测是粗粒度筛查**：按 2 像素步长抽样，只判断相邻帧的整体变化、闪白/闪黑与纯色帧，不做逐像素动画差异、不测帧率、不分析音频。
 - **视觉时序检测是块级灰度采样**：`timeline` 把画布缩放到 N×M 网格（默认 10×6）后逐帧读取块中心亮度，只测亮度时序（`channels: luma_chroma` 时追加 Cb/Cr 色度时序、只报周期性色闪），不测几何或文字；Chromium 的缩放采样近似“块中心点采样”而非严格面积平均，小于块中心间距的细小缺陷可能漏检，需要调大 `block_cols`/`block_rows`（最高 64×64）或缩小 `region`。单帧缺陷必须落在采样窗口内；`raf` 模式受显示器 60Hz 上限约束（实测帧率解锁无效），`step` 模式以虚拟时间驱动 rAF 回调，要求页面渲染必须挂在 `requestAnimationFrame` 上，直接 `setTimeout` 或异步渲染的页面会失真。判定阈值（幅度 4、频率 3~50Hz）是启发式默认值，强噪声或 TAA 画面需要自行调参并配合人工复核；P5-6 起可开 `adaptive_threshold` 按运行内噪声底自动抬高有效门限（只升不降，低于 `3×噪声底` 的弱信号会被主动忽略）；P5-3 起可开 `sub_block` 用 2× 子网格块内 min/max 补检块均值静默的小块微闪（`raf`/`step` 与 `screencast` 均支持：`screencast` 由解码线程按 2×2 子格面积平均计算，逐帧约 +4.7ms；静默窗口与噪声限制见量化声明）。

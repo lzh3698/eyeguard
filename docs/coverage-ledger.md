@@ -224,7 +224,7 @@ node scripts\acceptance-matrix.mjs
 ```
 
 最近一次本地结果（2026-12-12，全量复审后）：单元 **479/479 通过**；全 `src` 覆盖率为
-单测 **31.16%** / 合并验收 **42.90%**（c8 口径，详见第 7 节），
+单测 **31.25%** / 合并验收 **42.95%**（c8 口径，详见第 7 节），
 `matrix.js` 行覆盖 94.44%，`verdict/engine.js` 100.00%；组合验收 **72/72** 断言通过
 （12 行 + 三通道联合 + api+library 双通道）。两两矩阵 58 行 / 431 合法元组，
 三三矩阵 138 行 / 563 合法元组，均 0 缺失。CI 由分片 1 的 `matrix` 套件执行，
@@ -242,14 +242,14 @@ node scripts\acceptance-matrix.mjs
 - 单测基线：`docs/coverage-baseline.json`（schema `eyguard.coverage-baseline/2`）
 - 合并基线：`docs/coverage-baseline.merged.json`（schema `eyguard.coverage-merged/1`）
 - 更新基线：`npm run test:update-coverage` / `npm run coverage:merged:update`（需人工确认）
-- 统计范围：source map 映射回 `src/**/*.ts`，共 **133 个文件**
+- 统计范围：source map 映射回 `src/**/*.ts`，共 **134 个文件**
 - 容差：单文件 0.5pp；总体 0.5pp（V8 计数在两次运行间有约 0.1pp 抖动）
 
 | 指标 | 单测（CI 门禁） | 单测 + p0/adapters 验收 | 旧口径（13 文件） |
 | --- | --- | --- | --- |
-| 行 | **31.16%** | **42.90%** | 87.13% |
-| 分支 | **62.43%** | **61.50%** | 79.91% |
-| 函数 | **31.23%** | **47.35%** | 91.96% |
+| 行 | **31.25%** | **42.95%** | 87.13% |
+| 分支 | **62.45%** | **61.47%** | 79.91% |
+| 函数 | **31.51%** | **47.39%** | 91.96% |
 
 关键模块（行覆盖，单测 → 合并）：`run.ts` 5.24% → **37.51%**、`cli/index.ts` 0% →
 **38.78%**、`mcp/server.ts` 0% → **39.67%**、`report/html.ts` 7.39% → **50.15%**、
@@ -257,11 +257,29 @@ node scripts\acceptance-matrix.mjs
 
 口径说明：
 
-- 旧口径只覆盖 202,005 B（约占编译产物 9.4%），不能代表全仓；新口径覆盖全部 133 个源文件。
+- 旧口径只覆盖 202,005 B（约占编译产物 9.4%），不能代表全仓；新口径覆盖全部 134 个源文件。
 - 合并口径目前只纳入 `acceptance-p0` 与 `acceptance-adapters` 两个套件（其余 36 个
-  套件尚未采集），因此 42.90% 是**下界**。
+  套件尚未采集），因此 42.95% 是**下界**。
 - 未加载（单测 0%）的入口：`src/cli/index.ts`、`src/mcp/server.ts`；合并口径已由验收
   覆盖约 39%，直接单测仍由 D-209/D-210 补。
 - 验证方式：把单测基线临时改成 99% 后门禁退出码 1；恢复后 `npm test` 通过（2026-12-12 实跑）。
 - 度量为 c8/istanbul 行口径（只统计有语句的行）；与旧 Node 文本表（含空行/注释）不可直接比较，
   因此旧口径 87.13% 只作历史记录。
+
+## 8. 能力成熟度分级（2026-12-12，D-008）
+
+深度评分只对声明为 `stable` 的能力计分；`beta` / `experimental` 不计入分母，但必须在
+CLI、MCP 与报告中显式标注。
+
+| 成熟度 | 适配器 | 说明 |
+| --- | --- | --- |
+| `stable` | `web`、`api`、`cli`、`library` | 有真实环境验收与契约测试，可作为发布门禁依据 |
+| `beta` | `desktop`（Windows UIA）、`perf`、`embedded`（TCP 仿真） | 主链路可用，环境差异可能影响稳定性，需人工复核 |
+| `experimental` | `game2d`、`game3d`、桌面 Linux 分支、HIL、VLM/混沌、真实引擎桥 | 能力已交付但缺稳定环境或外部依赖，不计分 |
+
+- 代码：`src/adapters/maturity.ts`（`ADAPTER_MATURITY`、`ADAPTER_MATURITY_LABELS`），
+  `AdapterDeclaration.maturity` 随 `result.json`（`eyguard.p2-adapters/11`）输出。
+- 展示：`eyeguard adapters`、MCP `list_adapters` / `get_report`、HTML/Markdown 报告。
+- 回归：`test/adapter-maturity.test.ts` 锁定 stable 集合为 `web/api/cli/library`，
+  并校验 9 个适配器都有合法成熟度。
+- 未来收窄/放宽分级必须同时改这里、README 对照表与上述单测，避免口径漂移。

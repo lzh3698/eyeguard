@@ -7,6 +7,7 @@ import type {
   SceneResult,
   VisionVerdict,
 } from '../types.js';
+import { ADAPTER_MATURITY_LABELS } from '../adapters/maturity.js';
 import { escapeHtml, formatPercent, truncate, verdictLabel } from '../util.js';
 import { SEAM_LABELS, systemLabel } from '../causal/evidence.js';
 import { engineBridgeLabel } from '../probe/engines.js';
@@ -1242,7 +1243,7 @@ export function renderMarkdown(result: RunResult): string {
   lines.push(`- 运行 ID：\`${result.runId}\``);
   lines.push(`- 开始时间：${result.createdAt}`);
   lines.push(`- 结束时间：${result.finishedAt ?? '-'}`);
-  lines.push(`- 适配器：${result.adapter.name}（${result.type}）· 判定可靠性：${RELIABILITY_LABEL[result.adapter.reliability] ?? result.adapter.reliability}`);
+  lines.push(`- 适配器：${result.adapter.name}（${result.type}）· 成熟度：${ADAPTER_MATURITY_LABELS[result.adapter.maturity] ?? result.adapter.maturity}（${result.adapter.maturity}）· 判定可靠性：${RELIABILITY_LABEL[result.adapter.reliability] ?? result.adapter.reliability}`);
   for (const note of result.adapter.reliability_notes) lines.push(`  - 可靠性说明：${note}`);
   for (const point of result.adapter.human_in_loop) lines.push(`  - 人工介入点：${point}`);
   lines.push(`- 配置快照：\`${result.artifacts.configSnapshot}\``);
