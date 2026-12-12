@@ -223,10 +223,37 @@ node node_modules\typescript\bin\tsc -p tsconfig.json
 node scripts\acceptance-matrix.mjs
 ```
 
-最近一次本地结果（2026-12-12，全量复审后）：单元 **479/479 通过**，行覆盖 **87.13%**，
+最近一次本地结果（2026-12-12，全量复审后）：单元 **479/479 通过**，行覆盖 **87.13%**
+（旧 13 文件口径；全 src 口径见第 7 节），
 `matrix.js` 行覆盖 94.44%，`verdict/engine.js` 100.00%；组合验收 **72/72** 断言通过
 （12 行 + 三通道联合 + api+library 双通道）。两两矩阵 58 行 / 431 合法元组，
 三三矩阵 138 行 / 563 合法元组，均 0 缺失。CI 由分片 1 的 `matrix` 套件执行，
 `--affected` 对 `src/coverage/`、`test/combination.test.ts`、`src/verdict/` 与四个演示
 目录都会选中 `matrix`。`node scripts/acceptance-runner.mjs --shard 1` 本次 7 个套件
 全部通过。
+
+## 7. 全量覆盖率基线（2026-12-12，D-002/D-003）
+
+2026-12-12 起 `npm test` 的覆盖率口径从「13 个文件白名单」改为「全 `src/**`」，
+并以 `docs/coverage-baseline.json` 做 ratchet（只升不降）。
+
+- 门禁脚本：`scripts/coverage-gate.mjs`（由 `npm test` 执行）
+- 基线文件：`docs/coverage-baseline.json`（schema `eyguard.coverage-baseline/1`）
+- 更新基线：`npm run test:update-coverage`（需人工确认后执行）
+- 统计范围：`.tmp/test-build/src/**/*.js` → 映射回 `src/**/*.ts`，共 **123 个文件**
+- 容差：单文件 0.5pp；总体 0.5pp（V8 函数计数在两次运行间有约 0.1pp 抖动）
+
+| 指标 | 新口径基线（2026-12-12） | 旧口径（13 文件） |
+| --- | --- | --- |
+| 行 | **29.25%** | 87.13% |
+| 分支 | **64.57%** | 79.91% |
+| 函数 | **40.01%** | 91.96% |
+
+口径说明：
+
+- 旧口径只覆盖 202,005 B（约占编译产物 9.4%），不能代表全仓。
+- 本口径只统计单测；验收套件尚未插桩（D-004），因此 `run.ts` 等只在 E2E 中执行的
+  模块显示 2–6%，真实行为覆盖高于该数字但未知。
+- 未加载（0%）的入口：`src/cli/index.ts`、`src/mcp/server.ts`，由 D-209/D-210 补测。
+- 验证方式：把基线临时改成 99% 后 `node scripts/coverage-gate.mjs` 退出码 1；
+  恢复后 `npm test` 通过（2026-12-12 实跑）。

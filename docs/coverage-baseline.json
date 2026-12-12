@@ -1,0 +1,628 @@
+{
+  "schema": "eyeguard.coverage-baseline/1",
+  "measuredAt": "2026-12-12T12:45:10.673Z",
+  "node": "v24.22.3",
+  "include": ".tmp/test-build/src/**/*.js",
+  "overall": {
+    "line": 29.25,
+    "branch": 64.57,
+    "function": 40.01
+  },
+  "files": {
+    "src/adapters/api.ts": {
+      "line": 3.79,
+      "branch": 100,
+      "function": 0
+    },
+    "src/adapters/cli.ts": {
+      "line": 5.92,
+      "branch": 100,
+      "function": 0
+    },
+    "src/adapters/desktop-linux-script.ts": {
+      "line": 100,
+      "branch": 100,
+      "function": 100
+    },
+    "src/adapters/desktop-record-script.ts": {
+      "line": 100,
+      "branch": 100,
+      "function": 100
+    },
+    "src/adapters/desktop-script.ts": {
+      "line": 100,
+      "branch": 100,
+      "function": 100
+    },
+    "src/adapters/desktop.ts": {
+      "line": 18.95,
+      "branch": 75,
+      "function": 3.57
+    },
+    "src/adapters/embedded.ts": {
+      "line": 91.1,
+      "branch": 75.56,
+      "function": 92.75
+    },
+    "src/adapters/evaluate.ts": {
+      "line": 39.11,
+      "branch": 57.75,
+      "function": 57.14
+    },
+    "src/adapters/grpc-client.ts": {
+      "line": 84.86,
+      "branch": 75.32,
+      "function": 95
+    },
+    "src/adapters/library.ts": {
+      "line": 8.04,
+      "branch": 100,
+      "function": 0
+    },
+    "src/adapters/metamorphic.ts": {
+      "line": 1.56,
+      "branch": 100,
+      "function": 0
+    },
+    "src/adapters/mqtt-client.ts": {
+      "line": 90.76,
+      "branch": 83.13,
+      "function": 95.24
+    },
+    "src/adapters/perf.ts": {
+      "line": 2.1,
+      "branch": 100,
+      "function": 0
+    },
+    "src/adapters/proto.ts": {
+      "line": 84.76,
+      "branch": 75.14,
+      "function": 94.44
+    },
+    "src/adapters/registry.ts": {
+      "line": 92.38,
+      "branch": 80,
+      "function": 50
+    },
+    "src/adapters/run.ts": {
+      "line": 1.78,
+      "branch": 100,
+      "function": 0
+    },
+    "src/adapters/ws-client.ts": {
+      "line": 72.63,
+      "branch": 65.33,
+      "function": 87.5
+    },
+    "src/assertions/deterministic.ts": {
+      "line": 4.65,
+      "branch": 100,
+      "function": 0
+    },
+    "src/baseline/governance.ts": {
+      "line": 3.69,
+      "branch": 100,
+      "function": 0
+    },
+    "src/baseline/perf.ts": {
+      "line": 10.53,
+      "branch": 100,
+      "function": 16.67
+    },
+    "src/baseline/run-store.ts": {
+      "line": 100,
+      "branch": 100,
+      "function": 100
+    },
+    "src/baseline/store.ts": {
+      "line": 54.22,
+      "branch": 95.83,
+      "function": 66.67
+    },
+    "src/capture/session.ts": {
+      "line": 3.23,
+      "branch": 100,
+      "function": 0
+    },
+    "src/causal/evidence.ts": {
+      "line": 10.85,
+      "branch": 100,
+      "function": 11.11
+    },
+    "src/causal/run.ts": {
+      "line": 3.03,
+      "branch": 100,
+      "function": 0
+    },
+    "src/checks/compiler.ts": {
+      "line": 35.56,
+      "branch": 45.83,
+      "function": 60
+    },
+    "src/claims/envelope.ts": {
+      "line": 89.27,
+      "branch": 68.63,
+      "function": 100
+    },
+    "src/config/load.ts": {
+      "line": 53.07,
+      "branch": 31.7,
+      "function": 62.41
+    },
+    "src/consensus/engine.ts": {
+      "line": 1.97,
+      "branch": 100,
+      "function": 0
+    },
+    "src/coverage/engine.ts": {
+      "line": 81.48,
+      "branch": 48.65,
+      "function": 76.92
+    },
+    "src/coverage/matrices.ts": {
+      "line": 99,
+      "branch": 94.74,
+      "function": 100
+    },
+    "src/coverage/matrix.ts": {
+      "line": 94.44,
+      "branch": 86.96,
+      "function": 100
+    },
+    "src/critic/cache.ts": {
+      "line": 17.65,
+      "branch": 100,
+      "function": 0
+    },
+    "src/critic/judge.ts": {
+      "line": 6.4,
+      "branch": 100,
+      "function": 0
+    },
+    "src/critic/prompt.ts": {
+      "line": 62.5,
+      "branch": 100,
+      "function": 0
+    },
+    "src/critic/rules.ts": {
+      "line": 1.23,
+      "branch": 100,
+      "function": 0
+    },
+    "src/critic/schema.ts": {
+      "line": 21.21,
+      "branch": 100,
+      "function": 0
+    },
+    "src/diff/adapter.ts": {
+      "line": 1.77,
+      "branch": 100,
+      "function": 0
+    },
+    "src/diff/compare.ts": {
+      "line": 12.94,
+      "branch": 50,
+      "function": 0
+    },
+    "src/explore/actions.ts": {
+      "line": 7.84,
+      "branch": 100,
+      "function": 0
+    },
+    "src/explore/activity.ts": {
+      "line": 6,
+      "branch": 100,
+      "function": 0
+    },
+    "src/explore/chaos.ts": {
+      "line": 4.49,
+      "branch": 100,
+      "function": 0
+    },
+    "src/explore/desktop-loop.ts": {
+      "line": 9.7,
+      "branch": 100,
+      "function": 0
+    },
+    "src/explore/invariants.ts": {
+      "line": 3.7,
+      "branch": 100,
+      "function": 0
+    },
+    "src/explore/loop.ts": {
+      "line": 2.75,
+      "branch": 100,
+      "function": 0
+    },
+    "src/explore/page.ts": {
+      "line": 22.73,
+      "branch": 100,
+      "function": 0
+    },
+    "src/explore/planner.ts": {
+      "line": 19.52,
+      "branch": 100,
+      "function": 0
+    },
+    "src/explore/repro.ts": {
+      "line": 2.79,
+      "branch": 100,
+      "function": 0
+    },
+    "src/explore/safety.ts": {
+      "line": 54.55,
+      "branch": 40,
+      "function": 50
+    },
+    "src/explore/snapshot.ts": {
+      "line": 3.23,
+      "branch": 100,
+      "function": 0
+    },
+    "src/explore/verdict.ts": {
+      "line": 7.5,
+      "branch": 100,
+      "function": 0
+    },
+    "src/explore/video-evidence.ts": {
+      "line": 10.29,
+      "branch": 100,
+      "function": 0
+    },
+    "src/formal/graph.ts": {
+      "line": 100,
+      "branch": 87.69,
+      "function": 100
+    },
+    "src/formal/report.ts": {
+      "line": 2.94,
+      "branch": 100,
+      "function": 0
+    },
+    "src/formal/run.ts": {
+      "line": 6.37,
+      "branch": 100,
+      "function": 16.67
+    },
+    "src/formal/tla.ts": {
+      "line": 100,
+      "branch": 92.31,
+      "function": 100
+    },
+    "src/formal/tlc.ts": {
+      "line": 33.49,
+      "branch": 76.92,
+      "function": 37.5
+    },
+    "src/formal/types.ts": {
+      "line": 36.36,
+      "branch": 100,
+      "function": 0
+    },
+    "src/game/navmesh.ts": {
+      "line": 2.08,
+      "branch": 100,
+      "function": 0
+    },
+    "src/game/traverse.ts": {
+      "line": 3.16,
+      "branch": 100,
+      "function": 0
+    },
+    "src/governance/ledger.ts": {
+      "line": 49.47,
+      "branch": 76.67,
+      "function": 54.84
+    },
+    "src/history/bugs.ts": {
+      "line": 5.53,
+      "branch": 100,
+      "function": 0
+    },
+    "src/joint/run.ts": {
+      "line": 1.92,
+      "branch": 100,
+      "function": 0
+    },
+    "src/monitor/report.ts": {
+      "line": 68.57,
+      "branch": 47.06,
+      "function": 66.67
+    },
+    "src/monitor/run.ts": {
+      "line": 15.26,
+      "branch": 96.43,
+      "function": 26.32
+    },
+    "src/monitor/types.ts": {
+      "line": 100,
+      "branch": 100,
+      "function": 100
+    },
+    "src/probe/capture.ts": {
+      "line": 3.37,
+      "branch": 100,
+      "function": 0
+    },
+    "src/probe/checks.ts": {
+      "line": 12.5,
+      "branch": 100,
+      "function": 0
+    },
+    "src/probe/engines.ts": {
+      "line": 71.01,
+      "branch": 100,
+      "function": 25
+    },
+    "src/probe/series.ts": {
+      "line": 3.91,
+      "branch": 100,
+      "function": 0
+    },
+    "src/record/desktop.ts": {
+      "line": 3.12,
+      "branch": 100,
+      "function": 0
+    },
+    "src/record/ffmpeg.ts": {
+      "line": 6.32,
+      "branch": 100,
+      "function": 0
+    },
+    "src/record/keyframes.ts": {
+      "line": 6.9,
+      "branch": 100,
+      "function": 0
+    },
+    "src/record/video-evidence.ts": {
+      "line": 6.19,
+      "branch": 100,
+      "function": 0
+    },
+    "src/record/video.ts": {
+      "line": 6.49,
+      "branch": 100,
+      "function": 0
+    },
+    "src/report/html.ts": {
+      "line": 5.14,
+      "branch": 100,
+      "function": 0
+    },
+    "src/report/markdown.ts": {
+      "line": 5.04,
+      "branch": 100,
+      "function": 0
+    },
+    "src/report/metrics.ts": {
+      "line": 6.41,
+      "branch": 100,
+      "function": 0
+    },
+    "src/report/review.ts": {
+      "line": 70.45,
+      "branch": 100,
+      "function": 0
+    },
+    "src/report/triage.ts": {
+      "line": 21.28,
+      "branch": 100,
+      "function": 0
+    },
+    "src/review-exceptions/engine.ts": {
+      "line": 58.11,
+      "branch": 46,
+      "function": 75
+    },
+    "src/risk/engine.ts": {
+      "line": 100,
+      "branch": 100,
+      "function": 100
+    },
+    "src/run.ts": {
+      "line": 2.06,
+      "branch": 100,
+      "function": 0
+    },
+    "src/runner/actions.ts": {
+      "line": 2.63,
+      "branch": 100,
+      "function": 0
+    },
+    "src/runner/start-command.ts": {
+      "line": 61.76,
+      "branch": 52.63,
+      "function": 73.08
+    },
+    "src/security/common.ts": {
+      "line": 86.75,
+      "branch": 81.43,
+      "function": 100
+    },
+    "src/security/dynamic-container.ts": {
+      "line": 6.64,
+      "branch": 100,
+      "function": 0
+    },
+    "src/security/dynamic.ts": {
+      "line": 3.9,
+      "branch": 100,
+      "function": 0
+    },
+    "src/security/external.ts": {
+      "line": 11.97,
+      "branch": 59.38,
+      "function": 15.63
+    },
+    "src/security/model.ts": {
+      "line": 99.01,
+      "branch": 89.62,
+      "function": 100
+    },
+    "src/security/redact.ts": {
+      "line": 88.59,
+      "branch": 81.97,
+      "function": 88.89
+    },
+    "src/security/runner.ts": {
+      "line": 14.95,
+      "branch": 72.22,
+      "function": 37.5
+    },
+    "src/security/sandbox.ts": {
+      "line": 5.79,
+      "branch": 100,
+      "function": 0
+    },
+    "src/security/sarif.ts": {
+      "line": 100,
+      "branch": 92.86,
+      "function": 100
+    },
+    "src/security/static.ts": {
+      "line": 56.83,
+      "branch": 100,
+      "function": 0
+    },
+    "src/security/supply-chain.ts": {
+      "line": 17.96,
+      "branch": 47.89,
+      "function": 25
+    },
+    "src/soak/report.ts": {
+      "line": 10.55,
+      "branch": 100,
+      "function": 0
+    },
+    "src/soak/run.ts": {
+      "line": 8.05,
+      "branch": 66.67,
+      "function": 4.55
+    },
+    "src/soak/types.ts": {
+      "line": 100,
+      "branch": 100,
+      "function": 100
+    },
+    "src/spec/baselines.ts": {
+      "line": 38.64,
+      "branch": 31.82,
+      "function": 37.5
+    },
+    "src/spec/engine.ts": {
+      "line": 43.67,
+      "branch": 58.7,
+      "function": 44.44
+    },
+    "src/strategy/strategy.ts": {
+      "line": 10.49,
+      "branch": 100,
+      "function": 5
+    },
+    "src/templates/evaluate.ts": {
+      "line": 38.01,
+      "branch": 58.06,
+      "function": 49.12
+    },
+    "src/temporal/block-sampler.ts": {
+      "line": 100,
+      "branch": 100,
+      "function": 100
+    },
+    "src/temporal/detector.ts": {
+      "line": 99.52,
+      "branch": 83.53,
+      "function": 100
+    },
+    "src/temporal/fft.ts": {
+      "line": 100,
+      "branch": 92.68,
+      "function": 100
+    },
+    "src/temporal/flicker.ts": {
+      "line": 71.77,
+      "branch": 65.66,
+      "function": 65.12
+    },
+    "src/temporal/frame-decode.ts": {
+      "line": 2.44,
+      "branch": 100,
+      "function": 0
+    },
+    "src/temporal/replay.ts": {
+      "line": 20.2,
+      "branch": 100,
+      "function": 0
+    },
+    "src/temporal/sample.ts": {
+      "line": 16.67,
+      "branch": 100,
+      "function": 0
+    },
+    "src/temporal/screencast.ts": {
+      "line": 10.87,
+      "branch": 50,
+      "function": 0
+    },
+    "src/temporal/scripted.ts": {
+      "line": 15.12,
+      "branch": 100,
+      "function": 0
+    },
+    "src/temporal/timeline.ts": {
+      "line": 1.81,
+      "branch": 100,
+      "function": 0
+    },
+    "src/temporal/vlm-advisory.ts": {
+      "line": 17.86,
+      "branch": 100,
+      "function": 0
+    },
+    "src/trend/trend.ts": {
+      "line": 5.25,
+      "branch": 100,
+      "function": 12.5
+    },
+    "src/util.ts": {
+      "line": 43.17,
+      "branch": 60.71,
+      "function": 65
+    },
+    "src/verdict/engine.ts": {
+      "line": 100,
+      "branch": 98.71,
+      "function": 100
+    },
+    "src/vision/cache.ts": {
+      "line": 10.78,
+      "branch": 100,
+      "function": 0
+    },
+    "src/vision/chat.ts": {
+      "line": 5.92,
+      "branch": 50,
+      "function": 0
+    },
+    "src/vision/judge.ts": {
+      "line": 3.61,
+      "branch": 100,
+      "function": 0
+    },
+    "src/vision/prompt.ts": {
+      "line": 53.13,
+      "branch": 100,
+      "function": 0
+    },
+    "src/vision/provider.ts": {
+      "line": 9.68,
+      "branch": 100,
+      "function": 0
+    },
+    "src/vision/schema.ts": {
+      "line": 15.45,
+      "branch": 100,
+      "function": 0
+    }
+  }
+}
