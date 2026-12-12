@@ -154,14 +154,8 @@ function claimFromSecurity(security: SecurityRunResult | undefined, selector: st
       `安全发现 ${open.length} 项仍为开放状态（severity=${severities}）`,
     );
   }
-  if (matches.length > 0) {
-    return result(
-      'security',
-      ref,
-      'pass',
-      `${matches.length} 项匹配发现已标记为已接受或误报`,
-    );
-  }
+  // 扫描器错误必须先于“命中项都已接受/误报”的通过分支：错误意味着覆盖不完整，
+  // 即使旧的 accepted 命中存在也不能宣称该检测器通过。
   if (security.status === 'error') {
     return result('security', ref, 'unknown', '安全审查未完成，无法确认该检测器结论');
   }
@@ -171,6 +165,14 @@ function claimFromSecurity(security: SecurityRunResult | undefined, selector: st
       ref,
       'unknown',
       `安全扫描存在 ${security.summary.scannerErrors} 个扫描器错误，未发现问题不代表覆盖完整`,
+    );
+  }
+  if (matches.length > 0) {
+    return result(
+      'security',
+      ref,
+      'pass',
+      `${matches.length} 项匹配发现已标记为已接受或误报`,
     );
   }
   return result('security', ref, 'pass', '安全审查完成且未发现匹配规则/指纹的开放问题');

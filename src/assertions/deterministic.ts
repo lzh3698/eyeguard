@@ -68,8 +68,10 @@ export async function executeCheck(
       return { ...result, status: 'fail', detail: '页面不可用，无法执行断言表达式' };
     }
     try {
-      const evaluation = await page.evaluate((source: string) => {
-        const value = (0, eval)(source);
+      // 回调必须是 async 并 await 表达式结果：页面表达式返回 Promise（如 fetch / 异步 IIFE）时，
+      // 同步 Boolean(Promise) 恒为 true，会把真实失败判成通过。
+      const evaluation = await page.evaluate(async (source: string) => {
+        const value = await (0, eval)(source);
         let preview: string;
         try {
           preview = typeof value === 'string' ? value : JSON.stringify(value);

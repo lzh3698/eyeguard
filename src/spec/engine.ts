@@ -327,12 +327,42 @@ export async function compareSpecApproval(config: Config): Promise<SpecCompariso
       reason: `规格审批文件不是合法 JSON：${(error as Error).message}`,
     };
   }
+  // JSON.parse('null'|'[]'|'"x"') 都能成功；根节点不是对象时先拒绝，
+  // 否则下面的 approval.schema 会抛 TypeError，绕过可控的 invalid 结论。
+  if (approval === null || typeof approval !== 'object' || Array.isArray(approval)) {
+    return {
+      status: 'invalid',
+      snapshot,
+      changedSections: [],
+      reason: '规格审批文件根节点必须是对象',
+    };
+  }
   if (approval.schema !== 'eyeguard.spec-approval/1' || approval.project !== config.project) {
     return {
       status: 'invalid',
       snapshot,
       changedSections: [],
       reason: `规格审批 schema 或项目不匹配（schema=${approval.schema ?? '缺失'}，project=${approval.project ?? '缺失'}）`,
+    };
+  }
+  // 结构校验必须先于验签：signaturePayload 会展开 sections，
+  // 若字段类型被破坏（例如 sections 为 null），直接展开会抛异常而不是给出可控的 invalid 结论。
+  const sectionsValid = Array.isArray(approval.sections)
+    && approval.sections.every((section) => section !== null
+      && typeof section === 'object'
+      && typeof (section as { name?: unknown }).name === 'string'
+      && typeof (section as { hash?: unknown }).hash === 'string');
+  if (typeof approval.rulesHash !== 'string'
+    || !sectionsValid
+    || typeof approval.signature !== 'string'
+    || typeof approval.approvedBy !== 'string'
+    || typeof approval.approvedAt !== 'string') {
+    return {
+      status: 'invalid',
+      snapshot,
+      approval,
+      changedSections: [],
+      reason: '规格审批文件结构不完整（rulesHash/sections/signature/approvedBy/approvedAt 缺失或类型错误）',
     };
   }
   const candidates: string[] = [];

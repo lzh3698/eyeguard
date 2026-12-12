@@ -27,12 +27,16 @@ export function securityFindingsToSarif(findings: SecurityFinding[]): Record<str
         },
       });
     }
+    const region = Number.isSafeInteger(finding.line) && (finding.line ?? 0) >= 1
+      ? { region: { startLine: finding.line } }
+      : {};
     const location = finding.file
       ? {
           locations: [{
             physicalLocation: {
-              artifactLocation: { uri: finding.file.replace(/\\/g, '/') },
-              ...(finding.line ? { region: { startLine: finding.line } } : {}),
+              // SARIF 要求合法 URI 引用：逐段编码，避免空格、#、?、% 被解释成片段/查询。
+              artifactLocation: { uri: finding.file.replace(/\\/g, '/').split('/').map((segment) => encodeURIComponent(segment)).join('/') },
+              ...region,
             },
           }],
         }

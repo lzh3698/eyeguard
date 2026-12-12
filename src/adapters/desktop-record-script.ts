@@ -56,6 +56,15 @@ function Get-Bounds($element) {
 
 function Find-Window() {
   $deadline = (Get-Date).AddMilliseconds($TimeoutMs)
+  $titlePattern = if ($WindowTitle -ne '') { [regex]::Escape($WindowTitle) } else { '' }
+  $titleRegexOk = $false
+  if ($WindowTitle -ne '') {
+    try { [void][regex]::new($WindowTitle); $titleRegexOk = $true } catch { }
+  }
+  function Test-WindowTitle([string]$text) {
+    if ($titleRegexOk -and ($text -match $WindowTitle)) { return $true }
+    return ($text -match $titlePattern)
+  }
   while ((Get-Date) -lt $deadline) {
     $children = [System.Windows.Automation.AutomationElement]::RootElement.FindAll(
       [System.Windows.Automation.TreeScope]::Children,
@@ -73,7 +82,7 @@ function Find-Window() {
       }
       if ($WindowTitle -ne '') {
         $titleText = $name
-        if ($titleText -notmatch $WindowTitle) {
+        if (-not (Test-WindowTitle $titleText)) {
           try {
             $hwnd = [IntPtr]$el.Current.NativeWindowHandle
             if ($hwnd -ne [IntPtr]::Zero) {
@@ -86,7 +95,7 @@ function Find-Window() {
             }
           } catch { }
         }
-        if ($titleText -notmatch $WindowTitle) { continue }
+        if (-not (Test-WindowTitle $titleText)) { continue }
       }
       return $el
     }

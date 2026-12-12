@@ -99,7 +99,7 @@ function renderDesktop(scene: SceneResult): string {
       <td class="mono">${control.bounds.x},${control.bounds.y} ${control.bounds.width}x${control.bounds.height}</td>
       <td>${escapeHtml(control.patterns.slice(0, 3).join('、') || '-')}</td>
     </tr>`).join('');
-  const logItems = logs.map((log) => `<li>${escapeHtml(log.path)}：${log.error ? escapeHtml(log.error) : `${log.text.length} 字符`}</li>`).join('');
+  const logItems = logs.map((log) => `<li>${escapeHtml(log.path)}：${log.error ? escapeHtml(log.error) : `${log.text.length} 字符${log.truncated ? '（已截断）' : ''}`}</li>`).join('');
   const failedAttempts = (scene.desktop.attempts ?? []).filter((attempt) => !attempt.ok);
   const retryNote = failedAttempts.length > 0
     ? `<p class="muted">重试：${failedAttempts.map((item) => `第 ${item.attempt} 次 ${escapeHtml(item.code ?? '失败')}（${item.durationMs}ms）`).join('；')}，后续尝试成功</p>`
@@ -272,7 +272,7 @@ function renderAdapterEvidence(scene: SceneResult): string {
         <td><a href="${escapeHtml(frame.artifact)}">帧 JSON</a></td>
       </tr>`).join('');
     const logRows = scene.embedded.logs.map((log) => `
-      <li><span class="mono">${escapeHtml(log.path)}</span> · ${log.error ? escapeHtml(log.error) : `${log.text.length} 字符`}</li>`).join('');
+      <li><span class="mono">${escapeHtml(log.path)}</span> · ${log.error ? escapeHtml(log.error) : `${log.text.length} 字符${log.truncated ? '（已截断）' : ''}`}</li>`).join('');
     const hil = scene.embedded.hil;
     const hilRows = hil?.actions.map((action) => `
       <tr>
@@ -1595,15 +1595,24 @@ export function renderHtml(result: RunResult): string {
     stats.push({
       label: '模型成本合计',
       value: formatCost(result.cost.totalUsd),
-      hint: result.cost.limitUsd !== undefined
-        ? `预算 ${formatCost(result.cost.limitUsd)}${result.cost.exceeded ? ' · 已超限' : ''}`
-        : undefined,
+      hint: [
+        (result.cost.unpricedCalls ?? 0) > 0 ? `${(result.cost.unpricedCalls ?? 0)} 次未计价（未计入合计）` : '',
+        result.cost.limitUsd !== undefined
+          ? `预算 ${formatCost(result.cost.limitUsd)}${result.cost.exceeded ? ' · 已超限' : ''}`
+          : '',
+      ].filter((item) => item.length > 0).join(' · ') || undefined,
     });
   } else if (result.cost?.limitUsd !== undefined) {
     stats.push({
       label: '模型成本合计',
       value: '未配置单价',
-      hint: `预算 ${formatCost(result.cost.limitUsd)} 无法核对`,
+      hint: `${(result.cost.unpricedCalls ?? 0)} 次调用未计价 · 预算 ${formatCost(result.cost.limitUsd)} 无法核对`,
+    });
+  } else if (result.cost && (result.cost.unpricedCalls ?? 0) > 0) {
+    stats.push({
+      label: '模型成本合计',
+      value: '未配置单价',
+      hint: `${(result.cost.unpricedCalls ?? 0)} 次模型调用未计价，未计入合计`,
     });
   }
   if (result.explore) {
@@ -1860,7 +1869,7 @@ footer p{margin:6px 0}
     <p>需复核 = 候选基线、差异超阈值、视觉冲突/unknown、界面评审低分或评分冲突、录屏失败、帧间异常、2D/3D 游历未完成、比对异常、自主发现、混沌发现、混沌/探索预算耗尽或执行异常、跨系统因果假设有据或生成异常；阻断 = 断言失败、协议/指标失败、请求/执行动作失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、2D/3D 游历卡地形/穿墙/出界/坠落/偏离网格/航点不可走、探索确定性/不变式问题、Bug 历史索引写入失败、覆盖率不达标、风险预算熔断、运行失败。</p>
     <p>Bug 历史中的「未再出现」只表示该次探索已完成且未复现，不等于已修复；EyeGuard 不会自动把历史 Bug 标记为已修复。</p>
     <p>跨系统因果假设由模型生成、经证据编号与接缝系统校验；「有据」只代表引用了失败证据，仍需人工确认因果链，EyeGuard 不自动归因。</p>
-    <p>基线漂移提示只说明最近连续运行接近阈值，建议人工治理，不单独改变三态结论；批准前可用 approve --dry-run 查看基线影响分析。</p>
+    <p>基线漂移提示只说明最近连续运行接近阈值：watch 级仅提示治理，连续次数达到 baseline.drift_alert_runs 的 alert 级会把场景升级为需复核；批准前可用 approve --dry-run 查看基线影响分析。</p>
     <p>跨项目策略迁移只注入聚合后的语义提示，不包含 selector、URL、截图、输入值或原始控件文本；提示不改变三态结论，selector 仍必须来自当前页面快照。</p>
     <p>视觉模型只做筛查，不参与主观审美终审；报告中的「人工」项需人工终审。</p>
     <p>安全审查按配置执行静态、供应链与有限动态测试；扫描通过不等于零漏洞。enforce 模式可因阻断级发现、扫描错误或必需扫描缺失而阻断，audit 模式至少进入需复核。</p>

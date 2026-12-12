@@ -1,4 +1,4 @@
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { SecurityFinding, SecurityScannerResult, SecuritySeverity } from '../types.js';
 import { toPosix, truncate } from '../util.js';
@@ -124,6 +124,17 @@ export async function inventoryProject(root: string): Promise<SourceInventory> {
       if (!entry.isFile() || !isSourceFile(entry.name)) continue;
       const relativePath = toPosix(path.relative(root, absolute));
       try {
+        // 先 stat 再读：直接 readFile 会把超大文件整体读入内存后才看到 8MB 上限，可能 OOM。
+        const infoStat = await stat(absolute);
+        if (!infoStat.isFile()) continue;
+        if (infoStat.size > MAX_FILE_BYTES) {
+          truncated = true;
+          continue;
+        }
+        if (totalBytes + infoStat.size > MAX_TOTAL_BYTES) {
+          truncated = true;
+          return;
+        }
         const info = await readFile(absolute);
         if (info.byteLength > MAX_FILE_BYTES) {
           truncated = true;

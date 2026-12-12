@@ -3,6 +3,7 @@ dist/
 .tools/
 .tmp/
 .eyeguard/
+.eyguard/
 examples/demo-site/.eyeguard/
 *.log
 !examples/embedded-demo/device.log

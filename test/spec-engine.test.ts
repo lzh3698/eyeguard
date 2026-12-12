@@ -1,11 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
 import { loadConfig } from '../src/config/load.js';
-import { buildSpecSections } from '../src/spec/engine.js';
+import {
+  buildSpecSections,
+  compareSpecApproval,
+  specApprovalPath,
+} from '../src/spec/engine.js';
 
 async function withConfig(yaml: string, run: (file: string) => Promise<void>): Promise<void> {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'eyeguard-spec-engine-'));
@@ -61,4 +65,38 @@ test('spec perf 哈希排除 mqtt 密码与 headers，但保留其他参数', as
 
   const durationChanged = await perfHash(perfConfig({ password: 'p1', durationMs: 2000 }));
   assert.notEqual(durationChanged, base);
+});
+
+// 审批文件字段类型被破坏（例如 sections 为 null）时，必须返回 invalid 而不是在验签展开时抛异常。
+test('spec 审批结构损坏时返回 invalid 而不是崩溃', async () => {
+  await withConfig(`project: spec-malformed
+type: perf
+base_url: http://127.0.0.1:1
+spec:
+  enabled: true
+perf:
+  isolated: true
+  duration_ms: 1000
+scenes:
+  - name: sample
+    actions:
+      - load: /
+    checks: []
+`, async (file) => {
+    const config = await loadConfig(file);
+    const approval = specApprovalPath(config);
+    await mkdir(path.dirname(approval), { recursive: true });
+    await writeFile(approval, JSON.stringify({
+      schema: 'eyeguard.spec-approval/1',
+      project: config.project,
+      rulesHash: 'a'.repeat(64),
+      sections: null,
+      signature: 'b'.repeat(64),
+      approvedBy: 'someone',
+      approvedAt: new Date().toISOString(),
+    }), 'utf8');
+    const comparison = await compareSpecApproval(config);
+    assert.equal(comparison.status, 'invalid');
+    assert.match(comparison.reason ?? '', /结构不完整/);
+  });
 });

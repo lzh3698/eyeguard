@@ -174,8 +174,14 @@ export function evaluateSecurityGate(
   const errors = scanners.filter((scanner) => scanner.status === 'error');
   const missing = scanners.filter((scanner) => scanner.required && (scanner.status === 'skipped' || scanner.status === 'error'));
   const present = new Set(scanners.map((scanner) => scanner.id));
-  const hasExternal = scanners.some((scanner) => scanner.id.startsWith('external:'));
-  const absent = config.requiredScanners.filter((id) => id === 'external' ? !hasExternal : !present.has(id));
+  // 真正执行过的外部扫描器才算覆盖；skipped（含显式禁用）不满足 external 必需要求。
+  const hasExternalRan = scanners.some((scanner) => scanner.id.startsWith('external:') && scanner.status !== 'skipped');
+  const externalAlreadyMissing = missing.some((scanner) => scanner.id.startsWith('external'));
+  const absent = config.requiredScanners.filter((id) => (
+    id === 'external'
+      ? !externalAlreadyMissing && !hasExternalRan
+      : !present.has(id)
+  ));
   const enforce = config.mode === 'enforce';
 
   if (blocking.length > 0) {

@@ -15,5 +15,16 @@ export async function readRunResult(config: Config, runId: string): Promise<{ re
   if (!(await fileExists(resultPath))) {
     throw new Error(`找不到运行结果：${resultPath}`);
   }
-  return { result: await readJson<RunResult>(resultPath), runDir };
+  const result = await readJson<RunResult>(resultPath);
+  // 旧版本/损坏的 result.json 可能字段缺失；排序与聚合都依赖 runId/createdAt，
+  // 这里统一拒绝结构不完整的记录，避免在按时间排序时抛出 undefined.localeCompare。
+  if (!result || typeof result !== 'object'
+    || typeof result.runId !== 'string'
+    || typeof result.createdAt !== 'string'
+    || typeof result.project !== 'string'
+    || !result.summary
+    || !Array.isArray(result.scenes)) {
+    throw new Error(`运行结果结构不完整：${resultPath}`);
+  }
+  return { result, runDir };
 }

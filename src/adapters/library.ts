@@ -50,7 +50,7 @@ export async function readLibraryReport(
     }
     const info = outputRoot ? await lstat(reportPath) : await stat(reportPath);
     if (!info.isFile()) return { reportError: `报告路径不是文件：${reportPath}` };
-    if (info.mtimeMs + 1000 < startedAt) {
+    if (info.mtimeMs < startedAt) {
       return { reportError: `报告文件早于本次运行，可能是旧产物：${reportPath}` };
     }
     if (info.size > MAX_REPORT_BYTES) {
@@ -130,6 +130,7 @@ export async function executeLibraryRun(
       env: sandbox.env,
       shell: sandbox.shell,
       windowsHide: true,
+      detached: process.platform !== 'win32',
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     : spawn(command, {
@@ -137,6 +138,7 @@ export async function executeLibraryRun(
       env,
       shell: true,
       windowsHide: true,
+      detached: process.platform !== 'win32',
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 

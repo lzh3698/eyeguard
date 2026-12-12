@@ -357,6 +357,23 @@ test('verdict：基线状态', () => {
 
   const notApplicable = evaluateSceneVerdict(input({ baseline: { status: 'not_applicable' } as never }));
   assert.equal(notApplicable.verdict, 'pass');
+
+  const watch = evaluateSceneVerdict(input({
+    baseline: {
+      status: 'approved',
+      drift: { status: 'watch', consecutive: 1, alertRuns: 3, ratios: [0.04], threshold: 0.05 },
+    } as never,
+  }));
+  assert.equal(watch.verdict, 'pass');
+
+  const alert = evaluateSceneVerdict(input({
+    baseline: {
+      status: 'approved',
+      drift: { status: 'alert', consecutive: 3, alertRuns: 3, ratios: [0.04, 0.04, 0.04], threshold: 0.05 },
+    } as never,
+  }));
+  assert.equal(alert.verdict, 'needs_review');
+  assert.match(alert.reasons.join('\n'), /基线漂移告警/);
 });
 
 test('verdict：差异状态', () => {

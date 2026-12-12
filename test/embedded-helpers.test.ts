@@ -228,7 +228,8 @@ test('embedded 日志读取覆盖存在/截断/缺失/非文件错误', async ()
     assert.equal(logs[0]!.exists, true);
     assert.equal(logs[0]!.text, 'hello');
     assert.equal(logs[1]!.text.length, 10);
-    assert.equal(logs[1]!.error, '日志已截断');
+    assert.equal(logs[1]!.truncated, true);
+    assert.equal(logs[1]!.error, undefined);
     assert.equal(logs[2]!.exists, false);
     assert.equal(logs[2]!.error, '日志文件不存在');
     assert.equal(logs[3]!.exists, true);

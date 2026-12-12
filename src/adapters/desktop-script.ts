@@ -64,6 +64,15 @@ function Get-Bounds($element) {
 
 function Find-Window() {
   $deadline = (Get-Date).AddMilliseconds($TimeoutMs)
+  $titlePattern = if ($WindowTitle -ne '') { [regex]::Escape($WindowTitle) } else { '' }
+  $titleRegexOk = $false
+  if ($WindowTitle -ne '') {
+    try { [void][regex]::new($WindowTitle); $titleRegexOk = $true } catch { }
+  }
+  function Test-WindowTitle([string]$text) {
+    if ($titleRegexOk -and ($text -match $WindowTitle)) { return $true }
+    return ($text -match $titlePattern)
+  }
   while ((Get-Date) -lt $deadline) {
     $children = [System.Windows.Automation.AutomationElement]::RootElement.FindAll(
       [System.Windows.Automation.TreeScope]::Children,
@@ -81,7 +90,7 @@ function Find-Window() {
       }
       if ($WindowTitle -ne '') {
         $titleText = $name
-        if ($titleText -notmatch $WindowTitle) {
+        if (-not (Test-WindowTitle $titleText)) {
           try {
             $hwnd = [IntPtr]$el.Current.NativeWindowHandle
             if ($hwnd -ne [IntPtr]::Zero) {
@@ -94,7 +103,7 @@ function Find-Window() {
             }
           } catch { }
         }
-        if ($titleText -notmatch $WindowTitle) { continue }
+        if (-not (Test-WindowTitle $titleText)) { continue }
       }
       return $el
     }
@@ -308,6 +317,29 @@ function Invoke-Control($win) {
   return 'mouse'
 }
 
+function ConvertTo-SendKeysLiteral([string]$text) {
+  $builder = New-Object System.Text.StringBuilder
+  foreach ($ch in $text.ToCharArray()) {
+    switch ([int][char]$ch) {
+      123 { [void]$builder.Append('{{}') }
+      125 { [void]$builder.Append('{}}') }
+      43 { [void]$builder.Append('{+}') }
+      94 { [void]$builder.Append('{^}') }
+      37 { [void]$builder.Append('{%}') }
+      126 { [void]$builder.Append('{~}') }
+      40 { [void]$builder.Append('{(}') }
+      41 { [void]$builder.Append('{)}') }
+      91 { [void]$builder.Append('{[}') }
+      93 { [void]$builder.Append('{]}') }
+      10 { [void]$builder.Append('{ENTER}') }
+      9 { [void]$builder.Append('{TAB}') }
+      13 { }
+      default { [void]$builder.Append($ch) }
+    }
+  }
+  return $builder.ToString()
+}
+
 function Set-ControlValue($win) {
   $el = Find-Control $win $ControlName
   if ($el -eq $null) {
@@ -324,7 +356,7 @@ function Set-ControlValue($win) {
     $el.SetFocus()
     Start-Sleep -Milliseconds 80
     [System.Windows.Forms.SendKeys]::SendWait('^a')
-    [System.Windows.Forms.SendKeys]::SendWait($Value)
+    [System.Windows.Forms.SendKeys]::SendWait((ConvertTo-SendKeysLiteral $Value))
     return 'keys'
   } catch {
     $script:LastErrorCode = 'control_write_failed'

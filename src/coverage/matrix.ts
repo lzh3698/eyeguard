@@ -198,7 +198,11 @@ export function generateCoveringArray(
   const uniqueRows = [...new Set(chosenRows)].map((index) => validRows[index]!);
   const signature = (row: MatrixAssignment): string =>
     dimensions.map((dimension) => row[dimension.id]).join('\u0000');
-  uniqueRows.sort((left, right) => signature(left).localeCompare(signature(right)));
+  uniqueRows.sort((left, right) => {
+    const leftKey = signature(left);
+    const rightKey = signature(right);
+    return leftKey < rightKey ? -1 : leftKey > rightKey ? 1 : 0;
+  });
 
   const idPrefix = options.idPrefix ?? 'C';
   return uniqueRows.map((values, index) => ({
@@ -250,7 +254,8 @@ export function verifyCoverage(
 
   const missingTuples = [...legalTuples]
     .filter((label) => !coveredTuples.has(label))
-    .sort((left, right) => left.localeCompare(right));
+    // 用码点排序，避免 localeCompare 受运行环境语言/ICU 差异影响导致报告不稳定。
+    .sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
 
   return {
     strength,

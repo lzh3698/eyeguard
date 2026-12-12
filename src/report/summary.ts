@@ -34,6 +34,7 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
     }
   }
   const issueCount = result.summary.deterministicFailures
+    + result.summary.visionFailures
     + (result.summary.jointFailures ?? 0)
     + result.summary.apiRequestFailures
     + result.summary.cliFailures
@@ -119,16 +120,18 @@ export function renderConsoleSummary(result: RunResult, runDir: string): string 
       `HIL 控制：${result.summary.embeddedHilActions} 次（失败 ${result.summary.embeddedHilFailures}）`,
     );
   }
-  if (result.cost && result.cost.totalUsd !== undefined && result.cost.totalUsd > 0) {
+  if (result.cost?.totalUsd !== undefined) {
     const detail = result.cost.sources
       .filter((source) => source.costUsd !== undefined)
       .map((source) => `${source.label} $${(source.costUsd ?? 0).toFixed(6)}`)
       .join(' · ');
     lines.push(
-      `成本：合计 $${result.cost.totalUsd.toFixed(6)}${detail ? `（${detail}）` : ''}${result.cost.limitUsd !== undefined ? ` · 预算 $${result.cost.limitUsd.toFixed(6)}${result.cost.exceeded ? ' 已超限' : ''}` : ''}`,
+      `成本：合计 $${result.cost.totalUsd.toFixed(6)}${detail ? `（${detail}）` : ''}${(result.cost.unpricedCalls ?? 0) > 0 ? ` · ${(result.cost.unpricedCalls ?? 0)} 次未计价（未计入合计）` : ''}${result.cost.limitUsd !== undefined ? ` · 预算 $${result.cost.limitUsd.toFixed(6)}${result.cost.exceeded ? ' 已超限' : ''}` : ''}`,
     );
   } else if (result.cost?.limitUsd !== undefined) {
-    lines.push(`成本：未配置模型单价，预算 $${result.cost.limitUsd.toFixed(6)} 无法核对`);
+    lines.push(`成本：未配置模型单价（${(result.cost.unpricedCalls ?? 0)} 次调用未计价），预算 $${result.cost.limitUsd.toFixed(6)} 无法核对`);
+  } else if (result.cost && (result.cost.unpricedCalls ?? 0) > 0) {
+    lines.push(`成本：${(result.cost.unpricedCalls ?? 0)} 次模型调用未配置单价，未计入合计`);
   }
   if (result.explore) {
     const statusLabel = {

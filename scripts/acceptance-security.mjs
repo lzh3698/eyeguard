@@ -995,7 +995,7 @@ try {
     equal(component.properties.filter((item) => item.name === 'eyeguard:direct' && item.value === 'true').length, 1);
     equal(component.properties.some((item) => item.name === 'eyeguard:direct' && item.value === 'false'), false);
     ok(component.properties.some((item) => item.name === 'eyeguard:license-conflict'));
-    deepEqual(sbom.components.find((item) => item.purl === 'pkg:npm/late-license@1.0.0').licenses, [{ name: 'MIT' }]);
+    deepEqual(sbom.components.find((item) => item.purl === 'pkg:npm/late-license@1.0.0').licenses, [{ license: { name: 'MIT' } }]);
   });
 
   await test('无 npm 锁文件时 dependencies、SBOM、licenses 失败闭合', async () => {
@@ -1509,7 +1509,7 @@ try {
     equal(inventory.errors.length, 0, inventory.errors.join('；'));
     equal(inventory.dependencies.find((item) => item.name === 'fixture')?.license, 'MIT');
     const sbom = generateSbom(cleanConfig, inventory.dependencies);
-    deepEqual(sbom.components.find((item) => item.name === 'fixture').licenses, [{ name: 'MIT' }]);
+    deepEqual(sbom.components.find((item) => item.name === 'fixture').licenses, [{ license: { name: 'MIT' } }]);
   });
 
   await test('非法 package.json 依赖版本与次级 malformed 清单均失败闭合', () => {

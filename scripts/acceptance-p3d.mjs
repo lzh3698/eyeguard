@@ -314,10 +314,10 @@ async function scenarioReplaceAndDrift(secondRunId) {
   const run5 = await runScene('home');
   const fifth = await newestRun('home');
   const drift5 = fifth.result.scenes[0].baseline.drift;
-  record('连续两次接近阈值为告警', run5.status === 0
+  record('连续两次接近阈值为告警', run5.status === 1
     && drift5?.status === 'alert' && drift5.consecutive === 2
     && drift5.alertRuns === 2, JSON.stringify(drift5));
-  record('三态结论不被漂移改变', fifth.result.verdict === 'pass', fifth.result.verdict);
+  record('漂移告警升级为需复核', fifth.result.verdict === 'needs_review', fifth.result.verdict);
   record('控制台显示基线治理', String(run5.stdout).includes('基线治理：1 个场景差异接近阈值')
     && String(run5.stdout).includes('home（连续 2 次）'), tail(run5.stdout, 700));
 
@@ -457,7 +457,7 @@ async function scenarioIntegrityAndAudit() {
   record('CLI 审计孤儿基线', text.includes('孤儿基线（配置中已无该场景）：1 个')
     && text.includes('legacy'), tail(text, 500));
   record('CLI 审计口径', text.includes('哈希按 meta.json 的 sha256 核对')
-    && text.includes('不单独改变三态结论'));
+    && text.includes('alert 级会把场景升级为需复核'));
 
   const run = await runScene('home');
   const tenth = await newestRun('home');
@@ -529,7 +529,7 @@ async function scenarioMcp(context) {
     record('MCP 影响分析产物', typeof impact.artifact === 'string'
       && path.isAbsolute(impact.artifact) && await exists(impact.artifact), String(impact.artifact));
     record('MCP 影响分析口径', String(impact.note ?? '').includes('不修改基线')
-      && String(impact.note ?? '').includes('漂移提示不改变三态结论'), String(impact.note));
+      && String(impact.note ?? '').includes('alert 级会把场景升级为需复核'), String(impact.note));
 
     const auditResponse = await client.callTool({ name: 'list_baselines', arguments: {} });
     const audit = JSON.parse(auditResponse.content?.[0]?.text ?? '{}');

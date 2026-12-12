@@ -1,19 +1,48 @@
 import { createHash } from 'node:crypto';
 
-const PRIVATE_KEY = /-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----[\s\S]*?(?:-----END (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----|$)/g;
+const PRIVATE_KEY = /-----BEGIN (?:[A-Z0-9][A-Z0-9 ]* )?PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END (?:[A-Z0-9][A-Z0-9 ]* )?PRIVATE KEY(?: BLOCK)?-----|$)/g;
 const JWT = /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g;
 const BEARER = /\b(Bearer|Basic)\s+[A-Za-z0-9+/_=.-]{12,}/gi;
 const AWS = /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g;
 const GITHUB = /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/g;
 const PROVIDER_TOKEN = /\b(?:sk-(?:ant-)?[A-Za-z0-9_-]{16,}|glpat-[A-Za-z0-9_-]{16,}|xox[baprs]-[A-Za-z0-9-]{16,})\b/g;
-const ASSIGNMENT = /((?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|authorization|client[_-]?secret|private[_-]?key|credentials?|session[_-]?id|cookie|set[_-]?cookie|jwt)\b\s*(?:\\?["'])?\s*[:=]\s*)(?:\\?"(?:\\.|[^"\\\r\n])*\\?"|\\?'(?:\\.|[^'\\\r\n])*\\?'|\\?"[^\r\n]*|\\?'[^\r\n]*|([^\s,"'}\]]+))/gi;
+const ASSIGNMENT = /((?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|authorization|client[_-]?secret|private[_-]?key|credentials?|session[_-]?id|cookie|set[_-]?cookie|jwt)\b\s*(?:\\?["'])?\s*[:=]\s*)(?:\\?"(?:\\.|[^"\\\r\n])*\\?"|\\?'(?:\\.|[^'\\\r\n])*\\?'|\\?"[^\r\n]*|\\?'[^\r\n]*|([^\r\n,"'}\]]+))/gi;
 const URL_SECRET = /([?&](?:token|key|api_key|access_token|password|secret|sig|signature|session[_-]?id|sessionid|cookie|jwt)(?:\[\])?=)([^&#\s]+)/gi;
 const URI_USERINFO = /\b([a-z][a-z0-9+.-]*:\/\/)([^/@\r\n]+)(@)/gi;
 const SENSITIVE_HEADER = /^([ \t]*(?:authorization|proxy-authorization|cookie|set-cookie)[ \t]*:[ \t]*)[^\r\n]*/gim;
 const AUTHORIZATION_ASSIGNMENT = /\b((?:authorization|proxy-authorization)\b\s*(?:\\?["'])?\s*[:=]\s*)(?:\\?"(?:\\.|[^"\\\r\n])*\\?"|\\?'(?:\\.|[^'\\\r\n])*\\?'|[^\r\n,;}\]]+)/gi;
 
+const SENSITIVE_LINE_KEY = /^\s*(?:-\s+)?["']?([A-Za-z0-9_.-]+)["']?\s*:\s*[|>][+-]?\d*\s*(?:#.*)?$/;
+
+/**
+ * YAML 块标量（`password: |` 后跟缩进的多行内容）不是单行 key/value，
+ * 只做正则替换会把块内容原样保留。这里按缩进把整块替换为占位符。
+ */
+function redactYamlBlockScalars(value: string): string {
+  const lines = value.split(/\r?\n/);
+  let blockIndent = -1;
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]!;
+    if (blockIndent >= 0) {
+      const trimmed = line.trim();
+      if (trimmed === '') continue;
+      const indent = line.length - line.trimStart().length;
+      if (indent > blockIndent) {
+        lines[index] = `${line.slice(0, indent)}<已脱敏>`;
+        continue;
+      }
+      blockIndent = -1;
+    }
+    const match = SENSITIVE_LINE_KEY.exec(line);
+    if (match && SENSITIVE_KEY.test(match[1]!)) {
+      blockIndent = line.length - line.trimStart().length;
+    }
+  }
+  return lines.join('\n');
+}
+
 export function redactText(value: string): string {
-  return redactTextAtDepth(value, 0);
+  return redactTextAtDepth(redactYamlBlockScalars(value), 0);
 }
 
 function redactTextAtDepth(value: string, depth: number): string {

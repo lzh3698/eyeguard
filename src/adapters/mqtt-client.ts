@@ -87,29 +87,54 @@ interface Packet {
   body: Buffer;
 }
 
-function readPacket(buffer: Buffer): { packet?: Packet; consumed: number } {
-  if (buffer.length < 2) return { consumed: 0 };
+export interface RemainingLengthResult {
+  /** -1 表示长度字段尚未收全（不是错误）。 */
+  length: number;
+  /** 已消费的长度字段字节数（1~4）。 */
+  consumed: number;
+  malformed?: string;
+}
+
+/**
+ * 解析 MQTT 3.1.1 Remaining Length。规范允许 1~4 字节（最大 268435455），
+ * 旧实现用 multiplier > 128^3 判断，会把合法的 4 字节长度当成“未收全”而永久挂起。
+ */
+export function parseMqttRemainingLength(buffer: Buffer, offset: number): RemainingLengthResult {
   let multiplier = 1;
   let length = 0;
-  let offset = 1;
-  let digit = 0;
-  do {
-    if (offset >= buffer.length) return { consumed: 0 };
-    digit = buffer[offset]!;
+  let consumed = 0;
+  for (;;) {
+    if (offset + consumed >= buffer.length) return { length: -1, consumed: 0 };
+    const digit = buffer[offset + consumed]!;
     length += (digit & 0x7f) * multiplier;
     multiplier *= 128;
-    offset += 1;
-    if (multiplier > 128 * 128 * 128) return { consumed: 0 };
-  } while ((digit & 0x80) !== 0);
-  if (buffer.length < offset + length) return { consumed: 0 };
+    consumed += 1;
+    if ((digit & 0x80) === 0) break;
+    if (consumed >= 4) {
+      return { length: -1, consumed: 0, malformed: 'MQTT Remaining Length 超过 4 字节上限' };
+    }
+  }
+  if (length > 268435455) {
+    return { length: -1, consumed: 0, malformed: 'MQTT Remaining Length 超过 268435455 上限' };
+  }
+  return { length, consumed };
+}
+
+function readPacket(buffer: Buffer): { packet?: Packet; consumed: number; malformed?: string } {
+  if (buffer.length < 2) return { consumed: 0 };
+  const remaining = parseMqttRemainingLength(buffer, 1);
+  if (remaining.malformed) return { consumed: 0, malformed: remaining.malformed };
+  if (remaining.length < 0) return { consumed: 0 };
+  const offset = 1 + remaining.consumed;
+  if (buffer.length < offset + remaining.length) return { consumed: 0 };
   const header = buffer[0]!;
   return {
     packet: {
       type: (header >> 4) & 0x0f,
       flags: header & 0x0f,
-      body: buffer.subarray(offset, offset + length),
+      body: buffer.subarray(offset, offset + remaining.length),
     },
-    consumed: offset + length,
+    consumed: offset + remaining.length,
   };
 }
 
@@ -228,10 +253,14 @@ export async function mqttPublish(options: MqttPublishOptions): Promise<MqttPubl
     socket.on('data', (chunk: Buffer) => {
       buffer = Buffer.concat([buffer, chunk]);
       for (;;) {
-        const { packet, consumed } = readPacket(buffer);
-        if (!packet || consumed === 0) break;
-        buffer = buffer.subarray(consumed);
-        onPacket(packet);
+        const parsed = readPacket(buffer);
+        if (parsed.malformed) {
+          fail(parsed.malformed);
+          return;
+        }
+        if (!parsed.packet || parsed.consumed === 0) break;
+        buffer = buffer.subarray(parsed.consumed);
+        onPacket(parsed.packet);
         if (settled) return;
       }
     });

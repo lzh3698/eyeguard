@@ -116,10 +116,15 @@ export function killProcessTree(pid: number | undefined): void {
       .on('error', () => undefined);
     return;
   }
+  // 子进程以 detached 启动后是进程组组长；只 kill 组长会留下孙进程继续占用端口/文件。
   try {
-    process.kill(pid, 'SIGKILL');
+    process.kill(-pid, 'SIGKILL');
   } catch {
-    // 进程已经退出
+    try {
+      process.kill(pid, 'SIGKILL');
+    } catch {
+      // 进程已经退出
+    }
   }
 }
 
@@ -134,6 +139,12 @@ export function collectOutputStream(
   const chunks: Buffer[] = [];
   let bytes = 0;
   let truncated = false;
+  let settled = false;
+  const finishOnce = (): void => {
+    if (settled) return;
+    settled = true;
+    finish(Buffer.concat(chunks).toString('utf8'), truncated);
+  };
   stream.on('data', (chunk: Buffer) => {
     if (bytes >= MAX_OUTPUT_BYTES) {
       truncated = true;
@@ -145,7 +156,14 @@ export function collectOutputStream(
     bytes += piece.byteLength;
     if (piece.byteLength < chunk.byteLength) truncated = true;
   });
-  stream.on('end', () => finish(Buffer.concat(chunks).toString('utf8'), truncated));
+  stream.on('end', finishOnce);
+  // 管道错误（子进程被强杀、句柄失效）如果没有监听器会让整个审查进程崩溃；
+  // 同时把输出标记为截断，避免报告把“读失败”当成“命令没有输出”。
+  stream.on('error', () => {
+    truncated = true;
+    finishOnce();
+  });
+  stream.on('close', finishOnce);
 }
 
 export function describeCliExec(action: CliExecAction): string {
@@ -192,6 +210,8 @@ export async function executeCliCommand(
       env: sandbox.env,
       shell: sandbox.shell,
       windowsHide: true,
+      // POSIX 下 detached 让子进程成为进程组组长，超时才能整组清理。
+      detached: process.platform !== 'win32',
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     : spawn(action.command, {
@@ -199,6 +219,7 @@ export async function executeCliCommand(
       env,
       shell: true,
       windowsHide: true,
+      detached: process.platform !== 'win32',
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 

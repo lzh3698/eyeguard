@@ -10,8 +10,8 @@ function matchPhrase(text: string): 'console_errors_absent' | 'no_network_failur
     return 'console_errors_absent';
   }
   if (
-    /^(无|没有)\s*(资源)?\s*404$/.test(normalized) ||
-    /(资源|请求)\s*404/.test(normalized) ||
+    /(?:无|没有|不应|不得|不能|禁止|避免)[^\n]{0,8}(?:资源|请求)?\s*404/.test(normalized) ||
+    /(?:资源|请求)\s*404[^\n]{0,4}(?:不应|不得|不能|禁止|避免|错误|失败)/.test(normalized) ||
     /no 404/.test(normalized)
   ) {
     return 'no_network_failures';

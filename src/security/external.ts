@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { chmod, lstat, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { chmod, mkdtemp, open, realpath, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { Config, ExternalSecurityScannerConfig, SecurityFinding } from '../types.js';
@@ -649,10 +650,24 @@ async function readExternalReportFile(reportPath: string, outputDir: string): Pr
   if (!relativeReport || relativeReport === '..' || relativeReport.startsWith(`..${path.sep}`) || path.isAbsolute(relativeReport)) {
     throw new Error('报告路径解析后越出沙箱输出目录');
   }
-  const info = await lstat(reportPath);
-  if (!info.isFile()) throw new Error('报告路径不是普通文件');
-  if (info.size > MAX_EXTERNAL_REPORT_BYTES) throw new Error('报告文件超过 8MB 上限');
-  return readFile(reportPath, 'utf8');
+  // realpath 之后再 lstat/readFile 存在换链竞态；用 O_NOFOLLOW 打开一次，
+  // 后续 fstat 与读取都基于同一个文件描述符。
+  const handle = await open(reportPath, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+  try {
+    const info = await handle.stat();
+    if (!info.isFile()) throw new Error('报告路径不是普通文件');
+    if (info.size > MAX_EXTERNAL_REPORT_BYTES) throw new Error('报告文件超过 8MB 上限');
+    const buffer = Buffer.alloc(info.size);
+    let offset = 0;
+    while (offset < info.size) {
+      const { bytesRead } = await handle.read(buffer, offset, info.size - offset, offset);
+      if (bytesRead === 0) break;
+      offset += bytesRead;
+    }
+    return buffer.subarray(0, offset).toString('utf8');
+  } finally {
+    await handle.close();
+  }
 }
 
 async function scanExternalScanner(

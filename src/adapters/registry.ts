@@ -310,8 +310,18 @@ const ADAPTERS: AdapterDescriptor[] = [
   },
 ];
 
+function cloneAdapter(adapter: AdapterDescriptor): AdapterDescriptor {
+  return {
+    ...adapter,
+    capabilities: [...adapter.capabilities],
+    limitations: [...adapter.limitations],
+    reliabilityNotes: [...adapter.reliabilityNotes],
+    humanInLoop: [...adapter.humanInLoop],
+  };
+}
+
 export function listAdapters(): AdapterDescriptor[] {
-  return ADAPTERS.map((adapter) => ({ ...adapter }));
+  return ADAPTERS.map(cloneAdapter);
 }
 
 export function getAdapter(id: AdapterId): AdapterDescriptor {
@@ -319,7 +329,8 @@ export function getAdapter(id: AdapterId): AdapterDescriptor {
   if (!adapter || adapter.status !== 'available') {
     throw new Error(`适配器不可用：${id}`);
   }
-  return adapter;
+  // 返回副本：调用方修改能力清单不能污染全局注册表。
+  return cloneAdapter(adapter);
 }
 
 export function adapterDeclaration(id: AdapterId): AdapterDeclaration {

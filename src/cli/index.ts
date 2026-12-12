@@ -76,7 +76,18 @@ async function readRunResult(runDir: string): Promise<RunResult> {
   if (!(await fileExists(resultPath))) {
     throw new Error(`找不到运行结果：${resultPath}`);
   }
-  return readJson<RunResult>(resultPath);
+  const result = await readJson<RunResult>(resultPath);
+  // 损坏或旧版本的 result.json 可能缺字段；list/report 等命令会直接读取并排序，
+  // 这里统一拒绝结构不完整的记录，避免 undefined.localeCompare 之类的运行时异常。
+  if (!result || typeof result !== 'object'
+    || typeof result.runId !== 'string'
+    || typeof result.createdAt !== 'string'
+    || typeof result.project !== 'string'
+    || !result.summary
+    || !Array.isArray(result.scenes)) {
+    throw new Error(`运行结果结构不完整：${resultPath}`);
+  }
+  return result;
 }
 
 function formatRatio(value: number | undefined): string {
@@ -906,7 +917,7 @@ async function main(): Promise<void> {
           }
         }
         console.log('');
-        console.log('口径：哈希按 meta.json 的 sha256 核对；漂移只统计最近连续接近阈值的运行，提示治理但不单独改变三态结论；影响分析不会修改基线。');
+        console.log('口径：哈希按 meta.json 的 sha256 核对；漂移只统计最近连续接近阈值的运行：watch 级提示治理，alert 级会把场景升级为需复核；影响分析不会修改基线。');
       });
     });
 
@@ -917,7 +928,7 @@ async function main(): Promise<void> {
     .action(async (runId: string, options: { config: string }) => {
       await guard(async () => {
         const config = await loadConfig(options.config);
-        const runDir = path.resolve(config.configDir, '.eyeguard', 'runs', runId);
+        const runDir = resolveRunDir(config, runId);
         const result = await readRunResult(runDir);
         console.log(renderConsoleSummary(result, runDir));
       });
@@ -930,7 +941,7 @@ async function main(): Promise<void> {
     .action(async (runId: string, options: { config: string }) => {
       await guard(async () => {
         const config = await loadConfig(options.config);
-        const runDir = path.resolve(config.configDir, '.eyeguard', 'runs', runId);
+        const runDir = resolveRunDir(config, runId);
         const result = await readRunResult(runDir);
         if (!result.adapterDiff) {
           console.log('该运行没有 API、CLI 或协议帧差异报告。');
@@ -1234,7 +1245,7 @@ async function main(): Promise<void> {
     .action(async (runId: string, options: { config: string }) => {
       await guard(async () => {
         const config = await loadConfig(options.config);
-        const runDir = path.resolve(config.configDir, '.eyeguard', 'runs', runId);
+        const runDir = resolveRunDir(config, runId);
         const result = await readRunResult(runDir);
         const causal = result.causal;
         if (!causal) {

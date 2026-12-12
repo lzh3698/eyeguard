@@ -59,7 +59,31 @@ export function verdictPairwiseConstraint(values: Readonly<MatrixAssignment>): b
   if (baselineAbsent !== diffAbsent) return false;
   if ((values.checkType === 'uncompiled') !== (values.status === 'uncompiled')) return false;
   if ((values.status === 'manual') !== (values.checkType === 'subjective')) return false;
-  return true;
+  // 基线与差异还必须符合真实运行路径（逐条对照 src/run.ts evaluateBaselineAndDiff）：
+  // - missing：只有“未采集截图”会得到，因此只能伴随 no_screenshot；
+  // - candidate：require_approval 首跑分支固定返回 no_baseline；自动批准分支返回 approved 而不是 candidate；
+  // - approved：已有基线，可见截图时已完成比对、无截图时 no_screenshot、比对抛错时 error；
+  // - mismatch：只会在截图已采集后（哈希/视口/尺寸不一致）产生，因此 no_screenshot 不可能。
+  // 不约束这些组合会把物理上不存在的状态计入覆盖，虚增结论可信度。
+  switch (values.baseline) {
+    case 'not_applicable':
+      return true;
+    case 'missing':
+      return values.diff === 'no_screenshot';
+    case 'candidate':
+      return values.diff === 'no_baseline';
+    case 'approved':
+      return values.diff === 'compared_same'
+        || values.diff === 'compared_over'
+        || values.diff === 'no_screenshot'
+        || values.diff === 'error';
+    case 'mismatch':
+      return values.diff === 'compared_same'
+        || values.diff === 'compared_over'
+        || values.diff === 'error';
+    default:
+      return false;
+  }
 }
 
 /**
@@ -75,5 +99,5 @@ export const VERDICT_TRIPLE_DIMENSIONS: MatrixDimension[] = [
   { id: 'status', values: ['pass', 'fail', 'unknown_evaluated', 'unknown_unevaluated', 'manual'] },
   { id: 'allowUnknown', values: ['false', 'true'] },
   { id: 'baseline', values: ['not_applicable', 'approved', 'candidate', 'missing'] },
-  { id: 'diff', values: ['not_applicable', 'compared_same', 'compared_over'] },
+  { id: 'diff', values: ['not_applicable', 'compared_same', 'compared_over', 'no_screenshot', 'no_baseline', 'error'] },
 ];

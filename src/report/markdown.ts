@@ -235,7 +235,7 @@ function renderDesktop(scene: SceneResult): string {
     lines.push('');
     lines.push('#### 日志');
     for (const log of logs) {
-      lines.push(`- ${log.path}：${log.error ? log.error : `${log.text.length} 字符`}`);
+      lines.push(`- ${log.path}：${log.error ? log.error : `${log.text.length} 字符${log.truncated ? '（已截断）' : ''}`}`);
     }
   }
   return lines.join('\n');
@@ -360,7 +360,7 @@ function renderAdapterEvidence(scene: SceneResult): string {
       lines.push('');
       lines.push('#### 嵌入式日志');
       for (const log of scene.embedded.logs) {
-        lines.push(`- ${log.path}：${log.error ? log.error : `${log.text.length} 字符`}`);
+        lines.push(`- ${log.path}：${log.error ? log.error : `${log.text.length} 字符${log.truncated ? '（已截断）' : ''}`}`);
       }
     }
     lines.push('');
@@ -1311,10 +1311,12 @@ export function renderMarkdown(result: RunResult): string {
       .map((source) => `${source.label} ${formatCost(source.costUsd)}`)
       .join(' · ');
     lines.push(
-      `- 模型成本合计：$${result.cost.totalUsd.toFixed(6)}${detail ? `（${detail}）` : ''}${result.cost.limitUsd !== undefined ? ` · 预算 $${result.cost.limitUsd.toFixed(6)}${result.cost.exceeded ? '（已超限）' : ''}` : ''}`,
+      `- 模型成本合计：$${result.cost.totalUsd.toFixed(6)}${detail ? `（${detail}）` : ''}${(result.cost.unpricedCalls ?? 0) > 0 ? ` · ${(result.cost.unpricedCalls ?? 0)} 次未计价（未计入合计）` : ''}${result.cost.limitUsd !== undefined ? ` · 预算 $${result.cost.limitUsd.toFixed(6)}${result.cost.exceeded ? '（已超限）' : ''}` : ''}`,
     );
   } else if (result.cost?.limitUsd !== undefined) {
-    lines.push(`- 模型成本合计：未配置单价，预算 $${result.cost.limitUsd.toFixed(6)} 无法核对`);
+    lines.push(`- 模型成本合计：未配置单价（${(result.cost.unpricedCalls ?? 0)} 次调用未计价），预算 $${result.cost.limitUsd.toFixed(6)} 无法核对`);
+  } else if (result.cost && (result.cost.unpricedCalls ?? 0) > 0) {
+    lines.push(`- 模型成本合计：${(result.cost.unpricedCalls ?? 0)} 次模型调用未配置单价，未计入合计`);
   }
   if (result.summary.criticScenes > 0 || result.scenes.some((scene) => scene.critic?.enabled)) {
     lines.push(`- 界面评审：${result.summary.criticScenes} 个场景 / ${result.summary.criticIssues} 个问题（高 ${result.summary.criticHighIssues}）/ 评分冲突 ${result.summary.criticConflicts}（最高只进需复核）`);
@@ -1557,7 +1559,7 @@ export function renderMarkdown(result: RunResult): string {
   lines.push('Bug 历史中的「未再出现」只表示该次探索已完成且未复现，不等于已修复；EyeGuard 不会自动把历史 Bug 标记为已修复。');
   lines.push('跨项目策略迁移只注入聚合后的语义提示，不包含 selector、URL、截图、输入值或原始控件文本；提示不改变三态结论，selector 仍必须来自当前页面快照。');
   lines.push('跨系统因果假设由模型生成、经证据编号与接缝系统校验；「有据」只代表引用了失败证据，仍需人工确认因果链，EyeGuard 不自动归因。');
-  lines.push('基线漂移提示只说明最近连续运行接近阈值，建议人工治理，不单独改变三态结论；批准前可用 approve --dry-run 查看基线影响分析。');
+  lines.push('基线漂移提示只说明最近连续运行接近阈值：watch 级仅提示治理，连续次数达到 baseline.drift_alert_runs 的 alert 级会把场景升级为需复核；批准前可用 approve --dry-run 查看基线影响分析。');
   lines.push('');
   return lines.join('\n');
 }

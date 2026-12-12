@@ -1,8 +1,9 @@
 import { existsSync } from 'node:fs';
-import { readFile, stat } from 'node:fs/promises';
+import { open } from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { StringDecoder } from 'node:string_decoder';
 import type {
   Config,
   DesktopLogInfo,
@@ -18,6 +19,7 @@ import type {
   EmbeddedTimingStats,
 } from '../types.js';
 import { ensureDir, nowIso, relativeTo, safeSegment, truncate, writeJson } from '../util.js';
+import { redactObject } from '../security/redact.js';
 
 export interface EmbeddedExchangeOutcome {
   response?: string;
@@ -34,6 +36,7 @@ export interface EmbeddedSession {
 export class EmbeddedTcpSession implements EmbeddedSession {
   private socket: net.Socket | null = null;
   private buffer = '';
+  private decoder = new StringDecoder('utf8');
   private lines: string[] = [];
   private pending: {
     resolve: (line: string) => void;
@@ -52,7 +55,9 @@ export class EmbeddedTcpSession implements EmbeddedSession {
   }
 
   private onData(chunk: Buffer | string): void {
-    this.buffer += typeof chunk === 'string' ? chunk : chunk.toString('utf8');
+    // 按行切分前必须跨 chunk 解码：多字节 UTF-8 字符被分片切开时，
+    // 逐块 toString 会把它变成替换字符，导致 JSON 期望永远对不上。
+    this.buffer += typeof chunk === 'string' ? chunk : this.decoder.write(chunk);
     let index = this.buffer.indexOf('\n');
     while (index >= 0) {
       const line = this.buffer.slice(0, index).replace(/\r$/, '');
@@ -73,6 +78,7 @@ export class EmbeddedTcpSession implements EmbeddedSession {
   async connect(timeoutMs: number): Promise<void> {
     if (this.socket) return;
     this.buffer = '';
+    this.decoder = new StringDecoder('utf8');
     this.lines.length = 0;
     await new Promise<void>((resolve, reject) => {
       const socket = net.createConnection({
@@ -91,13 +97,18 @@ export class EmbeddedTcpSession implements EmbeddedSession {
         this.socket = socket;
         resolve();
       });
-      socket.on('data', (chunk) => this.onData(chunk));
+      socket.on('data', (chunk) => {
+        if (this.socket === socket) this.onData(chunk);
+      });
       socket.on('error', (error) => {
         clearTimeout(timer);
+        // 旧连接的错误不能污染新连接的 pending 请求。
+        if (this.socket && this.socket !== socket) return;
         this.fail(error);
         if (!this.socket) reject(error);
       });
       socket.on('close', () => {
+        if (this.socket !== socket) return;
         this.socket = null;
         this.fail(new Error('TCP 连接已关闭'));
       });
@@ -136,6 +147,7 @@ export class EmbeddedTcpSession implements EmbeddedSession {
     this.socket?.destroy();
     this.socket = null;
     this.buffer = '';
+    this.decoder = new StringDecoder('utf8');
     this.lines.length = 0;
   }
 }
@@ -148,6 +160,8 @@ export class EmbeddedTcpSession implements EmbeddedSession {
 export class EmbeddedSerialSession implements EmbeddedSession {
   private child: ChildProcessWithoutNullStreams | null = null;
   private buffer = '';
+  private decoder = new StringDecoder('utf8');
+  private stderrDecoder = new StringDecoder('utf8');
   private stderr = '';
   private lines: string[] = [];
   private exitInfo: { code: number | null; signal: NodeJS.Signals | null } | null = null;
@@ -176,7 +190,9 @@ export class EmbeddedSerialSession implements EmbeddedSession {
   }
 
   private onData(chunk: Buffer | string): void {
-    this.buffer += typeof chunk === 'string' ? chunk : chunk.toString('utf8');
+    // 按行切分前必须跨 chunk 解码：多字节 UTF-8 字符被分片切开时，
+    // 逐块 toString 会把它变成替换字符，导致 JSON 期望永远对不上。
+    this.buffer += typeof chunk === 'string' ? chunk : this.decoder.write(chunk);
     let index = this.buffer.indexOf('\n');
     while (index >= 0) {
       const line = this.buffer.slice(0, index).replace(/\r$/, '');
@@ -202,7 +218,9 @@ export class EmbeddedSerialSession implements EmbeddedSession {
       throw new Error('embedded.transport=serial 缺少 embedded.serial 配置');
     }
     this.stderr = '';
+    this.stderrDecoder = new StringDecoder('utf8');
     this.buffer = '';
+    this.decoder = new StringDecoder('utf8');
     this.lines.length = 0;
     const child = spawn(serial.bridgeCommand, serial.bridgeArgs, {
       cwd: this.config.configDir,
@@ -228,13 +246,23 @@ export class EmbeddedSerialSession implements EmbeddedSession {
       }, timeoutMs);
       child.once('spawn', () => {
         clearTimeout(timer);
+        // spawn 之后的 error（例如 kill 信号发送失败）没有监听器会变成
+        // uncaughtException；转成当前会话的失败原因。
+        child.off('error', onSpawnError);
+        child.on('error', (error) => {
+          if (this.child !== child) return;
+          this.exitInfo = { code: null, signal: null };
+          this.stderr = truncate(`桥接进程错误：${error.message}`, 300);
+          this.fail(new Error(this.exitMessage()));
+        });
         resolve();
       });
-      child.once('error', (error) => {
+      const onSpawnError = (error: Error): void => {
         clearTimeout(timer);
         if (this.child === child) this.child = null;
         reject(new Error(`串口桥接进程启动失败：${error.message}`));
-      });
+      };
+      child.once('error', onSpawnError);
       child.stdout.on('data', (chunk) => {
         // 已被 kill/替换的旧进程数据必须丢弃，否则会污染新进程的首帧。
         if (this.child === child) this.onData(chunk);
@@ -246,7 +274,7 @@ export class EmbeddedSerialSession implements EmbeddedSession {
       });
       child.stderr.on('data', (chunk) => {
         if (this.child !== child) return;
-        this.stderr = truncate(this.stderr + (typeof chunk === 'string' ? chunk : chunk.toString('utf8')), 4000);
+        this.stderr = truncate(this.stderr + (typeof chunk === 'string' ? chunk : this.stderrDecoder.write(chunk)), 4000);
       });
       child.once('exit', (code, signal) => {
         // 只处理当前子进程；超时 kill 或已切换到新进程时，旧进程的 exit 事件必须忽略。
@@ -302,6 +330,7 @@ export class EmbeddedSerialSession implements EmbeddedSession {
     this.child = null;
     this.exitInfo = null;
     this.buffer = '';
+    this.decoder = new StringDecoder('utf8');
     this.lines.length = 0;
     if (!child) return;
     try {
@@ -507,7 +536,7 @@ export async function executeEmbeddedFrame(
     };
   }
 
-  await writeJson(artifactAbs, {
+  await writeJson(artifactAbs, redactObject({
     schema_version: 'eyeguard.embedded-frame/1',
     scene: options.sceneName,
     index: options.index,
@@ -533,7 +562,7 @@ export async function executeEmbeddedFrame(
     expectation: record.expectation ?? null,
     error: record.error ?? null,
     captured_at: capturedAt,
-  });
+  }));
 
   return { ...record, artifact: relativeTo(options.runDir, artifactAbs) };
 }
@@ -690,7 +719,7 @@ async function executeEmbeddedHil(
     durationMs: Date.now() - started,
   };
 
-  await writeJson(artifactAbs, {
+  await writeJson(artifactAbs, redactObject({
     schema_version: 'eyeguard.embedded-hil/1',
     scene: options.sceneName,
     index: options.index,
@@ -704,7 +733,7 @@ async function executeEmbeddedHil(
     error: error ?? null,
     duration_ms: record.durationMs,
     captured_at: nowIso(),
-  });
+  }));
 
   return {
     record: { ...record, artifact: relativeTo(options.runDir, artifactAbs) },
@@ -750,14 +779,38 @@ export async function readEmbeddedLogs(config: Config): Promise<DesktopLogInfo[]
   for (const entry of config.embedded.logs) {
     const filePath = path.isAbsolute(entry) ? entry : path.resolve(config.configDir, entry);
     try {
-      const info = await stat(filePath);
-      const text = await readFile(filePath, 'utf8');
-      logs.push({
-        path: entry,
-        exists: true,
-        text: text.length > config.embedded.maxLogBytes ? text.slice(-config.embedded.maxLogBytes) : text,
-        ...(info.size > config.embedded.maxLogBytes ? { error: '日志已截断' } : {}),
-      });
+      // 先 stat 再整文件 readFile 会把超大日志整个读进内存；只读尾部上限字节。
+      const handle = await open(filePath, 'r');
+      try {
+        const info = await handle.stat();
+        if (!info.isFile()) {
+          logs.push({ path: entry, exists: true, text: '', error: '日志路径不是普通文件' });
+          continue;
+        }
+        const maxBytes = Math.max(1, config.embedded.maxLogBytes);
+        const start = Math.max(0, info.size - maxBytes);
+        const length = Math.max(0, Math.min(maxBytes, info.size - start));
+        const buffer = Buffer.alloc(length);
+        if (length > 0) {
+          let offsetBytes = 0;
+          while (offsetBytes < length) {
+            const { bytesRead } = await handle.read(buffer, offsetBytes, length - offsetBytes, start + offsetBytes);
+            if (bytesRead === 0) break;
+            offsetBytes += bytesRead;
+          }
+        }
+        // 从多字节字符中间开始截断时跳过续字节，避免首字符变成替换符。
+        let offset = 0;
+        while (offset < buffer.length && (buffer[offset]! & 0xc0) === 0x80) offset += 1;
+        logs.push({
+          path: entry,
+          exists: true,
+          text: buffer.subarray(offset).toString('utf8'),
+          ...(info.size > maxBytes ? { truncated: true } : {}),
+        });
+      } finally {
+        await handle.close();
+      }
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       logs.push({
@@ -817,7 +870,7 @@ export async function writeEmbeddedResult(
       timing,
     }
     : undefined;
-  await writeJson(artifactAbs, {
+  await writeJson(artifactAbs, redactObject({
     schema_version: mode === 'hil' ? 'eyeguard.embedded/2' : 'eyeguard.embedded/1',
     scene: sceneName,
     mode,
@@ -838,7 +891,7 @@ export async function writeEmbeddedResult(
     ...(hil ? { hil } : {}),
     summary,
     captured_at: nowIso(),
-  });
+  }));
   return {
     mode,
     ...(mode !== 'log' ? { transport: config.embedded.transport } : {}),

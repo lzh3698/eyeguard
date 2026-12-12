@@ -84,13 +84,20 @@ export async function snapshotPage(page: Page, maxElements: number): Promise<Pag
       if (seen.has(selector)) continue;
       seen.add(selector);
       const tag = element.tagName.toLowerCase();
-      const raw = element.getAttribute('aria-label')
-        ?? element.getAttribute('placeholder')
-        ?? element.getAttribute('title')
-        ?? (element as HTMLElement).innerText
-        ?? (element as HTMLInputElement).value
-        ?? element.getAttribute('name')
-        ?? '';
+      const candidates = [
+        element.getAttribute('aria-label'),
+        element.getAttribute('placeholder'),
+        element.getAttribute('title'),
+        // innerText 对所有 HTMLElement 都是字符串（常为空串），直接参与 ?? 会吞掉后面的
+        // value/name 兜底；改为跳过空白候选，输入框才能拿到 value 或 name。
+        tag === 'input' || tag === 'textarea' || tag === 'select'
+          ? (element as HTMLInputElement).value
+          : (element as HTMLElement).innerText,
+        element.getAttribute('name'),
+      ];
+      const raw = candidates.find(
+        (candidate): candidate is string => typeof candidate === 'string' && candidate.trim().length > 0,
+      ) ?? '';
       const role = element.getAttribute('role')
         ?? (tag === 'a' ? 'link' : tag === 'button' ? 'button' : undefined);
       const value = tag === 'input' || tag === 'textarea' || tag === 'select'

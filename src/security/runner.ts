@@ -134,7 +134,13 @@ async function executeSecurityReview(
   const startedAt = nowIso();
   const runDir = path.resolve(options.runDir);
   await ensureDir(path.join(runDir, 'security'));
-  if (!config.security.enabled) return disabledSecurityResult(config);
+  if (!config.security.enabled) {
+    // disabled 结果也声明了 security.json / security.sarif；写出来才能让报告链接不指向不存在的文件。
+    const result = disabledSecurityResult(config);
+    await writeJson(path.join(runDir, 'security.json'), result);
+    await writeJson(path.join(runDir, 'security.sarif'), securityFindingsToSarif([]));
+    return result;
+  }
 
   const required = new Set(config.security.requiredScanners);
   const scanners: SecurityScannerResult[] = [];
@@ -213,7 +219,9 @@ async function executeSecurityReview(
     }));
   }
   for (const outcome of externalOutcomes) {
-    scanners.push(scannerResult(`external:${outcome.scanner.name}`, required.has('external') || outcome.scanner.required, Date.now() - outcome.durationMs, outcome.findings, {
+    // 显式禁用/可选的扫描器即使处于 release 也不能被标记为必需，
+    // 否则“禁用可选扫描器”会被误报成必需扫描缺失并阻断发布。
+    scanners.push(scannerResult(`external:${outcome.scanner.name}`, outcome.scanner.required, Date.now() - outcome.durationMs, outcome.findings, {
       ...(outcome.error ? { error: outcome.error } : {}),
       ...(outcome.skipped ? { skipped: outcome.skipped } : {}),
       reason: outcome.reason,

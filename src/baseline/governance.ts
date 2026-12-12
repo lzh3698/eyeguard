@@ -129,7 +129,10 @@ export async function readApprovalLog(config: Config): Promise<ApprovalLogEntry[
   for (const line of text.split(/\r?\n/)) {
     if (!line.trim()) continue;
     try {
-      entries.push(JSON.parse(line) as ApprovalLogEntry);
+      const parsed = JSON.parse(line) as unknown;
+      // jsonl 里的 null / 数组 / 标量不是审批记录，跳过而不是让后续 entry.action 抛异常。
+      if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
+      entries.push(parsed as ApprovalLogEntry);
     } catch {
       // 单行损坏不影响其余审批记录
     }
@@ -186,14 +189,20 @@ export async function evaluateSceneDrift(
 
   for (const name of names) {
     if (excludeRunId && name === excludeRunId) continue;
-    let parsed: { project?: string; scenes?: Array<{ name?: string; diff?: { status?: string; ratio?: number } }> };
+    let parsed: unknown;
     try {
-      parsed = await readJson(path.join(runsDir, name, 'result.json'));
+      parsed = await readJson<unknown>(path.join(runsDir, name, 'result.json'));
     } catch {
       continue;
     }
-    if (parsed.project !== config.project) continue;
-    const sceneResult = parsed.scenes?.find((item) => item.name === scene);
+    // 合法 JSON 也可能是 null/数组；直接读 parsed.project 会抛 TypeError 让整个基线审计失败。
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
+    const run = parsed as {
+      project?: string;
+      scenes?: Array<{ name?: string; diff?: { status?: string; ratio?: number } }>;
+    };
+    if (run.project !== config.project) continue;
+    const sceneResult = run.scenes?.find((item) => item.name === scene);
     if (!sceneResult) continue;
     const ratio = sceneResult.diff?.status === 'compared' ? sceneResult.diff.ratio : undefined;
     if (typeof ratio !== 'number') break;

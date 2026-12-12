@@ -229,7 +229,7 @@ function summarizeRun(result: RunResult, runDir: string): Record<string, unknown
       total_usd: cost.totalUsd ?? null,
       limit_usd: cost.limitUsd ?? null,
       exceeded: cost.exceeded,
-      unpriced_calls: cost.unpricedCalls,
+      unpriced_calls: cost.unpricedCalls ?? 0,
       sources: cost.sources.map((source) => ({
         kind: source.kind,
         label: source.label,
@@ -1441,7 +1441,7 @@ export async function startMcpServer(options: { configPath: string; allowedConfi
         return toolText({
           ok: true,
           ...baselineImpactPayload(impact),
-          note: '影响分析只读，不修改基线；批准后才会替换 baseline.png。漂移提示不改变三态结论。',
+          note: '影响分析只读，不修改基线；批准后才会替换 baseline.png。漂移提示中 watch 级不改变三态结论，alert 级会把场景升级为需复核。',
         });
       } catch (error) {
         return toolError(error);
@@ -1493,7 +1493,7 @@ export async function startMcpServer(options: { configPath: string; allowedConfi
             approvals: entry.approvals,
             warnings: entry.warnings,
           })),
-          note: '完整性按 meta.json 的 sha256 核对；漂移只看最近连续接近阈值的运行，提示治理但不单独改变三态结论。',
+          note: '完整性按 meta.json 的 sha256 核对；漂移只看最近连续接近阈值的运行：watch 级提示治理，alert 级会把场景升级为需复核。',
         });
       } catch (error) {
         return toolError(error);

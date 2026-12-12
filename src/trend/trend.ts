@@ -124,14 +124,14 @@ function countable(value: number | undefined): number | undefined {
 }
 
 export function countIssues(summary: RunSummary): number {
+  // deterministicFailures 已包含 protocol / metric / probe 失败（run.ts 汇总口径），
+  // 不能再单独相加，否则同一失败会被计两次；vision 失败不在其中，必须单独补。
   return num(summary.deterministicFailures)
+    + num(summary.visionFailures)
     + num(summary.visualConflicts)
     + num(summary.autonomousFindings)
     + num(summary.chaosFindings)
-    + num(summary.probeFailures)
     + num(summary.traversalFindings)
-    + num(summary.protocolFailures)
-    + num(summary.metricFailures)
     + num(summary.apiRequestFailures)
     + num(summary.cliFailures)
     + num(summary.libraryFailures)
@@ -431,6 +431,7 @@ export async function buildTrend(config: Config, options: TrendOptions = {}): Pr
     try {
       const result = await readJson<RunResult>(path.join(runsDir, entry.name, 'result.json'));
       if (!result || !result.summary || !Array.isArray(result.scenes)) continue;
+      if (typeof result.createdAt !== 'string' || typeof result.runId !== 'string') continue;
       if (result.project !== project) continue;
       matched.push(result);
     } catch {

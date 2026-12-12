@@ -1306,6 +1306,8 @@ async function runScene(
     runDir,
     currentAbs,
     runId,
+    [config.viewport.width, config.viewport.height],
+    sceneError !== undefined,
   );
 
   const visionChecks = compiled.filter((check) => check.type === 'vision');
@@ -1429,10 +1431,15 @@ async function runScene(
 }
 
 function desktopScreenshotName(rawName: string, counts: Map<string, number>): string {
-  const name = safeSegment(rawName || 'screenshot');
-  const count = counts.get(name) ?? 0;
-  counts.set(name, count + 1);
-  return count === 0 ? name : `${name}-${count + 1}`;
+  const base = safeSegment(rawName || 'screenshot');
+  let name = base;
+  let suffix = 1;
+  while (counts.has(name)) {
+    suffix += 1;
+    name = `${base}-${suffix}`;
+  }
+  counts.set(name, 1);
+  return name;
 }
 
 function desktopRetryNote(attempts: DesktopAttemptInfo[]): string {
@@ -1683,6 +1690,7 @@ async function runDesktopScene(
     currentAbs,
     runId,
     viewport,
+    sceneError !== undefined,
   );
 
   const visionChecks = compiled.filter((check) => check.type === 'vision');
@@ -1791,8 +1799,16 @@ async function evaluateBaselineAndDiff(
   currentAbs: string | null,
   runId: string,
   viewport: [number, number] = [config.viewport.width, config.viewport.height],
+  sceneFailed = false,
 ): Promise<{ baseline: BaselineInfo; diff: DiffResult }> {
   const threshold = config.diff.pixelThreshold;
+  if (sceneFailed) {
+    // 失败现场（弹窗、报错页、loading 态）不能成为基线，否则后续真实缺陷会被“基线一致”掩盖。
+    return {
+      baseline: { status: 'missing', message: '场景执行失败，未生成或更新基线' },
+      diff: { status: 'no_screenshot', threshold, message: '场景执行失败，跳过基线比对' },
+    };
+  }
   const baselineAbs = baselineImagePath(config, sceneName);
   const meta = await readBaselineMeta(config, sceneName);
   const hasBaseline = await fileExists(baselineAbs);
@@ -2164,7 +2180,10 @@ export async function runProject(
   let security: SecurityRunResult | undefined;
 
   try {
-    if (jointMode) {
+    if (fatalReasons.length > 0) {
+      // 配置级致命错误已经决定最终结论；继续启动服务/浏览器/压测只会产生与结论矛盾的部分证据。
+      options.onProgress?.('配置存在致命错误，跳过场景执行');
+    } else if (jointMode) {
       const outcome = await runJointScenarios({
         config,
         runId,
@@ -2320,7 +2339,7 @@ export async function runProject(
         }
       }
     }
-    if (config.security.enabled) {
+    if (config.security.enabled && fatalReasons.length === 0) {
       options.onProgress?.('开始项目安全审查');
       try {
         security = await runSecurityReview(config, {
@@ -2507,6 +2526,7 @@ export async function runProject(
     explore,
     jointChecks,
     cost.totalUsd,
+    cost.unpricedCalls,
   );
   if (!risk.passed) {
     gateReasons.push(`风险预算熔断：${risk.reasons.join('；')}`);
@@ -2519,7 +2539,14 @@ export async function runProject(
     needsReview: sceneResults.filter((scene) => scene.verdict === 'needs_review').length,
     blocked: sceneResults.filter((scene) => scene.verdict === 'blocked').length,
     deterministicFailures: sceneResults.reduce(
-      (sum, scene) => sum + scene.checks.filter((check) => check.status === 'fail').length,
+      (sum, scene) => sum + scene.checks.filter(
+        (check) => (
+          check.type === 'deterministic'
+          || check.type === 'protocol'
+          || check.type === 'metric'
+          || check.type === 'probe'
+        ) && check.status === 'fail',
+      ).length,
       0,
     ) + (explore
       ? explore.findings.filter(

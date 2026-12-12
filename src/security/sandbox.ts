@@ -227,6 +227,15 @@ export async function runSandboxCommand(
   };
   child.stdout?.on('data', (chunk: Buffer) => collect(chunk, 'stdout'));
   child.stderr?.on('data', (chunk: Buffer) => collect(chunk, 'stderr'));
+  // 管道错误（taskkill 后 Windows 上常见的 EIO/ECONNRESET）不能让整个审查进程崩溃。
+  child.stdout?.on('error', (error: Error) => {
+    truncated = true;
+    stderr += `\n<stdout 读取失败：${error.message}>`;
+  });
+  child.stderr?.on('error', (error: Error) => {
+    truncated = true;
+    stderr += `\n<stderr 读取失败：${error.message}>`;
+  });
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { MONITOR_BOUNDARY, monitorExitCode, parseMonitorAlertOn } from '../src/monitor/run.js';
+import { MONITOR_BOUNDARY, mergeRegressionSeeds, monitorExitCode, parseMonitorAlertOn } from '../src/monitor/run.js';
 import { renderMonitorMarkdown } from '../src/monitor/report.js';
-import type { MonitorReport } from '../src/monitor/types.js';
+import type { MonitorRegressionFile, MonitorReport, MonitorRegressionSeed } from '../src/monitor/types.js';
 
 function report(overrides: Partial<MonitorReport> = {}): MonitorReport {
   return {
@@ -115,4 +115,52 @@ test('关闭回灌时报告明说未写入项目种子', () => {
   }));
   assert.match(md, /--no-regression/);
   assert.match(md, /未写入项目级回归种子文件/);
+});
+
+function seed(overrides: Partial<MonitorRegressionSeed> = {}): MonitorRegressionSeed {
+  return {
+    scene: 'fail',
+    verdict: 'blocked',
+    reasons: ['必须元素缺失'],
+    firstSeenAt: '2026-12-01T00:00:00.000Z',
+    lastSeenAt: '2026-12-01T00:00:00.000Z',
+    occurrences: 1,
+    lastRunId: 'run-1',
+    monitorIds: [],
+    ...overrides,
+  };
+}
+
+test('回归种子合并按本次监控累计次数累加，而不是每次持久化 +1', () => {
+  const existing: MonitorRegressionFile = {
+    schema: 'eyeguard.monitor.regression/1',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    seeds: [seed({ occurrences: 2, monitorIds: ['monitor-a'] })],
+  };
+  // 本次监控该场景连续失败 3 轮，内存种子 occurrences=3，应一次性并入 +3。
+  const merged = mergeRegressionSeeds(
+    existing,
+    [seed({ occurrences: 3, lastSeenAt: '2026-12-07T00:00:00.000Z', lastRunId: 'run-9' })],
+    'monitor-b',
+    '2026-12-07T00:00:00.000Z',
+  );
+  const entry = merged.find((item) => item.scene === 'fail');
+  assert.ok(entry);
+  assert.equal(entry.occurrences, 5);
+  assert.equal(entry.firstSeenAt, '2026-12-01T00:00:00.000Z');
+  assert.equal(entry.lastSeenAt, '2026-12-07T00:00:00.000Z');
+  assert.equal(entry.lastRunId, 'run-9');
+  assert.deepEqual(entry.monitorIds, ['monitor-a', 'monitor-b']);
+});
+
+test('回归种子首次出现时保留本次出现次数', () => {
+  const merged = mergeRegressionSeeds(
+    null,
+    [seed({ occurrences: 4 })],
+    'monitor-a',
+    '2026-12-07T00:00:00.000Z',
+  );
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0]?.occurrences, 4);
+  assert.deepEqual(merged[0]?.monitorIds, ['monitor-a']);
 });

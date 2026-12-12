@@ -67,6 +67,18 @@ export function schemaError(value: unknown, schema: unknown, path: string): stri
     if (!matches) return `${path} 类型应为 ${allowed.join('|')}，实际为 ${actual}`;
   }
 
+  // 即使没有显式写 type，只要声明了对象/数组关键字，值就必须是对应类型；
+  // 否则 undefined/null/字符串会跳过全部约束，造成“缺失报告也通过 schema 检查”的假通过。
+  const hasObjectKeywords = spec.required !== undefined || spec.properties !== undefined;
+  if (hasObjectKeywords && actual !== 'object') {
+    return `${path} 应为对象，实际为 ${actual}`;
+  }
+  const hasArrayKeywords = spec.minItems !== undefined || spec.maxItems !== undefined
+    || spec.items !== undefined || spec.uniqueItems !== undefined;
+  if (hasArrayKeywords && actual !== 'array') {
+    return `${path} 应为数组，实际为 ${actual}`;
+  }
+
   if (spec.enum !== undefined) {
     if (!Array.isArray(spec.enum)) return `${path} 的 enum 必须是数组`;
     if (!spec.enum.some((item) => JSON.stringify(item) === JSON.stringify(value))) {
@@ -137,7 +149,7 @@ export function schemaError(value: unknown, schema: unknown, path: string): stri
     if (spec.required !== undefined) {
       if (!Array.isArray(spec.required)) return `${path} 的 required 必须是数组`;
       for (const key of spec.required) {
-        if (typeof key === 'string' && !(key in obj)) return `${path} 缺少必填字段 ${key}`;
+        if (typeof key === 'string' && !Object.hasOwn(obj, key)) return `${path} 缺少必填字段 ${key}`;
       }
     }
     if (spec.properties !== undefined) {
@@ -145,7 +157,7 @@ export function schemaError(value: unknown, schema: unknown, path: string): stri
         return `${path} 的 properties 必须是对象`;
       }
       for (const [key, childSchema] of Object.entries(spec.properties as Record<string, unknown>)) {
-        if (!(key in obj)) continue;
+        if (!Object.hasOwn(obj, key)) continue;
         const error = schemaError(obj[key], childSchema, `${path}.${key}`);
         if (error) return error;
       }

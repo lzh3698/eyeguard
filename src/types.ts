@@ -870,6 +870,8 @@ export interface DesktopLogInfo {
   exists: boolean;
   text: string;
   error?: string;
+  /** 文件超过读取上限，text 只保留尾部；这是告警，不是读取失败。 */
+  truncated?: boolean;
 }
 
 export interface DesktopAttemptInfo {
@@ -2552,6 +2554,7 @@ export interface RiskBudgetReport {
     autonomousHighIssues: number;
     chaosHighIssues: number;
     costUsd?: number;
+    unpricedCalls?: number;
   };
 }
 

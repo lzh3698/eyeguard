@@ -2,7 +2,7 @@ import path from 'node:path';
 import type { SecurityFinding, SecuritySeverity } from '../types.js';
 import { finding, linesMatching, type ScannerOutcome, type SourceInventory } from './common.js';
 
-const PRIVATE_KEY = /-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----/;
+const PRIVATE_KEY = /-----BEGIN (?:[A-Z0-9][A-Z0-9 ]* )?PRIVATE KEY(?: BLOCK)?-----/;
 const NAMED_SECRET = /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b|\bsk-(?:ant-)?[A-Za-z0-9_-]{16,}\b|\bglpat-[A-Za-z0-9_-]{16,}\b|\bxox[baprs]-[A-Za-z0-9-]{16,}\b|\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/;
 const GENERIC_SECRET = /\b(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|client[_-]?secret|auth[_-]?key)\b\s*["']?\s*[:=]\s*["']([^"'\r\n]{8,})["']/gi;
 const CONNECTION_SECRET = /\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp):\/\/[^\s/@:"']+:([^@\r\n"']+)@/gi;
@@ -11,8 +11,11 @@ const PLACEHOLDER = /^(?:x+|\*+|\.+|<.*>|\$\{.*\}|process\.env|import\.meta\.env
 export function scanSecrets(inventory: SourceInventory): ScannerOutcome {
   const findings: SecurityFinding[] = [];
   for (const file of inventory.files) {
-    if (file.content.includes('PRIVATE KEY-----')) {
-      const line = file.content.slice(0, file.content.indexOf('PRIVATE KEY-----')).split(/\r?\n/).length;
+    if (PRIVATE_KEY.test(file.content)) {
+      const keyOffset = file.content.search(/PRIVATE KEY(?: BLOCK)?-----/);
+      const line = keyOffset >= 0
+        ? file.content.slice(0, keyOffset).split(/\r?\n/).length
+        : 1;
       findings.push(finding({
         scanner: 'secrets', ruleId: 'secret.private-key', title: '项目包含私钥材料',
         description: '私钥不应提交到项目仓库；轮换后应从历史记录中彻底移除。',

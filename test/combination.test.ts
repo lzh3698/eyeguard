@@ -314,3 +314,33 @@ test('C-T-VERDICT 结论引擎高风险三三组合', async (t) => {
     });
   }
 });
+
+test('C-P-VERDICT 约束必须与 evaluateBaselineAndDiff 的真实返回路径一致', () => {
+  const base = { checkType: 'deterministic', status: 'pass', allowUnknown: 'false' } as const;
+  const allowed = [
+    { baseline: 'not_applicable', diff: 'not_applicable' },
+    { baseline: 'missing', diff: 'no_screenshot' },
+    { baseline: 'candidate', diff: 'no_baseline' },
+    { baseline: 'approved', diff: 'no_screenshot' },
+    { baseline: 'approved', diff: 'error' },
+    { baseline: 'approved', diff: 'compared_same' },
+    { baseline: 'mismatch', diff: 'compared_over' },
+    { baseline: 'mismatch', diff: 'error' },
+  ];
+  for (const values of allowed) {
+    assert.equal(verdictPairwiseConstraint({ ...base, ...values }), true, `真实路径应被允许：${JSON.stringify(values)}`);
+  }
+  // 这些组合在 src/run.ts 中不存在：
+  // - candidate 只由 require_approval 首跑分支返回，diff 固定 no_baseline；
+  // - mismatch 只在已采集截图后的哈希/视口/尺寸检查中产生，不会 no_screenshot。
+  const denied = [
+    { baseline: 'candidate', diff: 'compared_same' },
+    { baseline: 'candidate', diff: 'compared_over' },
+    { baseline: 'mismatch', diff: 'no_screenshot' },
+    { baseline: 'approved', diff: 'no_baseline' },
+    { baseline: 'missing', diff: 'no_baseline' },
+  ];
+  for (const values of denied) {
+    assert.equal(verdictPairwiseConstraint({ ...base, ...values }), false, `不可发生状态不应计入覆盖：${JSON.stringify(values)}`);
+  }
+});

@@ -69,13 +69,25 @@ import type {
 } from '../types.js';
 import { isLocalUrl } from '../explore/safety.js';
 import { normalizeEngineKind, supportedEngineKinds } from '../probe/engines.js';
-import { assertContainerImageReference } from '../util.js';
+import { assertContainerImageReference, safeSegment } from '../util.js';
 
 export class ConfigError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'ConfigError';
   }
+}
+
+/**
+ * 场景名到产物目录的归一化键。除了 safeSegment 的字符替换，还要按文件系统语义折叠：
+ * Windows/macOS 默认大小写不敏感，Windows 还会忽略目录名末尾的点和空格。
+ * 否则「Home」「home」在 Windows 上会写同一个 scenes/home 目录，截图/基线互相覆盖。
+ */
+function sceneDirectoryKey(name: string): string {
+  const segment = safeSegment(name);
+  if (process.platform === 'win32') return segment.toLowerCase().replace(/[. ]+$/, '');
+  if (process.platform === 'darwin') return segment.toLowerCase();
+  return segment;
 }
 
 type Dict = Record<string, unknown>;
@@ -365,13 +377,25 @@ function parseTemporalTimeline(value: unknown): TimelineConfig {
       : asInt(obj.max_width, 'temporal.timeline.max_width', 320, 1920),
     flickerMinHz: fmin,
     flickerMaxHz: fmax,
-    flickerMinAmplitude: obj.flicker_min_amplitude === undefined
-      ? 4
-      : asNumber(obj.flicker_min_amplitude, 'temporal.timeline.flicker_min_amplitude'),
+    flickerMinAmplitude: (() => {
+      if (obj.flicker_min_amplitude === undefined) return 4;
+      const value = asNumber(obj.flicker_min_amplitude, 'temporal.timeline.flicker_min_amplitude');
+      if (!Number.isFinite(value) || value < 0 || value > 255) {
+        throw new ConfigError('temporal.timeline.flicker_min_amplitude 必须是 0~255 之间的数');
+      }
+      return value;
+    })(),
     flickerMinCycles: obj.flicker_min_cycles === undefined
       ? 2
       : asInt(obj.flicker_min_cycles, 'temporal.timeline.flicker_min_cycles', 1, 100),
-    jitterStd: obj.jitter_std === undefined ? 4 : asNumber(obj.jitter_std, 'temporal.timeline.jitter_std'),
+    jitterStd: (() => {
+      if (obj.jitter_std === undefined) return 4;
+      const value = asNumber(obj.jitter_std, 'temporal.timeline.jitter_std');
+      if (!Number.isFinite(value) || value < 0 || value > 255) {
+        throw new ConfigError('temporal.timeline.jitter_std 必须是 0~255 之间的数');
+      }
+      return value;
+    })(),
     motionFilter: obj.motion_filter === undefined
       ? true
       : asBool(obj.motion_filter, 'temporal.timeline.motion_filter'),
@@ -2506,6 +2530,9 @@ function validateAdapterScenes(type: ProjectType, scenes: SceneConfig[]): void {
         if (action.kind === 'frame') {
           throw new ConfigError(`${where} 是 frame 动作，仅 embedded 适配器支持（当前 type: ${type}）`);
         }
+        if (action.kind === 'hil_power' || action.kind === 'hil_firmware') {
+          throw new ConfigError(`${where} 是 ${action.kind} 动作，仅 embedded.mode=hil 支持（当前 type: ${type}）`);
+        }
         return;
       }
       if (type === 'desktop') {
@@ -2960,6 +2987,7 @@ function parseJoint(value: unknown, base: Config): JointConfig {
 
   const scenarioNames = new Set<string>();
   const sceneNames = new Set<string>();
+  const sceneDirs = new Map<string, string>();
   const scenarios: JointScenarioConfig[] = [];
   for (const [scenarioIndex, item] of scenariosRaw.entries()) {
     const label = `joint.scenarios[${scenarioIndex}]`;
@@ -3017,6 +3045,14 @@ function parseJoint(value: unknown, base: Config): JointConfig {
           throw new ConfigError(`场景名「${scene.name}」在联合场景中重复；所有通道的场景名必须全局唯一`);
         }
         sceneNames.add(scene.name);
+        const sceneDir = sceneDirectoryKey(scene.name);
+        const existingDir = sceneDirs.get(sceneDir);
+        if (existingDir !== undefined) {
+          throw new ConfigError(
+            `场景名「${scene.name}」与「${existingDir}」规范化后都指向目录「${sceneDir}」，会导致产物互相覆盖；请改名`,
+          );
+        }
+        sceneDirs.set(sceneDir, scene.name);
         const used = new Set<string>();
         collectTemplateNames(scene, used);
         for (const variable of used) {
@@ -3167,9 +3203,18 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
   }
   const scenes = scenesRaw.map((item, i) => parseScene(item, i));
   const names = new Set<string>();
+  const sceneDirs = new Map<string, string>();
   for (const scene of scenes) {
     if (names.has(scene.name)) throw new ConfigError(`场景名重复：${scene.name}`);
     names.add(scene.name);
+    const dir = sceneDirectoryKey(scene.name);
+    const existing = sceneDirs.get(dir);
+    if (existing !== undefined) {
+      throw new ConfigError(
+        `场景名「${scene.name}」与「${existing}」规范化后都指向目录「${dir}」，会导致截图/基线/产物互相覆盖；请改名`,
+      );
+    }
+    sceneDirs.set(dir, scene.name);
   }
   validateAdapterScenes(type, scenes);
 
@@ -3560,7 +3605,7 @@ gate:
   #   max_deterministic_failures: 0
   #   max_unknown: 0
   #   max_visual_conflicts: 0
-  #   max_cost_usd: 0.5         # 模型成本上限；超过直接阻断（仅在配置了模型单价时可核对）
+  #   max_cost_usd: 0.5         # 模型成本上限；超限或存在未计价调用时直接阻断
   coverage: {}                # required_scenes / required_check_types / required_states
 
 vision:
@@ -3735,6 +3780,6 @@ export function configTemplateForProfile(profile: GateProfile): string {
       `${externalBlock}\n  exceptions_path: .eyeguard/security-exceptions.json`)
     .replace('    memory_mb: 1024\n    cpus: 1\n    pids_limit: 128',
       '    memory_mb: 2048\n    cpus: 2\n    pids_limit: 256')
-    .replace('  # 风险预算省略 = 不熔断；显式写 0 表示零容忍\n  # risk_budget:\n  #   max_deterministic_failures: 0\n  #   max_unknown: 0\n  #   max_visual_conflicts: 0\n  #   max_cost_usd: 0.5         # 模型成本上限；超过直接阻断（仅在配置了模型单价时可核对）\n  coverage: {}                # required_scenes / required_check_types / required_states',
+    .replace('  # 风险预算省略 = 不熔断；显式写 0 表示零容忍\n  # risk_budget:\n  #   max_deterministic_failures: 0\n  #   max_unknown: 0\n  #   max_visual_conflicts: 0\n  #   max_cost_usd: 0.5         # 模型成本上限；超限或存在未计价调用时直接阻断\n  coverage: {}                # required_scenes / required_check_types / required_states',
       '  risk_budget:              # release 强制零容忍\n    max_deterministic_failures: 0\n    max_unknown: 0\n    max_visual_conflicts: 0\n    max_autonomous_high_issues: 0\n    max_chaos_high_issues: 0\n    max_cost_usd: 0\n  coverage: {}                # release 自动要求全部 scenes 与 deterministic 检查');
 }

@@ -75,7 +75,10 @@ function buildWindows(samples: Sample[], startAt: number, durationMs: number): P
   return buckets.map((bucket, index) => {
     const remaining = durationMs - index * 1000;
     const seconds = Math.max(0.001, Math.min(1000, remaining) / 1000);
-    const latencies = bucket.map((sample) => sample.latencyMs);
+    // 失败请求的“延迟”通常是连接拒绝/超时截断，混进成功延迟分位会掩盖真实慢请求。
+    const latencies = bucket
+      .filter((sample) => sample.error === undefined)
+      .map((sample) => sample.latencyMs);
     return {
       index: index + 1,
       count: bucket.length,
@@ -86,12 +89,24 @@ function buildWindows(samples: Sample[], startAt: number, durationMs: number): P
   });
 }
 
-async function discardBody(response: Response): Promise<void> {
+async function discardBody(response: Response): Promise<number> {
+  if (!response.body) return 0;
+  let bytes = 0;
   try {
-    if (response.body) await response.body.cancel();
+    const reader = response.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value?.byteLength ?? 0;
+      if (bytes >= MAX_RESPONSE_BYTES) {
+        await reader.cancel();
+        break;
+      }
+    }
   } catch {
-    // 连接可能已被服务端关闭，无需处理
+    // 连接可能已被服务端关闭，已读到的字节仍然有效
   }
+  return bytes;
 }
 
 function toWebSocketUrl(base: string, target: string): string {
@@ -123,11 +138,12 @@ async function issueRequest(
       signal: AbortSignal.timeout(timeoutMs),
     });
     const latencyMs = Date.now() - startedAt;
-    await discardBody(response);
+    const replyBytes = await discardBody(response);
     return {
       status: response.status,
       latencyMs,
       startedAt,
+      replyBytes,
       ...(response.ok ? {} : { error: `HTTP ${response.status}` }),
     };
   } catch (error) {
@@ -257,7 +273,14 @@ export async function runPerfLoad(
           error: truncate(outcome.error ?? 'MQTT 发布失败', 300),
         };
       }
-      return { status: outcome.status ?? 0, latencyMs, startedAt, replyBytes: outcome.bytes };
+      // MQTT 的回应只有固定长度的 PUBACK（QoS 1，4 字节）；QoS 0 没有回应。
+      // 不能把发布消息本身算成 reply_bytes，那是请求而非回复。
+      return {
+        status: outcome.status ?? 0,
+        latencyMs,
+        startedAt,
+        replyBytes: mqtt.qos === 0 ? 0 : 4,
+      };
     };
   } else if (transport === 'grpc') {
     const grpc = config.perf.grpc;
@@ -384,10 +407,25 @@ export async function runPerfLoad(
   await ensureDir(path.dirname(artifactAbs));
   const capturedAt = nowIso();
 
+  const sampleSafely = async (): Promise<Sample> => {
+    const startedAt = Date.now();
+    try {
+      return await sampleOnce();
+    } catch (error) {
+      // 协议客户端可能在 DNS/握手阶段直接抛错；单个样本失败不能终止整轮压测。
+      return {
+        status: null,
+        latencyMs: Date.now() - startedAt,
+        startedAt,
+        error: truncate((error as Error).message ?? String(error), 300),
+      };
+    }
+  };
+
   if (config.perf.warmupMs > 0) {
     const warmupDeadline = Date.now() + config.perf.warmupMs;
     while (Date.now() < warmupDeadline) {
-      await sampleOnce();
+      await sampleSafely();
     }
   }
 
@@ -396,16 +434,25 @@ export async function runPerfLoad(
   const samples: Sample[] = [];
   const worker = async (): Promise<void> => {
     while (Date.now() < deadline) {
-      samples.push(await sampleOnce());
+      samples.push(await sampleSafely());
     }
   };
   await Promise.all(Array.from({ length: concurrency }, () => worker()));
 
   const elapsedMs = Math.max(1, Date.now() - startAt);
-  const latencies = samples.map((sample) => sample.latencyMs);
+  // 延迟分位只统计成功请求；失败样本单列在 failure/error_rate。
+  const latencies = samples
+    .filter((sample) => sample.error === undefined)
+    .map((sample) => sample.latencyMs);
   const aggregate = stats(latencies);
   const failure = samples.filter((sample) => sample.error !== undefined).length;
   const success = samples.length - failure;
+  // 全失败或零样本必须让动作失败，否则 perf 场景会以“无可发布证据”的通过收尾。
+  const loadError = samples.length === 0
+    ? '压测未产生任何样本'
+    : failure === samples.length
+      ? `全部 ${samples.length} 个压测请求失败：${truncate(samples[0]?.error ?? '未知原因', 300)}`
+      : undefined;
   const windows = buildWindows(samples, startAt, durationMs);
   const metricResult = await fetchMetrics(config, base);
   const replyBytes = samples.reduce((total, sample) => total + (sample.replyBytes ?? 0), 0);
@@ -463,6 +510,7 @@ export async function runPerfLoad(
     windows,
     metrics: metricResult.metrics ?? null,
     metric_error: metricResult.metricError ?? null,
+    ...(loadError ? { error: loadError } : {}),
     samples: storedSamples,
     captured_at: capturedAt,
   });
@@ -492,6 +540,7 @@ export async function runPerfLoad(
       windows,
       ...(metricResult.metrics ? { metrics: metricResult.metrics } : {}),
       ...(metricResult.metricError ? { metricError: metricResult.metricError } : {}),
+      ...(loadError ? { error: loadError } : {}),
       ...(storedSamples.length > 0 ? { samples: storedSamples } : {}),
       artifact: relativeTo(options.runDir, artifactAbs),
     },

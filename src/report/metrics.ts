@@ -142,6 +142,7 @@ export async function buildReviewMetrics(
     try {
       const result = await readJson<RunResult>(path.join(runDir, 'result.json'));
       if (!result || !result.summary || !Array.isArray(result.scenes)) continue;
+      if (typeof result.createdAt !== 'string' || typeof result.runId !== 'string') continue;
       if (result.project !== project) continue;
       matched.push({ result, runDir });
     } catch {

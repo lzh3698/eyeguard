@@ -579,7 +579,7 @@ async function scenarioUnpricedHonesty(costRun) {
   const run = await runConfig('acceptance-p3j-noprice', nopriceConfigPath);
   if (!run.result) return;
   const cost = run.result.cost;
-  record('未配置单价运行结论', run.proc.status === 0 && run.result.verdict === 'pass',
+  record('未配置单价运行结论', run.proc.status === 2 && run.result.verdict === 'blocked',
     `exit=${run.proc.status}, verdict=${run.result.verdict}`);
   record('未配置单价如实标记', cost
     && cost.totalUsd === undefined
@@ -589,12 +589,17 @@ async function scenarioUnpricedHonesty(costRun) {
     && cost.sources.length === 1
     && cost.sources[0].costUsd === undefined
     && cost.sources[0].calls === 2, JSON.stringify(cost));
-  record('未配置单价不阻断', run.result.risk.passed === true
-    && run.result.risk.usage.costUsd === undefined, JSON.stringify(run.result.risk));
-  record('未配置单价控制台提示', run.output.includes('未配置模型单价，预算 $0.020000 无法核对'),
-    tail(run.output, 300));
+  record('未配置单价配置上限时失败关闭', run.result.risk.passed === false
+    && run.result.risk.usage.costUsd === undefined
+    && run.result.risk.usage.unpricedCalls === 2
+    && (run.result.reasons ?? []).some((reason) => reason.includes('未计价模型调用')),
+  JSON.stringify(run.result.risk));
+  record('未配置单价控制台提示', run.output.includes('未配置模型单价')
+    && run.output.includes('预算 $0.020000 无法核对'),
+  tail(run.output, 300));
   const md = await readFile(path.join(run.runDir, 'report.md'), 'utf8');
-  record('未配置单价 Markdown 报告', md.includes('模型成本合计：未配置单价，预算 $0.020000 无法核对'));
+  record('未配置单价 Markdown 报告', md.includes('模型成本合计：未配置单价')
+    && md.includes('预算 $0.020000 无法核对'));
   const html = await readFile(path.join(run.runDir, 'report.html'), 'utf8');
   record('未配置单价 HTML 报告', html.includes('未配置单价') && html.includes('无法核对'));
   if (costRun?.result) {

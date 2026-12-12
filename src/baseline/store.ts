@@ -48,7 +48,25 @@ export function baselineMetaPath(config: Config, scene: string): string {
 
 export async function readBaselineMeta(config: Config, scene: string): Promise<BaselineMeta | null> {
   try {
-    return await readJson<BaselineMeta>(baselineMetaPath(config, scene));
+    const meta = await readJson<unknown>(baselineMetaPath(config, scene));
+    // 手工编辑或旧版本可能写出缺字段的 meta；调用方会直接读取 viewport/sha256，
+    // 这里统一拒绝畸形结构，让上层按「缺少审批记录」给出告警而不是抛 TypeError。
+    if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return null;
+    const record = meta as Record<string, unknown>;
+    const validViewport = Array.isArray(record.viewport)
+      && record.viewport.length === 2
+      && record.viewport.every((value) => typeof value === 'number' && Number.isFinite(value));
+    if (typeof record.project !== 'string'
+      || typeof record.scene !== 'string'
+      || !validViewport
+      || typeof record.approvedAt !== 'string'
+      || typeof record.approvedBy !== 'string'
+      || typeof record.runId !== 'string'
+      || typeof record.sourceImage !== 'string'
+      || typeof record.sha256 !== 'string') {
+      return null;
+    }
+    return meta as BaselineMeta;
   } catch {
     return null;
   }

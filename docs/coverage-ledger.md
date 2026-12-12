@@ -3,7 +3,8 @@
 本台账对应 `REVIEW_SPEC.md` 阶段 2/3 的组合覆盖要求：小空间全组合、核心维度两两、
 高风险三三、组合 ID、未覆盖原因。台账中的数字由生成器实际运行得出，不是手写估计。
 2026-12-10 的全量复审、红队反例与独立复审记录见
-`docs/review-report-2026-12-10.md`。
+`docs/review-report-2026-12-10.md`。2026-12-12 的全量复审（功能宇宙复校验、
+矩阵过期修正、变更面深审与新组合回归）见 `docs/review-report-2026-12-12-full.md`。
 
 ## 1. 生成器
 
@@ -36,13 +37,20 @@
   - 基线与差异必须同时为 `not_applicable`（非 Web 路径）；
   - `checkType=uncompiled` 与 `status=uncompiled` 互为充要条件；
   - `status=manual` 与 `checkType=subjective` 互为充要条件（主观项只由人工复核产出）；
+  - 基线与差异必须符合真实运行路径（2026-12-12 逐条对照 `src/run.ts`
+    `evaluateBaselineAndDiff` 修正）：`missing` 只伴随 `no_screenshot`；`candidate`
+    只伴随 `no_baseline`（`require_approval` 首跑分支；自动批准分支返回 `approved`）；
+    `approved` 伴随比对结果、`no_screenshot` 或 `error`；`mismatch` 只在截图已采集后
+    产生，因此不能伴随 `no_screenshot`；
   - 孤立 `status=not_run` 不计入：真实运行中它只在场景动作失败时产生，并同时带
     `input.error`；本矩阵不建模 `error` 维度，该路径由 `test/verdict-engine.test.ts`
     的“场景异常与未编译检查”用例覆盖。
-- 合法两两元组：**442**
-- 生成行数：**57**
-- 覆盖：**442/442（0 缺失）**，非法行 0
-- 测试：`test/combination.test.ts` 中逐行注册子用例，名称带 `C-P-VERDICT-001…062`
+- 合法两两元组：**431**
+- 生成行数：**58**
+- 覆盖：**431/431（0 缺失）**，非法行 0
+- 测试：`test/combination.test.ts` 中逐行注册子用例，名称带 `C-P-VERDICT-001…058`；
+  另有 `C-P-VERDICT 约束必须与 evaluateBaselineAndDiff 的真实返回路径一致` 用例
+  断言真实路径允许、不可发生组合拒绝
 - 判定方式：每行调用真实 `evaluateSceneVerdict()`，再与测试内独立重写的规则表比对，
   不复用引擎实现
 
@@ -56,17 +64,18 @@
 | status | pass / fail / unknown_evaluated / unknown_unevaluated / manual | 5 |
 | allowUnknown | false / true | 2 |
 | baseline | not_applicable / approved / candidate / missing | 4 |
-| diff | not_applicable / compared_same / compared_over | 3 |
+| diff | not_applicable / compared_same / compared_over / no_screenshot / no_baseline / error | 6 |
 
-- 全组合空间：720
-- 约束：与两两矩阵相同（基线/差异成对、manual/subjective 成对）
-- 合法三元组：**434**
-- 生成行数：**88**
-- 覆盖：**434/434（0 缺失）**，非法行 0
-- 测试名称带 `C-T-VERDICT-001…088`
+- 全组合空间：1,440
+- 约束：与两两矩阵相同（基线/差异成对且符合真实路径、manual/subjective 成对）
+- 合法三元组：**563**
+- 生成行数：**138**
+- 覆盖：**563/563（0 缺失）**，非法行 0
+- 测试名称带 `C-T-VERDICT-001…138`
 - 重点覆盖两两容易漏掉的交互：视觉 unknown × `allow_unknown` × 基线候选/缺失 ×
-  差异超阈值、主观项失败不误阻断等。`diff` 必须进入三三维度，否则“候选/缺失基线 +
-  无截图”是无法发生的状态，会把覆盖数虚增 108/144 行。
+  差异超阈值/无截图、主观项失败不误阻断等。`diff` 必须进入三三维度，且必须包含
+  `no_baseline` 与 `error`：候选基线只可能在 `no_baseline` 出现，`approved`/`mismatch`
+  的比对异常是高风险恢复路径；缺这两个取值会把候选/异常路径排除在覆盖之外。
 
 ### 2.3 其它单元组合
 
@@ -78,6 +87,65 @@
 | 检测器投票 2~8 组合 | `scripts/acceptance-consensus.mjs` | pass/fail/absent/unknown/conflict/例外 |
 | 视觉评审状态机 | `scripts/acceptance-p2c.mjs` | 10 种状态 × 80 条断言 |
 | 基线状态机 | `scripts/acceptance-p3d.mjs` | 首次/未变/漂移/大改/篡改/视口/审计 |
+
+### 2.4 增量修改组合（C-I，2026-12-12 全量复审更新）
+
+针对本次工作区变更，测试文件 `test/incremental-combinations.test.ts`（14 个顶层用例）、
+`test/scene-collision.test.ts`（C-I-14）、`test/spec-approval-null.test.ts`（C-I-16）与
+`test/issue-count.test.ts`（C-I-17）。`node --test test/incremental-combinations.test.js`
+实际输出 **83/83 通过**（含子用例）；C-I-14 为 1 个顶层 + 3 个子用例：
+
+| 组合 ID | 涉及功能 | 维度取值 | 子用例 | 结果 |
+| --- | --- | --- | --- | --- |
+| C-I-01 | 三态结论 × 基线漂移 | baseline `approved/candidate/missing` × drift `ok/watch/alert` | 9 | 9/9 |
+| C-I-02 | 风险预算 × 成本上限 | maxCostUsd `未配置/1` × unpriced `0/2` × cost `0.5/1/1.5` | 12 | 12/12 |
+| C-I-03 | 变形关系终态比较 | state_path `有/无` × 取值 `相等/不等/缺失` | 5 | 5/5 |
+| C-I-04 | 监控回归种子合并 | 首次/复发 × 本次出现 `1/3` | 4 | 4/4 |
+| C-I-05 | 基线 meta 结构校验 | 合法 + viewport 长度/类型、approvedAt、runId、sha256 畸形 | 6 | 6/6 |
+| C-I-06 | 桌面日志尾部读取 | 短文件/恰好上限/超上限/多字节边界/缺失/目录 | 6 | 6/6 |
+| C-I-07 | 运行目录与 result 结构 | runId `合法/../a/b/a\\b` × result `合法/null/缺 summary/scenes 非数组/目录缺失` | 8 | 8/8 |
+| C-I-08 | 非 HTTP 启动命令就绪 | 晚监听 `400ms/ready_wait_ms=1200` × 立即退出 `exit 3` | 2 | 2/2 |
+| C-I-09 | 安全发现指纹 | 行号 `10/99` × 重复合并 × 包版本 `1.0.0/2.0.0` | 3 | 3/3 |
+| C-I-10 | SBOM 许可证 | 单许可证/SPDX 表达式/同坐标重复合并冲突 | 3 | 3/3 |
+| C-I-11 | 启动日志不可写 × stop 清理 | 只读日志文件 × 非 HTTP 启动 × stop 超时竞争 | 1 | 1/1 |
+| C-I-12 | 非 npm 生态 purl | `go.mod` / `composer.lock` × namespace 分隔符 | 2 | 2/2 |
+| C-I-13 | 桌面窗口标题匹配 | helper/recorder × 正则/原生括号标题 × 不匹配 | 5 | 5/5 |
+| C-I-14 | 场景名 × 文件系统折叠 | `Home/home`、`home/home.`、可区分名 × win32/darwin/Linux | 3 | 3/3 |
+| C-I-15 | 覆盖率门禁 × 未完成证据 | 场景 `error/正常` × 游历 `failed/completed` × required 场景/检查类型 | 4 | 4/4 |
+| C-I-16 | 规格审批根节点 × 畸形 JSON | `null` / `[]` / 标量 → 可控 `invalid` | 3 | 3/3 |
+| C-I-17 | 趋势/soak 问题计数 × 失败类型 | deterministic（含 protocol/metric/probe）× vision × visual conflict | 4 | 4/4 |
+
+覆盖结论：
+- 新增 C-I-08 直接证明了本次修复的“非 HTTP 启动命令不能只等 250ms”语义；回归前
+  固定 250ms 时，`p2f` 的 embedded protocol-session 出现 `ECONNREFUSED 127.0.0.1:5213`
+  （真实运行输出见 `docs/review-report-2026-12-11-incremental.md`）。
+- C-I-01 使 `verdict/engine.js` 行覆盖从 98.18% 提升到 100.00%（`npm test` 输出）。
+- C-I-09/C-I-10 直接回归本轮发现的两个安全回归：指纹加入行号导致例外失效、
+  SBOM 许可证改成 CycloneDX `{ license: { name } }` 后重复坐标合并丢失许可证；
+  修复后 `acceptance-security.mjs` **132/132、784 断言**通过。
+- C-I-11 复现并回归 2026-12-12 复审发现的 `start-command` 清理挂起：日志文件只读时
+  写流在 cleanup 前已 `error`，旧实现等待不会到达的 `finish`，`stop()` 超时；修复后
+  `stop()` 在 2s 竞争内返回。修复前本机实测 `result: TIMEOUT`，修复后 `78/78`。
+- C-I-12 回归 Go/Composer purl 的 namespace 编码：旧实现整体 encodeURIComponent 生成
+  `pkg:golang/github.com%2Fgorilla%2Fmux`，修复后保留 `/`。
+- C-I-13 回归桌面窗口标题语义：`config/load.ts` 把 `window_title` 当正则校验，旧实现
+  无条件 `[regex]::Escape` 使 `Notepad.*untitled` 这类正则永远匹配不到；PowerShell 实测
+  正则标题 True / 转义后 False，修复为「正则 OR 字面量」双模式。
+- C-I-14 回归场景名目录折叠：新加的冲突检测按 `safeSegment` 原值比较，Windows/macOS
+  大小写不敏感、Windows 忽略尾随点，`Home/home`、`home/home.` 仍会写同一目录；
+  修复后按平台折叠，配置加载阶段拒绝。
+- C-I-15 回归覆盖率门禁：`failed` 游历不再算 `probe` 覆盖，带 `error` 的场景不计入
+  `required_scenes` 且 note 明确列出未完成场景；修复前两条路径都会虚增覆盖。
+- C-I-16 回归规格审批根节点畸形：`null`/`[]`/标量原本在 `approval.schema` 处抛
+  TypeError，现在返回可控 `invalid`。
+- C-I-17 回归趋势/soak 问题计数：`deterministicFailures` 已含 protocol/metric/probe，
+  趋势不得再单独相加；同时必须补 `visionFailures`，否则视觉失败在趋势/soak 中消失。
+- 日志截断语义：`DesktopLogInfo` 新增 `truncated` 标志，桌面/嵌入式超限日志不再写
+  `error: '日志已截断'`（该字段被因果证据当作“日志不可读”），报告显示
+  “N 字符（已截断）”。旧报告兼容：成本字段缺失时报告用 `?? 0`，手工用真实
+  `result.json` 删除 `unpricedCalls` 后渲染，输出“0 次调用未计价”，无 `undefined`。
+- 未纳入 C-I：`src/adapters/*-client.ts` 的网络故障矩阵继续由既有
+  grpc / mqtt / ws 套件覆盖；本次只改错误处理与边界，未改变协议状态机。
 
 ## 3. 验收级：适配器 × 结果 × 入口（C-E）
 
@@ -129,12 +197,17 @@
 | 9 个适配器两两联合（C(9,2)=36） | 未覆盖 | 真实引擎（game2d/game3d/desktop）、硬件（embedded）、性能（perf）无法在同一 CI runner 稳定组合；当前覆盖 api+web、api+cli、api+library、api+web+cli |
 | 真实引擎 / 硬件 / Linux 桌面 / 外部视觉模型 | 未覆盖 | 需要 Godot/Unity/Unreal/Cocos、物理串口/CAN、WSL/X11、真实模型服务；由对应手动专项覆盖，结果不混入 CI |
 | 配置校验的维度组合 | 已由既有套件覆盖，未重复 | `acceptance-p2a`（66 条断言）、`p3h`（非法联合配置）、`p3f/p2f`（超时/畸形/部分失败） |
+| 场景名 Windows 设备名（`CON`/`NUL`/`COM1`） | 未拒绝，风险低 | `safeSegment` 只做字符替换；以设备名命名的场景可能在 `ensureDir` 阶段得到系统错误而不是配置错误。本次未改动，登记为剩余风险 |
+| `library.report_path` mtime 容差 | 语义收紧，未单独回归 | 2026-12-12 变更把 `mtime + 1000 < startedAt` 改为 `mtime < startedAt`；同一毫秒写入的旧报告可能被当成新产物。p2f 的“旧产物”用例使用明显过期时间，未覆盖同毫秒边界 |
+| 真实 desktop / UIA / `window_title` | 脚本级回归，未跑真实窗口 | C-I-13 用 PowerShell 执行脚本中的 `Test-WindowTitle`（正则 + 原生括号标题），但未启动真实 UIA 应用验证 `Find-Window` 全链路 |
+| 启动日志写入失败 | 已覆盖只读文件，未覆盖磁盘满/中途删除 | C-I-11 真实制造 EPERM 打开失败并断言 `stop()` 不挂起；ENOSPC、运行中删除目录等其它写错误未逐一注入 |
 | 权限矩阵（角色×资源×操作） | 不适用 | 本工具无角色/租户模型；等价维度是“命令白名单/可信配置根 × 执行入口”，由 security 套件覆盖 |
 | 产物检查项 `not_run` | 不在组合矩阵内 | 只在场景动作失败时产生，必然同时带 `input.error`；由 `test/verdict-engine.test.ts` 的“场景异常”用例覆盖，矩阵不把孤立 `not_run` 当作可发生状态 |
 | `gate.requireAllChecksCompiled=false`、`diff=size_mismatch`、视觉 `severity=high`、控制台/网络开关 | 不在两两/三三矩阵内 | 这些是结论引擎的其它输入维度，已由 `test/verdict-engine.test.ts` 的专项用例覆盖；本矩阵只声明“核心 6 维两两/三三”，不声称覆盖全部引擎分支 |
 | 逐行深审范围 | 部分覆盖 | 只对变更影响面 + 核心结论引擎（`src/verdict/engine.ts`）/验收链逐行阅读；`src/` 130 文件 51,699 行、`scripts/` 65 文件 31,755 行中其余域按既有套件回归，未逐行重审（“读过没看出问题”不作为证据） |
 | 变异测试 | 未覆盖 | 仓库未引入变异工具（`devDependencies` 只有 `@types/node`/`@types/pngjs`/`tsx`/`typescript`）；主要验证在 `scripts/acceptance-*.mjs`（spawn CLI、真实进程），常规变异工具插桩不到这条链；全量运行还会显著拉长 CI。当前用独立规则表比对、`claims:check` 与属性测试补充，但不等于变异分数 |
 | 并发/竞态组合 | 部分覆盖 | 例外文件（review-exceptions）已实测进程级并发写并加锁修复：`test/review-exceptions-concurrency.test.ts`（24 路同进程并发 + 添加/撤销混跑 + 过期锁接管）；黑盒实测 20 进程 × 18 轮共 360 次写零丢失（含加锁令牌校验后的复测；修复前 12 进程 6 轮丢 16 条、2 次写坏文件）。soak / monitor / 多分片并行仍只做冒烟；全局进程级交错注入未做 |
+| monitor 强杀时的种子持久化 | 语义取舍，未注入 | 回归种子只在最终 `persist` 合并（消除逐轮重复累加）；进程在 finally 之前被强杀时，本轮新种子可能不落盘。C-I-04 只覆盖正常合并路径 |
 
 豁免项必须在发布说明中保留，不能把“CI 全绿”表述为“全量组合已验证”。
 
@@ -150,8 +223,10 @@ node node_modules\typescript\bin\tsc -p tsconfig.json
 node scripts\acceptance-matrix.mjs
 ```
 
-最近一次本地结果（2026-12-10，复审修正后）：单元 313/313 通过，行覆盖 87.42%，
-`matrix.js` 行覆盖 94.31%；组合验收 72/72 断言通过（12 行 + 三通道联合 +
-api+library 双通道）。CI 由分片 1 的 `matrix` 套件执行，`--affected` 对
-`src/coverage/`、`test/combination.test.ts`、`src/verdict/` 与四个演示目录都会选中
-`matrix`。`node scripts/acceptance-runner.mjs --shard 1` 本次 7 个套件全部通过。
+最近一次本地结果（2026-12-12，全量复审后）：单元 **479/479 通过**，行覆盖 **87.13%**，
+`matrix.js` 行覆盖 94.44%，`verdict/engine.js` 100.00%；组合验收 **72/72** 断言通过
+（12 行 + 三通道联合 + api+library 双通道）。两两矩阵 58 行 / 431 合法元组，
+三三矩阵 138 行 / 563 合法元组，均 0 缺失。CI 由分片 1 的 `matrix` 套件执行，
+`--affected` 对 `src/coverage/`、`test/combination.test.ts`、`src/verdict/` 与四个演示
+目录都会选中 `matrix`。`node scripts/acceptance-runner.mjs --shard 1` 本次 7 个套件
+全部通过。

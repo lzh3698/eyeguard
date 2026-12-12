@@ -109,11 +109,18 @@ async function stabilize(page: Page): Promise<void> {
 }
 
 function uniqueScreenshotName(rawName: string, counts: Map<string, number>): string {
-  let name = safeSegment(rawName);
-  if (name === 'current') name = 'current-shot';
-  const count = counts.get(name) ?? 0;
-  counts.set(name, count + 1);
-  return count === 0 ? name : `${name}-${count + 1}`;
+  let base = safeSegment(rawName);
+  if (base === 'current') base = 'current-shot';
+  // 记录的是“最终文件名”而不是基准名：否则显式写 a-2 时会与自动生成的 a-2 撞名，
+  // 后者覆盖前者且 screenshots 数组出现重复路径，证据链缺图。
+  let name = base;
+  let suffix = 1;
+  while (counts.has(name)) {
+    suffix += 1;
+    name = `${base}-${suffix}`;
+  }
+  counts.set(name, 1);
+  return name;
 }
 
 export async function executeAction(page: Page, action: ActionConfig, context: ActionContext): Promise<ActionOutcome> {

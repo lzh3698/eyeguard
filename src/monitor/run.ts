@@ -114,17 +114,33 @@ function failedScenes(result: Awaited<ReturnType<typeof runProject>>['result']):
   return seeds;
 }
 
+function isRegressionSeed(value: unknown): value is MonitorRegressionSeed {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  const seed = value as Record<string, unknown>;
+  return typeof seed.scene === 'string'
+    && (seed.verdict === 'pass' || seed.verdict === 'needs_review' || seed.verdict === 'blocked')
+    && Array.isArray(seed.reasons)
+    && seed.reasons.every((reason) => typeof reason === 'string')
+    && typeof seed.firstSeenAt === 'string'
+    && typeof seed.lastSeenAt === 'string'
+    && typeof seed.occurrences === 'number' && Number.isFinite(seed.occurrences)
+    && typeof seed.lastRunId === 'string'
+    && Array.isArray(seed.monitorIds)
+    && seed.monitorIds.every((id) => typeof id === 'string');
+}
+
 async function readRegressionSeeds(file: string): Promise<MonitorRegressionFile | null> {
   try {
     const data = await readJson<MonitorRegressionFile>(file);
     if (data.schema !== MONITOR_REGRESSION_SCHEMA_VERSION || !Array.isArray(data.seeds)) return null;
-    return data;
+    // 旧版本或手工编辑可能留下字段缺失的种子；过滤掉畸形条目，避免后续展开 monitorIds 时抛异常。
+    return { ...data, seeds: data.seeds.filter(isRegressionSeed) };
   } catch {
     return null;
   }
 }
 
-function mergeRegressionSeeds(
+export function mergeRegressionSeeds(
   existing: MonitorRegressionFile | null,
   current: MonitorRegressionSeed[],
   monitorId: string,
@@ -133,17 +149,21 @@ function mergeRegressionSeeds(
   const merged = new Map<string, MonitorRegressionSeed>();
   for (const seed of existing?.seeds ?? []) merged.set(seed.scene, { ...seed, monitorIds: [...seed.monitorIds] });
   for (const seed of current) {
+    // 本次监控内同一场景可能连续失败多轮，seed.occurrences 才是本次要累加的增量；
+    // 不能再按「每次持久化 +1」计，否则中断重试或 final 兜底持久化会把次数翻倍。
+    const delta = Math.max(1, Math.round(seed.occurrences));
     const previous = merged.get(seed.scene);
     if (!previous) {
-      merged.set(seed.scene, { ...seed, monitorIds: [monitorId] });
+      merged.set(seed.scene, { ...seed, occurrences: delta, monitorIds: [monitorId] });
       continue;
     }
     merged.set(seed.scene, {
       ...previous,
       verdict: seed.verdict,
       reasons: seed.reasons,
+      firstSeenAt: previous.firstSeenAt,
       lastSeenAt: at,
-      occurrences: previous.occurrences + 1,
+      occurrences: previous.occurrences + delta,
       lastRunId: seed.lastRunId,
       monitorIds: previous.monitorIds.includes(monitorId)
         ? previous.monitorIds
@@ -164,7 +184,12 @@ async function deliverWebhook(
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(5000),
     });
-    if (!response.ok) return { delivered: 'failed', error: `HTTP ${response.status}` };
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
+      return { delivered: 'failed', error: `HTTP ${response.status}` };
+    }
+    // 监控可能连续发送很多轮，必须消费/释放响应体，避免连接一直挂起到 GC。
+    await response.body?.cancel().catch(() => undefined);
     return { delivered: 'ok' };
   } catch (error) {
     return { delivered: 'failed', error: truncate((error as Error)?.message ?? String(error), 300) };
@@ -209,11 +234,14 @@ async function persist(
   writeRegressionSeeds: boolean,
   monitorId: string,
   alertOn: MonitorAlertSeverity[],
+  mergeSeeds: boolean,
 ): Promise<void> {
   const at = nowIso();
   report.alerts = alerts;
   report.regressionSeeds = regressionSeeds;
-  if (writeRegressionSeeds && regressionSeeds.length > 0) {
+  // 逐轮持久化只刷新报告，回归种子只在本次监控结束时统一并入项目文件一次；
+  // 否则最后一轮会在循环内和 finally 各写一次，导致出现次数被重复累加。
+  if (mergeSeeds && writeRegressionSeeds && regressionSeeds.length > 0) {
     const regressionPath = path.join(config.configDir, '.eyguard', 'monitor', 'regression-seeds.json');
     const existing = await readRegressionSeeds(regressionPath);
     const merged = mergeRegressionSeeds(existing, regressionSeeds, monitorId, at);
@@ -404,7 +432,7 @@ export async function runMonitor(config: Config, options: MonitorOptions = {}): 
       }
       report.verdict = worstVerdict(report.rounds);
       report.status = 'completed';
-      await persist(config, report, alerts, regressionSeeds, options.writeRegressionSeeds !== false, monitorId, alertOn);
+      await persist(config, report, alerts, regressionSeeds, options.writeRegressionSeeds !== false, monitorId, alertOn, false);
       options.onProgress?.(`第 ${index} 轮完成：${report.rounds[report.rounds.length - 1]?.verdict ?? '执行异常'}`);
       if (index < maxRuns) await wait(intervalMs, options.signal);
     }
@@ -413,7 +441,7 @@ export async function runMonitor(config: Config, options: MonitorOptions = {}): 
       report.status = options.signal?.aborted ? 'interrupted' : 'completed';
     }
     report.verdict = worstVerdict(report.rounds);
-    await persist(config, report, alerts, regressionSeeds, options.writeRegressionSeeds !== false, monitorId, alertOn);
+    await persist(config, report, alerts, regressionSeeds, options.writeRegressionSeeds !== false, monitorId, alertOn, true);
   }
   return report;
 }

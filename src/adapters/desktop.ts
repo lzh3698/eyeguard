@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { open, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type {
   CheckResult,
@@ -18,7 +18,7 @@ import { evaluateAdapterExpr, getPath } from './evaluate.js';
 import { DESKTOP_HELPER_SCRIPT } from './desktop-script.js';
 import { DESKTOP_LINUX_HELPER_SCRIPT } from './desktop-linux-script.js';
 
-const LOG_TAIL_BYTES = 262144;
+export const DESKTOP_LOG_TAIL_BYTES = 262144;
 
 export interface DesktopSnapshot {
   window: DesktopWindowInfo;
@@ -454,12 +454,35 @@ export async function readDesktopLogs(config: Config): Promise<DesktopLogInfo[]>
   for (const entry of config.desktop.logs) {
     const filePath = path.isAbsolute(entry) ? entry : path.resolve(config.configDir, entry);
     try {
-      const text = await readFile(filePath, 'utf8');
-      logs.push({
-        path: entry,
-        exists: true,
-        text: text.length > LOG_TAIL_BYTES ? text.slice(-LOG_TAIL_BYTES) : text,
-      });
+      // 先 stat 再整文件 readFile 会把超大日志整个读进内存；只读尾部上限字节。
+      const handle = await open(filePath, 'r');
+      try {
+        const info = await handle.stat();
+        if (!info.isFile()) {
+          logs.push({ path: entry, exists: true, text: '', error: '日志路径不是普通文件' });
+          continue;
+        }
+        const start = Math.max(0, info.size - DESKTOP_LOG_TAIL_BYTES);
+        const length = Math.max(0, Math.min(DESKTOP_LOG_TAIL_BYTES, info.size - start));
+        const buffer = Buffer.alloc(length);
+        let offsetBytes = 0;
+        while (offsetBytes < length) {
+          const { bytesRead } = await handle.read(buffer, offsetBytes, length - offsetBytes, start + offsetBytes);
+          if (bytesRead === 0) break;
+          offsetBytes += bytesRead;
+        }
+        // 从多字节字符中间开始截断时跳过续字节，避免首字符变成替换符。
+        let offset = 0;
+        while (offset < buffer.length && (buffer[offset]! & 0xc0) === 0x80) offset += 1;
+        logs.push({
+          path: entry,
+          exists: true,
+          text: buffer.subarray(offset).toString('utf8'),
+          ...(info.size > DESKTOP_LOG_TAIL_BYTES ? { truncated: true } : {}),
+        });
+      } finally {
+        await handle.close();
+      }
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       logs.push({

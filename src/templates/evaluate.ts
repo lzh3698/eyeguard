@@ -155,16 +155,20 @@ function diffDetail(diff: ValueDiff | undefined): string {
   return `首个差异 ${diff.path}：${previewValue(diff.a)} vs ${previewValue(diff.b)}`;
 }
 
-function extractState(outcome: ApiRequestOutcome, path: string | undefined): unknown | string {
+type ExtractedState =
+  | { ok: true; value: unknown }
+  | { ok: false; error: string };
+
+function extractState(outcome: ApiRequestOutcome, path: string | undefined): ExtractedState {
   if (outcome.body === undefined || outcome.body === null) {
-    return '响应体为空或不可解析，无法提取终态';
+    return { ok: false, error: '响应体为空或不可解析，无法提取终态' };
   }
-  if (path === undefined || path === '') return outcome.body;
+  if (path === undefined || path === '') return { ok: true, value: outcome.body };
   const value = getPath(outcome.body, path);
   if (value === undefined) {
-    return `状态路径 ${path} 在响应中不存在`;
+    return { ok: false, error: `状态路径 ${path} 在响应中不存在` };
   }
-  return value;
+  return { ok: true, value };
 }
 
 function evaluateMetamorphicRelation(
@@ -185,16 +189,16 @@ function evaluateMetamorphicRelation(
     }
     const stateA = extractState(branchA.state, run.relation.state_path);
     const stateB = extractState(branchB.state, run.relation.state_path);
-    if (typeof stateA === 'string') {
-      return templateResult(id, 'deterministic', 'metamorphic', description, 'unknown', stateA);
+    if (!stateA.ok) {
+      return templateResult(id, 'deterministic', 'metamorphic', description, 'unknown', stateA.error);
     }
-    if (typeof stateB === 'string') {
-      return templateResult(id, 'deterministic', 'metamorphic', description, 'unknown', stateB);
+    if (!stateB.ok) {
+      return templateResult(id, 'deterministic', 'metamorphic', description, 'unknown', stateB.error);
     }
-    const diff = firstDiff(stateA, stateB, run.relation.state_path ? `$.${run.relation.state_path}` : `$`);
+    const diff = firstDiff(stateA.value, stateB.value, run.relation.state_path ? `$.${run.relation.state_path}` : `$`);
     if (diff) {
       return templateResult(id, 'deterministic', 'metamorphic', description, 'fail',
-        `${branchA.label || '分支 A'} 终态 ${previewValue(stateA)}；${branchB.label || '分支 B'} 终态 ${previewValue(stateB)}；${diffDetail(diff)}（最小反例）`);
+        `${branchA.label || '分支 A'} 终态 ${previewValue(stateA.value)}；${branchB.label || '分支 B'} 终态 ${previewValue(stateB.value)}；${diffDetail(diff)}（最小反例）`);
     }
     return templateResult(id, 'deterministic', 'metamorphic', description, 'pass',
       `${branchA.label || '分支 A'} 与 ${branchB.label || '分支 B'} 终态一致${run.relation.state_path ? `（${run.relation.state_path}）` : ''}`);
@@ -207,20 +211,20 @@ function evaluateMetamorphicRelation(
   }
   const valueA = extractState(produce, run.relation.state_path);
   const valueB = extractState(produceAgain, run.relation.state_path);
-  if (typeof valueA === 'string') {
-    return templateResult(id, 'deterministic', 'metamorphic', description, 'unknown', valueA);
+  if (!valueA.ok) {
+    return templateResult(id, 'deterministic', 'metamorphic', description, 'unknown', valueA.error);
   }
-  if (typeof valueB === 'string') {
-    return templateResult(id, 'deterministic', 'metamorphic', description, 'unknown', valueB);
+  if (!valueB.ok) {
+    return templateResult(id, 'deterministic', 'metamorphic', description, 'unknown', valueB.error);
   }
   if (produce.status !== produceAgain.status) {
     return templateResult(id, 'deterministic', 'metamorphic', description, 'fail',
       `往返前后状态码不一致（${produce.status ?? 'null'} vs ${produceAgain.status ?? 'null'}）`);
   }
-  const diff = firstDiff(valueA, valueB, run.relation.state_path ? `$.${run.relation.state_path}` : `$`);
+  const diff = firstDiff(valueA.value, valueB.value, run.relation.state_path ? `$.${run.relation.state_path}` : `$`);
   if (diff) {
     return templateResult(id, 'deterministic', 'metamorphic', description, 'fail',
-      `往返前 ${previewValue(valueA)}；往返后 ${previewValue(valueB)}；${diffDetail(diff)}（最小反例）`);
+      `往返前 ${previewValue(valueA.value)}；往返后 ${previewValue(valueB.value)}；${diffDetail(diff)}（最小反例）`);
   }
   return templateResult(id, 'deterministic', 'metamorphic', description, 'pass',
     '往返前后结果一致');

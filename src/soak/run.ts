@@ -125,8 +125,9 @@ function stats(values: number[]): SoakStats | undefined {
   };
 }
 
-function issueCount(result: RunResult): number {
+export function soakIssueCount(result: RunResult): number {
   return result.summary.deterministicFailures
+    + result.summary.visionFailures
     + (result.summary.jointFailures ?? 0)
     + result.summary.apiRequestFailures
     + result.summary.cliFailures
@@ -272,7 +273,7 @@ async function executeRound(config: Config, plan: SoakPlan, index: number, onPro
       passedScenes: result.summary.passed,
       needsReviewScenes: result.summary.needsReview,
       blockedScenes: result.summary.blocked,
-      issues: issueCount(result),
+      issues: soakIssueCount(result),
       ...(result.cost.totalUsd !== undefined ? { costUsd: result.cost.totalUsd } : {}),
       unpricedCalls: result.cost.unpricedCalls,
       ...(result.summary.perfP95Ms !== undefined ? { perfP95Ms: result.summary.perfP95Ms } : {}),

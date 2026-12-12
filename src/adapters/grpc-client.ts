@@ -75,8 +75,17 @@ function decodeGrpcMessage(value: string | undefined): string | undefined {
 
 export async function grpcCall(options: GrpcCallOptions): Promise<GrpcCallOutcome> {
   const scheme = options.tls ? 'https' : 'http';
+  // `authority` 是 HTTP/2 的 `:authority`（虚拟主机 / TLS SNI），不是 TCP 连接目标。
+  // 旧实现把它当 URL 主机拼接，配置 `authority: api.internal` 时会连到默认端口而不是
+  // 配置的 host:port，导致 perf 场景莫名连错服务。
   const authority = options.authority ?? `${options.host}:${options.port}`;
-  const url = `${scheme}://${authority}`;
+  const targetHost = options.host.includes(':') && !options.host.startsWith('[')
+    ? `[${options.host}]`
+    : options.host;
+  const url = `${scheme}://${targetHost}:${options.port}`;
+  const servername = options.authority
+    ? options.authority.replace(/:\d+$/, '').replace(/^\[|\]$/g, '')
+    : options.host;
 
   return new Promise<GrpcCallOutcome>((resolve) => {
     let settled = false;
@@ -90,7 +99,7 @@ export async function grpcCall(options: GrpcCallOptions): Promise<GrpcCallOutcom
     let request: http2.ClientHttp2Stream | undefined;
 
     const session = http2.connect(url, options.tls
-      ? { servername: options.host }
+      ? { servername }
       : {});
 
     const finish = (outcome: GrpcCallOutcome): void => {

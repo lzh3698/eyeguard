@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, open, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type {
@@ -113,6 +113,60 @@ interface WorkerResult {
   error?: string;
 }
 
+const MAX_WORKER_RESULT_BYTES = 8 * 1024 * 1024;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** 容器 worker 产出的 result.json 来自不可信容器，必须限制体积并校验结构。 */
+function parseWorkerResult(content: string): WorkerResult {
+  let value: unknown;
+  try {
+    value = JSON.parse(content) as unknown;
+  } catch (error) {
+    throw new Error(`结果不是合法 JSON：${(error as Error).message}`);
+  }
+  if (!isRecord(value)) throw new Error('结果不是 JSON 对象');
+  if (typeof value.ok !== 'boolean') throw new Error('结果缺少布尔字段 ok');
+  if (value.findings !== undefined) {
+    if (!Array.isArray(value.findings)) throw new Error('findings 必须是数组');
+    if (value.findings.some((item) => !isRecord(item))) throw new Error('findings 元素必须是对象');
+  }
+  if (value.requests !== undefined
+    && (typeof value.requests !== 'number' || !Number.isFinite(value.requests) || value.requests < 0)) {
+    throw new Error('requests 必须是非负数字');
+  }
+  if (value.reason !== undefined && typeof value.reason !== 'string') throw new Error('reason 必须是字符串');
+  if (value.error !== undefined && typeof value.error !== 'string') throw new Error('error 必须是字符串');
+  return {
+    ok: value.ok,
+    ...(value.findings === undefined ? {} : { findings: value.findings as SecurityFinding[] }),
+    ...(value.reason === undefined ? {} : { reason: value.reason }),
+    ...(value.requests === undefined ? {} : { requests: value.requests }),
+    ...(value.error === undefined ? {} : { error: value.error }),
+  };
+}
+
+async function readWorkerResult(resultPath: string): Promise<WorkerResult> {
+  const handle = await open(resultPath, 'r');
+  try {
+    const info = await handle.stat();
+    if (!info.isFile()) throw new Error('结果路径不是普通文件');
+    if (info.size > MAX_WORKER_RESULT_BYTES) throw new Error('结果文件超过 8MB 上限');
+    const buffer = Buffer.alloc(info.size);
+    let offset = 0;
+    while (offset < info.size) {
+      const { bytesRead } = await handle.read(buffer, offset, info.size - offset, offset);
+      if (bytesRead === 0) break;
+      offset += bytesRead;
+    }
+    return parseWorkerResult(buffer.subarray(0, offset).toString('utf8'));
+  } finally {
+    await handle.close();
+  }
+}
+
 export async function scanDynamicInContainer(
   config: Config,
   target: string,
@@ -168,8 +222,7 @@ export async function scanDynamicInContainer(
     else if (execution.outputTruncated) error = 'DAST 容器输出超过上限并被截断';
     else {
       try {
-        const content = await readFile(path.join(outputDir, 'result.json'), 'utf8');
-        results = JSON.parse(content) as WorkerResult;
+        results = await readWorkerResult(path.join(outputDir, 'result.json'));
       } catch (readError) {
         error = `DAST 容器未产出可解析结果（退出码 ${execution.code ?? 'null'}）：${(readError as Error).message}`;
       }

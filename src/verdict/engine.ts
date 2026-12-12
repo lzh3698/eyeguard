@@ -329,6 +329,14 @@ export function evaluateSceneVerdict(input: SceneVerdictInput): SceneVerdict {
     reasons.push(input.baseline.message ?? '缺少基线');
     verdict = worst(verdict, 'needs_review');
   }
+  if (input.baseline.drift?.status === 'alert') {
+    // 连续多次差异逼近阈值说明基线本身在漂移；只写进报告不升级结论会让
+    // “基线漂移告警”对发布门禁完全无效。
+    reasons.push(
+      `基线漂移告警：最近连续 ${input.baseline.drift.consecutive} 次差异接近阈值（${input.baseline.drift.ratios.map((ratio) => formatPercent(ratio)).join('、')}），建议治理基线`,
+    );
+    verdict = worst(verdict, 'needs_review');
+  }
 
   if (input.diff.status === 'not_applicable') {
     // 非 web 适配器不采集截图，跳过基线比对结论

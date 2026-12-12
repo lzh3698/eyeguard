@@ -102,15 +102,18 @@ export function websocketExchange(options: WsExchangeOptions): Promise<WsExchang
       clearTimer();
       if (socket) {
         try {
-          if (result.ok) socket.write(encodeFrame(0x8, Buffer.from([0x03, 0xe8])));
-          socket.end();
+          // 先发送 close 帧再 end：直接 destroy 会把排队中的 close 帧丢掉，
+          // 服务端只能看到连接被重置。
+          if (result.ok) socket.end(encodeFrame(0x8, Buffer.from([0x03, 0xe8])));
+          else socket.destroy();
         } catch {
-          // 连接可能已断开
+          try { socket.destroy(); } catch { /* 忽略关闭错误 */ }
         }
-        try {
-          socket.destroy();
-        } catch {
-          // 忽略关闭错误
+        if (result.ok) {
+          const force = setTimeout(() => {
+            try { socket?.destroy(); } catch { /* 忽略关闭错误 */ }
+          }, 200);
+          force.unref?.();
         }
       } else {
         try {

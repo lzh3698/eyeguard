@@ -8,6 +8,7 @@ import type {
   SecuritySeverity,
 } from '../types.js';
 import { finding, type ScannerOutcome, type SourceInventory } from './common.js';
+import { parseCvssScore } from './external.js';
 
 export interface Dependency {
   ecosystem: 'npm' | 'pypi' | 'cargo' | 'go' | 'nuget' | 'composer' | 'gem' | 'maven';
@@ -57,13 +58,29 @@ function parseJson(content: string): unknown {
   }
 }
 
+const PURL_TYPES: Record<Dependency['ecosystem'], string> = {
+  npm: 'npm',
+  pypi: 'pypi',
+  cargo: 'cargo',
+  go: 'golang',
+  nuget: 'nuget',
+  composer: 'composer',
+  gem: 'gem',
+  maven: 'maven',
+};
+
 function purl(ecosystem: Dependency['ecosystem'], name: string, version: string): string {
+  // package-url 的 namespace 分隔符必须保留为 '/'：Go 模块路径与 Composer 的
+  // vendor/package 都不是单个名称，整体 encodeURIComponent 会把 '/' 变成 %2F，
+  // 生成 pkg:golang/github.com%2Ffoo%2Fbar 这类非规范 purl，SBOM 消费方无法还原坐标。
   const packageName = ecosystem === 'npm' && name.startsWith('@')
     ? `${encodeURIComponent(name.slice(0, name.indexOf('/')))}/${encodeURIComponent(name.slice(name.indexOf('/') + 1))}`
     : ecosystem === 'maven'
       ? name.split(':').map(encodeURIComponent).join('/')
-      : encodeURIComponent(name);
-  return `pkg:${ecosystem}/${packageName}@${encodeURIComponent(version)}`;
+      : ecosystem === 'go' || ecosystem === 'composer'
+        ? name.split('/').map(encodeURIComponent).join('/')
+        : encodeURIComponent(name);
+  return `pkg:${PURL_TYPES[ecosystem]}/${packageName}@${encodeURIComponent(version)}`;
 }
 
 function addDependency(
@@ -86,8 +103,11 @@ function addDependency(
 }
 
 function normalizeDependencyName(ecosystem: Dependency['ecosystem'], name: string): string {
-  const clean = name.trim().toLowerCase();
-  return ecosystem === 'pypi' ? clean.replace(/[-_.]+/g, '-') : clean;
+  const clean = name.trim();
+  // Go 模块路径与 Maven groupId:artifactId 大小写敏感，统一小写会让 OSV 查不到真实包。
+  if (ecosystem === 'go' || ecosystem === 'maven') return clean;
+  if (ecosystem === 'pypi') return clean.toLowerCase().replace(/[-_.]+/g, '-');
+  return clean.toLowerCase();
 }
 
 function directoryContains(parent: string, child: string): boolean {
@@ -715,11 +735,19 @@ function parseNugetLock(file: SourceFileLike, target: Dependency[]): boolean {
       continue;
     }
     for (const [name, value] of Object.entries(entries)) {
-      if (typeof value !== 'string' || value.trim().length === 0 || name.trim().length === 0) {
+      // 真实 packages.lock.json 的值是对象：{type, requested, resolved, contentHash}；
+      // 只接受字符串会让所有 NuGet 项目都解析失败。
+      const resolved = typeof value === 'string'
+        ? value
+        : isObject(value) && typeof value.resolved === 'string'
+          ? value.resolved
+          : undefined;
+      if (resolved === undefined || resolved.trim().length === 0 || name.trim().length === 0) {
         malformed = true;
         continue;
       }
-      if (!addDependency(target, 'nuget', name, value, `${file.relativePath}#${framework}`, false)) malformed = true;
+      const direct = isObject(value) && typeof value.type === 'string' && /direct/i.test(value.type);
+      if (!addDependency(target, 'nuget', name, resolved, `${file.relativePath}#${framework}`, direct)) malformed = true;
     }
   }
   return !malformed;
@@ -1467,6 +1495,7 @@ interface OsvVulnerability {
   id?: string;
   summary?: string;
   aliases?: string[];
+  severity?: Array<{ type?: string; score?: string }>;
   database_specific?: { severity?: string };
   affected?: Array<{
     package?: { ecosystem?: string; name?: string };
@@ -1475,6 +1504,19 @@ interface OsvVulnerability {
 }
 
 function osvSeverity(vulnerability: OsvVulnerability): SecuritySeverity {
+  // OSV 的规范严重度信号是 severity[].score（CVSS 向量/分数）；只读 database_specific.severity
+  // 会把只带 severity 数组的 GHSA/PYSEC 记录一律降为 medium，默认阻断级别（high/critical）失效。
+  let cvss: number | undefined;
+  for (const entry of vulnerability.severity ?? []) {
+    const parsed = parseCvssScore(entry?.score);
+    if (parsed !== undefined) cvss = cvss === undefined ? parsed : Math.max(cvss, parsed);
+  }
+  if (cvss !== undefined) {
+    if (cvss >= 9) return 'critical';
+    if (cvss >= 7) return 'high';
+    if (cvss >= 4) return 'medium';
+    return cvss > 0 ? 'low' : 'info';
+  }
   const raw = (vulnerability.database_specific?.severity ?? '').toLowerCase();
   if (raw.includes('critical')) return 'critical';
   if (raw.includes('high')) return 'high';
@@ -1497,8 +1539,12 @@ function osvFixedVersion(vulnerability: OsvVulnerability, dependency: Dependency
   }
   const newer = [...fixes]
     .filter((version) => versionLessThan(dependency.version, version) === true)
-    .sort((left, right) => (versionLessThan(left, right) === true ? -1 : 1));
-  return newer[0] ?? [...fixes][0];
+    .sort((left, right) => {
+      if (left === right) return 0;
+      return versionLessThan(left, right) === true ? -1 : 1;
+    });
+  // 没有比当前版本更新的修复版本时不要随便给一个（可能是降级）版本。
+  return newer[0];
 }
 
 async function fetchOsvJson(
@@ -1527,10 +1573,12 @@ async function scanDependenciesOsv(
 ): Promise<ScannerOutcome> {
   const findings: SecurityFinding[] = [];
   const errors: string[] = [];
-  const queryable = inventory.dependencies
-    .filter((dependency) => versionLessThan(dependency.version, dependency.version) !== null)
-    .slice(0, database.maxQueries);
-  const skipped = inventory.dependencies.length - queryable.length;
+  const versionQueryable = inventory.dependencies
+    .filter((dependency) => versionLessThan(dependency.version, dependency.version) !== null);
+  const queryable = versionQueryable.slice(0, database.maxQueries);
+  const unparseable = inventory.dependencies.length - versionQueryable.length;
+  const budgetSkipped = versionQueryable.length - queryable.length;
+  const skipped = unparseable + budgetSkipped;
   const builtin = scanDependenciesBuiltin(inventory);
   findings.push(...builtin.findings);
   if (queryable.length === 0) {
@@ -1652,17 +1700,23 @@ async function scanDependenciesOsv(
 
   return {
     findings,
-    ...(errors.length > 0
-      ? { error: `OSV 实时漏洞库部分查询失败：${errors.slice(0, 3).join('；')}` }
+    ...(errors.length > 0 || budgetSkipped > 0
+      ? {
+        error: errors.length > 0
+          ? `OSV 实时漏洞库部分查询失败：${errors.slice(0, 3).join('；')}`
+          : `OSV 实时查询受 max_queries=${database.maxQueries} 限制，${budgetSkipped} 个依赖未查询，实时库未覆盖全部依赖`,
+      }
       : {}),
     data: {
       database: 'osv',
       endpoint: database.endpoint,
       queried: queryable.length,
       skipped,
+      unparseable,
+      budgetSkipped,
       vulnerabilities: uniqueIds.length,
     },
-    reason: `已查询 OSV 实时漏洞库（${queryable.length} 个依赖，跳过 ${skipped} 个无法查询的版本）。`,
+    reason: `已查询 OSV 实时漏洞库（${queryable.length} 个依赖，跳过 ${skipped} 个无法查询或超出 max_queries 的条目）。`,
   };
 }
 
@@ -1672,6 +1726,25 @@ export async function scanDependencies(
 ): Promise<ScannerOutcome> {
   if (database?.mode === 'osv') return scanDependenciesOsv(inventory, database);
   return scanDependenciesBuiltin(inventory);
+}
+
+function licenseValueOf(entry: unknown): string | undefined {
+  if (!entry || typeof entry !== 'object') return undefined;
+  const record = entry as Record<string, unknown>;
+  if (typeof record.expression === 'string') return record.expression;
+  const license = record.license;
+  if (license && typeof license === 'object') {
+    const name = (license as Record<string, unknown>).name;
+    if (typeof name === 'string') return name;
+  }
+  // 兼容旧产物 { name }，避免合并历史 SBOM 时丢失许可证。
+  return typeof record.name === 'string' ? record.name : undefined;
+}
+
+function licenseEntry(value: string): Record<string, unknown> {
+  return /\b(?:AND|OR|WITH)\b/.test(value)
+    ? { expression: value }
+    : { license: { name: value } };
 }
 
 export function generateSbom(config: Config, dependencies: Dependency[]): Record<string, unknown> {
@@ -1690,7 +1763,9 @@ export function generateSbom(config: Config, dependencies: Dependency[]): Record
           { name: 'eyeguard:source', value: dependency.sourceFile },
           { name: 'eyeguard:direct', value: String(dependency.direct) },
         ],
-        ...(dependency.license ? { licenses: [{ name: dependency.license }] } : {}),
+        ...(dependency.license
+          ? { licenses: [licenseEntry(dependency.license)] }
+          : {}),
       });
       continue;
     }
@@ -1703,11 +1778,13 @@ export function generateSbom(config: Config, dependencies: Dependency[]): Record
       if (directProperty) directProperty.value = 'true';
       else properties.push({ name: 'eyeguard:direct', value: 'true' });
     }
-    const licenses = new Set([
-      ...((existing.licenses as Array<{ name: string }> | undefined) ?? []).map((license) => license.name),
-      ...(dependency.license ? [dependency.license] : []),
-    ]);
-    if (licenses.size > 0) existing.licenses = [...licenses].sort().map((name) => ({ name }));
+    const licenses = new Set<string>();
+    for (const entry of (existing.licenses as unknown[] | undefined) ?? []) {
+      const value = licenseValueOf(entry);
+      if (value) licenses.add(value);
+    }
+    if (dependency.license) licenses.add(dependency.license);
+    if (licenses.size > 0) existing.licenses = [...licenses].sort().map(licenseEntry);
     if (licenses.size > 1 && !properties.some((property) => property.name === 'eyeguard:license-conflict')) {
       properties.push({ name: 'eyeguard:license-conflict', value: [...licenses].sort().join(' | ') });
     }
