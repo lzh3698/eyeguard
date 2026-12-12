@@ -223,7 +223,7 @@ node node_modules\typescript\bin\tsc -p tsconfig.json
 node scripts\acceptance-matrix.mjs
 ```
 
-最近一次本地结果（2026-12-12，全量复审后）：单元 **479/479 通过**；全 `src` 覆盖率为
+最近一次本地结果（2026-12-12，全量复审后）：单元 **483/483 通过**；全 `src` 覆盖率为
 单测 **31.25%** / 合并验收 **42.95%**（c8 口径，详见第 7 节），
 `matrix.js` 行覆盖 94.44%，`verdict/engine.js` 100.00%；组合验收 **72/72** 断言通过
 （12 行 + 三通道联合 + api+library 双通道）。两两矩阵 58 行 / 431 合法元组，
