@@ -152,8 +152,13 @@ D1/D3 优先、而不是重写核心的原因。
       但「required」是平台配置，代码层无法替代。完成前在 `docs/waivers.md` 登记。
 - [x] **D-006 深度基线入账**：全量覆盖率基线、命令与口径已写入
       `docs/coverage-ledger.md` 第 7 节（2026-12-12），并与 `docs/coverage-baseline.json` 同源。
-- [ ] **D-007 清理调试产物**：`.tmp` 121MB 中只保留可复现证据，其余归档；
-      `.gitignore` 已覆盖，但需确认无敏感信息。证据：`.tmp` 文件清单 + gitleaks 结果。
+- [x] **D-007 清理调试产物（2026-12-12）**：删除本轮分析产生的临时脚本与
+      c8 中间报告（`cov-report-*`、`covtest*`、`covparse.cjs` 等），`.tmp` 由
+      **132.7MB → 121.2MB**；保留可复现证据（验收运行目录、soak 夹具）。
+      敏感信息扫描：对 `.tmp` 全量匹配 `ghp_` / `sk-` / `AKIA` / 私钥头，
+      命中 9 条，全部是 `test/security-pure`、`test/property` 的**假 token 夹具**，
+      无真实凭据。`.tmp` 已被 `.gitignore` 覆盖。
+      证据：`Get-ChildItem .tmp` 体积统计 + ripgrep 结果（2026-12-12）。
 
 ### P1 可测化重构（1–2 周，深度的真正瓶颈）
 
@@ -358,6 +363,9 @@ npm run coverage:merged:update
 | D-002 | 本机 | 2026-12-12 | 2026-12-12 | `npm test` → 133 文件 / 31.25% | c8 + NODE_V8_COVERAGE |
 | D-003 | 本机 | 2026-12-12 | 2026-12-12 | 基线改 99% → exit 1；恢复 → exit 0 | 0.5pp 容差 |
 | D-004 | 本机 | 2026-12-12 | 2026-12-12 | `npm run coverage:merged` → 42.95%（p0+adapters） | 其余 36 套件未纳入 |
+| D-005 | 仓库管理员 | - | - | 阻塞，见 `docs/waivers.md` W-001 | 需 GitHub 手动配置 |
+| D-007 | 本机 | 2026-12-12 | 2026-12-12 | `.tmp` 132.7→121.2MB；9 条命中均为假 token 夹具 | 保留验收证据 |
+| D-008 | 本机 | 2026-12-12 | 2026-12-12 | `eyeguard adapters` 含成熟度；schema `/11` | stable 4 / beta 3 / experimental 2 |
 | … |  |  |  |  |  |
 
 > 完成定义（DoD）：任务勾选前必须同时具备 ① 复现命令 ② 真实输出 ③ 产物路径
