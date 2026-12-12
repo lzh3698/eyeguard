@@ -1,28 +1,28 @@
 {
   "schema": "eyeguard.coverage-merged/1",
-  "measuredAt": "2026-12-12T13:18:26.566Z",
+  "measuredAt": "2026-12-12T13:36:47.043Z",
   "node": "v24.22.3",
   "suites": [
     "p0",
     "adapters"
   ],
   "unit": {
-    "line": 31.25,
+    "line": 31.41,
     "branch": 62.45,
     "function": 31.51,
-    "statements": 31.25
+    "statements": 31.41
   },
   "acceptance": {
-    "line": 33.18,
+    "line": 33.32,
     "branch": 51.03,
     "function": 30.76,
-    "statements": 33.18
+    "statements": 33.32
   },
   "merged": {
-    "line": 42.95,
+    "line": 43.07,
     "branch": 61.47,
     "function": 47.39,
-    "statements": 42.95
+    "statements": 43.07
   },
   "files": {
     "src/adapters/api.ts": {
@@ -205,11 +205,71 @@
       "function": 60,
       "statements": 38.78
     },
+    "src/config/actions.ts": {
+      "line": 47.47,
+      "branch": 69.26,
+      "function": 61.53,
+      "statements": 47.47
+    },
+    "src/config/adapters.ts": {
+      "line": 76.67,
+      "branch": 49.59,
+      "function": 100,
+      "statements": 76.67
+    },
+    "src/config/joint.ts": {
+      "line": 13.72,
+      "branch": 51.72,
+      "function": 55.55,
+      "statements": 13.72
+    },
     "src/config/load.ts": {
-      "line": 60.18,
-      "branch": 48.94,
-      "function": 80.43,
-      "statements": 60.18
+      "line": 67.89,
+      "branch": 54.47,
+      "function": 100,
+      "statements": 67.89
+    },
+    "src/config/primitives.ts": {
+      "line": 85.57,
+      "branch": 77.77,
+      "function": 92.85,
+      "statements": 85.57
+    },
+    "src/config/scenes.ts": {
+      "line": 73.86,
+      "branch": 69.66,
+      "function": 83.33,
+      "statements": 73.86
+    },
+    "src/config/security.ts": {
+      "line": 60.5,
+      "branch": 20.3,
+      "function": 77.77,
+      "statements": 60.5
+    },
+    "src/config/template.ts": {
+      "line": 95.18,
+      "branch": 50,
+      "function": 100,
+      "statements": 95.18
+    },
+    "src/config/vision-provider.ts": {
+      "line": 23.25,
+      "branch": 100,
+      "function": 0,
+      "statements": 23.25
+    },
+    "src/config/vision.ts": {
+      "line": 76,
+      "branch": 8.42,
+      "function": 87.5,
+      "statements": 76
+    },
+    "src/config/web.ts": {
+      "line": 79.16,
+      "branch": 43.11,
+      "function": 100,
+      "statements": 79.16
     },
     "src/consensus/engine.ts": {
       "line": 12.5,
