@@ -1,28 +1,28 @@
 {
   "schema": "eyeguard.coverage-merged/1",
-  "measuredAt": "2026-12-12T13:36:47.043Z",
+  "measuredAt": "2026-12-12T13:53:08.769Z",
   "node": "v24.22.3",
   "suites": [
     "p0",
     "adapters"
   ],
   "unit": {
-    "line": 31.41,
-    "branch": 62.45,
-    "function": 31.51,
-    "statements": 31.41
+    "line": 31.54,
+    "branch": 62.43,
+    "function": 31.37,
+    "statements": 31.54
   },
   "acceptance": {
-    "line": 33.32,
-    "branch": 51.03,
-    "function": 30.76,
-    "statements": 33.32
+    "line": 33.62,
+    "branch": 51.08,
+    "function": 31,
+    "statements": 33.62
   },
   "merged": {
-    "line": 43.07,
-    "branch": 61.47,
-    "function": 47.39,
-    "statements": 43.07
+    "line": 43.29,
+    "branch": 61.49,
+    "function": 47.55,
+    "statements": 43.29
   },
   "files": {
     "src/adapters/api.ts": {
@@ -517,6 +517,60 @@
       "function": 100,
       "statements": 100
     },
+    "src/pipeline/aggregate.ts": {
+      "line": 91.92,
+      "branch": 60.13,
+      "function": 100,
+      "statements": 91.92
+    },
+    "src/pipeline/artifacts.ts": {
+      "line": 70.41,
+      "branch": 46.29,
+      "function": 100,
+      "statements": 70.41
+    },
+    "src/pipeline/evaluate.ts": {
+      "line": 61.11,
+      "branch": 38.88,
+      "function": 100,
+      "statements": 61.11
+    },
+    "src/pipeline/persist.ts": {
+      "line": 53.33,
+      "branch": 14.28,
+      "function": 100,
+      "statements": 53.33
+    },
+    "src/pipeline/run-desktop.ts": {
+      "line": 5.83,
+      "branch": 100,
+      "function": 0,
+      "statements": 5.83
+    },
+    "src/pipeline/run-scene.ts": {
+      "line": 23.43,
+      "branch": 33.33,
+      "function": 50,
+      "statements": 23.43
+    },
+    "src/pipeline/scene-common.ts": {
+      "line": 66.66,
+      "branch": 100,
+      "function": 0,
+      "statements": 66.66
+    },
+    "src/pipeline/scene-finalize.ts": {
+      "line": 25.54,
+      "branch": 22.85,
+      "function": 25,
+      "statements": 25.54
+    },
+    "src/pipeline/scene-state.ts": {
+      "line": 0,
+      "branch": 0,
+      "function": 0,
+      "statements": 0
+    },
     "src/probe/capture.ts": {
       "line": 18.26,
       "branch": 100,
@@ -620,10 +674,10 @@
       "statements": 100
     },
     "src/run.ts": {
-      "line": 37.51,
-      "branch": 41.55,
-      "function": 33.33,
-      "statements": 37.51
+      "line": 56.04,
+      "branch": 21.51,
+      "function": 20,
+      "statements": 56.04
     },
     "src/runner/actions.ts": {
       "line": 60.59,

@@ -1,39 +1,39 @@
 {
   "schema": "eyeguard.coverage-baseline/2",
-  "measuredAt": "2026-12-12T13:34:10.307Z",
+  "measuredAt": "2026-12-12T13:54:05.467Z",
   "node": "v24.22.3",
   "tool": "c8@12 (NODE_V8_COVERAGE)",
   "scope": "src/**/*.ts（含未加载文件，按 0% 计）",
   "overall": {
-    "line": 31.41,
+    "line": 31.54,
     "branch": 62.47,
     "function": 31.51
   },
   "files": {
     "src/adapters/api.ts": {
       "line": 10.92,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/adapters/cli.ts": {
       "line": 14.25,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/adapters/desktop-linux-script.ts": {
       "line": 100,
-      "branch": null,
-      "function": null
+      "branch": 0,
+      "function": 0
     },
     "src/adapters/desktop-record-script.ts": {
       "line": 100,
-      "branch": null,
-      "function": null
+      "branch": 0,
+      "function": 0
     },
     "src/adapters/desktop-script.ts": {
       "line": 100,
-      "branch": null,
-      "function": null
+      "branch": 0,
+      "function": 0
     },
     "src/adapters/desktop.ts": {
       "line": 24.83,
@@ -57,7 +57,7 @@
     },
     "src/adapters/library.ts": {
       "line": 12.78,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/adapters/maturity.ts": {
@@ -67,7 +67,7 @@
     },
     "src/adapters/metamorphic.ts": {
       "line": 20.24,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/adapters/mqtt-client.ts": {
@@ -77,7 +77,7 @@
     },
     "src/adapters/perf.ts": {
       "line": 6.2,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/adapters/proto.ts": {
@@ -92,7 +92,7 @@
     },
     "src/adapters/run.ts": {
       "line": 5.9,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/adapters/ws-client.ts": {
@@ -102,7 +102,7 @@
     },
     "src/assertions/deterministic.ts": {
       "line": 7.14,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/baseline/approve.ts": {
@@ -112,7 +112,7 @@
     },
     "src/baseline/governance.ts": {
       "line": 24.91,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/baseline/perf.ts": {
@@ -132,7 +132,7 @@
     },
     "src/capture/session.ts": {
       "line": 10,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/causal/evidence.ts": {
@@ -142,7 +142,7 @@
     },
     "src/causal/run.ts": {
       "line": 13.07,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/checks/compiler.ts": {
@@ -197,12 +197,12 @@
     },
     "src/config/template.ts": {
       "line": 94.94,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/config/vision-provider.ts": {
       "line": 23.26,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/config/vision.ts": {
@@ -217,7 +217,7 @@
     },
     "src/consensus/engine.ts": {
       "line": 12.5,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/coverage/engine.ts": {
@@ -237,47 +237,47 @@
     },
     "src/critic/cache.ts": {
       "line": 33.33,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/critic/judge.ts": {
       "line": 14.04,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/critic/prompt.ts": {
       "line": 64,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/critic/rules.ts": {
       "line": 4.51,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/critic/schema.ts": {
       "line": 36.36,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/diff/adapter.ts": {
       "line": 12.65,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/diff/compare.ts": {
       "line": 28.07,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/explore/actions.ts": {
       "line": 12.07,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/explore/activity.ts": {
       "line": 44.94,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/explore/budget.ts": {
@@ -287,37 +287,37 @@
     },
     "src/explore/chaos.ts": {
       "line": 14.16,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/explore/desktop-loop.ts": {
       "line": 13.93,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/explore/invariants.ts": {
       "line": 19.72,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/explore/loop.ts": {
       "line": 6.37,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/explore/page.ts": {
       "line": 39.13,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/explore/planner.ts": {
       "line": 33.41,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/explore/repro.ts": {
       "line": 13.98,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/explore/safety.ts": {
@@ -327,17 +327,17 @@
     },
     "src/explore/snapshot.ts": {
       "line": 15.65,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/explore/verdict.ts": {
       "line": 18.97,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/explore/video-evidence.ts": {
       "line": 28.16,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/formal/graph.ts": {
@@ -347,7 +347,7 @@
     },
     "src/formal/report.ts": {
       "line": 6.45,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/formal/run.ts": {
@@ -367,17 +367,17 @@
     },
     "src/formal/types.ts": {
       "line": 90.1,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/game/navmesh.ts": {
       "line": 9.23,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/game/traverse.ts": {
       "line": 13.82,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/governance/ledger.ts": {
@@ -392,12 +392,12 @@
     },
     "src/history/bugs.ts": {
       "line": 12.59,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/joint/run.ts": {
       "line": 9.2,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/mcp/server.ts": {
@@ -417,17 +417,62 @@
     },
     "src/monitor/types.ts": {
       "line": 100,
-      "branch": null,
-      "function": null
+      "branch": 0,
+      "function": 0
+    },
+    "src/pipeline/aggregate.ts": {
+      "line": 9.94,
+      "branch": 0,
+      "function": 0
+    },
+    "src/pipeline/artifacts.ts": {
+      "line": 23.08,
+      "branch": 0,
+      "function": 0
+    },
+    "src/pipeline/evaluate.ts": {
+      "line": 7.89,
+      "branch": 0,
+      "function": 0
+    },
+    "src/pipeline/persist.ts": {
+      "line": 28.15,
+      "branch": 0,
+      "function": 0
+    },
+    "src/pipeline/run-desktop.ts": {
+      "line": 5.84,
+      "branch": 0,
+      "function": 0
+    },
+    "src/pipeline/run-scene.ts": {
+      "line": 4.49,
+      "branch": 0,
+      "function": 0
+    },
+    "src/pipeline/scene-common.ts": {
+      "line": 66.67,
+      "branch": 0,
+      "function": 0
+    },
+    "src/pipeline/scene-finalize.ts": {
+      "line": 2.8,
+      "branch": 0,
+      "function": 0
+    },
+    "src/pipeline/scene-state.ts": {
+      "line": 0,
+      "branch": 0,
+      "function": 0
     },
     "src/probe/capture.ts": {
       "line": 18.27,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/probe/checks.ts": {
       "line": 25,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/probe/engines.ts": {
@@ -437,52 +482,52 @@
     },
     "src/probe/series.ts": {
       "line": 17.42,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/record/desktop.ts": {
       "line": 12.07,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/record/ffmpeg.ts": {
       "line": 18.95,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/record/keyframes.ts": {
       "line": 25.96,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/record/video-evidence.ts": {
       "line": 21.36,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/record/video.ts": {
       "line": 21.74,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/report/html.ts": {
       "line": 7.44,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/report/markdown.ts": {
       "line": 7.79,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/report/metrics.ts": {
       "line": 31.31,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/report/review.ts": {
       "line": 72.81,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/report/summary.ts": {
@@ -492,7 +537,7 @@
     },
     "src/report/triage.ts": {
       "line": 41.46,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/review-exceptions/engine.ts": {
@@ -506,13 +551,13 @@
       "function": 100
     },
     "src/run.ts": {
-      "line": 5.24,
-      "branch": null,
+      "line": 20.98,
+      "branch": 0,
       "function": 0
     },
     "src/runner/actions.ts": {
       "line": 11.33,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/runner/start-command.ts": {
@@ -527,7 +572,7 @@
     },
     "src/security/dynamic-container.ts": {
       "line": 19.92,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/security/dynamic-worker.ts": {
@@ -537,7 +582,7 @@
     },
     "src/security/dynamic.ts": {
       "line": 11.89,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/security/external.ts": {
@@ -562,7 +607,7 @@
     },
     "src/security/sandbox.ts": {
       "line": 16.48,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/security/sarif.ts": {
@@ -572,7 +617,7 @@
     },
     "src/security/static.ts": {
       "line": 63.1,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/security/supply-chain.ts": {
@@ -582,7 +627,7 @@
     },
     "src/soak/report.ts": {
       "line": 14.55,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/soak/run.ts": {
@@ -592,8 +637,8 @@
     },
     "src/soak/types.ts": {
       "line": 100,
-      "branch": null,
-      "function": null
+      "branch": 0,
+      "function": 0
     },
     "src/spec/baselines.ts": {
       "line": 49.22,
@@ -617,8 +662,8 @@
     },
     "src/temporal/block-sampler.ts": {
       "line": 100,
-      "branch": null,
-      "function": null
+      "branch": 0,
+      "function": 0
     },
     "src/temporal/detector.ts": {
       "line": 99.59,
@@ -637,17 +682,17 @@
     },
     "src/temporal/frame-decode.ts": {
       "line": 16.88,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/temporal/replay.ts": {
       "line": 37.4,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/temporal/sample.ts": {
       "line": 44.68,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/temporal/screencast-worker.ts": {
@@ -657,22 +702,22 @@
     },
     "src/temporal/screencast.ts": {
       "line": 23.86,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/temporal/scripted.ts": {
       "line": 27.6,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/temporal/timeline.ts": {
       "line": 27.78,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/temporal/vlm-advisory.ts": {
       "line": 30,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/trend/trend.ts": {
@@ -702,32 +747,32 @@
     },
     "src/vision/cache.ts": {
       "line": 25,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/vision/chat.ts": {
       "line": 16.67,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/vision/judge.ts": {
       "line": 12.69,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/vision/prompt.ts": {
       "line": 59.57,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/vision/provider.ts": {
       "line": 25,
-      "branch": null,
+      "branch": 0,
       "function": 0
     },
     "src/vision/schema.ts": {
       "line": 22.83,
-      "branch": null,
+      "branch": 0,
       "function": 0
     }
   }

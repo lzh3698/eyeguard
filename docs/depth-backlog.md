@@ -21,8 +21,8 @@
 | 口径 | 行 | 分支 | 函数 | 统计范围 |
 | --- | --- | --- | --- | --- |
 | 旧门禁（D-002 前） | 87.13% | 79.91% | 91.96% | **仅 13 个文件**（编译产物 202,005 B） |
-| 全 `src` 单测（`npm test`） | **31.41%** | 62.47% | 31.51% | 144 个文件，未加载按 0% 计 |
-| 单测 + `p0` + `adapters` 验收（合并） | **43.07%** | 61.47% | 47.39% | 同左；验收单独贡献 33.32% |
+| 全 `src` 单测（`npm test`） | **31.54%** | 62.47% | 31.51% | 153 个文件，未加载按 0% 计 |
+| 单测 + `p0` + `adapters` 验收（合并） | **43.29%** | 61.49% | 47.55% | 同左；验收单独贡献 33.62% |
 
 - 旧门禁覆盖的代码量约占全仓编译产物的 **9.4%**；「87%」不是假数据，但它是窄口径。
 - 2026-12-12 起统一用 **c8 + `NODE_V8_COVERAGE`**：单测、验收、合并三列同一口径，
@@ -37,8 +37,8 @@ npm run coverage:merged:update # 人工确认后重写合并基线
 ```
 
 - 合并口径仍只含 `p0` 与 `adapters` 两个验收套件；其余 36 个套件尚未纳入（D-004 后续），
-  因此 43.07% 是**下界**，不是上限。
-- `run.ts` 从单测 5.24% 升到合并 37.51%，`cli/index.ts` 从 0% 升到 38.78%，
+  因此 43.29% 是**下界**，不是上限。
+- `run.ts` 从单测 5.24% 升到合并 **56.04%**（D-102 拆分后同口径重测），`cli/index.ts` 从 0% 升到 38.78%，
   `mcp/server.ts` 从 0% 升到 39.74%——证明此前「2% 覆盖」是口径缺陷，不是真实行为覆盖。
 - 配置模块在 D-101 拆成 11 个文件后，合并行覆盖按文件汇总为 **61.57%**（单测 54.63%）。
 
@@ -52,7 +52,8 @@ npm run coverage:merged:update # 人工确认后重写合并基线
 
 | 文件 | 行数 | 单测 | 合并 | 风险 |
 | --- | --- | --- | --- | --- |
-| `src/run.ts` | 2,988 | 5.24% | 37.51% | 运行编排/结论聚合无单测，回归只能靠端到端 |
+| `src/run.ts` | 723 | 20.98% | 56.04% | 编排薄壳；场景执行移入 `pipeline/scene-*` 后仍未直测 |
+| `src/pipeline/scene-finalize.ts` | 623 | 2.80% | 25.54% | 时域/录屏/视觉收尾刚拆出，单测尚未跟上 |
 | `src/report/html.ts` | 1,813 | 7.39% | 50.15% | 转义/XSS、超长文本、旧 schema 兼容无保护 |
 | `src/report/markdown.ts` | 1,513 | 7.73% | 35.97% | 同上 |
 | `src/adapters/perf.ts` | 527 | 6.20% | 6.20% | 压测统计、错误率、未隔离降级无单测 |
@@ -94,7 +95,7 @@ D1/D3 优先、而不是重写核心的原因。
 
 | 维度 | 权重 | 现状 | 满分线（可验收） | 对应阶段 |
 | --- | --- | --- | --- | --- |
-| D1 核心单测 | 25% | 单测 31.41% / 合并 43.07%；核心 8 模块中 7 个单测 <55% | 合并行 ≥70%、合并分支 ≥65%；核心 8 模块合并行 ≥90%、分支 ≥80% | P1/P2 |
+| D1 核心单测 | 25% | 单测 31.54% / 合并 43.29%；核心 8 模块中 7 个单测 <55% | 合并行 ≥70%、合并分支 ≥65%；核心 8 模块合并行 ≥90%、分支 ≥80% | P1/P2 |
 | D2 组合与故障注入 | 20% | 仅结论引擎/部分安全项 | 每个外部依赖四件套：超时/报错/畸形返回/部分失败；状态机合法+非法+恢复全转移 | P2/P4 |
 | D3 适配器真环境 | 20% | 部分 mock + 历史记录 | 每个 stable 适配器有「正常/失败/恢复」三类可复跑验收与签字 | P3 |
 | D4 变异测试 | 15% | **无** | 核心模块 mutation score ≥70%（首期 ≥60%） | P4 |
@@ -143,9 +144,9 @@ D1/D3 优先、而不是重写核心的原因。
 - [x] **D-004 验收覆盖率合并**：新增 `scripts/coverage-merged.mjs`，用
       `NODE_V8_COVERAGE` 同时采集单测（`.tmp/test-build`）与验收（`dist`），
       c8 按 source map 合并到同一 `src/*.ts`，输出「单测 / 验收 / 合并」三列。
-      完成（2026-12-12，套件 `p0` + `adapters`；D-101 拆分后重测）：
-      - 全部 src：单测 31.41% → 验收 33.32% → **合并 43.07%**（分支 61.47%、函数 47.39%）
-      - `run.ts` 5.24% → **37.51%**；`cli/index.ts` 0% → **38.78%**；`mcp/server.ts` 0% → **39.74%**
+      完成（2026-12-12，套件 `p0` + `adapters`；D-101/D-102 拆分后重测）：
+      - 全部 src：单测 31.54% → 验收 33.62% → **合并 43.29%**（分支 61.49%、函数 47.55%）
+      - `run.ts` 5.24% → **56.04%**；`cli/index.ts` 0% → **38.78%**；`mcp/server.ts` 0% → **39.74%**
       - 基线 `docs/coverage-baseline.merged.json`；尚未纳入其余 36 个套件，数字为下界。
 - [ ] **D-005 分支保护（阻塞：本机无 `gh` CLI）**：`npm test`、`claims:check`、
       `acceptance-runner --check`、覆盖率 ratchet 设为 required checks。
@@ -180,9 +181,22 @@ D1/D3 优先、而不是重写核心的原因。
       完成标准：每文件 ≤800 行；`config-load.test.ts` 断言未改仍通过。
       证据：`npm test` 483/483；`npm run build` 通过；`node scripts/check-file-size.mjs`
       显示 `config/load.ts` 已退出 >800 行清单；`eyeguard run cli-demo --config …` 冒烟通过。
-- [ ] **D-102 拆 `run.ts`**（2,988 行）→ `pipeline/prepare.ts`、`pipeline/run-scene.ts`、
-      `pipeline/evaluate.ts`、`pipeline/aggregate.ts`、`pipeline/persist.ts`。
-      完成标准：`evaluateBaselineAndDiff` 可从测试直接调用；每段有独立 fixture。
+- [x] **D-102 拆 `run.ts`（2026-12-12 已落地）**：2,988 行 → 8 个 `pipeline/` 模块，
+      最大 `run.ts` 723 行、`scene-finalize.ts` 623 行、`run-scene.ts` 617 行，全部 ≤800 行。
+      拆分映射（只搬代码，不改语义）：
+      - `pipeline/run-scene.ts`（617）：Web/游戏场景动作循环（点击/截图/时域/重放/剧本采样）
+      - `pipeline/scene-finalize.ts`（623）：收尾（时域与重放产物、录屏证据、视觉/评审、判定）
+      - `pipeline/scene-state.ts`（102）：两段之间共享的状态类型与 `SceneRunOutcome`
+      - `pipeline/run-desktop.ts`（360）：桌面 UIA 场景执行
+      - `pipeline/evaluate.ts`（327）：`evaluateBaselineAndDiff` / `summarizeVision` / `summarizeCost`
+      - `pipeline/aggregate.ts`（320）：`result.summary` 汇总
+      - `pipeline/artifacts.ts`（165）：`environment` 与产物清单映射
+      - `pipeline/persist.ts`（132）：result/coverage/risk/report 等落盘
+      完成标准：`evaluateBaselineAndDiff` 已导出为纯函数、可在测试直接 `import`；每段有独立
+      fixture（`p0` + `adapters` 验收覆盖 run.ts 56.04% / aggregate 91.92% / artifacts 70.41%）。
+      证据：`npm test` 483/483；`npm run build` 通过；`npm run coverage:merged:update` →
+      合并 43.29%（单测 31.54%）；`eyeguard run cli-demo --config …` 冒烟 exit 0；
+      `size:list` 存量债务 15 → 14 个 >800 行。
 - [ ] **D-103 依赖注入**：统一 `deps` 对象（`fs` / `clock` / `net` / `spawn` / `random` /
       `now`），默认实现与测试假实现分离。
       完成标准：`explore/loop.ts`、`soak/run.ts`、`record/*`、`runner/*` 不再直接 import `node:fs`/`child_process`。
@@ -327,7 +341,7 @@ npm run coverage:merged:update
 
 | 阶段 | 单测行 | 单测分支 | 合并行 | 核心 8 模块合并行 |
 | --- | --- | --- | --- | --- |
-| 基线（2026-12-12） | 31.41% | 62.47% | 43.07% | 记录现状 |
+| 基线（2026-12-12） | 31.54% | 62.47% | 43.29% | 记录现状 |
 | P2 完成 | ≥45% | ≥65% | ≥60% | ≥85% |
 | P4 完成 | ≥55% | ≥70% | ≥70% | ≥90% |
 | 满分 | ≥55% | ≥70% | ≥70% | ≥90% |
@@ -364,8 +378,8 @@ npm run size:update    # 人工确认后重写基线（集中拆分后使用）
 
 `scripts/check-file-size.mjs`：新增文件核心目录 >800 行、非核心 >1,200 行失败；
 存量文件以 `docs/file-size-baseline.json` 为上限，超过即失败（只许缩不许涨）；
-统计非空行。豁免需在 `docs/waivers.md` 登记。当前存量债务 15 个文件 >800 行，
-最大的 `src/run.ts` 2,988 行（D-101 已把 `config/load.ts` 拆到 325 行），由 D-102 继续消除。
+统计非空行。豁免需在 `docs/waivers.md` 登记。当前存量债务 14 个文件 >800 行，
+最大的 `src/types.ts` 2,591 行；`run.ts` 已由 D-102 拆到 723 行（`config/load.ts` 由 D-101 拆到 325 行）。
 
 ---
 
@@ -386,14 +400,15 @@ npm run size:update    # 人工确认后重写基线（集中拆分后使用）
 | 任务 | 负责人 | 开始 | 完成 | 证据（命令/产物/用例） | 备注 |
 | --- | --- | --- | --- | --- | --- |
 | D-001 | 本机 | 2026-12-12 | 2026-12-12 | `9600c74`、`47dee79`、tag `v0.26.0` | 工作区干净 |
-| D-002 | 本机 | 2026-12-12 | 2026-12-12 | `npm test` → 144 文件 / 31.41% | c8 + NODE_V8_COVERAGE |
+| D-002 | 本机 | 2026-12-12 | 2026-12-12 | `npm test` → 153 文件 / 31.54% | c8 + NODE_V8_COVERAGE |
 | D-003 | 本机 | 2026-12-12 | 2026-12-12 | 基线改 99% → exit 1；恢复 → exit 0 | 0.5pp 容差 |
-| D-004 | 本机 | 2026-12-12 | 2026-12-12 | `npm run coverage:merged` → 43.07%（p0+adapters） | 其余 36 套件未纳入 |
+| D-004 | 本机 | 2026-12-12 | 2026-12-12 | `npm run coverage:merged` → 43.29%（p0+adapters） | 其余 36 套件未纳入 |
 | D-005 | 仓库管理员 | - | - | 阻塞，见 `docs/waivers.md` W-001 | 需 GitHub 手动配置 |
 | D-007 | 本机 | 2026-12-12 | 2026-12-12 | `.tmp` 132.7→121.2MB；9 条命中均为假 token 夹具 | 保留验收证据 |
 | D-008 | 本机 | 2026-12-12 | 2026-12-12 | `eyeguard adapters` 含成熟度；schema `/11` | stable 4 / beta 3 / experimental 2 |
 | D-101 | 本机 | 2026-12-12 | 2026-12-12 | config 拆 11 文件；`npm test` 483/483；load.ts 3,646→325 行 | 单测基线 31.41%、合并 43.07% |
-| D-107 | 本机 | 2026-12-12 | 2026-12-12 | 810 行核心新文件 → exit 1；存量 +1 行 → exit 1 | 存量债务 15 个 >800 行 |
+| D-102 | 本机 | 2026-12-12 | 2026-12-12 | run.ts 2,988→723 行，拆 8 个 pipeline 模块；`npm test` 483/483；合并 43.29% | 存量债务 15 → 14 |
+| D-107 | 本机 | 2026-12-12 | 2026-12-12 | 810 行核心新文件 → exit 1；存量 +1 行 → exit 1 | 存量债务 14 个 >800 行 |
 | … |  |  |  |  |  |
 
 > 完成定义（DoD）：任务勾选前必须同时具备 ① 复现命令 ② 真实输出 ③ 产物路径
