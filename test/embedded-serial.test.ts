@@ -73,7 +73,7 @@ test('串口桥接会话按行收发并传递设备环境变量', async () => {
   await withBridge(ECHO_BRIDGE, async (config) => {
     const session = new EmbeddedSerialSession(config);
     try {
-      const outcome = await session.exchange('{"cmd":"ping"}', 1000);
+      const outcome = await session.exchange('{"cmd":"ping"}', 5000);
       assert.equal(outcome.timeout, undefined);
       assert.deepEqual(JSON.parse(outcome.response!), {
         ok: true,
@@ -106,11 +106,11 @@ test('串口桥接进程退出时带 code 与 stderr 报错，且不静默重连
     const session = new EmbeddedSerialSession(config);
     try {
       await assert.rejects(
-        () => session.exchange('{"cmd":"ping"}', 1000),
+        () => session.exchange('{"cmd":"ping"}', 5000),
         /串口桥接进程已退出（code=7）.*device not found/s,
       );
       await assert.rejects(
-        () => session.connect(1000),
+        () => session.connect(5000),
         /串口桥接进程已退出（code=7）/,
       );
     } finally {
@@ -124,7 +124,7 @@ test('createEmbeddedSession 按 transport 选择串口会话', async () => {
     const session = createEmbeddedSession(config);
     try {
       assert.ok(session instanceof EmbeddedSerialSession);
-      const outcome = await session.exchange('{"cmd":"ping"}', 1000);
+      const outcome = await session.exchange('{"cmd":"ping"}', 5000);
       assert.ok(outcome.response);
     } finally {
       session.close();

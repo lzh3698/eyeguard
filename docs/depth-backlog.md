@@ -16,24 +16,30 @@
 
 ## 0. 实测基线（2026-12-12，本机 Node v24.16.0）
 
-### 0.1 两种覆盖口径的差距
+### 0.1 三种覆盖口径的差距
 
 | 口径 | 行 | 分支 | 函数 | 统计范围 |
 | --- | --- | --- | --- | --- |
-| `npm test` 旧门禁（D-002 前） | 87.13% | 79.91% | 91.96% | **仅 13 个文件**（编译产物 202,005 B） |
-| 全 `src/**` 单测口径（2026-12-12 基线） | **29.25%** | 64.57% | 40.01% | 全部模块（123 个文件，2,153,048 B） |
+| 旧门禁（D-002 前） | 87.13% | 79.91% | 91.96% | **仅 13 个文件**（编译产物 202,005 B） |
+| 全 `src` 单测（`npm test`） | **31.16%** | 62.43% | 31.23% | 133 个文件，未加载按 0% 计 |
+| 单测 + `p0` + `adapters` 验收（合并） | **42.90%** | 61.50% | 47.35% | 同左；验收单独贡献 33.12% |
 
-- 门禁口径覆盖的代码量约占全仓编译产物的 **9.4%**；「87%」不是假数据，但它是窄口径。
-- 复现命令（2026-12-12 起由 `npm test` 统一执行，基线见 `docs/coverage-baseline.json`）：
+- 旧门禁覆盖的代码量约占全仓编译产物的 **9.4%**；「87%」不是假数据，但它是窄口径。
+- 2026-12-12 起统一用 **c8 + `NODE_V8_COVERAGE`**：单测、验收、合并三列同一口径，
+  不再使用 Node 原生文本表（其行计数包含空行/注释，且无法与验收合并）。
+- 复现命令（基线见 `docs/coverage-baseline.json` / `docs/coverage-baseline.merged.json`）：
 
 ```bash
-npm test                    # build:test + 全 src 覆盖率 + ratchet
-npm run test:update-coverage  # 人工确认后重写基线
+npm test                       # 单测 + 全 src 覆盖率 + ratchet（CI 用这条）
+npm run coverage:merged        # 单测 + p0 + adapters 采集并合并（约 6–10 分钟）
+npm run test:update-coverage   # 人工确认后重写单测基线
+npm run coverage:merged:update # 人工确认后重写合并基线
 ```
 
-- 口径缺陷：验收套件（`scripts/acceptance-*.mjs` spawn 真实 CLI）**没有插桩**，所以
-  `run.ts` 这类「只在端到端里跑」的模块显示 2%，真实行为覆盖高于该数字但**未知**。
-  P0 的首要任务就是把单测与验收覆盖率合并成唯一口径。
+- 合并口径仍只含 `p0` 与 `adapters` 两个验收套件；其余 36 个套件尚未纳入（D-004 后续），
+  因此 42.90% 是**下界**，不是上限。
+- `run.ts` 从单测 5.24% 升到合并 37.51%，`cli/index.ts` 从 0% 升到 38.78%，
+  `mcp/server.ts` 从 0% 升到 39.67%——证明此前「2% 覆盖」是口径缺陷，不是真实行为覆盖。
 
 ### 0.2 零直接单测的模块（17 个，约 20,145 行，占 src 约 38%）
 
@@ -41,38 +47,38 @@ npm run test:update-coverage  # 人工确认后重写基线
 `game`、`history`、`joint`、`mcp`、`probe`、`record`、`report`、`strategy`、`vision`。
 （判定方式：`test/*.ts` 中没有任何文件 import 该目录；验收脚本的间接覆盖不计入。）
 
-### 0.3 目测最严重的深度空洞（行覆盖）
+### 0.3 最严重的深度空洞（行覆盖，单测 / 合并）
 
-| 文件 | 行数 | 行覆盖 | 风险 |
-| --- | --- | --- | --- |
-| `src/run.ts` | 2,988 | **2.06%** | 运行编排/结论聚合无单测，回归只能靠端到端 |
-| `src/report/html.ts` | 1,813 | 5.14% | 转义/XSS、超长文本、旧 schema 兼容无保护 |
-| `src/report/markdown.ts` | 1,513 | 5.04% | 同上 |
-| `src/adapters/perf.ts` | 527 | 2.10% | 压测统计、错误率、未隔离降级无单测 |
-| `src/adapters/library.ts` | 212 | 8.04% | 结构化报告解析、陈旧产物判定无单测 |
-| `src/adapters/desktop.ts` | 564 | 18.95% | 重试/超时/日志截断路径未覆盖 |
-| `src/adapters/evaluate.ts` | 263 | 39.11% | 适配器判定表有近 4 成分支未走 |
-| `src/explore/loop.ts` | 697 | 2.75% | 探索主循环、预算、崩溃恢复无单测 |
-| `src/explore/chaos.ts` | 648 | 4.49% | 混沌轨迹、最小化、安全边界无单测 |
-| `src/explore/repro.ts` | 556 | 2.79% | Bug 单复现链路无单测 |
-| `src/game/navmesh.ts` | 1,097 | 2.08% | 寻路/出界/坠落判定无单测 |
-| `src/temporal/timeline.ts` | 219 | 1.81% | 三通道采样编排无单测 |
-| `src/vision/judge.ts` | 306 | 3.61% | 投票/冲突/失败闭合无单测 |
-| `src/security/sandbox.ts` | 247 | 5.79% | 沙箱授权矩阵无单测 |
-| `src/security/dynamic.ts` | 485 | 3.90% | DAST 失败/部分失败路径无单测 |
-| `src/security/supply-chain.ts` | 1,821 | 17.96% | 8 生态坐标、许可证合并、OSV 映射 |
-| `src/diff/adapter.ts` | 1,021 | 1.77% | 递归比较、脱敏、上限、循环引用 |
-| `src/strategy/strategy.ts` | 968 | 10.49% | 跨项目策略档案清洗/相关度 |
-| `src/trend/trend.ts` | 675 | 5.25% | 聚合口径、升降方向、复核指标 |
-| `src/config/load.ts` | 3,646 | 52.85%（分支 31.66%） | 配置校验分支近 7 成未走 |
-| `src/cli/index.ts` / `src/mcp/server.ts` | 1,273 / 1,626 | **0%（单测未加载）** | 参数解析、错误码、JSON-RPC 边界 |
+| 文件 | 行数 | 单测 | 合并 | 风险 |
+| --- | --- | --- | --- | --- |
+| `src/run.ts` | 2,988 | 5.24% | 37.51% | 运行编排/结论聚合无单测，回归只能靠端到端 |
+| `src/report/html.ts` | 1,813 | 7.39% | 50.15% | 转义/XSS、超长文本、旧 schema 兼容无保护 |
+| `src/report/markdown.ts` | 1,513 | 7.73% | 35.97% | 同上 |
+| `src/adapters/perf.ts` | 527 | 6.20% | 6.20% | 压测统计、错误率、未隔离降级无单测 |
+| `src/adapters/library.ts` | 212 | 12.78% | 12.77% | 结构化报告解析、陈旧产物判定无单测 |
+| `src/adapters/desktop.ts` | 564 | 24.83% | 24.83% | 重试/超时/日志截断路径未覆盖 |
+| `src/adapters/evaluate.ts` | 263 | 44.72% | 76.40% | 适配器判定表有近 2 成分支未走 |
+| `src/explore/loop.ts` | 697 | 6.37% | 6.36% | 探索主循环、预算、崩溃恢复无单测 |
+| `src/explore/chaos.ts` | 648 | 14.16% | 14.16% | 混沌轨迹、最小化、安全边界无单测 |
+| `src/explore/repro.ts` | 556 | 13.98% | 13.97% | Bug 单复现链路无单测 |
+| `src/game/navmesh.ts` | 1,097 | 9.23% | 9.23% | 寻路/出界/坠落判定无单测 |
+| `src/temporal/timeline.ts` | 219 | 27.78% | 27.77% | 三通道采样编排无单测 |
+| `src/vision/judge.ts` | 306 | 12.69% | 24.16% | 投票/冲突/失败闭合无单测 |
+| `src/security/sandbox.ts` | 247 | 16.48% | 16.47% | 沙箱授权矩阵无单测 |
+| `src/security/dynamic.ts` | 485 | 11.89% | 11.89% | DAST 失败/部分失败路径无单测 |
+| `src/security/supply-chain.ts` | 1,821 | 23.77% | 23.77% | 8 生态坐标、许可证合并、OSV 映射 |
+| `src/diff/adapter.ts` | 1,021 | 12.65% | 42.65% | 递归比较、脱敏、上限、循环引用 |
+| `src/strategy/strategy.ts` | 968 | 20.06% | 20.05% | 跨项目策略档案清洗/相关度 |
+| `src/trend/trend.ts` | 675 | 21.99% | 21.98% | 聚合口径、升降方向、复核指标 |
+| `src/config/load.ts` | 3,646 | 52.95% | 60.18% | 配置校验分支近 4 成未走 |
+| `src/cli/index.ts` / `src/mcp/server.ts` | 1,273 / 1,626 | **0%** | 38.78% / 39.67% | 参数解析、错误码、JSON-RPC 边界 |
 
 ### 0.4 本次已独立复现（非历史记录）
 
 | 项 | 结果 |
 | --- | --- |
 | `npm run build` | 通过 |
-| `npm test` | **479/479**，约 12s |
+| `npm test` | **479/479**，约 20s（含 c8 采集） |
 | `node scripts/acceptance-p0.mjs` | **17/17**（起 Edge、截图、批准基线、4 条阻断路径） |
 | `node dist/cli/index.js run cli-demo` | 结论「可发布」，报告/产物/适配器差异齐全 |
 | `node scripts/acceptance-runner.mjs --check` | 5 分片 / 39 套件校验通过 |
@@ -87,7 +93,7 @@ D1/D3 优先、而不是重写核心的原因。
 
 | 维度 | 权重 | 现状 | 满分线（可验收） | 对应阶段 |
 | --- | --- | --- | --- | --- |
-| D1 核心单测 | 25% | 全仓 29.23%；核心 8 模块中 7 个 <55% | 全仓行 ≥70%、分支 ≥70%；核心 8 模块行 ≥90%、分支 ≥80% | P1/P2 |
+| D1 核心单测 | 25% | 单测 31.16% / 合并 42.90%；核心 8 模块中 7 个单测 <55% | 合并行 ≥70%、合并分支 ≥65%；核心 8 模块合并行 ≥90%、分支 ≥80% | P1/P2 |
 | D2 组合与故障注入 | 20% | 仅结论引擎/部分安全项 | 每个外部依赖四件套：超时/报错/畸形返回/部分失败；状态机合法+非法+恢复全转移 | P2/P4 |
 | D3 适配器真环境 | 20% | 部分 mock + 历史记录 | 每个 stable 适配器有「正常/失败/恢复」三类可复跑验收与签字 | P3 |
 | D4 变异测试 | 15% | **无** | 核心模块 mutation score ≥70%（首期 ≥60%） | P4 |
@@ -123,16 +129,20 @@ D1/D3 优先、而不是重写核心的原因。
 - [x] **D-001 提交工作区**：63 个未提交文件已提交为 `9600c74`，深度待办为 `47dee79`，
       版本升至 `0.26.0`，tag `v0.26.0`。证据：`git status` 干净、`git log --oneline -3`。
 - [x] **D-002 覆盖率统一口径**：删除 `package.json` 中硬编码的 13 个
-      `--test-coverage-include`，改为全量 `src/**` + `scripts/coverage-gate.mjs`
-      解析覆盖表并映射回 `src/**/*.ts`（123 个文件）。
-      完成（2026-12-12）：`npm test` 直接输出全量覆盖率并执行 ratchet。
-- [x] **D-003 覆盖率 ratchet**：以 `docs/coverage-baseline.json`（29.25%/64.57%/40.01%）
-      为下限，只许升不许降；单文件允许 0.5pp 抖动。
+      `--test-coverage-include`；改用 `NODE_V8_COVERAGE` + c8 采集，按 source map
+      映射回 `src/**/*.ts`，含未加载文件（按 0% 计），共 **133 个文件**。
+      完成（2026-12-12）：`npm test` 输出全量覆盖率并执行 ratchet，约 40s。
+- [x] **D-003 覆盖率 ratchet**：以 `docs/coverage-baseline.json`（31.16%/62.43%/31.23%）
+      为下限，只许升不许降；单文件与总体各 0.5pp 容差。
       完成（2026-12-12）：把基线临时改为 99% 后门禁退出码 1；恢复基线后通过。
       CI 的 `unit` job 运行 `npm test`，自动继承该门禁，无需改 workflow。
-- [ ] **D-004 验收覆盖率合并**：`acceptance-*.mjs` spawn CLI 时设置
-      `NODE_V8_COVERAGE=.tmp/v8cov`，用 c8/nyc 与单测覆盖率 merge。
-      完成标准：`run.ts`、`mcp/server.ts`、`cli/index.ts` 不再是 0%/2%，报告标注「单测/验收/合并」三列。
+- [x] **D-004 验收覆盖率合并**：新增 `scripts/coverage-merged.mjs`，用
+      `NODE_V8_COVERAGE` 同时采集单测（`.tmp/test-build`）与验收（`dist`），
+      c8 按 source map 合并到同一 `src/*.ts`，输出「单测 / 验收 / 合并」三列。
+      完成（2026-12-12，套件 `p0` + `adapters`）：
+      - 全部 src：单测 31.16% → 验收 33.12% → **合并 42.90%**（分支 61.50%、函数 47.35%）
+      - `run.ts` 5.24% → **37.51%**；`cli/index.ts` 0% → **38.78%**；`mcp/server.ts` 0% → **39.67%**
+      - 基线 `docs/coverage-baseline.merged.json`；尚未纳入其余 36 个套件，数字为下界。
 - [ ] **D-005 分支保护**：`npm test`、`claims:check`、`acceptance-runner --check`、
       覆盖率 ratchet 设为 required checks。
 - [x] **D-006 深度基线入账**：全量覆盖率基线、命令与口径已写入
@@ -256,13 +266,13 @@ D1/D3 优先、而不是重写核心的原因。
 
 | 周 | 目标 | 验收 |
 | --- | --- | --- |
-| 1 | P0 全部 + 全量覆盖率基线 + 分级声明 | 真实合并覆盖率进 CI；`adapters` 标分级 |
+| 1 | P0 全部 + 全量覆盖率基线 + 分级声明 | 单测 ratchet 进 CI；合并覆盖率有三列；`adapters` 标分级 |
 | 2 | D-101/102/103 重构 | 核心文件 ≤800 行；`run.ts` 可直调 |
-| 3–4 | P2 的 D-201～D-207 | 全仓 ≥55%、核心 ≥85% |
+| 3–4 | P2 的 D-201～D-207 | 合并行 ≥60%、核心 ≥85% |
 | 5 | P3 的 D-301/302/303 | 3 个 stable 适配器 6 类契约用例全绿 |
 | 6 | P4 的 D-401/402 + P5 的 D-501 | mutation ≥60%；24h soak 平稳 |
 
-6 周后的合理预期：**全仓 60–65% / 核心 85–90% / 变异 60–70% / stable 适配器有契约测试**。
+6 周后的合理预期：**合并行 60–65% / 核心合并 85–90% / 变异 60–70% / stable 适配器有契约测试**。
 最后 1 分（D6 外部验证与 D5 长期数据）只能靠时间和真实用户，不能压缩。
 
 ---
@@ -272,25 +282,30 @@ D1/D3 优先、而不是重写核心的原因。
 ### 6.1 覆盖率
 
 ```bash
-# 单测 + 全量覆盖率 + ratchet（D-002/D-003 已落地）
+# 单测 + 全 src 覆盖率 + ratchet（D-002/D-003，CI 用这条）
 npm test
-# 等价于：npm run build:test && node --test --experimental-test-coverage \
-#   --test-coverage-include=".tmp/test-build/src/**/*.js" ".tmp/test-build/test/*.test.js"
-# 然后由 scripts/coverage-gate.mjs 解析并对比 docs/coverage-baseline.json
 
-# 验收合并（D-004 落地后）
-NODE_V8_COVERAGE=.tmp/v8cov node scripts/acceptance-runner.mjs --shard 1
-npx c8 report --temp-directory .tmp/v8cov --reporter=text --reporter=json-summary
+# 单测 + 指定验收套件 → 合并覆盖（D-004）
+npm run coverage:merged                    # 默认 p0 + adapters
+node scripts/coverage-merged.mjs --suites=p0,adapters,p2a
+
+# 基线更新（人工确认后）
+npm run test:update-coverage
+npm run coverage:merged:update
 ```
 
-阈值（ratchet，只升不降）：
+阈值（ratchet，只升不降；基线取 `docs/coverage-baseline.json` 与
+`docs/coverage-baseline.merged.json`）：
 
-| 阶段 | 全仓行 | 全仓分支 | 核心 8 模块行 | 核心分支 |
+| 阶段 | 单测行 | 单测分支 | 合并行 | 核心 8 模块合并行 |
 | --- | --- | --- | --- | --- |
-| 基线（D-003） | 29.25% | 64.57% | 记录现状 | 记录现状 |
-| P2 完成 | ≥55% | ≥65% | ≥85% | ≥70% |
-| P4 完成 | ≥65% | ≥70% | ≥90% | ≥75% |
-| 满分 | ≥70% | ≥70% | ≥90% | ≥80% |
+| 基线（2026-12-12） | 31.16% | 62.43% | 42.90% | 记录现状 |
+| P2 完成 | ≥45% | ≥65% | ≥60% | ≥85% |
+| P4 完成 | ≥55% | ≥70% | ≥70% | ≥90% |
+| 满分 | ≥55% | ≥70% | ≥70% | ≥90% |
+
+> 单测行目标低于合并行是刻意的：端到端行为由验收覆盖，单测不必重复堆同一个数字。
+> 单测门禁只保证「核心逻辑有直接用例」，合并门禁保证「真实行为被执行过」。
 
 ### 6.2 变异测试（示例配置，D-401）
 
@@ -334,10 +349,10 @@ npx c8 report --temp-directory .tmp/v8cov --reporter=text --reporter=json-summar
 
 | 任务 | 负责人 | 开始 | 完成 | 证据（命令/产物/用例） | 备注 |
 | --- | --- | --- | --- | --- | --- |
-| D-001 |  |  |  |  |  |
-| D-002 |  |  |  |  |  |
-| D-003 |  |  |  |  |  |
-| D-004 |  |  |  |  |  |
+| D-001 | 本机 | 2026-12-12 | 2026-12-12 | `9600c74`、`47dee79`、tag `v0.26.0` | 工作区干净 |
+| D-002 | 本机 | 2026-12-12 | 2026-12-12 | `npm test` → 133 文件 / 31.16% | c8 + NODE_V8_COVERAGE |
+| D-003 | 本机 | 2026-12-12 | 2026-12-12 | 基线改 99% → exit 1；恢复 → exit 0 | 0.5pp 容差 |
+| D-004 | 本机 | 2026-12-12 | 2026-12-12 | `npm run coverage:merged` → 42.90%（p0+adapters） | 其余 36 套件未纳入 |
 | … |  |  |  |  |  |
 
 > 完成定义（DoD）：任务勾选前必须同时具备 ① 复现命令 ② 真实输出 ③ 产物路径

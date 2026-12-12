@@ -223,8 +223,8 @@ node node_modules\typescript\bin\tsc -p tsconfig.json
 node scripts\acceptance-matrix.mjs
 ```
 
-最近一次本地结果（2026-12-12，全量复审后）：单元 **479/479 通过**，行覆盖 **87.13%**
-（旧 13 文件口径；全 src 口径见第 7 节），
+最近一次本地结果（2026-12-12，全量复审后）：单元 **479/479 通过**；全 `src` 覆盖率为
+单测 **31.16%** / 合并验收 **42.90%**（c8 口径，详见第 7 节），
 `matrix.js` 行覆盖 94.44%，`verdict/engine.js` 100.00%；组合验收 **72/72** 断言通过
 （12 行 + 三通道联合 + api+library 双通道）。两两矩阵 58 行 / 431 合法元组，
 三三矩阵 138 行 / 563 合法元组，均 0 缺失。CI 由分片 1 的 `matrix` 套件执行，
@@ -232,28 +232,36 @@ node scripts\acceptance-matrix.mjs
 目录都会选中 `matrix`。`node scripts/acceptance-runner.mjs --shard 1` 本次 7 个套件
 全部通过。
 
-## 7. 全量覆盖率基线（2026-12-12，D-002/D-003）
+## 7. 全量覆盖率基线（2026-12-12，D-002/D-003/D-004）
 
-2026-12-12 起 `npm test` 的覆盖率口径从「13 个文件白名单」改为「全 `src/**`」，
-并以 `docs/coverage-baseline.json` 做 ratchet（只升不降）。
+2026-12-12 起 `npm test` 的覆盖率口径从「13 个文件白名单」改为「全 `src`」（含未加载
+文件，按 0% 计），并用 **`NODE_V8_COVERAGE` + c8** 统一采集；ratchet 只升不降。
 
-- 门禁脚本：`scripts/coverage-gate.mjs`（由 `npm test` 执行）
-- 基线文件：`docs/coverage-baseline.json`（schema `eyguard.coverage-baseline/1`）
-- 更新基线：`npm run test:update-coverage`（需人工确认后执行）
-- 统计范围：`.tmp/test-build/src/**/*.js` → 映射回 `src/**/*.ts`，共 **123 个文件**
-- 容差：单文件 0.5pp；总体 0.5pp（V8 函数计数在两次运行间有约 0.1pp 抖动）
+- 门禁脚本：`scripts/coverage-gate.mjs`（由 `npm test` 执行，约 40–60s）
+- 合并脚本：`scripts/coverage-merged.mjs`（`npm run coverage:merged`）
+- 单测基线：`docs/coverage-baseline.json`（schema `eyguard.coverage-baseline/2`）
+- 合并基线：`docs/coverage-baseline.merged.json`（schema `eyguard.coverage-merged/1`）
+- 更新基线：`npm run test:update-coverage` / `npm run coverage:merged:update`（需人工确认）
+- 统计范围：source map 映射回 `src/**/*.ts`，共 **133 个文件**
+- 容差：单文件 0.5pp；总体 0.5pp（V8 计数在两次运行间有约 0.1pp 抖动）
 
-| 指标 | 新口径基线（2026-12-12） | 旧口径（13 文件） |
-| --- | --- | --- |
-| 行 | **29.25%** | 87.13% |
-| 分支 | **64.57%** | 79.91% |
-| 函数 | **40.01%** | 91.96% |
+| 指标 | 单测（CI 门禁） | 单测 + p0/adapters 验收 | 旧口径（13 文件） |
+| --- | --- | --- | --- |
+| 行 | **31.16%** | **42.90%** | 87.13% |
+| 分支 | **62.43%** | **61.50%** | 79.91% |
+| 函数 | **31.23%** | **47.35%** | 91.96% |
+
+关键模块（行覆盖，单测 → 合并）：`run.ts` 5.24% → **37.51%**、`cli/index.ts` 0% →
+**38.78%**、`mcp/server.ts` 0% → **39.67%**、`report/html.ts` 7.39% → **50.15%**、
+`adapters/evaluate.ts` 44.72% → **76.40%**、`config/load.ts` 52.95% → **60.18%**。
 
 口径说明：
 
-- 旧口径只覆盖 202,005 B（约占编译产物 9.4%），不能代表全仓。
-- 本口径只统计单测；验收套件尚未插桩（D-004），因此 `run.ts` 等只在 E2E 中执行的
-  模块显示 2–6%，真实行为覆盖高于该数字但未知。
-- 未加载（0%）的入口：`src/cli/index.ts`、`src/mcp/server.ts`，由 D-209/D-210 补测。
-- 验证方式：把基线临时改成 99% 后 `node scripts/coverage-gate.mjs` 退出码 1；
-  恢复后 `npm test` 通过（2026-12-12 实跑）。
+- 旧口径只覆盖 202,005 B（约占编译产物 9.4%），不能代表全仓；新口径覆盖全部 133 个源文件。
+- 合并口径目前只纳入 `acceptance-p0` 与 `acceptance-adapters` 两个套件（其余 36 个
+  套件尚未采集），因此 42.90% 是**下界**。
+- 未加载（单测 0%）的入口：`src/cli/index.ts`、`src/mcp/server.ts`；合并口径已由验收
+  覆盖约 39%，直接单测仍由 D-209/D-210 补。
+- 验证方式：把单测基线临时改成 99% 后门禁退出码 1；恢复后 `npm test` 通过（2026-12-12 实跑）。
+- 度量为 c8/istanbul 行口径（只统计有语句的行）；与旧 Node 文本表（含空行/注释）不可直接比较，
+  因此旧口径 87.13% 只作历史记录。
