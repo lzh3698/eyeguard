@@ -1,28 +1,28 @@
 {
   "schema": "eyeguard.coverage-merged/1",
-  "measuredAt": "2026-12-13T01:58:20.341Z",
+  "measuredAt": "2026-12-13T02:22:38.981Z",
   "node": "v24.22.3",
   "suites": [
     "p0",
     "adapters"
   ],
   "unit": {
-    "line": 33.95,
-    "branch": 59.13,
-    "function": 35.5,
-    "statements": 33.95
+    "line": 34.29,
+    "branch": 60.66,
+    "function": 36.91,
+    "statements": 34.29
   },
   "acceptance": {
-    "line": 33.69,
-    "branch": 51.11,
-    "function": 31.07,
-    "statements": 33.69
+    "line": 33.96,
+    "branch": 51.85,
+    "function": 32.41,
+    "statements": 33.96
   },
   "merged": {
-    "line": 43.49,
-    "branch": 61.7,
-    "function": 48.09,
-    "statements": 43.49
+    "line": 43.78,
+    "branch": 62.68,
+    "function": 49.14,
+    "statements": 43.78
   },
   "files": {
     "src/adapters/api.ts": {
@@ -68,10 +68,10 @@
       "statements": 92.14
     },
     "src/adapters/evaluate.ts": {
-      "line": 76.4,
-      "branch": 68.69,
-      "function": 88.88,
-      "statements": 76.4
+      "line": 95.58,
+      "branch": 91.48,
+      "function": 100,
+      "statements": 95.58
     },
     "src/adapters/grpc-client.ts": {
       "line": 86.33,
@@ -771,7 +771,7 @@
     },
     "src/runner/start-command.ts": {
       "line": 72.89,
-      "branch": 60.56,
+      "branch": 62.66,
       "function": 92.3,
       "statements": 72.89
     },

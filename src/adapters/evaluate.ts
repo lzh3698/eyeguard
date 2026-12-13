@@ -47,124 +47,338 @@ function valueType(value: unknown): string {
   return typeof value;
 }
 
-export function schemaError(value: unknown, schema: unknown, path: string): string | null {
-  if (schema === true) return null;
-  if (schema === false) return `${path} 不允许任何值`;
-  if (typeof schema !== 'object' || schema === null || Array.isArray(schema)) {
-    return `${path} 的 schema 必须是对象或布尔值`;
-  }
-  const spec = schema as Record<string, unknown>;
-  const actual = valueType(value);
+export interface SchemaRuleContext {
+  value: unknown;
+  schema: unknown;
+  path: string;
+}
 
-  if (value === null && spec.nullable === true) return null;
+/**
+ * - `skip`：规则不适用，继续下一条
+ * - `ok`：规则明确放行，立即结束（例如 schema:true、nullable:true）
+ * - `{ error }`：规则判失败，立即返回该错误
+ */
+export type SchemaRuleOutcome = 'skip' | 'ok' | { error: string };
 
-  if (spec.type !== undefined) {
-    const allowed = Array.isArray(spec.type)
-      ? spec.type.filter((item): item is string => typeof item === 'string')
-      : [String(spec.type)];
-    const matches = allowed.includes(actual)
-      || (actual === 'integer' && allowed.includes('number'));
-    if (!matches) return `${path} 类型应为 ${allowed.join('|')}，实际为 ${actual}`;
-  }
+export interface SchemaRule {
+  /** 稳定 ID：测试按 ID 枚举并逐条触发，禁止无名分支。 */
+  id: string;
+  description: string;
+  evaluate(context: SchemaRuleContext): SchemaRuleOutcome;
+}
 
-  // 即使没有显式写 type，只要声明了对象/数组关键字，值就必须是对应类型；
-  // 否则 undefined/null/字符串会跳过全部约束，造成“缺失报告也通过 schema 检查”的假通过。
-  const hasObjectKeywords = spec.required !== undefined || spec.properties !== undefined;
-  if (hasObjectKeywords && actual !== 'object') {
-    return `${path} 应为对象，实际为 ${actual}`;
-  }
-  const hasArrayKeywords = spec.minItems !== undefined || spec.maxItems !== undefined
-    || spec.items !== undefined || spec.uniqueItems !== undefined;
-  if (hasArrayKeywords && actual !== 'array') {
-    return `${path} 应为数组，实际为 ${actual}`;
-  }
+/** 只有 schema-shape 通过后才会取 spec；表顺序即判定顺序。 */
+function specOf(context: SchemaRuleContext): Record<string, unknown> {
+  return context.schema as Record<string, unknown>;
+}
 
-  if (spec.enum !== undefined) {
-    if (!Array.isArray(spec.enum)) return `${path} 的 enum 必须是数组`;
-    if (!spec.enum.some((item) => JSON.stringify(item) === JSON.stringify(value))) {
-      return `${path} 不在枚举值内`;
-    }
-  }
+function actualOf(context: SchemaRuleContext): string {
+  return valueType(context.value);
+}
 
-  if (actual === 'number' || actual === 'integer') {
-    const num = value as number;
-    if (typeof spec.minimum === 'number' && num < spec.minimum) {
-      return `${path} 应 >= ${spec.minimum}，实际为 ${num}`;
-    }
-    if (typeof spec.maximum === 'number' && num > spec.maximum) {
-      return `${path} 应 <= ${spec.maximum}，实际为 ${num}`;
-    }
-  }
-
-  if (actual === 'string') {
-    const text = value as string;
-    if (typeof spec.minLength === 'number' && text.length < spec.minLength) {
-      return `${path} 长度应 >= ${spec.minLength}`;
-    }
-    if (typeof spec.maxLength === 'number' && text.length > spec.maxLength) {
-      return `${path} 长度应 <= ${spec.maxLength}`;
-    }
-    if (typeof spec.pattern === 'string') {
-      let regex: RegExp;
+const RULES: SchemaRule[] = [
+  {
+    id: 'schema-true',
+    description: 'schema 为 true 时接受任何值',
+    evaluate: ({ schema }) => (schema === true ? 'ok' : 'skip'),
+  },
+  {
+    id: 'schema-false',
+    description: 'schema 为 false 时拒绝任何值',
+    evaluate: ({ schema, path }) => (schema === false ? { error: `${path} 不允许任何值` } : 'skip'),
+  },
+  {
+    id: 'schema-shape',
+    description: 'schema 必须是对象、数组形式之外的 JSON Schema 或布尔值',
+    evaluate: ({ schema, path }) => (
+      typeof schema !== 'object' || schema === null || Array.isArray(schema)
+        ? { error: `${path} 的 schema 必须是对象或布尔值` }
+        : 'skip'
+    ),
+  },
+  {
+    id: 'nullable',
+    description: 'nullable:true 时放行 null',
+    evaluate: (context) => (
+      context.value === null && specOf(context).nullable === true ? 'ok' : 'skip'
+    ),
+  },
+  {
+    id: 'type',
+    description: '显式 type 必须匹配（integer 可匹配 number）',
+    evaluate: (context) => {
+      const spec = specOf(context);
+      if (spec.type === undefined) return 'skip';
+      const allowed = Array.isArray(spec.type)
+        ? spec.type.filter((item): item is string => typeof item === 'string')
+        : [String(spec.type)];
+      const actual = actualOf(context);
+      const matches = allowed.includes(actual)
+        || (actual === 'integer' && allowed.includes('number'));
+      return matches ? 'skip' : { error: `${context.path} 类型应为 ${allowed.join('|')}，实际为 ${actual}` };
+    },
+  },
+  {
+    id: 'object-keywords',
+    description: '声明对象关键字时值必须是对象',
+    evaluate: (context) => {
+      const spec = specOf(context);
+      const hasObjectKeywords = spec.required !== undefined || spec.properties !== undefined;
+      const actual = actualOf(context);
+      return hasObjectKeywords && actual !== 'object'
+        ? { error: `${context.path} 应为对象，实际为 ${actual}` }
+        : 'skip';
+    },
+  },
+  {
+    id: 'array-keywords',
+    description: '声明数组关键字时值必须是数组',
+    evaluate: (context) => {
+      const spec = specOf(context);
+      const hasArrayKeywords = spec.minItems !== undefined || spec.maxItems !== undefined
+        || spec.items !== undefined || spec.uniqueItems !== undefined;
+      const actual = actualOf(context);
+      return hasArrayKeywords && actual !== 'array'
+        ? { error: `${context.path} 应为数组，实际为 ${actual}` }
+        : 'skip';
+    },
+  },
+  {
+    id: 'enum-shape',
+    description: 'enum 必须是数组',
+    evaluate: (context) => {
+      const { enum: values } = specOf(context);
+      return values !== undefined && !Array.isArray(values)
+        ? { error: `${context.path} 的 enum 必须是数组` }
+        : 'skip';
+    },
+  },
+  {
+    id: 'enum-value',
+    description: '值必须命中 enum 中的某一项（按 JSON 深比较）',
+    evaluate: (context) => {
+      const { enum: values } = specOf(context);
+      if (!Array.isArray(values)) return 'skip';
+      const matched = values.some(
+        (item) => JSON.stringify(item) === JSON.stringify(context.value),
+      );
+      return matched ? 'skip' : { error: `${context.path} 不在枚举值内` };
+    },
+  },
+  {
+    id: 'minimum',
+    description: '数值不得小于 minimum',
+    evaluate: (context) => {
+      const spec = specOf(context);
+      const actual = actualOf(context);
+      if (actual !== 'number' && actual !== 'integer') return 'skip';
+      if (typeof spec.minimum !== 'number') return 'skip';
+      return (context.value as number) < spec.minimum
+        ? { error: `${context.path} 应 >= ${spec.minimum}，实际为 ${context.value as number}` }
+        : 'skip';
+    },
+  },
+  {
+    id: 'maximum',
+    description: '数值不得大于 maximum',
+    evaluate: (context) => {
+      const spec = specOf(context);
+      const actual = actualOf(context);
+      if (actual !== 'number' && actual !== 'integer') return 'skip';
+      if (typeof spec.maximum !== 'number') return 'skip';
+      return (context.value as number) > spec.maximum
+        ? { error: `${context.path} 应 <= ${spec.maximum}，实际为 ${context.value as number}` }
+        : 'skip';
+    },
+  },
+  {
+    id: 'min-length',
+    description: '字符串长度不得小于 minLength',
+    evaluate: (context) => {
+      const spec = specOf(context);
+      if (actualOf(context) !== 'string') return 'skip';
+      if (typeof spec.minLength !== 'number') return 'skip';
+      return (context.value as string).length < spec.minLength
+        ? { error: `${context.path} 长度应 >= ${spec.minLength}` }
+        : 'skip';
+    },
+  },
+  {
+    id: 'max-length',
+    description: '字符串长度不得大于 maxLength',
+    evaluate: (context) => {
+      const spec = specOf(context);
+      if (actualOf(context) !== 'string') return 'skip';
+      if (typeof spec.maxLength !== 'number') return 'skip';
+      return (context.value as string).length > spec.maxLength
+        ? { error: `${context.path} 长度应 <= ${spec.maxLength}` }
+        : 'skip';
+    },
+  },
+  {
+    id: 'pattern-valid',
+    description: 'pattern 必须是合法正则',
+    evaluate: (context) => {
+      const spec = specOf(context);
+      if (actualOf(context) !== 'string' || typeof spec.pattern !== 'string') return 'skip';
       try {
-        regex = new RegExp(spec.pattern);
+        new RegExp(spec.pattern);
+        return 'skip';
       } catch {
-        return `${path} 的 pattern 不是合法正则：${spec.pattern}`;
+        return { error: `${context.path} 的 pattern 不是合法正则：${spec.pattern}` };
       }
-      if (!regex.test(text)) return `${path} 不匹配 pattern：${spec.pattern}`;
-    }
-  }
-
-  if (actual === 'array') {
-    const items = value as unknown[];
-    if (typeof spec.minItems === 'number' && items.length < spec.minItems) {
-      return `${path} 元素数应 >= ${spec.minItems}，实际为 ${items.length}`;
-    }
-    if (typeof spec.maxItems === 'number' && items.length > spec.maxItems) {
-      return `${path} 元素数应 <= ${spec.maxItems}，实际为 ${items.length}`;
-    }
-    if (spec.uniqueItems === true) {
+    },
+  },
+  {
+    id: 'pattern-match',
+    description: '字符串必须匹配 pattern',
+    evaluate: (context) => {
+      const spec = specOf(context);
+      if (actualOf(context) !== 'string' || typeof spec.pattern !== 'string') return 'skip';
+      // pattern-valid 已在前一条规则保证可编译。
+      const regex = new RegExp(spec.pattern);
+      return regex.test(context.value as string)
+        ? 'skip'
+        : { error: `${context.path} 不匹配 pattern：${spec.pattern}` };
+    },
+  },
+  {
+    id: 'min-items',
+    description: '数组元素数不得少于 minItems',
+    evaluate: (context) => {
+      const spec = specOf(context);
+      if (actualOf(context) !== 'array') return 'skip';
+      if (typeof spec.minItems !== 'number') return 'skip';
+      return (context.value as unknown[]).length < spec.minItems
+        ? { error: `${context.path} 元素数应 >= ${spec.minItems}，实际为 ${(context.value as unknown[]).length}` }
+        : 'skip';
+    },
+  },
+  {
+    id: 'max-items',
+    description: '数组元素数不得多于 maxItems',
+    evaluate: (context) => {
+      const spec = specOf(context);
+      if (actualOf(context) !== 'array') return 'skip';
+      if (typeof spec.maxItems !== 'number') return 'skip';
+      return (context.value as unknown[]).length > spec.maxItems
+        ? { error: `${context.path} 元素数应 <= ${spec.maxItems}，实际为 ${(context.value as unknown[]).length}` }
+        : 'skip';
+    },
+  },
+  {
+    id: 'unique-items',
+    description: 'uniqueItems:true 时数组元素不得重复',
+    evaluate: (context) => {
+      if (specOf(context).uniqueItems !== true || actualOf(context) !== 'array') return 'skip';
       const seen = new Set<string>();
-      for (const item of items) {
+      for (const item of context.value as unknown[]) {
         let key: string;
         try {
           key = JSON.stringify(item) ?? String(item);
         } catch {
           key = String(item);
         }
-        if (seen.has(key)) return `${path} 存在重复元素`;
+        if (seen.has(key)) return { error: `${context.path} 存在重复元素` };
         seen.add(key);
       }
-    }
-    if (spec.items !== undefined) {
-      for (const [index, item] of items.entries()) {
-        const error = schemaError(item, spec.items, `${path}[${index}]`);
-        if (error) return error;
+      return 'skip';
+    },
+  },
+  {
+    id: 'items',
+    description: '数组元素逐个匹配 items schema',
+    evaluate: (context) => {
+      const spec = specOf(context);
+      if (spec.items === undefined || actualOf(context) !== 'array') return 'skip';
+      for (const [index, item] of (context.value as unknown[]).entries()) {
+        const error = schemaError(item, spec.items, `${context.path}[${index}]`);
+        if (error) return { error };
       }
-    }
-  }
-
-  if (actual === 'object') {
-    const obj = value as Record<string, unknown>;
-    if (spec.required !== undefined) {
-      if (!Array.isArray(spec.required)) return `${path} 的 required 必须是数组`;
+      return 'skip';
+    },
+  },
+  {
+    id: 'required-shape',
+    description: 'required 必须是字符串数组',
+    evaluate: (context) => {
+      const spec = specOf(context);
+      if (actualOf(context) !== 'object' || spec.required === undefined) return 'skip';
+      return Array.isArray(spec.required)
+        ? 'skip'
+        : { error: `${context.path} 的 required 必须是数组` };
+    },
+  },
+  {
+    id: 'required-missing',
+    description: '对象必须包含 required 中的每个字段',
+    evaluate: (context) => {
+      const spec = specOf(context);
+      if (actualOf(context) !== 'object' || !Array.isArray(spec.required)) return 'skip';
+      const object = context.value as Record<string, unknown>;
       for (const key of spec.required) {
-        if (typeof key === 'string' && !Object.hasOwn(obj, key)) return `${path} 缺少必填字段 ${key}`;
+        if (typeof key === 'string' && !Object.hasOwn(object, key)) {
+          return { error: `${context.path} 缺少必填字段 ${key}` };
+        }
       }
-    }
-    if (spec.properties !== undefined) {
-      if (typeof spec.properties !== 'object' || spec.properties === null) {
-        return `${path} 的 properties 必须是对象`;
+      return 'skip';
+    },
+  },
+  {
+    id: 'properties-shape',
+    description: 'properties 必须是对象',
+    evaluate: (context) => {
+      const spec = specOf(context);
+      if (actualOf(context) !== 'object' || spec.properties === undefined) return 'skip';
+      return typeof spec.properties !== 'object' || spec.properties === null
+        ? { error: `${context.path} 的 properties 必须是对象` }
+        : 'skip';
+    },
+  },
+  {
+    id: 'properties',
+    description: '对象字段逐个匹配 properties schema',
+    evaluate: (context) => {
+      const spec = specOf(context);
+      if (actualOf(context) !== 'object' || typeof spec.properties !== 'object' || spec.properties === null) {
+        return 'skip';
       }
+      const object = context.value as Record<string, unknown>;
       for (const [key, childSchema] of Object.entries(spec.properties as Record<string, unknown>)) {
-        if (!Object.hasOwn(obj, key)) continue;
-        const error = schemaError(obj[key], childSchema, `${path}.${key}`);
-        if (error) return error;
+        if (!Object.hasOwn(object, key)) continue;
+        const error = schemaError(object[key], childSchema, `${context.path}.${key}`);
+        if (error) return { error };
       }
-    }
-  }
+      return 'skip';
+    },
+  },
+];
 
-  return null;
+/**
+ * 显式判定表：每条规则都有稳定 ID，测试必须逐条触发。
+ * 表顺序即判定顺序；没有 `default` 兜底分支。
+ */
+export const SCHEMA_RULES: readonly SchemaRule[] = Object.freeze(RULES);
+
+export interface SchemaRuleTrace {
+  error: string | null;
+  /** 命中的规则 ID；全部 skip 时为 null（不存在 default 黑洞）。 */
+  ruleId: string | null;
+}
+
+export function applySchemaRules(value: unknown, schema: unknown, path = '$'): SchemaRuleTrace {
+  const context: SchemaRuleContext = { value, schema, path };
+  for (const rule of SCHEMA_RULES) {
+    const outcome = rule.evaluate(context);
+    if (outcome === 'skip') continue;
+    if (outcome === 'ok') return { error: null, ruleId: rule.id };
+    return { error: outcome.error, ruleId: rule.id };
+  }
+  return { error: null, ruleId: null };
+}
+
+export function schemaError(value: unknown, schema: unknown, path: string): string | null {
+  return applySchemaRules(value, schema, path).error;
 }
 
 export function matchesSchema(value: unknown, schema: unknown): boolean {

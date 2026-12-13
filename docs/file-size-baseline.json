@@ -1,6 +1,6 @@
 {
   "schema": "eyeguard.file-size-baseline/1",
-  "measuredAt": "2026-12-13T01:59:04.138Z",
+  "measuredAt": "2026-12-13T02:19:23.409Z",
   "rule": "新增文件：核心 >800 行失败，非核心 >1200 行失败；存量文件不超过本基线（均按非空行统计）",
   "files": {
     "src/types.ts": 2591,
@@ -39,6 +39,7 @@
     "src/report/partials/markdown/scene.ts": 488,
     "src/security/dynamic.ts": 485,
     "src/review-exceptions/engine.ts": 482,
+    "src/adapters/evaluate.ts": 477,
     "src/report/summary.ts": 450,
     "src/monitor/run.ts": 444,
     "src/causal/evidence.ts": 442,
