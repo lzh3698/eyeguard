@@ -325,8 +325,14 @@ D1/D3 优先、而不是重写核心的原因。
       行 73.43% / 分支 77.95%、`spec/engine.ts` 行 70.90% / 分支 66.67%、
       `review-exceptions/engine.ts` 行 77.31% / 分支 60.71%。
       验证：`npm test` 571/571。
-- [ ] **D-208 `verdict/engine.ts`** 边界补强：把当前 100% 行覆盖升级为
-      分支/变异双门禁（与 P4 联动）。
+- [x] **D-208 `verdict/engine.ts` 边界补强（2026-12-13 已落地）**：新增
+      `test/verdict-engine-boundaries.test.ts`（4 个用例），覆盖视觉 unknown 冲突计数与
+      缺省详情、Critic 缺省原因/分数/严重度、录屏/帧间/视觉时序/探针/重放/剧本断言
+      缺省原因与高严重度分支、游历未完成、基线与差异缺省消息、`ratio` 缺失边界。
+      完成标准：分支覆盖从 85.71% 提升到 **100%**（行 100%，18 个 verdict 用例）。
+      验证：`npm test` 575/575。
+      **变异门禁**：按 D-208 原文「与 P4 联动」，变异测试仍归 P4；本条目只完成分支
+      门禁，不把分支 100% 冒充为变异已覆盖。
 - [ ] **D-209 `mcp/server.ts`**：15 工具的入参校验、错误码、超时、并发队列；
       至少覆盖「非法参数 / 目标不存在 / 运行中冲突 / 结果缺失」四类。
 - [ ] **D-210 `cli/index.ts`**：每个子命令的 `--help`、必填缺失、路径越界、退出码矩阵。
@@ -516,6 +522,7 @@ npm run size:update    # 人工确认后重写基线（集中拆分后使用）
 | D-205 | 本机 | 2026-12-13 | 2026-12-13 | `test/diff-adapter.test.ts` 6 用例；`npm test` 556/556 | diff/adapter.ts 行 84.58%、分支 64.29% |
 | D-206 | 本机 | 2026-12-13 | 2026-12-13 | `test/security-supply-chain.test.ts` 7 用例；`npm test` 563/563 | 8 生态 purl、许可证冲突、OSV 失败闭合 |
 | D-207 | 本机 | 2026-12-13 | 2026-12-13 | `test/state-machines.test.ts` 8 用例；`npm test` 571/571 | baseline/spec/exceptions 状态转移；修复根节点 null 崩溃 |
+| D-208 | 本机 | 2026-12-13 | 2026-12-13 | `test/verdict-engine-boundaries.test.ts` 4 用例；`npm test` 575/575 | verdict 行/分支 100%；变异门禁归 P4 |
 | D-107 | 本机 | 2026-12-12 | 2026-12-12 | 810 行核心新文件 → exit 1；存量 +1 行 → exit 1 | 存量债务 14 个 >800 行 |
 | … |  |  |  |  |  |
 
