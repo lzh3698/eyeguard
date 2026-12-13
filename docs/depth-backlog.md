@@ -289,7 +289,16 @@ D1/D3 优先、而不是重写核心的原因。
       **96.89%**。9 适配器声明/失败与不可用降级由 `acceptance-adapters` 复验
       **245/245**（含 MCP list_adapters 9 个、不可达端口与运行失败路径）。
       验证：`npm test` 550/550；`node scripts/acceptance-adapters.mjs` 通过。
-- [ ] **D-205 `diff/*`**：递归比较、脱敏、深度/节点上限、循环引用、敏感值指纹。
+- [x] **D-205 `diff/*`（2026-12-13 已落地）**：新增 `test/diff-adapter.test.ts`（6 个用例），
+      覆盖无历史参考（`no_reference`）、相同/新增/移除/变更四类、敏感键与
+      Bearer/JWT/脱敏哈希不泄漏原值、JSON 深度 12 / 节点 5000 / 文本 200 变更上限、
+      证据缺失/非法 JSON/结构无效/路径越界的 error 降级、kind/status 标签全量映射。
+      完成标准：递归比较与上限可枚举；定向测量 `diff/adapter.ts` 行 **84.58%**、
+      分支 **64.29%**（此前行 40.17%）。
+      验证：`npm test` 556/556。
+      **循环引用说明**：差异证据来自磁盘 JSON 文件，JSON 本身无法表示循环引用；
+      当前公开入口不存在可注入循环对象的路径。若后续支持直接传入 JS 对象，必须
+      新增循环保护与用例，不能按「JSON 不会循环」默认安全。
 - [ ] **D-206 `security/supply-chain.ts`**：8 生态 purl、许可证合并/冲突、OSV 映射失败闭合。
 - [ ] **D-207 `baseline/*` + `spec/*` + `review-exceptions`**：状态机全转移、
       篡改/过期/并发写、根节点畸形。
@@ -481,6 +490,7 @@ npm run size:update    # 人工确认后重写基线（集中拆分后使用）
 | D-202 | 本机 | 2026-12-13 | 2026-12-13 | `test/report-escape.test.ts` 6 用例；`npm test` 538/538 | HTML/Markdown 无原始注入标签；golden 未变 |
 | D-203 | 本机 | 2026-12-13 | 2026-12-13 | `test/config-load-branches.test.ts` 44 场景 + 5 用例；`npm test` 543/543 | load.ts 分支 92.66%；子模块另立 D-203b |
 | D-204 | 本机 | 2026-12-13 | 2026-12-13 | `test/adapter-evaluate-branches.test.ts` 7 用例；`npm test` 550/550；acceptance-adapters 245/245 | evaluate.ts 行 99.60%、分支 96.89% |
+| D-205 | 本机 | 2026-12-13 | 2026-12-13 | `test/diff-adapter.test.ts` 6 用例；`npm test` 556/556 | diff/adapter.ts 行 84.58%、分支 64.29% |
 | D-107 | 本机 | 2026-12-12 | 2026-12-12 | 810 行核心新文件 → exit 1；存量 +1 行 → exit 1 | 存量债务 14 个 >800 行 |
 | … |  |  |  |  |  |
 
