@@ -1,13 +1,13 @@
 {
   "schema": "eyeguard.coverage-baseline/2",
-  "measuredAt": "2026-12-13T08:46:03.733Z",
+  "measuredAt": "2026-12-13T09:33:12.349Z",
   "node": "v24.22.3",
   "tool": "c8@12 (NODE_V8_COVERAGE)",
   "scope": "src/**/*.ts（含未加载文件，按 0% 计）",
   "overall": {
-    "line": 43.6,
+    "line": 44.49,
     "branch": 68.31,
-    "function": 52.86
+    "function": 54.19
   },
   "files": {
     "src/adapters/api.ts": {
@@ -622,7 +622,7 @@
     },
     "src/review-exceptions/engine.ts": {
       "line": 69.49,
-      "branch": 49.12,
+      "branch": 50,
       "function": 86.36
     },
     "src/risk/engine.ts": {
@@ -647,7 +647,7 @@
     },
     "src/security/common.ts": {
       "line": 88.83,
-      "branch": 81.16,
+      "branch": 84.51,
       "function": 100
     },
     "src/security/dynamic-container.ts": {
@@ -701,9 +701,9 @@
       "function": 100
     },
     "src/security/supply-chain.ts": {
-      "line": 23.77,
-      "branch": 51.72,
-      "function": 21.05
+      "line": 50.61,
+      "branch": 61.36,
+      "function": 53.23
     },
     "src/soak/report.ts": {
       "line": 14.55,

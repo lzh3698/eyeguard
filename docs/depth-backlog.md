@@ -299,7 +299,16 @@ D1/D3 优先、而不是重写核心的原因。
       **循环引用说明**：差异证据来自磁盘 JSON 文件，JSON 本身无法表示循环引用；
       当前公开入口不存在可注入循环对象的路径。若后续支持直接传入 JS 对象，必须
       新增循环保护与用例，不能按「JSON 不会循环」默认安全。
-- [ ] **D-206 `security/supply-chain.ts`**：8 生态 purl、许可证合并/冲突、OSV 映射失败闭合。
+- [x] **D-206 `security/supply-chain.ts`（2026-12-13 已落地）**：新增
+      `test/security-supply-chain.test.ts`（7 个用例），覆盖 npm/pypi/cargo/go/
+      nuget/composer/gem/maven **8 生态** purl（含 npm scoped、Go/Composer/Maven
+      namespace 编码）、SBOM 多来源合并与许可证冲突标记、允许/禁止/复核/未知
+      许可证与 `failOnUnknown` 失败闭合、根 `package.json` 许可证缺失、
+      内置漏洞基线命中与非标准版本闭合、OSV 详情查询失败仍按漏洞 ID 产出 finding、
+      批量查询失败/`max_queries` 截断/不可查询版本显式报错。
+      完成标准：8 生态 purl、许可证合并/冲突、OSV 映射失败闭合均可枚举；
+      定向测量 `supply-chain.ts` 行 **49.71%**、分支 **58.11%**（此前行 23.77%）。
+      验证：`npm test` 563/563。
 - [ ] **D-207 `baseline/*` + `spec/*` + `review-exceptions`**：状态机全转移、
       篡改/过期/并发写、根节点畸形。
 - [ ] **D-208 `verdict/engine.ts`** 边界补强：把当前 100% 行覆盖升级为
@@ -491,6 +500,7 @@ npm run size:update    # 人工确认后重写基线（集中拆分后使用）
 | D-203 | 本机 | 2026-12-13 | 2026-12-13 | `test/config-load-branches.test.ts` 44 场景 + 5 用例；`npm test` 543/543 | load.ts 分支 92.66%；子模块另立 D-203b |
 | D-204 | 本机 | 2026-12-13 | 2026-12-13 | `test/adapter-evaluate-branches.test.ts` 7 用例；`npm test` 550/550；acceptance-adapters 245/245 | evaluate.ts 行 99.60%、分支 96.89% |
 | D-205 | 本机 | 2026-12-13 | 2026-12-13 | `test/diff-adapter.test.ts` 6 用例；`npm test` 556/556 | diff/adapter.ts 行 84.58%、分支 64.29% |
+| D-206 | 本机 | 2026-12-13 | 2026-12-13 | `test/security-supply-chain.test.ts` 7 用例；`npm test` 563/563 | 8 生态 purl、许可证冲突、OSV 失败闭合 |
 | D-107 | 本机 | 2026-12-12 | 2026-12-12 | 810 行核心新文件 → exit 1；存量 +1 行 → exit 1 | 存量债务 14 个 >800 行 |
 | … |  |  |  |  |  |
 
