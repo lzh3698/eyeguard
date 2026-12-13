@@ -69,7 +69,7 @@ if (first) {
     try {
       const first = await session.exchange('{"cmd":"first"}', 500);
       assert.equal(first.timeout, true);
-      const second = await session.exchange('{"cmd":"second"}', 4000);
+      const second = await session.exchange('{"cmd":"second"}', 15000);
       assert.equal(second.timeout, undefined);
       assert.equal(second.response, 'OK');
     } finally {

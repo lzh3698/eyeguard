@@ -1,13 +1,13 @@
 {
   "schema": "eyeguard.coverage-baseline/2",
-  "measuredAt": "2026-12-13T12:32:37.071Z",
+  "measuredAt": "2026-12-13T13:40:20.028Z",
   "node": "v24.22.3",
   "tool": "c8@12 (NODE_V8_COVERAGE)",
   "scope": "src/**/*.ts（含未加载文件，按 0% 计）",
   "overall": {
-    "line": 49.51,
-    "branch": 68.71,
-    "function": 59.43
+    "line": 50.29,
+    "branch": 68.85,
+    "function": 60.71
   },
   "files": {
     "src/adapters/api.ts": {
@@ -831,34 +831,34 @@
       "function": null
     },
     "src/vision/cache.ts": {
-      "line": 25,
-      "branch": null,
-      "function": 0
+      "line": 47.58,
+      "branch": 42.86,
+      "function": 50
     },
     "src/vision/chat.ts": {
-      "line": 62.07,
-      "branch": 34.48,
+      "line": 67.24,
+      "branch": 38.24,
       "function": 77.78
     },
     "src/vision/judge.ts": {
-      "line": 12.69,
-      "branch": null,
-      "function": 0
+      "line": 87.92,
+      "branch": 87.5,
+      "function": 100
     },
     "src/vision/prompt.ts": {
-      "line": 59.57,
-      "branch": null,
-      "function": 0
+      "line": 87.23,
+      "branch": 50,
+      "function": 50
     },
     "src/vision/provider.ts": {
-      "line": 25,
-      "branch": null,
-      "function": 0
+      "line": 94.74,
+      "branch": 55.56,
+      "function": 100
     },
     "src/vision/schema.ts": {
-      "line": 22.83,
-      "branch": null,
-      "function": 0
+      "line": 94.49,
+      "branch": 70,
+      "function": 100
     }
   }
 }
