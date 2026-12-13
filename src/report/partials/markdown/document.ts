@@ -4,7 +4,7 @@ import type {
   SceneResult,
 } from '../../../types.js';
 import { ADAPTER_MATURITY_LABELS } from '../../../adapters/maturity.js';
-import { formatPercent, verdictLabel } from '../../../util.js';
+import { formatPercent, stripControlChars, verdictLabel } from '../../../util.js';
 import { CHECK_STATUS_LABEL, formatCost, sceneHeading, formatJointValue } from './common.js';
 import { renderChecks, renderCapture, renderDiff, renderEvidence, renderDesktop, renderAdapterEvidence, renderVision, renderCritic, renderRecordingAndTemporal, renderProbesAndTraversals } from './scene.js';
 import { renderSecurity, renderConsensus, renderSpec, renderReviewExceptions, renderGates, RELIABILITY_LABEL, renderAdapterDiffs, renderReview } from './run.js';
@@ -66,6 +66,15 @@ export function renderJoint(result: RunResult): string {
     }
   }
   return lines.join('\n');
+}
+
+function neutralizeMarkdownHtml(markdown: string): string {
+  // Markdown 预览器可能执行原始 HTML；除有意输出的 <br> 外，统一转义左尖括号。
+  const br = '\u0000BR\u0000';
+  return stripControlChars(markdown)
+    .replace(/<br\s*\/?>/gi, br)
+    .replace(/</g, '&lt;')
+    .split(br).join('<br>');
 }
 
 export function renderMarkdown(result: RunResult): string {
@@ -396,6 +405,6 @@ export function renderMarkdown(result: RunResult): string {
   lines.push('跨系统因果假设由模型生成、经证据编号与接缝系统校验；「有据」只代表引用了失败证据，仍需人工确认因果链，EyeGuard 不自动归因。');
   lines.push('基线漂移提示只说明最近连续运行接近阈值：watch 级仅提示治理，连续次数达到 baseline.drift_alert_runs 的 alert 级会把场景升级为需复核；批准前可用 approve --dry-run 查看基线影响分析。');
   lines.push('');
-  return lines.join('\n');
+  return neutralizeMarkdownHtml(lines.join('\n'));
 }
 

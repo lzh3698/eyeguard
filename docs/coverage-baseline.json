@@ -1,13 +1,13 @@
 {
   "schema": "eyeguard.coverage-baseline/2",
-  "measuredAt": "2026-12-13T03:42:39.082Z",
+  "measuredAt": "2026-12-13T04:48:24.468Z",
   "node": "v24.22.3",
   "tool": "c8@12 (NODE_V8_COVERAGE)",
   "scope": "src/**/*.ts（含未加载文件，按 0% 计）",
   "overall": {
-    "line": 42.15,
-    "branch": 65.59,
-    "function": 50.47
+    "line": 42.16,
+    "branch": 65.74,
+    "function": 50.54
   },
   "files": {
     "src/adapters/api.ts": {
@@ -562,22 +562,22 @@
     },
     "src/report/partials/html/document.ts": {
       "line": 76.79,
-      "branch": 71.43,
+      "branch": 73.81,
       "function": 100
     },
     "src/report/partials/html/explore.ts": {
       "line": 60.53,
-      "branch": 67.92,
+      "branch": 68.22,
       "function": 66.67
     },
     "src/report/partials/html/run.ts": {
       "line": 87.5,
-      "branch": 65.07,
+      "branch": 65.75,
       "function": 100
     },
     "src/report/partials/html/scene.ts": {
       "line": 27,
-      "branch": 70.31,
+      "branch": 70.77,
       "function": 60
     },
     "src/report/partials/markdown/common.ts": {
@@ -586,23 +586,23 @@
       "function": 50
     },
     "src/report/partials/markdown/document.ts": {
-      "line": 64.25,
-      "branch": 64.84,
+      "line": 65.04,
+      "branch": 68.82,
       "function": 100
     },
     "src/report/partials/markdown/explore.ts": {
       "line": 58.18,
-      "branch": 71.6,
+      "branch": 71.95,
       "function": 100
     },
     "src/report/partials/markdown/run.ts": {
       "line": 85.43,
-      "branch": 70.69,
+      "branch": 70.94,
       "function": 100
     },
     "src/report/partials/markdown/scene.ts": {
       "line": 25.4,
-      "branch": 68.12,
+      "branch": 70,
       "function": 54.55
     },
     "src/report/review.ts": {
@@ -622,7 +622,7 @@
     },
     "src/review-exceptions/engine.ts": {
       "line": 69.49,
-      "branch": 50,
+      "branch": 49.12,
       "function": 86.36
     },
     "src/risk/engine.ts": {
@@ -811,9 +811,9 @@
       "function": 0
     },
     "src/util.ts": {
-      "line": 80.95,
-      "branch": 60,
-      "function": 95
+      "line": 81.63,
+      "branch": 60.78,
+      "function": 95.24
     },
     "src/verdict/engine.ts": {
       "line": 100,

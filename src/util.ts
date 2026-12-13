@@ -168,8 +168,15 @@ export async function sha256File(filePath: string): Promise<string> {
   return hash.digest('hex');
 }
 
+const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF]/g;
+
+/** 去除不可见控制符与双向文本控制符，避免报告被视觉伪装。 */
+export function stripControlChars(value: string): string {
+  return value.replace(CONTROL_CHARS, '');
+}
+
 export function escapeHtml(value: string): string {
-  return value
+  return stripControlChars(value)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')

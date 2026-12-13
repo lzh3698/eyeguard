@@ -385,7 +385,7 @@ export function renderHtml(result: RunResult): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>火眼验收报告 · ${escapeHtml(result.project)} · ${result.verdictLabel}</title>
+<title>火眼验收报告 · ${escapeHtml(result.project)} · ${escapeHtml(result.verdictLabel)}</title>
 <style>
 :root{
   --bg:#f5f6f7;--card:#ffffff;--ink:#1f2933;--muted:#6b7280;--line:#e4e7eb;
@@ -528,7 +528,7 @@ footer p{margin:6px 0}
   <section class="hero ${verdictClass(result.verdict)}">
     <div class="kicker">${escapeHtml(result.adapter.name)} 适配器 · 判定可靠性 ${escapeHtml(result.adapter.reliability)}</div>
     <h1>${escapeHtml(result.project)}</h1>
-    <div class="verdict ${verdictClass(result.verdict)}">${result.verdictLabel}</div>
+    <div class="verdict ${verdictClass(result.verdict)}">${escapeHtml(result.verdictLabel)}</div>
     <p class="meta">
       ${escapeHtml(result.createdAt)} ·
       Node ${escapeHtml(result.environment.node)} · ${escapeHtml(result.environment.platform)} ·

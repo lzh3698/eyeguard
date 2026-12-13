@@ -258,8 +258,15 @@ D1/D3 优先、而不是重写核心的原因。
       验证：`npm test` 532/532；`scripts/check-file-size.mjs` 通过。
       **未覆盖例外**：虚拟浏览器只验证编排，真实浏览器/桌面执行仍由验收套件负责；取消操作
       当前没有对外取消入口，故未单独构造「取消」用例，改为验证启动失败的等价中断路径。
-- [ ] **D-202 `report/*`**：HTML 转义/XSS（`<script>`、属性注入、Unicode 控制符）、
-      超长文本、空字段、旧 schema 兼容（对齐 F-09 `unpricedCalls`）、3 格式一致性。
+- [x] **D-202 `report/*`（2026-12-13 已落地）**：新增 `test/report-escape.test.ts`（6 个用例）：
+      全字段注入 `<script>` / `<img onerror>` / 引号 / NUL / 双向控制符；自由文本与
+      `href`/`src` 属性上下文；5 万字符超长文本；空字段；旧 schema 缺少
+      `cost.unpricedCalls`；3 个样例的 HTML/Markdown 关键字段一致性。
+      修复：HTML 标题与结论徽章转义 `verdictLabel`；`escapeHtml` 统一剥离不可见控制符
+      与双向文本控制符；Markdown 输出在最终阶段转义原始 HTML（仅保留有意输出的 `<br>`），
+      避免 `.md` 预览执行注入标签。3 个 golden 样例字节未变。
+      完成标准：HTML 与 Markdown 均不出现原始 `<script>`/注入 `<img>`；旧 schema 输出与
+      当前 schema 逐字节一致。验证：`npm test` 538/538。
 - [ ] **D-203 `config/load.ts`**：每个配置项的缺省/边界/非法/未知/冲突组合；
       目标分支 ≥85%。
 - [ ] **D-204 `adapters/evaluate.ts`**：判定表全分支 + 9 适配器失败返回 + 不可用降级。
@@ -452,6 +459,7 @@ npm run size:update    # 人工确认后重写基线（集中拆分后使用）
 | D-105 | 本机 | 2026-12-13 | 2026-12-13 | 23 条 `SCHEMA_RULES` 逐条命中；`npm test` 497/497 | evaluate 合并 95.58%、分支 91.48% |
 | D-106 | 本机 | 2026-12-13 | 2026-12-13 | `docs/adr/` 索引 + 4 页 ADR；`claims:check` 通过 | 覆盖 pipeline/deps/report/adapter |
 | D-201 | 本机 | 2026-12-13 | 2026-12-13 | `test/run-project.test.ts` 35 用例；`npm test` 532/532 | run.ts 语句 98.07%、分支 82.23%；单测 42.15% |
+| D-202 | 本机 | 2026-12-13 | 2026-12-13 | `test/report-escape.test.ts` 6 用例；`npm test` 538/538 | HTML/Markdown 无原始注入标签；golden 未变 |
 | D-107 | 本机 | 2026-12-12 | 2026-12-12 | 810 行核心新文件 → exit 1；存量 +1 行 → exit 1 | 存量债务 14 个 >800 行 |
 | … |  |  |  |  |  |
 
