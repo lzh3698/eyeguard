@@ -13,6 +13,7 @@ import type {
 } from '../types.js';
 import { classifyReviewReason } from '../report/review.js';
 import { isPathInside, nowIso } from '../util.js';
+import { exceptionFileProblem } from './file-shape.js';
 
 export const EXCEPTION_BOUNDARY = '签名例外只在 review_exceptions.enabled=true 时生效，且必须同时满足：项目匹配、未过期、HMAC 校验通过、单元与原因类别匹配；只有该复核单元的全部 needs_review 原因都被有效例外覆盖时才自动改为可发布。阻断单元、未归因原因、规格审批单元、共识与安全等运行级门禁不可被例外关闭。例外默认 auto_close=true；关闭后只审计不改变三态。例外不是缺陷修复，仍需到期复核。';
 
@@ -216,17 +217,9 @@ export async function validateExceptions(config: Config, options: { now?: number
       reason: `例外文件不是合法 JSON：${(error as Error).message}`,
     };
   }
-  if (file.schema !== 'eyeguard.review-exceptions/1' || file.project !== config.project) {
-    return {
-      entries: [],
-      ignored: [],
-      missing: false,
-      invalid: true,
-      reason: `例外文件 schema 或项目不匹配（schema=${file.schema ?? '缺失'}，project=${file.project ?? '缺失'}）`,
-    };
-  }
-  if (!Array.isArray(file.exceptions)) {
-    return { entries: [], ignored: [], missing: false, invalid: true, reason: '例外文件 exceptions 必须是数组' };
+  const fileProblem = exceptionFileProblem(file, config.project);
+  if (fileProblem) {
+    return { entries: [], ignored: [], missing: false, invalid: true, reason: fileProblem };
   }
   const keyCandidates: string[] = [];
   const fromEnv = envKey(config);
@@ -475,6 +468,9 @@ export async function addException(config: Config, options: AddExceptionOptions)
     let existing: ReviewExceptionFile;
     try {
       existing = JSON.parse(await readFile(file, 'utf8')) as ReviewExceptionFile;
+      if (!existing || typeof existing !== 'object' || Array.isArray(existing)) {
+        throw new Error('现有例外文件根节点必须是对象');
+      }
       if (existing.schema !== 'eyeguard.review-exceptions/1' || existing.project !== config.project) {
         throw new Error('现有例外文件 schema 或项目不匹配，拒绝追加');
       }

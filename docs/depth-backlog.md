@@ -309,8 +309,22 @@ D1/D3 优先、而不是重写核心的原因。
       完成标准：8 生态 purl、许可证合并/冲突、OSV 映射失败闭合均可枚举；
       定向测量 `supply-chain.ts` 行 **49.71%**、分支 **58.11%**（此前行 23.77%）。
       验证：`npm test` 563/563。
-- [ ] **D-207 `baseline/*` + `spec/*` + `review-exceptions`**：状态机全转移、
-      篡改/过期/并发写、根节点畸形。
+- [x] **D-207 `baseline/*` + `spec/*` + `review-exceptions`（2026-12-13 已落地）**：
+      新增 `test/state-machines.test.ts`（8 个用例），覆盖：
+      基线 `install → 重复安装归档 → 畸形 meta`、审批影响 `create → unchanged →
+      replace → size_mismatch → 阻断需 force`、审批日志跳过 null/数组/损坏行；
+      性能基线 `missing → matched → regressed → environment_mismatch` 与运行归属/
+      多压测选择/force 转移；规格 `missing → approved → 幂等 → 篡改 invalid →
+      expired`；例外 `none → applied → auto_close=false 审计 → 过期 ignored →
+      invalid 根节点 → 撤销`。
+      修复：`validateExceptions` 在例外文件根节点为 `null`/数组时直接读取 `.schema`
+      抛 TypeError，现改为可控 `invalid`；`addException` 对畸形根节点给出明确错误。
+      完成标准：三个状态机的合法/非法/过期/篡改/根节点畸形转移均可枚举。
+      定向测量：`baseline/store.ts` 100% / 分支 97.30%、`baseline/approve.ts` 100% /
+      分支 87.50%、`baseline/perf.ts` 行 92.69% / 分支 80.60%、`baseline/governance.ts`
+      行 73.43% / 分支 77.95%、`spec/engine.ts` 行 70.90% / 分支 66.67%、
+      `review-exceptions/engine.ts` 行 77.31% / 分支 60.71%。
+      验证：`npm test` 571/571。
 - [ ] **D-208 `verdict/engine.ts`** 边界补强：把当前 100% 行覆盖升级为
       分支/变异双门禁（与 P4 联动）。
 - [ ] **D-209 `mcp/server.ts`**：15 工具的入参校验、错误码、超时、并发队列；
@@ -501,6 +515,7 @@ npm run size:update    # 人工确认后重写基线（集中拆分后使用）
 | D-204 | 本机 | 2026-12-13 | 2026-12-13 | `test/adapter-evaluate-branches.test.ts` 7 用例；`npm test` 550/550；acceptance-adapters 245/245 | evaluate.ts 行 99.60%、分支 96.89% |
 | D-205 | 本机 | 2026-12-13 | 2026-12-13 | `test/diff-adapter.test.ts` 6 用例；`npm test` 556/556 | diff/adapter.ts 行 84.58%、分支 64.29% |
 | D-206 | 本机 | 2026-12-13 | 2026-12-13 | `test/security-supply-chain.test.ts` 7 用例；`npm test` 563/563 | 8 生态 purl、许可证冲突、OSV 失败闭合 |
+| D-207 | 本机 | 2026-12-13 | 2026-12-13 | `test/state-machines.test.ts` 8 用例；`npm test` 571/571 | baseline/spec/exceptions 状态转移；修复根节点 null 崩溃 |
 | D-107 | 本机 | 2026-12-12 | 2026-12-12 | 810 行核心新文件 → exit 1；存量 +1 行 → exit 1 | 存量债务 14 个 >800 行 |
 | … |  |  |  |  |  |
 

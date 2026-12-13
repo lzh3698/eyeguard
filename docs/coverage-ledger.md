@@ -224,8 +224,8 @@ node scripts\acceptance-matrix.mjs
 ```
 
 最近一次本地结果（2026-12-13，全量复审 + D-105 判定表 + D-201 编排 + D-202 报告转义 +
-D-203 配置组装层 + D-204 表达式分支 + D-205 差异报告 + D-206 供应链后）：
-单元 **563/563 通过**；全 `src` 覆盖率为单测 **44.49%** / 合并验收 **43.78%**
+D-203 配置组装层 + D-204 表达式分支 + D-205 差异报告 + D-206 供应链 + D-207 状态机后）：
+单元 **571/571 通过**；全 `src` 覆盖率为单测 **45.98%** / 合并验收 **43.78%**
 （c8 口径，
 详见第 7 节），`matrix.js` 行覆盖 94.44%，`verdict/engine.js` 100.00%；组合验收
 **72/72** 断言通过（12 行 + 三通道联合 + api+library 双通道）。两两矩阵 58 行 / 431
@@ -244,14 +244,14 @@ D-203 配置组装层 + D-204 表达式分支 + D-205 差异报告 + D-206 供�
 - 单测基线：`docs/coverage-baseline.json`（schema `eyguard.coverage-baseline/2`）
 - 合并基线：`docs/coverage-baseline.merged.json`（schema `eyguard.coverage-merged/1`）
 - 更新基线：`npm run test:update-coverage` / `npm run coverage:merged:update`（需人工确认）
-- 统计范围：source map 映射回 `src/**/*.ts`，共 **169 个文件**
+- 统计范围：source map 映射回 `src/**/*.ts`，共 **170 个文件**
 - 容差：单文件 0.5pp；总体 0.5pp（V8 计数在两次运行间有约 0.1pp 抖动）
 
 | 指标 | 单测（CI 门禁） | 单测 + p0/adapters 验收 | 旧口径（13 文件） |
 | --- | --- | --- | --- |
-| 行 | **44.49%** | **43.78%** | 87.13% |
-| 分支 | **68.31%** | **62.68%** | 79.91% |
-| 函数 | **54.19%** | **49.14%** | 91.96% |
+| 行 | **45.98%** | **43.78%** | 87.13% |
+| 分支 | **69.06%** | **62.68%** | 79.91% |
+| 函数 | **57.00%** | **49.14%** | 91.96% |
 
 关键模块（行覆盖，单测 → 合并）：`run.ts` 单测 **98.07%**（D-201 定向测量；语句口径，
 分支 82.23%）、`cli/index.ts` 0% → **38.78%**、`mcp/server.ts` 0% → **39.74%**、
@@ -329,6 +329,15 @@ D-203 配置组装层 + D-204 表达式分支 + D-205 差异报告 + D-206 供�
   内置漏洞基线与 OSV 批量/详情查询失败闭合。`supply-chain.ts` 定向测量行 23.77% →
   **49.71%**、分支 **58.11%**；全量单测行 43.60% → **44.49%**、分支 68.31% →
   **68.31%**（V8 抖动 0.01pp，在 0.5pp 容差内）、函数 52.86% → **54.19%**。
+- D-207（2026-12-13）新增 `test/state-machines.test.ts` 8 个用例，覆盖基线安装/
+  归档/畸形 meta、审批影响 create/unchanged/replace/size_mismatch/force、审批日志
+  容错、性能基线 missing/matched/regressed/environment_mismatch、规格
+  missing/approved/幂等/篡改/expired、例外 none/applied/审计/过期/invalid/撤销，
+  并修复 `validateExceptions` 对 null/数组根节点的 TypeError。定向测量：
+  `baseline/store.ts` 100%、`baseline/approve.ts` 100%、`baseline/perf.ts` 92.69%、
+  `baseline/governance.ts` 73.43%、`spec/engine.ts` 70.90%、
+  `review-exceptions/engine.ts` 77.31%。全量单测行 44.49% → **45.98%**、分支
+  68.31% → **69.06%**、函数 54.19% → **57.00%**。
 
 ## 8. 能力成熟度分级（2026-12-12，D-008）
 
