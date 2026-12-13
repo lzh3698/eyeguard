@@ -223,11 +223,11 @@ node node_modules\typescript\bin\tsc -p tsconfig.json
 node scripts\acceptance-matrix.mjs
 ```
 
-最近一次本地结果（2026-12-13，全量复审 + D-105 判定表后）：单元 **497/497 通过**；全 `src` 覆盖率为
-单测 **34.29%** / 合并验收 **43.78%**（c8 口径，详见第 7 节），
-`matrix.js` 行覆盖 94.44%，`verdict/engine.js` 100.00%；组合验收 **72/72** 断言通过
-（12 行 + 三通道联合 + api+library 双通道）。两两矩阵 58 行 / 431 合法元组，
-三三矩阵 138 行 / 563 合法元组，均 0 缺失。CI 由分片 1 的 `matrix` 套件执行，
+最近一次本地结果（2026-12-13，全量复审 + D-105 判定表 + D-201 编排测试后）：单元
+**532/532 通过**；全 `src` 覆盖率为单测 **42.15%** / 合并验收 **43.78%**（c8 口径，
+详见第 7 节），`matrix.js` 行覆盖 94.44%，`verdict/engine.js` 100.00%；组合验收
+**72/72** 断言通过（12 行 + 三通道联合 + api+library 双通道）。两两矩阵 58 行 / 431
+合法元组，三三矩阵 138 行 / 563 合法元组，均 0 缺失。CI 由分片 1 的 `matrix` 套件执行，
 `--affected` 对 `src/coverage/`、`test/combination.test.ts`、`src/verdict/` 与四个演示
 目录都会选中 `matrix`。`node scripts/acceptance-runner.mjs --shard 1` 本次 7 个套件
 全部通过。
@@ -242,24 +242,25 @@ node scripts\acceptance-matrix.mjs
 - 单测基线：`docs/coverage-baseline.json`（schema `eyguard.coverage-baseline/2`）
 - 合并基线：`docs/coverage-baseline.merged.json`（schema `eyguard.coverage-merged/1`）
 - 更新基线：`npm run test:update-coverage` / `npm run coverage:merged:update`（需人工确认）
-- 统计范围：source map 映射回 `src/**/*.ts`，共 **167 个文件**
+- 统计范围：source map 映射回 `src/**/*.ts`，共 **169 个文件**
 - 容差：单文件 0.5pp；总体 0.5pp（V8 计数在两次运行间有约 0.1pp 抖动）
 
 | 指标 | 单测（CI 门禁） | 单测 + p0/adapters 验收 | 旧口径（13 文件） |
 | --- | --- | --- | --- |
-| 行 | **34.29%** | **43.78%** | 87.13% |
-| 分支 | **60.64%** | **62.68%** | 79.91% |
-| 函数 | **36.91%** | **49.14%** | 91.96% |
+| 行 | **42.15%** | **43.78%** | 87.13% |
+| 分支 | **65.59%** | **62.68%** | 79.91% |
+| 函数 | **50.47%** | **49.14%** | 91.96% |
 
-关键模块（行覆盖，单测 → 合并）：`run.ts` 20.98% → **56.04%**、`cli/index.ts` 0% →
-**38.78%**、`mcp/server.ts` 0% → **39.74%**、`adapters/evaluate.ts` 78.92% → **95.58%**、
-`config/*`（11 文件汇总）54.63% → **61.57%**；拆分出的 `pipeline/aggregate.ts` 合并
-**91.92%**、`pipeline/artifacts.ts` **70.41%**、`pipeline/scene-finalize.ts` **25.54%**；
-`report/partials/*` 合并行 **25.80%–81.57%**，两个入口薄壳 100%（各 1 行）。
+关键模块（行覆盖，单测 → 合并）：`run.ts` 单测 **98.07%**（D-201 定向测量；语句口径，
+分支 82.23%）、`cli/index.ts` 0% → **38.78%**、`mcp/server.ts` 0% → **39.74%**、
+`adapters/evaluate.ts` 78.92% → **95.58%**、`config/*`（11 文件汇总）54.63% → **61.57%**；
+拆分出的 `pipeline/aggregate.ts` 合并 **91.92%**、`pipeline/artifacts.ts` **70.41%**、
+`pipeline/scene-finalize.ts` **25.54%**；`report/partials/*` 合并行 **25.80%–81.57%**，
+两个入口薄壳 100%（各 1 行）。
 
 口径说明：
 
-- 旧口径只覆盖 202,005 B（约占编译产物 9.4%），不能代表全仓；新口径覆盖全部 167 个源文件。
+- 旧口径只覆盖 202,005 B（约占编译产物 9.4%），不能代表全仓；新口径覆盖全部 169 个源文件。
 - 合并口径目前只纳入 `acceptance-p0` 与 `acceptance-adapters` 两个套件（其余 36 个
   套件尚未采集），因此 43.78% 是**下界**。
 - 未加载（单测 0%）的入口：`src/cli/index.ts`、`src/mcp/server.ts`；合并口径已由验收
@@ -290,6 +291,13 @@ node scripts\acceptance-matrix.mjs
   单测行 33.95% → 34.29%、分支 59.13% → 60.64%、函数 35.50% → 36.91%，合并
   43.49% → 43.78%；`adapters/evaluate.ts` 单测行 44.72% → 78.92%、合并 76.40% →
   95.58%，分支 91.48%。
+- D-201（2026-12-13）新增 `test/run-project.test.ts` 35 个编排用例，并把测试注入点与
+  降级产物拆到 `pipeline/run-runtime.ts`（34 行）与 `pipeline/fallbacks.ts`（66 行），
+  `run.ts` 723 → 661 行。定向测量 `run.ts` 语句覆盖 **98.07%**、分支 **82.23%**，仅
+  `defaultLaunchBrowser`（需真实 Chromium）与联合场景浏览器回调未覆盖；全量单测行
+  34.29% → **42.15%**、分支 60.64% → **65.59%**、函数 36.91% → **50.47%**。基线文件数
+  167 → 169。覆盖提升来自真实编排分支，并连带覆盖 API/CLI 适配器、报告与落盘路径；
+  不改变任何运行语义；合并口径未随本次重采，仍以 43.78% 作为下界。
 
 ## 8. 能力成熟度分级（2026-12-12，D-008）
 

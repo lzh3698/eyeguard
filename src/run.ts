@@ -1,4 +1,4 @@
-import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
+import type { Browser, BrowserContext, Page } from 'playwright';
 import { copyFile, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type {
@@ -14,7 +14,6 @@ import type {
   CriticIssue,  CriticResult,
   DesktopAttemptInfo,
   DesktopLogInfo,
-  DiffResult,
   ExploreResult,
   ExplorerBudgetConfig,
   JointRunResult,
@@ -129,12 +128,13 @@ import {
   writeJson,
 } from './util.js';
 import { evaluateBaselineAndDiff, summarizeCost, summarizeVision } from './pipeline/evaluate.js';
-import { emptyCapture } from './pipeline/scene-common.js';
 import { runScene } from './pipeline/run-scene.js';
 import { runDesktopScene } from './pipeline/run-desktop.js';
 import { buildRunSummary } from './pipeline/aggregate.js';
 import { buildArtifacts, buildEnvironment } from './pipeline/artifacts.js';
 import { persistRunArtifacts } from './pipeline/persist.js';
+import { defaultLaunchBrowser, type RunProjectRuntime } from './pipeline/run-runtime.js';
+import { fallbackExplore, fallbackScene } from './pipeline/fallbacks.js';
 
 export interface RunProjectOptions {
   sceneName?: string;
@@ -142,6 +142,11 @@ export interface RunProjectOptions {
   explorerBudget?: Partial<ExplorerBudgetConfig>;
   chaos?: boolean;
   onProgress?: (message: string) => void;
+  /**
+   * 测试注入点（D-201）：只覆盖外部执行入口，生产调用不要设置。
+   * 未提供的字段回落到真实实现；用于在无浏览器/桌面的环境下验证编排分支。
+   */
+  runtime?: RunProjectRuntime;
 }
 
 export interface RunProjectOutput {
@@ -150,76 +155,11 @@ export interface RunProjectOutput {
 }
 
 
-function fallbackExplore(config: Config, error: unknown): ExploreResult {
-  const message = truncate((error as Error)?.message ?? String(error), 1000);
-  const required = config.gate.coverage;
-  return {
-    enabled: true,
-    adapter: config.type === 'desktop' ? 'desktop' : 'web',
-    status: 'failed',
-    reason: message,
-    startedAt: nowIso(),
-    finishedAt: nowIso(),
-    durationMs: 0,
-    goal: config.explorer.goal,
-    budget: config.explorer.budget,
-    usage: { steps: 0, minutes: 0, tokens: 0 },
-    states: [],
-    edges: [],
-    steps: [],
-    findings: [],
-    bugs: [],
-    plannerCalls: 0,
-    plannerErrors: 1,
-    plannerTokens: 0,
-    coverage: {
-      passed: required.requiredScenes.length === 0
-        && required.requiredCheckTypes.length === 0
-        && required.requiredStates.length === 0,
-      requiredScenes: required.requiredScenes,
-      missingScenes: required.requiredScenes,
-      requiredCheckTypes: required.requiredCheckTypes,
-      missingCheckTypes: required.requiredCheckTypes,
-      requiredStates: required.requiredStates,
-      missingStates: required.requiredStates,
-      notes: ['探索启动失败，无法计算状态覆盖'],
-      coveredScenes: [],
-      coveredCheckTypes: [],
-      coveredStates: [],
-    },
-    verdict: 'needs_review',
-    reasons: [`探索启动失败：${message}`],
-  };
-}
-
-function emptyDiff(threshold: number, message: string): DiffResult {
-  return { status: 'error', threshold, message };
-}
-
-function fallbackScene(scene: SceneConfig, error: unknown, threshold: number): SceneResult {
-  const message = truncate((error as Error)?.message ?? String(error), 1000);
-  return {
-    name: scene.name,
-    verdict: 'blocked',
-    reasons: [`场景内部错误：${message}`],
-    startedAt: nowIso(),
-    durationMs: 0,
-    actions: [],
-    checks: [],
-    capture: emptyCapture(),
-    diff: emptyDiff(threshold, message),
-    baseline: { status: 'missing', message: '场景未完成，无法确认基线' },
-    screenshots: [],
-    error: message,
-  };
-}
-
-
-
 export async function runProject(
   config: Config,
   options: RunProjectOptions = {},
 ): Promise<RunProjectOutput> {
+  const runtime = options.runtime ?? {};
   const { id: runId, dir: runDir } = await createRunDirectory(config.configDir, path.join('.eyeguard', 'runs'), config.project);
   const configSnapshotPath = path.join(runDir, 'config.snapshot.yaml');
   await writeFile(configSnapshotPath, redactText(await readFile(config.configPath, 'utf8')), 'utf8');
@@ -295,7 +235,7 @@ export async function runProject(
         scenarioName: options.sceneName,
         onProgress: options.onProgress,
         runBrowserScene: async (channelConfig, context, scene) => {
-          const sceneOutcome = await runScene(
+          const sceneOutcome = await (runtime.runScene ?? runScene)(
             channelConfig,
             context,
             scene,
@@ -312,12 +252,12 @@ export async function runProject(
     } else if (runScenes.length > 0 || shouldExplore) {
       if (config.startCommand) {
         options.onProgress?.(`启动项目：${config.startCommand}`);
-        server = await startProjectServer(config, runDir);
+        server = await (runtime.startProjectServer ?? startProjectServer)(config, runDir);
       }
       const wantsVideo = (runScenes.length > 0 && config.record.video)
         || (shouldExplore && config.explorer.recordVideo);
       if (wantsVideo && (browserType || config.type === 'desktop')) {
-        const resolution = await resolveFfmpeg(config.record.ffmpegPath);
+        const resolution = await (runtime.resolveFfmpeg ?? resolveFfmpeg)(config.record.ffmpegPath);
         videoRuntime = resolution.path
           ? { enabled: true, ffmpegPath: resolution.path }
           : { enabled: false, reason: resolution.reason };
@@ -327,10 +267,7 @@ export async function runProject(
       }
       if (browserType) {
         options.onProgress?.(`启动浏览器：${config.browser}`);
-        browser = await chromium.launch({
-          channel: config.browser === 'msedge' ? 'msedge' : undefined,
-          headless: config.headless,
-        });
+        browser = await (runtime.launchBrowser ?? defaultLaunchBrowser)(config);
         const viewport = {
           width: config.viewport.width - (config.viewport.width % 2),
           height: config.viewport.height - (config.viewport.height % 2),
@@ -363,7 +300,7 @@ export async function runProject(
         for (const scene of runScenes) {
           options.onProgress?.(`运行场景：${scene.name}`);
           try {
-            const outcome = await runScene(config, context, scene, runDir, runId, videoRuntime);
+            const outcome = await (runtime.runScene ?? runScene)(config, context, scene, runDir, runId, videoRuntime);
             sceneResults.push(outcome.result);
             options.onProgress?.(`场景 ${scene.name}：${verdictLabel(outcome.result.verdict)}`);
           } catch (error) {
@@ -376,7 +313,7 @@ export async function runProject(
         if (shouldExplore) {
           options.onProgress?.('开始自主探索');
           try {
-            explore = await runExplorer(config, context, runDir, {
+            explore = await (runtime.runExplorer ?? runExplorer)(config, context, runDir, {
               runId,
               budgetOverride: options.explorerBudget,
               chaos: options.chaos,
@@ -401,7 +338,7 @@ export async function runProject(
         for (const scene of runScenes) {
           options.onProgress?.(`运行场景：${scene.name}`);
           try {
-            const result = await runDesktopScene(config, scene, runDir, runId, videoRuntime);
+            const result = await (runtime.runDesktopScene ?? runDesktopScene)(config, scene, runDir, runId, videoRuntime);
             sceneResults.push(result);
             options.onProgress?.(`场景 ${scene.name}：${verdictLabel(result.verdict)}`);
           } catch (error) {
@@ -413,7 +350,7 @@ export async function runProject(
         if (shouldExplore && !options.chaos) {
           options.onProgress?.('开始桌面自主探索');
           try {
-            explore = await runDesktopExplorer(config, runDir, {
+            explore = await (runtime.runDesktopExplorer ?? runDesktopExplorer)(config, runDir, {
               runId,
               budgetOverride: options.explorerBudget,
               video: videoRuntime,
@@ -432,7 +369,7 @@ export async function runProject(
         for (const scene of runScenes) {
           options.onProgress?.(`运行场景：${scene.name}`);
           try {
-            const result = await runAdapterScene(config, scene, runDir);
+            const result = await (runtime.runAdapterScene ?? runAdapterScene)(config, scene, runDir);
             sceneResults.push(result);
             options.onProgress?.(`场景 ${scene.name}：${verdictLabel(result.verdict)}`);
           } catch (error) {
@@ -446,7 +383,7 @@ export async function runProject(
     if (config.security.enabled && fatalReasons.length === 0) {
       options.onProgress?.('开始项目安全审查');
       try {
-        security = await runSecurityReview(config, {
+        security = await (runtime.runSecurityReview ?? runSecurityReview)(config, {
           runDir,
           target: config.type === 'api' ? config.api.baseUrl ?? config.baseUrl : config.baseUrl,
           onProgress: options.onProgress,
@@ -566,7 +503,7 @@ export async function runProject(
   let bugHistory: RunResult['bugHistory'];
   if (explore) {
     try {
-      bugHistory = await updateBugHistory({ config, runId, explore });
+      bugHistory = await (runtime.updateBugHistory ?? updateBugHistory)({ config, runId, explore });
     } catch (error) {
       bugHistory = emptyBugHistorySummary(
         config,
@@ -584,7 +521,7 @@ export async function runProject(
   if (config.causal.enabled) {
     options.onProgress?.('开始跨系统因果假设');
     try {
-      causal = await runCausal({
+      causal = await (runtime.runCausal ?? runCausal)({
         config,
         scenes: sceneResults,
         explore,
@@ -676,7 +613,7 @@ export async function runProject(
 
   let adapterDiff: AdapterDiffReport | undefined;
   try {
-    adapterDiff = await buildAdapterDiffReport(config, {
+    adapterDiff = await (runtime.buildAdapterDiffReport ?? buildAdapterDiffReport)(config, {
       runId,
       project: config.project,
       type: config.type,
