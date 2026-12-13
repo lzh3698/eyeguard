@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { getDeps } from '../deps/index.js';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import type {
@@ -339,7 +339,7 @@ export async function runDesktopExplorer(
         initialAbs,
       );
       let currentSnapshot = initial.snapshot;
-      let currentShot = await readFile(initialAbs);
+      let currentShot = await getDeps().fs.readFile(initialAbs);
       let currentRel = relativeTo(runDir, initialAbs);
       const initialResult = ensureState(currentSnapshot, 1, currentRel);
       let currentState = initialResult.state;
@@ -516,7 +516,7 @@ export async function runDesktopExplorer(
         }
 
         const beforeStepAbs = path.join(stepDir, `step-${String(stepIndex).padStart(3, '0')}-before.png`);
-        await writeFile(beforeStepAbs, currentShot);
+        await getDeps().fs.writeFile(beforeStepAbs, currentShot);
         const beforeRel = relativeTo(runDir, beforeStepAbs);
 
         let actionError: string | undefined;
@@ -567,14 +567,14 @@ export async function runDesktopExplorer(
             throw new Error(`桌面探索不支持动作：${action.kind}`);
           }
           afterSnapshot = outcome.snapshot;
-          afterShot = await readFile(afterAbs);
+          afterShot = await getDeps().fs.readFile(afterAbs);
           afterRel = relativeTo(runDir, afterAbs);
         } catch (error) {
           actionError = truncate((error as Error).message, 500);
           try {
             const recovered = await desktopScreenshot(config, helper, outcomeAbs, afterAbs);
             afterSnapshot = recovered.snapshot;
-            afterShot = await readFile(afterAbs);
+            afterShot = await getDeps().fs.readFile(afterAbs);
             afterRel = relativeTo(runDir, afterAbs);
           } catch (second) {
             windowLost = true;

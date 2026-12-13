@@ -1,4 +1,4 @@
-import { writeFile } from 'node:fs/promises';
+import { getDeps } from '../deps/index.js';
 import path from 'node:path';
 import type { BrowserContext, Page } from 'playwright';
 import type {
@@ -379,7 +379,7 @@ export async function runChaos(input: RunChaosInput): Promise<RunChaosOutput> {
     let screenshotRel: string | undefined;
     if (shot) {
       const name = `${id.toLowerCase()}-after.png`;
-      await writeFile(path.join(chaosDir, name), shot);
+      await getDeps().fs.writeFile(path.join(chaosDir, name), shot);
       screenshotRel = relativeTo(input.runDir, path.join(chaosDir, name));
       session.lastScreenshot = screenshotRel;
     }

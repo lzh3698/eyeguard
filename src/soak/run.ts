@@ -1,6 +1,5 @@
-import { randomUUID } from 'node:crypto';
-import { readFile, rename, realpath, rm, writeFile } from 'node:fs/promises';
 import { performance } from 'node:perf_hooks';
+import { getDeps } from '../deps/index.js';
 import path from 'node:path';
 import { runProject } from '../run.js';
 import type { Config, RunResult, Verdict } from '../types.js';
@@ -199,18 +198,18 @@ function artifactsFor(config: Config, soakId: string): SoakArtifacts {
 }
 
 async function validateSoakDirectory(configDir: string, artifacts: SoakArtifacts): Promise<void> {
-  const projectRoot = await realpath(path.resolve(configDir));
+  const projectRoot = await getDeps().fs.realpath(path.resolve(configDir));
   const canonicalDir = await ensureSafeDir(projectRoot, path.relative(projectRoot, artifacts.dir));
   assertInside(projectRoot, canonicalDir);
 }
 
 async function atomicWrite(filePath: string, content: string): Promise<void> {
-  const tempPath = `${filePath}.${randomUUID()}.tmp`;
+  const tempPath = `${filePath}.${getDeps().random.uuid()}.tmp`;
   try {
-    await writeFile(tempPath, content, { encoding: 'utf8', flag: 'wx' });
-    await rename(tempPath, filePath);
+    await getDeps().fs.writeFile(tempPath, content, { encoding: 'utf8', flag: 'wx' });
+    await getDeps().fs.rename(tempPath, filePath);
   } finally {
-    await rm(tempPath, { force: true }).catch(() => undefined);
+    await getDeps().fs.rm(tempPath, { force: true }).catch(() => undefined);
   }
 }
 
@@ -426,15 +425,15 @@ export async function loadSoakReport(configDir: string, soakId: string): Promise
   let canonicalDir: string;
   let canonicalFile: string;
   try {
-    canonicalProject = await realpath(path.resolve(configDir));
-    canonicalRoot = await realpath(root);
+    canonicalProject = await getDeps().fs.realpath(path.resolve(configDir));
+    canonicalRoot = await getDeps().fs.realpath(root);
   } catch {
     throw new Error(`找不到 soak 报告：${soakId}`);
   }
   assertInside(canonicalProject, canonicalRoot);
   try {
-    canonicalDir = await realpath(dir);
-    canonicalFile = await realpath(jsonPath);
+    canonicalDir = await getDeps().fs.realpath(dir);
+    canonicalFile = await getDeps().fs.realpath(jsonPath);
   } catch {
     throw new Error(`找不到 soak 报告：${soakId}`);
   }
@@ -442,7 +441,7 @@ export async function loadSoakReport(configDir: string, soakId: string): Promise
   assertInside(canonicalDir, canonicalFile);
   let parsed: unknown;
   try {
-    parsed = JSON.parse(await readFile(canonicalFile, 'utf8'));
+    parsed = JSON.parse(await getDeps().fs.readFile(canonicalFile, 'utf8'));
   } catch {
     throw new Error(`soak 报告损坏：${soakId}`);
   }

@@ -1,5 +1,5 @@
-import { spawn, type ChildProcess } from 'node:child_process';
-import { copyFile, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { getDeps } from '../deps/index.js';
+import type { SpawnedChild } from '../deps/index.js';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -40,7 +40,7 @@ function delay(ms: number): Promise<void> {
 
 async function fileSize(target: string): Promise<number> {
   try {
-    return (await stat(target)).size;
+    return (await getDeps().fs.stat(target)).size;
   } catch {
     return 0;
   }
@@ -49,7 +49,7 @@ async function fileSize(target: string): Promise<number> {
 async function ensureDesktopRecorderHelper(runDir: string): Promise<string> {
   const scriptPath = path.join(runDir, 'desktop-recorder.ps1');
   // Windows PowerShell 5.1 needs a BOM to read UTF-8 scripts reliably.
-  await writeFile(scriptPath, `\uFEFF${DESKTOP_RECORDER_SCRIPT}`, 'utf8');
+  await getDeps().fs.writeFile(scriptPath, `\uFEFF${DESKTOP_RECORDER_SCRIPT}`, 'utf8');
   return scriptPath;
 }
 
@@ -61,7 +61,7 @@ function frameFiles(names: string[]): string[] {
 
 async function readMeta(target: string, fallbackIntervalMs: number): Promise<RecorderMeta | undefined> {
   try {
-    const text = await readFile(target, 'utf8');
+    const text = await getDeps().fs.readFile(target, 'utf8');
     const parsed = JSON.parse(text) as Partial<RecorderMeta>;
     return {
       ok: parsed.ok === true,
@@ -81,11 +81,11 @@ async function readMeta(target: string, fallbackIntervalMs: number): Promise<Rec
   }
 }
 
-async function killTree(child: ChildProcess): Promise<void> {
+async function killTree(child: SpawnedChild): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null || child.pid === undefined) return;
   if (process.platform === 'win32') {
     await new Promise<void>((resolve) => {
-      const killer = spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
+      const killer = getDeps().spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
         stdio: 'ignore',
         windowsHide: true,
       });
@@ -145,7 +145,7 @@ async function encodeFrames(
     '-an',
     targetAbs,
   ];
-  const child = spawn(ffmpegPath, args, {
+  const child = getDeps().spawn(ffmpegPath, args, {
     stdio: ['pipe', 'ignore', 'pipe'],
     windowsHide: true,
   });
@@ -162,7 +162,7 @@ async function encodeFrames(
     ? pipeline(
       Readable.from((async function* streamFrames() {
         for (const frame of framesAbs) {
-          yield await readFile(frame);
+          yield await getDeps().fs.readFile(frame);
         }
       })(), { objectMode: false }),
       input,
@@ -208,7 +208,7 @@ async function copyKeyframes(
         Math.floor(((index + 0.5) * framesAbs.length) / count),
       );
       const target = path.join(keyframeDirAbs, `key-${String(index + 1).padStart(2, '0')}.jpg`);
-      await copyFile(framesAbs[sourceIndex]!, target);
+      await getDeps().fs.copyFile(framesAbs[sourceIndex]!, target);
       keyframes.push(relativeTo(runDir, target));
     }
     return { keyframes };
@@ -236,14 +236,14 @@ export async function startDesktopRecorder(input: DesktopRecorderInput): Promise
   const metaFile = path.join(outputDirAbs, 'record-meta.json');
 
   await ensureDir(outputDirAbs);
-  await rm(framesDirAbs, { recursive: true, force: true });
+  await getDeps().fs.rm(framesDirAbs, { recursive: true, force: true });
   await ensureDir(framesDirAbs);
-  await rm(stopFile, { force: true });
-  await rm(readyFile, { force: true });
-  await rm(metaFile, { force: true });
+  await getDeps().fs.rm(stopFile, { force: true });
+  await getDeps().fs.rm(readyFile, { force: true });
+  await getDeps().fs.rm(metaFile, { force: true });
 
   const helper = await ensureDesktopRecorderHelper(input.runDir);
-  const child = spawn('powershell', [
+  const child = getDeps().spawn('powershell', [
     '-NoProfile',
     '-NonInteractive',
     '-ExecutionPolicy', 'Bypass',
@@ -292,7 +292,7 @@ export async function startDesktopRecorder(input: DesktopRecorderInput): Promise
     await delay(120);
   }
   if (!ready) {
-    await writeFile(stopFile, 'stop', 'utf8').catch(() => undefined);
+    await getDeps().fs.writeFile(stopFile, 'stop', 'utf8').catch(() => undefined);
     await Promise.race([done, delay(1500)]);
     await killTree(child);
     throw new Error(`桌面录屏启动失败：${truncate(stderr.trim() || '未产生首帧（窗口可能不可见或被遮挡）', 500)}`);
@@ -302,13 +302,13 @@ export async function startDesktopRecorder(input: DesktopRecorderInput): Promise
   const stop = (): Promise<RecordingResult> => {
     if (!stopped) {
       stopped = (async () => {
-        await writeFile(stopFile, 'stop', 'utf8').catch(() => undefined);
+        await getDeps().fs.writeFile(stopFile, 'stop', 'utf8').catch(() => undefined);
         const finished = await Promise.race([done.then(() => true), delay(10000).then(() => false)]);
         if (!finished) await killTree(child);
         const meta = await readMeta(metaFile, intervalMs);
         let names: string[] = [];
         try {
-          names = frameFiles(await readdir(framesDirAbs));
+          names = frameFiles(await getDeps().fs.readdir(framesDirAbs));
         } catch {
           names = [];
         }
@@ -359,9 +359,9 @@ export async function startDesktopRecorder(input: DesktopRecorderInput): Promise
         }
         if (keyframes.error) warning = [warning, keyframes.error].filter(Boolean).join('；');
         try {
-          await rm(framesDirAbs, { recursive: true, force: true });
-          await rm(stopFile, { force: true });
-          await rm(readyFile, { force: true });
+          await getDeps().fs.rm(framesDirAbs, { recursive: true, force: true });
+          await getDeps().fs.rm(stopFile, { force: true });
+          await getDeps().fs.rm(readyFile, { force: true });
         } catch {
           warning = [warning, '录屏临时文件清理失败'].filter(Boolean).join('；');
         }

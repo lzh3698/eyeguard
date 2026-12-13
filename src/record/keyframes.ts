@@ -1,5 +1,4 @@
-import { spawn } from 'node:child_process';
-import { copyFile, mkdir, rename, rm, stat } from 'node:fs/promises';
+import { getDeps } from '../deps/index.js';
 import path from 'node:path';
 
 interface FfmpegRun {
@@ -9,7 +8,7 @@ interface FfmpegRun {
 
 function runFfmpeg(ffmpegPath: string, args: string[], timeoutMs = 30000): Promise<FfmpegRun> {
   return new Promise((resolve) => {
-    const child = spawn(ffmpegPath, args, { windowsHide: true });
+    const child = getDeps().spawn(ffmpegPath, args, { windowsHide: true });
     let stderr = '';
     const timer = setTimeout(() => {
       child.kill();
@@ -30,7 +29,7 @@ function runFfmpeg(ffmpegPath: string, args: string[], timeoutMs = 30000): Promi
 
 async function fileSize(target: string): Promise<number> {
   try {
-    return (await stat(target)).size;
+    return (await getDeps().fs.stat(target)).size;
   } catch {
     return 0;
   }
@@ -52,7 +51,7 @@ export interface KeyframeOutput {
 export async function extractKeyframes(input: KeyframeInput): Promise<KeyframeOutput> {
   const count = Math.max(0, Math.min(12, input.count));
   if (count === 0) return { keyframes: [], errors: [] };
-  await mkdir(input.outDir, { recursive: true });
+  await getDeps().fs.mkdir(input.outDir, { recursive: true });
   const durationSec = Math.max(0.3, input.durationMs / 1000);
   const keyframes: string[] = [];
   const errors: string[] = [];
@@ -94,11 +93,11 @@ export async function extractKeyframes(input: KeyframeInput): Promise<KeyframeOu
 
 export async function moveVideo(source: string, target: string): Promise<void> {
   try {
-    await rename(source, target);
+    await getDeps().fs.rename(source, target);
     return;
   } catch {
     // 跨盘或文件仍被占用时退回复制，下面由调用方校验大小
   }
-  await copyFile(source, target);
-  await rm(source, { force: true });
+  await getDeps().fs.copyFile(source, target);
+  await getDeps().fs.rm(source, { force: true });
 }

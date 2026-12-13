@@ -1,4 +1,4 @@
-import { writeFile } from 'node:fs/promises';
+import { getDeps } from '../deps/index.js';
 import path from 'node:path';
 import type { BrowserContext, Page } from 'playwright';
 import type {
@@ -220,7 +220,7 @@ export async function runExplorer(
     phase: 'before' | 'after',
   ): Promise<string> => {
     const name = `step-${String(stepIndex).padStart(3, '0')}-${phase}.png`;
-    await writeFile(path.join(stepDir, name), buffer);
+    await getDeps().fs.writeFile(path.join(stepDir, name), buffer);
     return relativeTo(runDir, path.join(stepDir, name));
   };
 

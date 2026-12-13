@@ -1,7 +1,6 @@
-import { spawn, type ChildProcess } from 'node:child_process';
-import { createWriteStream, type WriteStream } from 'node:fs';
-import { randomBytes } from 'node:crypto';
 import path from 'node:path';
+import { getDeps } from '../deps/index.js';
+import type { SpawnedChild, WriteStreamDep } from '../deps/index.js';
 import type { Config } from '../types.js';
 import { ensureDir } from '../util.js';
 import { redactText } from '../security/redact.js';
@@ -13,12 +12,12 @@ export interface ServerHandle {
 }
 
 function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+  return getDeps().clock.sleep(ms);
 }
 
 async function probe(url: string, securityEnabled: boolean): Promise<boolean> {
   try {
-    const response = await fetch(url, {
+    const response = await getDeps().net.fetch(url, {
       signal: AbortSignal.timeout(1500),
       redirect: securityEnabled ? 'error' : 'follow',
     });
@@ -45,7 +44,7 @@ export async function startProjectServer(config: Config, runDir: string): Promis
   const logDir = path.join(runDir, 'logs');
   await ensureDir(logDir);
   const logPath = path.join(logDir, 'start-command.log');
-  const logStream: WriteStream = createWriteStream(logPath, { flags: 'a' });
+  const logStream: WriteStreamDep = getDeps().fs.createWriteStream(logPath, { flags: 'a' });
   // 写流错误（EACCES/ENOSPC/路径被删）必须有监听器，否则会以未捕获 error 事件让进程崩溃。
   let logStreamError: string | undefined;
   logStream.on('error', (error) => {
@@ -74,7 +73,7 @@ export async function startProjectServer(config: Config, runDir: string): Promis
     return `${text}${logStreamError ? `\n[日志写入失败：${logStreamError}]` : ''}`.slice(-4000);
   };
 
-  let child: ChildProcess;
+  let child: SpawnedChild;
   let sandbox: SandboxInvocation | undefined;
   // stop() 与错误清理路径都可能调用 cleanup；必须 memoize 且保证日志流只 end 一次，
   // 否则第二次等待 'finish' 会永远不 resolve（ServerHandle.stop 卡死）。
@@ -126,18 +125,18 @@ export async function startProjectServer(config: Config, runDir: string): Promis
         ...(targetPort && config.security.sandbox.mode !== 'host' && config.security.sandbox.network !== 'host'
           ? { ports: [targetPort] }
           : {}),
-        containerName: `eyeguard-${randomBytes(6).toString('hex')}`,
+        containerName: `eyeguard-${getDeps().random.bytes(6).toString('hex')}`,
       })
       : undefined;
     child = sandbox
-      ? spawn(sandbox.command, sandbox.args, {
+      ? getDeps().spawn(sandbox.command, sandbox.args, {
         cwd: sandbox.cwd,
         env: sandbox.env,
         shell: sandbox.shell,
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],
       })
-      : spawn(config.startCommand, {
+      : getDeps().spawn(config.startCommand, {
         cwd: config.configDir,
         env,
         shell: true,
@@ -168,12 +167,12 @@ export async function startProjectServer(config: Config, runDir: string): Promis
     });
   });
 
-  const deadline = Date.now() + config.readyWaitMs;
+  const deadline = getDeps().clock.now() + config.readyWaitMs;
   if (!isHttp) {
     // 非 HTTP 适配器没有可探测的地址：按 ready_wait_ms 留出就绪窗口（默认 5s），
     // 期间一旦 spawn 失败或进程退出立即报错。不能用固定 250ms 猜测“已就绪”：
     // 设备模拟器/TCP 服务尚未监听时，后续帧会以 ECONNREFUSED 失败。
-    while (Date.now() < deadline) {
+    while (getDeps().clock.now() < deadline) {
       if (spawnErrorValue) {
         await cleanup();
         throw new Error(`启动命令无法执行：${redactText(spawnErrorValue.message)}`);
@@ -182,7 +181,7 @@ export async function startProjectServer(config: Config, runDir: string): Promis
         await cleanup();
         throw new Error(`${exitInfo}\n${logTail()}`.trim());
       }
-      await delay(Math.min(250, Math.max(1, deadline - Date.now())));
+      await delay(Math.min(250, Math.max(1, deadline - getDeps().clock.now())));
     }
     if (spawnErrorValue) {
       await cleanup();
@@ -200,7 +199,7 @@ export async function startProjectServer(config: Config, runDir: string): Promis
       },
     };
   }
-  while (Date.now() <= deadline) {
+  while (getDeps().clock.now() <= deadline) {
     if (exited) {
       await cleanup();
       throw new Error(`${exitInfo}\n${logTail()}`.trim());
@@ -231,15 +230,15 @@ export async function startProjectServer(config: Config, runDir: string): Promis
   throw new Error(`等待 ${readyUrl} 就绪超时（${config.readyWaitMs}ms）\n${logTail()}`.trim());
 }
 
-function processAlive(child: ChildProcess): boolean {
+function processAlive(child: SpawnedChild): boolean {
   return child.exitCode === null && child.signalCode === null;
 }
 
-async function stopChild(child: ChildProcess): Promise<void> {
+async function stopChild(child: SpawnedChild): Promise<void> {
   if (child.pid === undefined || !processAlive(child)) return;
   if (process.platform === 'win32') {
     await new Promise<void>((resolve) => {
-      const killer = spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
+      const killer = getDeps().spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
         stdio: 'ignore',
         windowsHide: true,
       });

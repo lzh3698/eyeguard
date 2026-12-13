@@ -1,7 +1,6 @@
-import { constants } from 'node:fs';
-import { access, readdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { getDeps } from '../deps/index.js';
 
 export type FfmpegSource = 'config' | 'path' | 'playwright' | 'missing';
 
@@ -13,7 +12,7 @@ export interface FfmpegResolution {
 
 async function isExecutable(target: string): Promise<boolean> {
   try {
-    await access(target, constants.X_OK);
+    await getDeps().fs.access(target, getDeps().fs.constants.X_OK);
     return true;
   } catch {
     return false;
@@ -52,7 +51,7 @@ async function findPlaywrightFfmpeg(): Promise<string | undefined> {
   for (const base of playwrightCacheDirs()) {
     let entries;
     try {
-      entries = await readdir(base, { withFileTypes: true });
+      entries = await getDeps().fs.readdir(base, { withFileTypes: true });
     } catch {
       continue;
     }
@@ -61,7 +60,7 @@ async function findPlaywrightFfmpeg(): Promise<string | undefined> {
       const dir = path.join(base, entry.name);
       let files;
       try {
-        files = await readdir(dir, { withFileTypes: true });
+        files = await getDeps().fs.readdir(dir, { withFileTypes: true });
       } catch {
         continue;
       }

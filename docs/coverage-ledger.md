@@ -224,7 +224,7 @@ node scripts\acceptance-matrix.mjs
 ```
 
 最近一次本地结果（2026-12-12，全量复审 + D-101 拆分后）：单元 **483/483 通过**；全 `src` 覆盖率为
-单测 **31.54%** / 合并验收 **43.29%**（c8 口径，详见第 7 节），
+单测 **31.69%** / 合并验收 **43.40%**（c8 口径，详见第 7 节），
 `matrix.js` 行覆盖 94.44%，`verdict/engine.js` 100.00%；组合验收 **72/72** 断言通过
 （12 行 + 三通道联合 + api+library 双通道）。两两矩阵 58 行 / 431 合法元组，
 三三矩阵 138 行 / 563 合法元组，均 0 缺失。CI 由分片 1 的 `matrix` 套件执行，
@@ -242,14 +242,14 @@ node scripts\acceptance-matrix.mjs
 - 单测基线：`docs/coverage-baseline.json`（schema `eyguard.coverage-baseline/2`）
 - 合并基线：`docs/coverage-baseline.merged.json`（schema `eyguard.coverage-merged/1`）
 - 更新基线：`npm run test:update-coverage` / `npm run coverage:merged:update`（需人工确认）
-- 统计范围：source map 映射回 `src/**/*.ts`，共 **153 个文件**
+- 统计范围：source map 映射回 `src/**/*.ts`，共 **157 个文件**
 - 容差：单文件 0.5pp；总体 0.5pp（V8 计数在两次运行间有约 0.1pp 抖动）
 
 | 指标 | 单测（CI 门禁） | 单测 + p0/adapters 验收 | 旧口径（13 文件） |
 | --- | --- | --- | --- |
-| 行 | **31.54%** | **43.29%** | 87.13% |
-| 分支 | **62.47%** | **61.49%** | 79.91% |
-| 函数 | **31.51%** | **47.55%** | 91.96% |
+| 行 | **31.69%** | **43.40%** | 87.13% |
+| 分支 | **62.50%** | **61.54%** | 79.91% |
+| 函数 | **32.08%** | **48.09%** | 91.96% |
 
 关键模块（行覆盖，单测 → 合并）：`run.ts` 20.98% → **56.04%**、`cli/index.ts` 0% →
 **38.78%**、`mcp/server.ts` 0% → **39.74%**、`report/html.ts` 7.43% → **50.21%**、
@@ -259,9 +259,9 @@ node scripts\acceptance-matrix.mjs
 
 口径说明：
 
-- 旧口径只覆盖 202,005 B（约占编译产物 9.4%），不能代表全仓；新口径覆盖全部 153 个源文件。
+- 旧口径只覆盖 202,005 B（约占编译产物 9.4%），不能代表全仓；新口径覆盖全部 157 个源文件。
 - 合并口径目前只纳入 `acceptance-p0` 与 `acceptance-adapters` 两个套件（其余 36 个
-  套件尚未采集），因此 43.29% 是**下界**。
+  套件尚未采集），因此 43.40% 是**下界**。
 - 未加载（单测 0%）的入口：`src/cli/index.ts`、`src/mcp/server.ts`；合并口径已由验收
   覆盖约 39%，直接单测仍由 D-209/D-210 补。
 - 验证方式：把单测基线临时改成 99% 后门禁退出码 1；恢复后 `npm test` 通过（2026-12-12 实跑）。
@@ -273,6 +273,11 @@ node scripts\acceptance-matrix.mjs
   单测基线文件数 144 → 153，单测行 31.41% → 31.54%、合并 43.07% → 43.29%。各模块
   合并覆盖：`run.ts` 56.04%、`aggregate.ts` 91.92%、`artifacts.ts` 70.41%、
   `run-scene.ts` 23.43%、`scene-finalize.ts` 25.54%。拆分只搬代码，未改运行语义。
+- D-103（2026-12-13）引入 `src/deps` 依赖注入：`default.ts`（真实 I/O）与 `fake.ts`
+  （内存 fs / 固定时钟 / 确定性随机）分离，`explore`、`soak`、`record`、`runner` 四个
+  目录不再直接 import `node:fs` / `node:child_process`。基线文件数 153 → 157，
+  单测行 31.54% → 31.69%、合并 43.29% → 43.40%；新增 7 个 deps 用例把
+  `record/keyframes.ts` 从 25.24% 拉回 33.98%（合并口径）。
 
 ## 8. 能力成熟度分级（2026-12-12，D-008）
 

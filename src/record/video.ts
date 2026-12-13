@@ -1,19 +1,19 @@
 import type { Page } from 'playwright';
-import { stat } from 'node:fs/promises';
+import { getDeps } from '../deps/index.js';
 import path from 'node:path';
 import type { RecordingResult } from '../types.js';
 import { extractKeyframes, moveVideo } from './keyframes.js';
 
 async function fileSize(target: string): Promise<number> {
   try {
-    return (await stat(target)).size;
+    return (await getDeps().fs.stat(target)).size;
   } catch {
     return 0;
   }
 }
 
 function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+  return getDeps().clock.sleep(ms);
 }
 
 export interface FinalizeVideoInput {

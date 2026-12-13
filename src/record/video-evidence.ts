@@ -1,5 +1,5 @@
-import { spawn, type ChildProcess } from 'node:child_process';
-import { stat, unlink, writeFile, readFile } from 'node:fs/promises';
+import { getDeps } from '../deps/index.js';
+import type { SpawnedChild } from '../deps/index.js';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 import type {
@@ -58,10 +58,10 @@ interface FfmpegResult {
   stderr: string;
 }
 
-function killProcess(child: ChildProcess): void {
+function killProcess(child: SpawnedChild): void {
   if (child.pid === undefined) return;
   if (process.platform === 'win32') {
-    spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
+    getDeps().spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
       stdio: 'ignore',
       windowsHide: true,
     });
@@ -72,7 +72,7 @@ function killProcess(child: ChildProcess): void {
 
 function runFfmpeg(ffmpegPath: string, args: string[], timeoutMs: number): Promise<FfmpegResult> {
   return new Promise((resolve) => {
-    const child = spawn(ffmpegPath, args, {
+    const child = getDeps().spawn(ffmpegPath, args, {
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     });
@@ -135,7 +135,7 @@ async function extractClip(
   if (result.code !== 0) {
     return { ok: false, error: truncate(result.stderr.trim() || `ffmpeg 退出码 ${result.code}`, 400) };
   }
-  const info = await stat(targetAbs).catch(() => undefined);
+  const info = await getDeps().fs.stat(targetAbs).catch(() => undefined);
   if (!info || info.size <= 0) return { ok: false, error: '片段文件为空' };
   return { ok: true };
 }
@@ -160,16 +160,16 @@ async function extractFramePng(
     targetAbs,
   ], 30000);
   if (result.code !== 0) {
-    await unlink(targetAbs).catch(() => undefined);
+    await getDeps().fs.unlink(targetAbs).catch(() => undefined);
     return undefined;
   }
   try {
-    const buffer = await readFile(targetAbs);
+    const buffer = await getDeps().fs.readFile(targetAbs);
     return buffer.length > 0 ? PNG.sync.read(buffer) : undefined;
   } catch {
     return undefined;
   } finally {
-    await unlink(targetAbs).catch(() => undefined);
+    await getDeps().fs.unlink(targetAbs).catch(() => undefined);
   }
 }
 
@@ -384,7 +384,7 @@ export async function buildVideoEvidence(input: BuildVideoEvidenceInput): Promis
     const sheetPng = composeSheet(sheetPngs);
     const buffer = PNG.sync.write(sheetPng);
     const sheetAbs = path.join(evidenceDirAbs, 'contact-sheet.png');
-    await writeFile(sheetAbs, buffer);
+    await getDeps().fs.writeFile(sheetAbs, buffer);
     contactSheet = relativeTo(input.runDir, sheetAbs);
     sheet = { buffer, legend: buildSheetLegend(sheetFrames) };
   }
