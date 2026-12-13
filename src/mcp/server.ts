@@ -832,7 +832,7 @@ async function latestRunForScene(config: Config, scene: string): Promise<string>
   return latest.runId;
 }
 
-export async function startMcpServer(options: { configPath: string; allowedConfigRoots?: string[] }): Promise<void> {
+export async function startMcpServer(options: { configPath: string; allowedConfigRoots?: string[]; transport?: import('@modelcontextprotocol/sdk/shared/transport.js').Transport }): Promise<void> {
   const defaultConfig = await loadConfig(options.configPath);
   const trustedRoots = await canonicalConfigRoots(defaultConfig, options.allowedConfigRoots ?? []);
   const server = new McpServer({ name: 'eyeguard', version: VERSION });
@@ -1652,7 +1652,7 @@ export async function startMcpServer(options: { configPath: string; allowedConfi
     },
   );
 
-  const transport = new StdioServerTransport();
+  const transport = options.transport ?? new StdioServerTransport();
   await server.connect(transport);
-  console.error(`EyeGuard MCP 已启动：${defaultConfig.project}（${defaultConfig.configPath}）`);
+  if (!options.transport) console.error(`EyeGuard MCP 已启动：${defaultConfig.project}（${defaultConfig.configPath}）`);
 }

@@ -1,13 +1,13 @@
 {
   "schema": "eyeguard.coverage-baseline/2",
-  "measuredAt": "2026-12-13T10:48:49.071Z",
+  "measuredAt": "2026-12-13T11:18:23.225Z",
   "node": "v24.22.3",
   "tool": "c8@12 (NODE_V8_COVERAGE)",
   "scope": "src/**/*.ts（含未加载文件，按 0% 计）",
   "overall": {
-    "line": 45.98,
-    "branch": 69.43,
-    "function": 57
+    "line": 48.01,
+    "branch": 68.97,
+    "function": 58.24
   },
   "files": {
     "src/adapters/api.ts": {
@@ -92,7 +92,7 @@
     },
     "src/adapters/run.ts": {
       "line": 45.37,
-      "branch": 46.83,
+      "branch": 47.66,
       "function": 39.13
     },
     "src/adapters/ws-client.ts": {
@@ -111,9 +111,9 @@
       "function": 100
     },
     "src/baseline/governance.ts": {
-      "line": 73.43,
-      "branch": 77.95,
-      "function": 80
+      "line": 85.06,
+      "branch": 73.97,
+      "function": 100
     },
     "src/baseline/perf.ts": {
       "line": 92.69,
@@ -127,7 +127,7 @@
     },
     "src/baseline/store.ts": {
       "line": 100,
-      "branch": 97.44,
+      "branch": 97.56,
       "function": 100
     },
     "src/capture/session.ts": {
@@ -162,7 +162,7 @@
     },
     "src/config/actions.ts": {
       "line": 35.71,
-      "branch": 54.48,
+      "branch": 54.79,
       "function": 69.23
     },
     "src/config/adapters.ts": {
@@ -192,7 +192,7 @@
     },
     "src/config/security.ts": {
       "line": 79.77,
-      "branch": 48.74,
+      "branch": 49,
       "function": 94.44
     },
     "src/config/template.ts": {
@@ -282,7 +282,7 @@
     },
     "src/diff/adapter.ts": {
       "line": 84.86,
-      "branch": 69.59,
+      "branch": 71.59,
       "function": 100
     },
     "src/diff/compare.ts": {
@@ -301,8 +301,8 @@
       "function": 0
     },
     "src/explore/budget.ts": {
-      "line": 0,
-      "branch": 0,
+      "line": 7.14,
+      "branch": null,
       "function": 0
     },
     "src/explore/chaos.ts": {
@@ -411,9 +411,9 @@
       "function": 0
     },
     "src/history/bugs.ts": {
-      "line": 51.8,
-      "branch": 61.54,
-      "function": 61.54
+      "line": 55.04,
+      "branch": 56.25,
+      "function": 69.23
     },
     "src/joint/run.ts": {
       "line": 59.34,
@@ -421,9 +421,9 @@
       "function": 44
     },
     "src/mcp/server.ts": {
-      "line": 0,
-      "branch": 0,
-      "function": 0
+      "line": 53.86,
+      "branch": 40.88,
+      "function": 75
     },
     "src/monitor/report.ts": {
       "line": 68.69,
@@ -442,12 +442,12 @@
     },
     "src/pipeline/aggregate.ts": {
       "line": 98.14,
-      "branch": 77.33,
+      "branch": 77.84,
       "function": 100
     },
     "src/pipeline/artifacts.ts": {
       "line": 78.11,
-      "branch": 72.06,
+      "branch": 72.86,
       "function": 100
     },
     "src/pipeline/evaluate.ts": {
@@ -506,9 +506,9 @@
       "function": 0
     },
     "src/probe/engines.ts": {
-      "line": 74.59,
-      "branch": 100,
-      "function": 14.29
+      "line": 78.14,
+      "branch": 88.89,
+      "function": 42.86
     },
     "src/probe/series.ts": {
       "line": 17.42,
@@ -551,9 +551,9 @@
       "function": null
     },
     "src/report/metrics.ts": {
-      "line": 31.31,
-      "branch": null,
-      "function": 0
+      "line": 46.96,
+      "branch": 20,
+      "function": 100
     },
     "src/report/partials/html/common.ts": {
       "line": 81.58,
@@ -572,12 +572,12 @@
     },
     "src/report/partials/html/run.ts": {
       "line": 87.5,
-      "branch": 65.75,
+      "branch": 67.57,
       "function": 100
     },
     "src/report/partials/html/scene.ts": {
       "line": 27,
-      "branch": 70.77,
+      "branch": 71.21,
       "function": 60
     },
     "src/report/partials/markdown/common.ts": {
@@ -597,12 +597,12 @@
     },
     "src/report/partials/markdown/run.ts": {
       "line": 85.43,
-      "branch": 70.94,
+      "branch": 72.03,
       "function": 100
     },
     "src/report/partials/markdown/scene.ts": {
       "line": 25.4,
-      "branch": 70,
+      "branch": 71.62,
       "function": 54.55
     },
     "src/report/review.ts": {
@@ -682,7 +682,7 @@
     },
     "src/security/redact.ts": {
       "line": 89.33,
-      "branch": 82.54,
+      "branch": 82.81,
       "function": 100
     },
     "src/security/runner.ts": {
@@ -736,9 +736,9 @@
       "function": 91.67
     },
     "src/strategy/strategy.ts": {
-      "line": 20.06,
-      "branch": 100,
-      "function": 0
+      "line": 24.69,
+      "branch": 43.75,
+      "function": 13.16
     },
     "src/templates/evaluate.ts": {
       "line": 41.87,
@@ -806,9 +806,9 @@
       "function": 0
     },
     "src/trend/trend.ts": {
-      "line": 21.99,
-      "branch": 100,
-      "function": 12.5
+      "line": 31.77,
+      "branch": 53.85,
+      "function": 25
     },
     "src/types.ts": {
       "line": 0,
@@ -817,7 +817,7 @@
     },
     "src/util.ts": {
       "line": 88.78,
-      "branch": 61.02,
+      "branch": 63.33,
       "function": 100
     },
     "src/verdict/engine.ts": {
@@ -826,9 +826,9 @@
       "function": 100
     },
     "src/version.ts": {
-      "line": 0,
-      "branch": 0,
-      "function": 0
+      "line": 100,
+      "branch": 33.33,
+      "function": null
     },
     "src/vision/cache.ts": {
       "line": 25,
