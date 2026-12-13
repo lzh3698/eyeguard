@@ -280,7 +280,15 @@ D1/D3 优先、而不是重写核心的原因。
       `vision-provider.ts` / `adapters.ts` / `scenes.ts` / `joint.ts` / `actions.ts`
       的缺省/边界/非法组合补到分支 ≥85%（当前约 17%–55%，逐文件登记在
       `docs/coverage-ledger.md`）。
-- [ ] **D-204 `adapters/evaluate.ts`**：判定表全分支 + 9 适配器失败返回 + 不可用降级。
+- [x] **D-204 `adapters/evaluate.ts`（2026-12-13 已落地）**：新增
+      `test/adapter-evaluate-branches.test.ts`（7 个用例），覆盖 `getPath` 数组/空值/
+      非整数索引、`p95` 空集与非有限值、表达式沙箱的宿主函数/循环引用/非法类型/
+      语法错误、`evaluateAdapterExpr` 真值/假值/字符串/undefined、23 条判定规则的
+      放行分支与 skip 后命中后续规则、循环数组元素的 uniqueItems 兜底。
+      完成标准：判定表全分支可枚举；定向测量 `evaluate.ts` 行 **99.60%**、分支
+      **96.89%**。9 适配器声明/失败与不可用降级由 `acceptance-adapters` 复验
+      **245/245**（含 MCP list_adapters 9 个、不可达端口与运行失败路径）。
+      验证：`npm test` 550/550；`node scripts/acceptance-adapters.mjs` 通过。
 - [ ] **D-205 `diff/*`**：递归比较、脱敏、深度/节点上限、循环引用、敏感值指纹。
 - [ ] **D-206 `security/supply-chain.ts`**：8 生态 purl、许可证合并/冲突、OSV 映射失败闭合。
 - [ ] **D-207 `baseline/*` + `spec/*` + `review-exceptions`**：状态机全转移、
@@ -472,6 +480,7 @@ npm run size:update    # 人工确认后重写基线（集中拆分后使用）
 | D-201 | 本机 | 2026-12-13 | 2026-12-13 | `test/run-project.test.ts` 35 用例；`npm test` 532/532 | run.ts 语句 98.07%、分支 82.23%；单测 42.15% |
 | D-202 | 本机 | 2026-12-13 | 2026-12-13 | `test/report-escape.test.ts` 6 用例；`npm test` 538/538 | HTML/Markdown 无原始注入标签；golden 未变 |
 | D-203 | 本机 | 2026-12-13 | 2026-12-13 | `test/config-load-branches.test.ts` 44 场景 + 5 用例；`npm test` 543/543 | load.ts 分支 92.66%；子模块另立 D-203b |
+| D-204 | 本机 | 2026-12-13 | 2026-12-13 | `test/adapter-evaluate-branches.test.ts` 7 用例；`npm test` 550/550；acceptance-adapters 245/245 | evaluate.ts 行 99.60%、分支 96.89% |
 | D-107 | 本机 | 2026-12-12 | 2026-12-12 | 810 行核心新文件 → exit 1；存量 +1 行 → exit 1 | 存量债务 14 个 >800 行 |
 | … |  |  |  |  |  |
 

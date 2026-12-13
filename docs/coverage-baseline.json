@@ -1,12 +1,12 @@
 {
   "schema": "eyeguard.coverage-baseline/2",
-  "measuredAt": "2026-12-13T05:36:17.224Z",
+  "measuredAt": "2026-12-13T07:53:23.232Z",
   "node": "v24.22.3",
   "tool": "c8@12 (NODE_V8_COVERAGE)",
   "scope": "src/**/*.ts（含未加载文件，按 0% 计）",
   "overall": {
-    "line": 42.72,
-    "branch": 67.6,
+    "line": 42.76,
+    "branch": 67.97,
     "function": 50.91
   },
   "files": {
@@ -46,8 +46,8 @@
       "function": 100
     },
     "src/adapters/evaluate.ts": {
-      "line": 95.58,
-      "branch": 90.99,
+      "line": 99.6,
+      "branch": 98.77,
       "function": 100
     },
     "src/adapters/grpc-client.ts": {
@@ -622,7 +622,7 @@
     },
     "src/review-exceptions/engine.ts": {
       "line": 69.49,
-      "branch": 49.12,
+      "branch": 50,
       "function": 86.36
     },
     "src/risk/engine.ts": {
