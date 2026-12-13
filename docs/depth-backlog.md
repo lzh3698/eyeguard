@@ -267,8 +267,19 @@ D1/D3 优先、而不是重写核心的原因。
       避免 `.md` 预览执行注入标签。3 个 golden 样例字节未变。
       完成标准：HTML 与 Markdown 均不出现原始 `<script>`/注入 `<img>`；旧 schema 输出与
       当前 schema 逐字节一致。验证：`npm test` 538/538。
-- [ ] **D-203 `config/load.ts`**：每个配置项的缺省/边界/非法/未知/冲突组合；
-      目标分支 ≥85%。
+- [x] **D-203 `config/load.ts` 组装层（2026-12-13 已落地）**：新增
+      `test/config-load-branches.test.ts`（44 个非法/冲突场景 + 缺省值/未知键/文件缺失/
+      release 联合场景 5 个用例），覆盖 profile、adapter/type 一致性、base_url 规则、
+      joint 互斥项、非 Web 适配器限制、场景重复/目录碰撞、perf 传输与动作冲突、
+      library/embedded/API 专项校验、浏览器与就绪窗口边界、未知键保留与读取错误。
+      完成标准：`config/load.ts` 分支 ≥85%；定向测量 **92.66%**（全量单测运行
+      93.33%），行覆盖同步提升。验证：`npm test` 543/543。
+      **范围说明**：D-203 只覆盖 `load.ts` 组装层；拆分后的子模块校验仍不足，
+      另立 D-203b，不把薄壳高分当作整层已达标。
+- [ ] **D-203b 配置子模块校验**：`web.ts` / `security.ts` / `vision.ts` /
+      `vision-provider.ts` / `adapters.ts` / `scenes.ts` / `joint.ts` / `actions.ts`
+      的缺省/边界/非法组合补到分支 ≥85%（当前约 17%–55%，逐文件登记在
+      `docs/coverage-ledger.md`）。
 - [ ] **D-204 `adapters/evaluate.ts`**：判定表全分支 + 9 适配器失败返回 + 不可用降级。
 - [ ] **D-205 `diff/*`**：递归比较、脱敏、深度/节点上限、循环引用、敏感值指纹。
 - [ ] **D-206 `security/supply-chain.ts`**：8 生态 purl、许可证合并/冲突、OSV 映射失败闭合。
@@ -460,6 +471,7 @@ npm run size:update    # 人工确认后重写基线（集中拆分后使用）
 | D-106 | 本机 | 2026-12-13 | 2026-12-13 | `docs/adr/` 索引 + 4 页 ADR；`claims:check` 通过 | 覆盖 pipeline/deps/report/adapter |
 | D-201 | 本机 | 2026-12-13 | 2026-12-13 | `test/run-project.test.ts` 35 用例；`npm test` 532/532 | run.ts 语句 98.07%、分支 82.23%；单测 42.15% |
 | D-202 | 本机 | 2026-12-13 | 2026-12-13 | `test/report-escape.test.ts` 6 用例；`npm test` 538/538 | HTML/Markdown 无原始注入标签；golden 未变 |
+| D-203 | 本机 | 2026-12-13 | 2026-12-13 | `test/config-load-branches.test.ts` 44 场景 + 5 用例；`npm test` 543/543 | load.ts 分支 92.66%；子模块另立 D-203b |
 | D-107 | 本机 | 2026-12-12 | 2026-12-12 | 810 行核心新文件 → exit 1；存量 +1 行 → exit 1 | 存量债务 14 个 >800 行 |
 | … |  |  |  |  |  |
 

@@ -1,13 +1,13 @@
 {
   "schema": "eyeguard.coverage-baseline/2",
-  "measuredAt": "2026-12-13T04:48:24.468Z",
+  "measuredAt": "2026-12-13T05:36:17.224Z",
   "node": "v24.22.3",
   "tool": "c8@12 (NODE_V8_COVERAGE)",
   "scope": "src/**/*.ts（含未加载文件，按 0% 计）",
   "overall": {
-    "line": 42.16,
-    "branch": 65.74,
-    "function": 50.54
+    "line": 42.72,
+    "branch": 67.6,
+    "function": 50.91
   },
   "files": {
     "src/adapters/api.ts": {
@@ -161,39 +161,39 @@
       "function": 0
     },
     "src/config/actions.ts": {
-      "line": 23.39,
-      "branch": 45.45,
-      "function": 46.15
+      "line": 35.71,
+      "branch": 54.48,
+      "function": 69.23
     },
     "src/config/adapters.ts": {
-      "line": 77.44,
-      "branch": 48.76,
+      "line": 78.01,
+      "branch": 55.24,
       "function": 100
     },
     "src/config/joint.ts": {
       "line": 59.02,
-      "branch": 48.18,
+      "branch": 48.55,
       "function": 88.89
     },
     "src/config/load.ts": {
-      "line": 62.78,
-      "branch": 46.15,
+      "line": 96.02,
+      "branch": 93.96,
       "function": 100
     },
     "src/config/primitives.ts": {
-      "line": 82.69,
-      "branch": 74.42,
+      "line": 84.62,
+      "branch": 80.43,
       "function": 92.86
     },
     "src/config/scenes.ts": {
-      "line": 60.23,
-      "branch": 52.17,
+      "line": 64.77,
+      "branch": 55.26,
       "function": 100
     },
     "src/config/security.ts": {
-      "line": 62.81,
-      "branch": 29.79,
-      "function": 83.33
+      "line": 79.77,
+      "branch": 49,
+      "function": 94.44
     },
     "src/config/template.ts": {
       "line": 94.94,
@@ -206,8 +206,8 @@
       "function": 100
     },
     "src/config/vision.ts": {
-      "line": 78.18,
-      "branch": 33.02,
+      "line": 81.09,
+      "branch": 44.35,
       "function": 87.5
     },
     "src/config/web.ts": {
@@ -342,7 +342,7 @@
     },
     "src/explore/safety.ts": {
       "line": 65,
-      "branch": 25,
+      "branch": 50,
       "function": 50
     },
     "src/explore/snapshot.ts": {
@@ -811,8 +811,8 @@
       "function": 0
     },
     "src/util.ts": {
-      "line": 81.63,
-      "branch": 60.78,
+      "line": 84.18,
+      "branch": 58.18,
       "function": 95.24
     },
     "src/verdict/engine.ts": {
