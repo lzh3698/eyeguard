@@ -2622,9 +2622,9 @@ security:
 
 历轮验收的完整记录（2026-11-22 起：各轮回归数字、失败分类与修复、CI 修复与外部实证）见 **`docs/acceptance-records.md`**。
 
-深度提升的待办、评分卡（D1–D7）与量化验收口径见 **`docs/depth-backlog.md`**（2026-12-12 建立）。覆盖率自 2026-12-12 起改为全 `src` 口径（134 个文件）并做 ratchet：单测基线 **31.25%/62.45%/31.51%**，合并 `p0`+`adapters` 验收后 **42.95%**（见 `docs/coverage-baseline*.json`、`scripts/coverage-gate.mjs`、`scripts/coverage-merged.mjs`）；旧门禁 87.13% 仅统计 13 个文件（约 9.4% 代码），不再是全仓结论。未跑项、缺环境能力与门禁豁免统一登记在 **`docs/waivers.md`**。
+深度提升的待办、评分卡（D1–D7）与量化验收口径见 **`docs/depth-backlog.md`**（2026-12-12 建立），模块边界决策见 **`docs/adr/`**。覆盖率自 2026-12-12 起改为全 `src` 口径（当前 167 个文件）并做 ratchet：单测基线 **34.29%/60.64%/36.91%**，合并 `p0`+`adapters` 验收后 **43.78%**（见 `docs/coverage-baseline*.json`、`scripts/coverage-gate.mjs`、`scripts/coverage-merged.mjs`）；旧门禁 87.13% 仅统计 13 个文件（约 9.4% 代码），不再是全仓结论。未跑项、缺环境能力与门禁豁免统一登记在 **`docs/waivers.md`**。
 
-当前口径（2026-12-07）：master push/手动触发/夜间全量由 `acceptance-shard` 的 5 个 windows 分片承担（每片内部串行），`security-smoke` 承担安全专项、真实容器与真仓历史；PR/非 master 分支只跑核心冒烟与受影响套件。最近一次单机全量复验为 35 个断言套件 **2465/2465**、安全专项 **132/132 用例（784 断言）**，0 失败；其中 consensus **36/36**、spec **36/36**、exceptions **27/27**。OPT-L4-1 后受影响的 `game-visual` 为 **212/212**、`screencast` 为 **58/58**；OPT-L4-5 后 `p1` 为 **25/25**（新增单 provider 故障 3 项）；OPT-G2 新增 `monitor` 套件 **15/15**、OPT-G3 新增 `governance` 套件 **14/14**、OPT-L2-3 新增 `formal` 套件 **15/15**，因此当前共 **38 个断言套件**，其余套件未重跑，分片全量计数待 CI 重跑。另有 `unit` job（ubuntu-latest）运行 `npm test` 与 `claims:check`，执行全量单测与全 `src` 覆盖率 ratchet（单测基线 31.25%/62.45%/31.51%，见 `docs/coverage-baseline.json`），与全量验收并行作为快速反馈，不替代检出能力验收。
+当前口径（2026-12-07）：master push/手动触发/夜间全量由 `acceptance-shard` 的 5 个 windows 分片承担（每片内部串行），`security-smoke` 承担安全专项、真实容器与真仓历史；PR/非 master 分支只跑核心冒烟与受影响套件。最近一次单机全量复验为 35 个断言套件 **2465/2465**、安全专项 **132/132 用例（784 断言）**，0 失败；其中 consensus **36/36**、spec **36/36**、exceptions **27/27**。OPT-L4-1 后受影响的 `game-visual` 为 **212/212**、`screencast` 为 **58/58**；OPT-L4-5 后 `p1` 为 **25/25**（新增单 provider 故障 3 项）；OPT-G2 新增 `monitor` 套件 **15/15**、OPT-G3 新增 `governance` 套件 **14/14**、OPT-L2-3 新增 `formal` 套件 **15/15**，因此当前共 **38 个断言套件**，其余套件未重跑，分片全量计数待 CI 重跑。另有 `unit` job（ubuntu-latest）运行 `npm test` 与 `claims:check`，执行全量单测与全 `src` 覆盖率 ratchet（单测基线 34.29%/60.64%/36.91%，见 `docs/coverage-baseline.json`），与全量验收并行作为快速反馈，不替代检出能力验收。
 
 ---
 
