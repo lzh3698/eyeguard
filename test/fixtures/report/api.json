@@ -1,0 +1,1178 @@
+{
+  "schemaVersion": "eyeguard.p2-adapters/11",
+  "runId": "adapters-api-metamorphic-20261213-094416-630cbf398b5f48976a4379f15affd648",
+  "project": "adapters-api-metamorphic",
+  "type": "api",
+  "adapter": {
+    "id": "api",
+    "name": "API 接口适配器",
+    "maturity": "stable",
+    "reliability": "high",
+    "reliability_notes": [
+      "HTTP 状态码、响应结构、请求序列：高",
+      "延迟指标：中（受本机与网络环境影响）",
+      "业务语义正确性：低（只能验证协议契约，需人工）"
+    ],
+    "human_in_loop": [
+      "401/403 与鉴权失败需人工判断是环境问题还是缺陷",
+      "写操作（POST/PUT/PATCH/DELETE）触碰真实数据前需人工确认测试环境",
+      "状态码与业务语义的映射、延迟阈值需人工设定"
+    ]
+  },
+  "createdAt": "2026-12-13T01:44:16.743Z",
+  "finishedAt": "2026-12-13T01:44:17.260Z",
+  "verdict": "pass",
+  "verdictLabel": "可发布",
+  "reasons": [],
+  "scenes": [
+    {
+      "name": "metamorphic-relations",
+      "verdict": "pass",
+      "reasons": [],
+      "startedAt": "2026-12-13T01:44:17.045Z",
+      "durationMs": 82,
+      "actions": [
+        {
+          "index": 1,
+          "action": "request GET /health",
+          "ok": true,
+          "durationMs": 9
+        },
+        {
+          "index": 2,
+          "action": "变形 tpl-1：reset POST http://127.0.0.1:5204/api/reset",
+          "ok": true,
+          "durationMs": 1
+        },
+        {
+          "index": 3,
+          "action": "变形 tpl-1：顺序 A 第 1 步 POST http://127.0.0.1:5204/api/metamorphic/cart/items",
+          "ok": true,
+          "durationMs": 6
+        },
+        {
+          "index": 4,
+          "action": "变形 tpl-1：顺序 A 第 2 步 POST http://127.0.0.1:5204/api/metamorphic/cart/items",
+          "ok": true,
+          "durationMs": 2
+        },
+        {
+          "index": 5,
+          "action": "变形 tpl-1：顺序 A 第 3 步 POST http://127.0.0.1:5204/api/metamorphic/cart/items",
+          "ok": true,
+          "durationMs": 2
+        },
+        {
+          "index": 6,
+          "action": "变形 tpl-1：终态读取（顺序 A） GET http://127.0.0.1:5204/api/metamorphic/cart",
+          "ok": true,
+          "durationMs": 1
+        },
+        {
+          "index": 7,
+          "action": "变形 tpl-1：reset POST http://127.0.0.1:5204/api/reset",
+          "ok": true,
+          "durationMs": 1
+        },
+        {
+          "index": 8,
+          "action": "变形 tpl-1：顺序 B 第 1 步 POST http://127.0.0.1:5204/api/metamorphic/cart/items",
+          "ok": true,
+          "durationMs": 2
+        },
+        {
+          "index": 9,
+          "action": "变形 tpl-1：顺序 B 第 2 步 POST http://127.0.0.1:5204/api/metamorphic/cart/items",
+          "ok": true,
+          "durationMs": 2
+        },
+        {
+          "index": 10,
+          "action": "变形 tpl-1：顺序 B 第 3 步 POST http://127.0.0.1:5204/api/metamorphic/cart/items",
+          "ok": true,
+          "durationMs": 1
+        },
+        {
+          "index": 11,
+          "action": "变形 tpl-1：终态读取（顺序 B） GET http://127.0.0.1:5204/api/metamorphic/cart",
+          "ok": true,
+          "durationMs": 1
+        },
+        {
+          "index": 12,
+          "action": "变形 tpl-1：reset POST http://127.0.0.1:5204/api/reset",
+          "ok": true,
+          "durationMs": 1
+        },
+        {
+          "index": 13,
+          "action": "变形 tpl-1：往返前（produce） GET http://127.0.0.1:5204/api/metamorphic/settings",
+          "ok": true,
+          "durationMs": 1
+        },
+        {
+          "index": 14,
+          "action": "变形 tpl-1：导入（consume） PUT http://127.0.0.1:5204/api/metamorphic/settings",
+          "ok": true,
+          "durationMs": 2
+        },
+        {
+          "index": 15,
+          "action": "变形 tpl-1：往返后（produce） GET http://127.0.0.1:5204/api/metamorphic/settings",
+          "ok": true,
+          "durationMs": 1
+        },
+        {
+          "index": 16,
+          "action": "变形 tpl-1：reset POST http://127.0.0.1:5204/api/reset",
+          "ok": true,
+          "durationMs": 1
+        },
+        {
+          "index": 17,
+          "action": "变形 tpl-1：规模 1 第 1 遍 第 1 步 POST http://127.0.0.1:5204/api/metamorphic/tags",
+          "ok": true,
+          "durationMs": 1
+        },
+        {
+          "index": 18,
+          "action": "变形 tpl-1：终态读取（规模 1） GET http://127.0.0.1:5204/api/metamorphic/tags",
+          "ok": true,
+          "durationMs": 1
+        },
+        {
+          "index": 19,
+          "action": "变形 tpl-1：reset POST http://127.0.0.1:5204/api/reset",
+          "ok": true,
+          "durationMs": 1
+        },
+        {
+          "index": 20,
+          "action": "变形 tpl-1：规模 3 第 1 遍 第 1 步 POST http://127.0.0.1:5204/api/metamorphic/tags",
+          "ok": true,
+          "durationMs": 1
+        },
+        {
+          "index": 21,
+          "action": "变形 tpl-1：规模 3 第 2 遍 第 1 步 POST http://127.0.0.1:5204/api/metamorphic/tags",
+          "ok": true,
+          "durationMs": 2
+        },
+        {
+          "index": 22,
+          "action": "变形 tpl-1：规模 3 第 3 遍 第 1 步 POST http://127.0.0.1:5204/api/metamorphic/tags",
+          "ok": true,
+          "durationMs": 1
+        },
+        {
+          "index": 23,
+          "action": "变形 tpl-1：终态读取（规模 3） GET http://127.0.0.1:5204/api/metamorphic/tags",
+          "ok": true,
+          "durationMs": 1
+        }
+      ],
+      "checks": [
+        {
+          "id": "tpl-1-metamorphic-1-order_independence",
+          "source": "template",
+          "type": "deterministic",
+          "kind": "metamorphic",
+          "description": "购物车总额与加购顺序无关",
+          "status": "pass",
+          "detail": "顺序 A 与 顺序 B 终态一致（total）"
+        },
+        {
+          "id": "tpl-1-metamorphic-2-round_trip",
+          "source": "template",
+          "type": "deterministic",
+          "kind": "metamorphic",
+          "description": "设置导出再导入后保持一致",
+          "status": "pass",
+          "detail": "往返前后结果一致"
+        },
+        {
+          "id": "tpl-1-metamorphic-3-scale_invariance",
+          "source": "template",
+          "type": "deterministic",
+          "kind": "metamorphic",
+          "description": "重复打标去重后与写入次数无关",
+          "status": "pass",
+          "detail": "规模 1 与 规模 3 终态一致（tags）"
+        }
+      ],
+      "capture": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "networkFailures": [],
+        "warnings": []
+      },
+      "diff": {
+        "status": "not_applicable",
+        "threshold": 0.001,
+        "message": "api 适配器不采集截图"
+      },
+      "baseline": {
+        "status": "not_applicable",
+        "message": "api 适配器不使用截图基线"
+      },
+      "screenshots": [],
+      "requests": [
+        {
+          "index": 1,
+          "name": "health",
+          "method": "GET",
+          "url": "http://127.0.0.1:5204/health",
+          "status": 200,
+          "ok": true,
+          "latencyMs": 4,
+          "responseHeaders": {
+            "cache-control": "no-store",
+            "connection": "keep-alive",
+            "content-length": "59",
+            "content-type": "application/json; charset=utf-8",
+            "date": "Sun, 13 Dec 2026 01:44:17 GMT",
+            "keep-alive": "timeout=5",
+            "x-request-id": "req-2",
+            "x-service": "eyeguard-api-demo"
+          },
+          "bodyPreview": "{\"status\":\"ok\",\"version\":\"1.0.0\",\"uptime_s\":0}",
+          "artifact": "scenes/metamorphic-relations/requests/01-health.json"
+        },
+        {
+          "index": 2,
+          "name": "metamorphic-2",
+          "method": "POST",
+          "url": "http://127.0.0.1:5204/api/reset",
+          "status": 200,
+          "ok": true,
+          "latencyMs": 1,
+          "responseHeaders": {
+            "cache-control": "no-store",
+            "connection": "keep-alive",
+            "content-length": "16",
+            "content-type": "application/json; charset=utf-8",
+            "date": "Sun, 13 Dec 2026 01:44:17 GMT",
+            "keep-alive": "timeout=5",
+            "x-request-id": "req-3",
+            "x-service": "eyeguard-api-demo"
+          },
+          "bodyPreview": "{\"ok\":true}",
+          "artifact": "scenes/metamorphic-relations/requests/02-metamorphic-2.json"
+        },
+        {
+          "index": 3,
+          "name": "metamorphic-3",
+          "method": "POST",
+          "url": "http://127.0.0.1:5204/api/metamorphic/cart/items",
+          "status": 201,
+          "ok": true,
+          "latencyMs": 6,
+          "responseHeaders": {
+            "cache-control": "no-store",
+            "connection": "keep-alive",
+            "content-length": "30",
+            "content-type": "application/json; charset=utf-8",
+            "date": "Sun, 13 Dec 2026 01:44:17 GMT",
+            "keep-alive": "timeout=5",
+            "x-request-id": "req-4",
+            "x-service": "eyeguard-api-demo"
+          },
+          "bodyPreview": "{\"ok\":true,\"count\":1}",
+          "artifact": "scenes/metamorphic-relations/requests/03-metamorphic-3.json"
+        },
+        {
+          "index": 4,
+          "name": "metamorphic-4",
+          "method": "POST",
+          "url": "http://127.0.0.1:5204/api/metamorphic/cart/items",
+          "status": 201,
+          "ok": true,
+          "latencyMs": 2,
+          "responseHeaders": {
+            "cache-control": "no-store",
+            "connection": "keep-alive",
+            "content-length": "30",
+            "content-type": "application/json; charset=utf-8",
+            "date": "Sun, 13 Dec 2026 01:44:17 GMT",
+            "keep-alive": "timeout=5",
+            "x-request-id": "req-5",
+            "x-service": "eyeguard-api-demo"
+          },
+          "bodyPreview": "{\"ok\":true,\"count\":2}",
+          "artifact": "scenes/metamorphic-relations/requests/04-metamorphic-4.json"
+        },
+        {
+          "index": 5,
+          "name": "metamorphic-5",
+          "method": "POST",
+          "url": "http://127.0.0.1:5204/api/metamorphic/cart/items",
+          "status": 201,
+          "ok": true,
+          "latencyMs": 2,
+          "responseHeaders": {
+            "cache-control": "no-store",
+            "connection": "keep-alive",
+            "content-length": "30",
+            "content-type": "application/json; charset=utf-8",
+            "date": "Sun, 13 Dec 2026 01:44:17 GMT",
+            "keep-alive": "timeout=5",
+            "x-request-id": "req-6",
+            "x-service": "eyeguard-api-demo"
+          },
+          "bodyPreview": "{\"ok\":true,\"count\":3}",
+          "artifact": "scenes/metamorphic-relations/requests/05-metamorphic-5.json"
+        },
+        {
+          "index": 6,
+          "name": "metamorphic-6",
+          "method": "GET",
+          "url": "http://127.0.0.1:5204/api/metamorphic/cart",
+          "status": 200,
+          "ok": true,
+          "latencyMs": 1,
+          "responseHeaders": {
+            "cache-control": "no-store",
+            "connection": "keep-alive",
+            "content-length": "249",
+            "content-type": "application/json; charset=utf-8",
+            "date": "Sun, 13 Dec 2026 01:44:17 GMT",
+            "keep-alive": "timeout=5",
+            "x-request-id": "req-7",
+            "x-service": "eyeguard-api-demo"
+          },
+          "bodyPreview": "{\"items\":[{\"sku\":\"p-1\",\"qty\":1,\"amount\":299.9},{\"sku\":\"p-2\",\"qty\":1,\"amount\":129.5},{\"sku\":\"p-3\",\"qty\":1,\"amount\":89.9}],\"total\":519.3}",
+          "artifact": "scenes/metamorphic-relations/requests/06-metamorphic-6.json"
+        },
+        {
+          "index": 7,
+          "name": "metamorphic-7",
+          "method": "POST",
+          "url": "http://127.0.0.1:5204/api/reset",
+          "status": 200,
+          "ok": true,
+          "latencyMs": 1,
+          "responseHeaders": {
+            "cache-control": "no-store",
+            "connection": "keep-alive",
+            "content-length": "16",
+            "content-type": "application/json; charset=utf-8",
+            "date": "Sun, 13 Dec 2026 01:44:17 GMT",
+            "keep-alive": "timeout=5",
+            "x-request-id": "req-8",
+            "x-service": "eyeguard-api-demo"
+          },
+          "bodyPreview": "{\"ok\":true}",
+          "artifact": "scenes/metamorphic-relations/requests/07-metamorphic-7.json"
+        },
+        {
+          "index": 8,
+          "name": "metamorphic-8",
+          "method": "POST",
+          "url": "http://127.0.0.1:5204/api/metamorphic/cart/items",
+          "status": 201,
+          "ok": true,
+          "latencyMs": 2,
+          "responseHeaders": {
+            "cache-control": "no-store",
+            "connection": "keep-alive",
+            "content-length": "30",
+            "content-type": "application/json; charset=utf-8",
+            "date": "Sun, 13 Dec 2026 01:44:17 GMT",
+            "keep-alive": "timeout=5",
+            "x-request-id": "req-9",
+            "x-service": "eyeguard-api-demo"
+          },
+          "bodyPreview": "{\"ok\":true,\"count\":1}",
+          "artifact": "scenes/metamorphic-relations/requests/08-metamorphic-8.json"
+        },
+        {
+          "index": 9,
+          "name": "metamorphic-9",
+          "method": "POST",
+          "url": "http://127.0.0.1:5204/api/metamorphic/cart/items",
+          "status": 201,
+          "ok": true,
+          "latencyMs": 2,
+          "responseHeaders": {
+            "cache-control": "no-store",
+            "connection": "keep-alive",
+            "content-length": "30",
+            "content-type": "application/json; charset=utf-8",
+            "date": "Sun, 13 Dec 2026 01:44:17 GMT",
+            "keep-alive": "timeout=5",
+            "x-request-id": "req-10",
+            "x-service": "eyeguard-api-demo"
+          },
+          "bodyPreview": "{\"ok\":true,\"count\":2}",
+          "artifact": "scenes/metamorphic-relations/requests/09-metamorphic-9.json"
+        },
+        {
+          "index": 10,
+          "name": "metamorphic-10",
+          "method": "POST",
+          "url": "http://127.0.0.1:5204/api/metamorphic/cart/items",
+          "status": 201,
+          "ok": true,
+          "latencyMs": 1,
+          "responseHeaders": {
+            "cache-control": "no-store",
+            "connection": "keep-alive",
+            "content-length": "30",
+            "content-type": "application/json; charset=utf-8",
+            "date": "Sun, 13 Dec 2026 01:44:17 GMT",
+            "keep-alive": "timeout=5",
+            "x-request-id": "req-11",
+            "x-service": "eyeguard-api-demo"
+          },
+          "bodyPreview": "{\"ok\":true,\"count\":3}",
+          "artifact": "scenes/metamorphic-relations/requests/10-metamorphic-10.json"
+        },
+        {
+          "index": 11,
+          "name": "metamorphic-11",
+          "method": "GET",
+          "url": "http://127.0.0.1:5204/api/metamorphic/cart",
+          "status": 200,
+          "ok": true,
+          "latencyMs": 1,
+          "responseHeaders": {
+            "cache-control": "no-store",
+            "connection": "keep-alive",
+            "content-length": "249",
+            "content-type": "application/json; charset=utf-8",
+            "date": "Sun, 13 Dec 2026 01:44:17 GMT",
+            "keep-alive": "timeout=5",
+            "x-request-id": "req-12",
+            "x-service": "eyeguard-api-demo"
+          },
+          "bodyPreview": "{\"items\":[{\"sku\":\"p-3\",\"qty\":1,\"amount\":89.9},{\"sku\":\"p-2\",\"qty\":1,\"amount\":129.5},{\"sku\":\"p-1\",\"qty\":1,\"amount\":299.9}],\"total\":519.3}",
+          "artifact": "scenes/metamorphic-relations/requests/11-metamorphic-11.json"
+        },
+        {
+          "index": 12,
+          "name": "metamorphic-12",
+          "method": "POST",
+          "url": "http://127.0.0.1:5204/api/reset",
+          "status": 200,
+          "ok": true,
+          "latencyMs": 1,
+          "responseHeaders": {
+            "cache-control": "no-store",
+            "connection": "keep-alive",
+            "content-length": "16",
+            "content-type": "application/json; charset=utf-8",
+            "date": "Sun, 13 Dec 2026 01:44:17 GMT",
+            "keep-alive": "timeout=5",
+            "x-request-id": "req-13",
+            "x-service": "eyeguard-api-demo"
+          },
+          "bodyPreview": "{\"ok\":true}",
+          "artifact": "scenes/metamorphic-relations/requests/12-metamorphic-12.json"
+        },
+        {
+          "index": 13,
+          "name": "metamorphic-13",
+          "method": "GET",
+          "url": "http://127.0.0.1:5204/api/metamorphic/settings",
+          "status": 200,
+          "ok": true,
+          "latencyMs": 1,
+          "responseHeaders": {
+            "cache-control": "no-store",
+            "connection": "keep-alive",
+            "content-length": "38",
+            "content-type": "application/json; charset=utf-8",
+            "date": "Sun, 13 Dec 2026 01:44:17 GMT",
+            "keep-alive": "timeout=5",
+            "x-request-id": "req-14",
+            "x-service": "eyeguard-api-demo"
+          },
+          "bodyPreview": "{\"theme\":\"light\",\"lang\":\"zh\"}",
+          "artifact": "scenes/metamorphic-relations/requests/13-metamorphic-13.json"
+        },
+        {
+          "index": 14,
+          "name": "metamorphic-14",
+          "method": "PUT",
+          "url": "http://127.0.0.1:5204/api/metamorphic/settings",
+          "status": 200,
+          "ok": true,
+          "latencyMs": 2,
+          "responseHeaders": {
+            "cache-control": "no-store",
+            "connection": "keep-alive",
+            "content-length": "16",
+            "content-type": "application/json; charset=utf-8",
+            "date": "Sun, 13 Dec 2026 01:44:17 GMT",
+            "keep-alive": "timeout=5",
+            "x-request-id": "req-15",
+            "x-service": "eyeguard-api-demo"
+          },
+          "bodyPreview": "{\"ok\":true}",
+          "artifact": "scenes/metamorphic-relations/requests/14-metamorphic-14.json"
+        },
+        {
+          "index": 15,
+          "name": "metamorphic-15",
+          "method": "GET",
+          "url": "http://127.0.0.1:5204/api/metamorphic/settings",
+          "status": 200,
+          "ok": true,
+          "latencyMs": 1,
+          "responseHeaders": {
+            "cache-control": "no-store",
+            "connection": "keep-alive",
+            "content-length": "38",
+            "content-type": "application/json; charset=utf-8",
+            "date": "Sun, 13 Dec 2026 01:44:17 GMT",
+            "keep-alive": "timeout=5",
+            "x-request-id": "req-16",
+            "x-service": "eyeguard-api-demo"
+          },
+          "bodyPreview": "{\"theme\":\"light\",\"lang\":\"zh\"}",
+          "artifact": "scenes/metamorphic-relations/requests/15-metamorphic-15.json"
+        },
+        {
+          "index": 16,
+          "name": "metamorphic-16",
+          "method": "POST",
+          "url": "http://127.0.0.1:5204/api/reset",
+          "status": 200,
+          "ok": true,
+          "latencyMs": 1,
+          "responseHeaders": {
+            "cache-control": "no-store",
+            "connection": "keep-alive",
+            "content-length": "16",
+            "content-type": "application/json; charset=utf-8",
+            "date": "Sun, 13 Dec 2026 01:44:17 GMT",
+            "keep-alive": "timeout=5",
+            "x-request-id": "req-17",
+            "x-service": "eyeguard-api-demo"
+          },
+          "bodyPreview": "{\"ok\":true}",
+          "artifact": "scenes/metamorphic-relations/requests/16-metamorphic-16.json"
+        },
+        {
+          "index": 17,
+          "name": "metamorphic-17",
+          "method": "POST",
+          "url": "http://127.0.0.1:5204/api/metamorphic/tags",
+          "status": 201,
+          "ok": true,
+          "latencyMs": 1,
+          "responseHeaders": {
+            "cache-control": "no-store",
+            "connection": "keep-alive",
+            "content-length": "30",
+            "content-type": "application/json; charset=utf-8",
+            "date": "Sun, 13 Dec 2026 01:44:17 GMT",
+            "keep-alive": "timeout=5",
+            "x-request-id": "req-18",
+            "x-service": "eyeguard-api-demo"
+          },
+          "bodyPreview": "{\"ok\":true,\"count\":1}",
+          "artifact": "scenes/metamorphic-relations/requests/17-metamorphic-17.json"
+        },
+        {
+          "index": 18,
+          "name": "metamorphic-18",
+          "method": "GET",
+          "url": "http://127.0.0.1:5204/api/metamorphic/tags",
+          "status": 200,
+          "ok": true,
+          "latencyMs": 1,
+          "responseHeaders": {
+            "cache-control": "no-store",
+            "connection": "keep-alive",
+            "content-length": "29",
+            "content-type": "application/json; charset=utf-8",
+            "date": "Sun, 13 Dec 2026 01:44:17 GMT",
+            "keep-alive": "timeout=5",
+            "x-request-id": "req-19",
+            "x-service": "eyeguard-api-demo"
+          },
+          "bodyPreview": "{\"tags\":[\"red\"]}",
+          "artifact": "scenes/metamorphic-relations/requests/18-metamorphic-18.json"
+        },
+        {
+          "index": 19,
+          "name": "metamorphic-19",
+          "method": "POST",
+          "url": "http://127.0.0.1:5204/api/reset",
+          "status": 200,
+          "ok": true,
+          "latencyMs": 1,
+          "responseHeaders": {
+            "cache-control": "no-store",
+            "connection": "keep-alive",
+            "content-length": "16",
+            "content-type": "application/json; charset=utf-8",
+            "date": "Sun, 13 Dec 2026 01:44:17 GMT",
+            "keep-alive": "timeout=5",
+            "x-request-id": "req-20",
+            "x-service": "eyeguard-api-demo"
+          },
+          "bodyPreview": "{\"ok\":true}",
+          "artifact": "scenes/metamorphic-relations/requests/19-metamorphic-19.json"
+        },
+        {
+          "index": 20,
+          "name": "metamorphic-20",
+          "method": "POST",
+          "url": "http://127.0.0.1:5204/api/metamorphic/tags",
+          "status": 201,
+          "ok": true,
+          "latencyMs": 1,
+          "responseHeaders": {
+            "cache-control": "no-store",
+            "connection": "keep-alive",
+            "content-length": "30",
+            "content-type": "application/json; charset=utf-8",
+            "date": "Sun, 13 Dec 2026 01:44:17 GMT",
+            "keep-alive": "timeout=5",
+            "x-request-id": "req-21",
+            "x-service": "eyeguard-api-demo"
+          },
+          "bodyPreview": "{\"ok\":true,\"count\":1}",
+          "artifact": "scenes/metamorphic-relations/requests/20-metamorphic-20.json"
+        },
+        {
+          "index": 21,
+          "name": "metamorphic-21",
+          "method": "POST",
+          "url": "http://127.0.0.1:5204/api/metamorphic/tags",
+          "status": 201,
+          "ok": true,
+          "latencyMs": 2,
+          "responseHeaders": {
+            "cache-control": "no-store",
+            "connection": "keep-alive",
+            "content-length": "30",
+            "content-type": "application/json; charset=utf-8",
+            "date": "Sun, 13 Dec 2026 01:44:17 GMT",
+            "keep-alive": "timeout=5",
+            "x-request-id": "req-22",
+            "x-service": "eyeguard-api-demo"
+          },
+          "bodyPreview": "{\"ok\":true,\"count\":1}",
+          "artifact": "scenes/metamorphic-relations/requests/21-metamorphic-21.json"
+        },
+        {
+          "index": 22,
+          "name": "metamorphic-22",
+          "method": "POST",
+          "url": "http://127.0.0.1:5204/api/metamorphic/tags",
+          "status": 201,
+          "ok": true,
+          "latencyMs": 1,
+          "responseHeaders": {
+            "cache-control": "no-store",
+            "connection": "keep-alive",
+            "content-length": "30",
+            "content-type": "application/json; charset=utf-8",
+            "date": "Sun, 13 Dec 2026 01:44:17 GMT",
+            "keep-alive": "timeout=5",
+            "x-request-id": "req-23",
+            "x-service": "eyeguard-api-demo"
+          },
+          "bodyPreview": "{\"ok\":true,\"count\":1}",
+          "artifact": "scenes/metamorphic-relations/requests/22-metamorphic-22.json"
+        },
+        {
+          "index": 23,
+          "name": "metamorphic-23",
+          "method": "GET",
+          "url": "http://127.0.0.1:5204/api/metamorphic/tags",
+          "status": 200,
+          "ok": true,
+          "latencyMs": 1,
+          "responseHeaders": {
+            "cache-control": "no-store",
+            "connection": "keep-alive",
+            "content-length": "29",
+            "content-type": "application/json; charset=utf-8",
+            "date": "Sun, 13 Dec 2026 01:44:17 GMT",
+            "keep-alive": "timeout=5",
+            "x-request-id": "req-24",
+            "x-service": "eyeguard-api-demo"
+          },
+          "bodyPreview": "{\"tags\":[\"red\"]}",
+          "artifact": "scenes/metamorphic-relations/requests/23-metamorphic-23.json"
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "sceneCount": 1,
+    "passed": 1,
+    "needsReview": 0,
+    "blocked": 0,
+    "deterministicFailures": 0,
+    "consoleErrors": 0,
+    "networkFailures": 0,
+    "uncompiled": 0,
+    "unknown": 0,
+    "diffExceeded": 0,
+    "manualChecks": 0,
+    "visionChecks": 0,
+    "visionFailures": 0,
+    "visualConflicts": 0,
+    "visionUnknown": 0,
+    "criticScenes": 0,
+    "criticIssues": 0,
+    "criticHighIssues": 0,
+    "criticConflicts": 0,
+    "providerErrors": 0,
+    "cachedCalls": 0,
+    "exploreSteps": 0,
+    "exploreStates": 0,
+    "exploreBugs": 0,
+    "bugHistoryTracked": 0,
+    "bugHistoryNew": 0,
+    "bugHistoryRecurring": 0,
+    "bugHistoryNotSeen": 0,
+    "causalHypotheses": 0,
+    "causalSupported": 0,
+    "causalUnverified": 0,
+    "causalRejected": 0,
+    "causalSeamTypes": 0,
+    "strategySources": 0,
+    "strategyHints": 0,
+    "autonomousFindings": 0,
+    "invariantFailures": 0,
+    "chaosExperiments": 0,
+    "chaosFindings": 0,
+    "recordedScenes": 0,
+    "keyframes": 0,
+    "temporalAnomalies": 0,
+    "temporalHighAnomalies": 0,
+    "probeChecks": 0,
+    "probeFailures": 0,
+    "probeScenes": 0,
+    "traversalSteps": 0,
+    "traversalFindings": 0,
+    "traversalVlmDecisions": 0,
+    "traversalVlmCalls": 0,
+    "traversalVlmErrors": 0,
+    "protocolChecks": 0,
+    "protocolFailures": 0,
+    "metricChecks": 0,
+    "metricFailures": 0,
+    "apiRequests": 23,
+    "apiRequestFailures": 0,
+    "cliExecs": 0,
+    "cliFailures": 0,
+    "libraryRuns": 0,
+    "libraryFailures": 0,
+    "perfLoads": 0,
+    "perfErrors": 0,
+    "perfBaselineMissing": 0,
+    "perfBaselineRegressions": 0,
+    "embeddedFrames": 0,
+    "embeddedFailures": 0,
+    "embeddedHilActions": 0,
+    "embeddedHilFailures": 0
+  },
+  "review": {
+    "schema": "eyeguard.review/1",
+    "project": "adapters-api-metamorphic",
+    "type": "api",
+    "unitCount": 1,
+    "passed": 1,
+    "needsReview": 0,
+    "blocked": 0,
+    "reviewRate": 0,
+    "clusters": [],
+    "top": [],
+    "unmatchedHits": 0,
+    "unmatchedSamples": [],
+    "boundary": "归因统计只基于本次运行内的原因文本与场景证据；不推断业务语义，也不替代人工判断。未归因原因必须保持可见，不得静默丢弃。"
+  },
+  "vision": {
+    "enabled": false,
+    "providers": [],
+    "checks": 0,
+    "passed": 0,
+    "failed": 0,
+    "unknown": 0,
+    "conflicts": 0,
+    "highIssues": 0,
+    "providerCalls": 0,
+    "providerErrors": 0,
+    "cachedCalls": 0,
+    "inputTokens": 0,
+    "outputTokens": 0
+  },
+  "coverage": {
+    "passed": true,
+    "requiredScenes": [],
+    "missingScenes": [],
+    "requiredCheckTypes": [],
+    "missingCheckTypes": [],
+    "requiredStates": [],
+    "missingStates": [],
+    "notes": [
+      "覆盖率门禁未配置 required_scenes / required_check_types / required_states，本次不检查覆盖门槛"
+    ],
+    "coveredScenes": [
+      "metamorphic-relations"
+    ],
+    "coveredCheckTypes": [
+      "deterministic"
+    ],
+    "coveredStates": []
+  },
+  "risk": {
+    "passed": true,
+    "exceeded": false,
+    "reasons": [],
+    "limits": {},
+    "usage": {
+      "deterministicFailures": 0,
+      "unknown": 0,
+      "visualConflicts": 0,
+      "autonomousHighIssues": 0,
+      "chaosHighIssues": 0
+    }
+  },
+  "cost": {
+    "sources": [],
+    "exceeded": false,
+    "unpricedCalls": 0
+  },
+  "adapterDiff": {
+    "schema": "eyeguard.adapter-diff/1",
+    "runId": "adapters-api-metamorphic-20261213-094416-630cbf398b5f48976a4379f15affd648",
+    "project": "adapters-api-metamorphic",
+    "type": "api",
+    "generatedAt": "2026-12-13T01:44:17.260Z",
+    "reference": {
+      "status": "none"
+    },
+    "verdictImpact": "none",
+    "summary": {
+      "total": 23,
+      "same": 0,
+      "changed": 0,
+      "added": 0,
+      "removed": 0,
+      "noReference": 23,
+      "errors": 0,
+      "byKind": {
+        "api": {
+          "total": 23,
+          "changed": 0
+        },
+        "cli": {
+          "total": 0,
+          "changed": 0
+        },
+        "embedded": {
+          "total": 0,
+          "changed": 0
+        }
+      }
+    },
+    "items": [
+      {
+        "kind": "api",
+        "key": "api|metamorphic-relations|health|0",
+        "scene": "metamorphic-relations",
+        "name": "health",
+        "status": "no_reference",
+        "afterHash": "2900bacd4a47554b37e0208597e67435d2cac8ed327367eff77927174d594c0b",
+        "afterArtifact": "scenes/metamorphic-relations/requests/01-health.json",
+        "changes": [],
+        "truncated": false
+      },
+      {
+        "kind": "api",
+        "key": "api|metamorphic-relations|metamorphic-2|0",
+        "scene": "metamorphic-relations",
+        "name": "metamorphic-2",
+        "status": "no_reference",
+        "afterHash": "3de35dd4278ce2834ce2cd35d1dd5a8ba3bfd37f4e106e1f63ad5bb16a139245",
+        "afterArtifact": "scenes/metamorphic-relations/requests/02-metamorphic-2.json",
+        "changes": [],
+        "truncated": false
+      },
+      {
+        "kind": "api",
+        "key": "api|metamorphic-relations|metamorphic-3|0",
+        "scene": "metamorphic-relations",
+        "name": "metamorphic-3",
+        "status": "no_reference",
+        "afterHash": "d1946ec5e7c91250f4d913ae4c78f16267de0deac79ceb763e2f5e92d03bba8f",
+        "afterArtifact": "scenes/metamorphic-relations/requests/03-metamorphic-3.json",
+        "changes": [],
+        "truncated": false
+      },
+      {
+        "kind": "api",
+        "key": "api|metamorphic-relations|metamorphic-4|0",
+        "scene": "metamorphic-relations",
+        "name": "metamorphic-4",
+        "status": "no_reference",
+        "afterHash": "0285a40381a101db963de346dc1cf67ce0e1da3fb219ae9a47067a94d020eb99",
+        "afterArtifact": "scenes/metamorphic-relations/requests/04-metamorphic-4.json",
+        "changes": [],
+        "truncated": false
+      },
+      {
+        "kind": "api",
+        "key": "api|metamorphic-relations|metamorphic-5|0",
+        "scene": "metamorphic-relations",
+        "name": "metamorphic-5",
+        "status": "no_reference",
+        "afterHash": "f3576cbda8f95366793e21a36c74875fe8e681f09c5a5d1480e649a02709dc33",
+        "afterArtifact": "scenes/metamorphic-relations/requests/05-metamorphic-5.json",
+        "changes": [],
+        "truncated": false
+      },
+      {
+        "kind": "api",
+        "key": "api|metamorphic-relations|metamorphic-6|0",
+        "scene": "metamorphic-relations",
+        "name": "metamorphic-6",
+        "status": "no_reference",
+        "afterHash": "e5a8cf472bc88bd1ec318d8f7d5e0ba9c9014dc1ee661dc9afd93261193e0d29",
+        "afterArtifact": "scenes/metamorphic-relations/requests/06-metamorphic-6.json",
+        "changes": [],
+        "truncated": false
+      },
+      {
+        "kind": "api",
+        "key": "api|metamorphic-relations|metamorphic-7|0",
+        "scene": "metamorphic-relations",
+        "name": "metamorphic-7",
+        "status": "no_reference",
+        "afterHash": "3de35dd4278ce2834ce2cd35d1dd5a8ba3bfd37f4e106e1f63ad5bb16a139245",
+        "afterArtifact": "scenes/metamorphic-relations/requests/07-metamorphic-7.json",
+        "changes": [],
+        "truncated": false
+      },
+      {
+        "kind": "api",
+        "key": "api|metamorphic-relations|metamorphic-8|0",
+        "scene": "metamorphic-relations",
+        "name": "metamorphic-8",
+        "status": "no_reference",
+        "afterHash": "d1946ec5e7c91250f4d913ae4c78f16267de0deac79ceb763e2f5e92d03bba8f",
+        "afterArtifact": "scenes/metamorphic-relations/requests/08-metamorphic-8.json",
+        "changes": [],
+        "truncated": false
+      },
+      {
+        "kind": "api",
+        "key": "api|metamorphic-relations|metamorphic-9|0",
+        "scene": "metamorphic-relations",
+        "name": "metamorphic-9",
+        "status": "no_reference",
+        "afterHash": "0285a40381a101db963de346dc1cf67ce0e1da3fb219ae9a47067a94d020eb99",
+        "afterArtifact": "scenes/metamorphic-relations/requests/09-metamorphic-9.json",
+        "changes": [],
+        "truncated": false
+      },
+      {
+        "kind": "api",
+        "key": "api|metamorphic-relations|metamorphic-10|0",
+        "scene": "metamorphic-relations",
+        "name": "metamorphic-10",
+        "status": "no_reference",
+        "afterHash": "f3576cbda8f95366793e21a36c74875fe8e681f09c5a5d1480e649a02709dc33",
+        "afterArtifact": "scenes/metamorphic-relations/requests/10-metamorphic-10.json",
+        "changes": [],
+        "truncated": false
+      },
+      {
+        "kind": "api",
+        "key": "api|metamorphic-relations|metamorphic-11|0",
+        "scene": "metamorphic-relations",
+        "name": "metamorphic-11",
+        "status": "no_reference",
+        "afterHash": "62dfbe3511dcbbe6502dc5a26599df92c461aa1ca594756c0e596354b1f4982b",
+        "afterArtifact": "scenes/metamorphic-relations/requests/11-metamorphic-11.json",
+        "changes": [],
+        "truncated": false
+      },
+      {
+        "kind": "api",
+        "key": "api|metamorphic-relations|metamorphic-12|0",
+        "scene": "metamorphic-relations",
+        "name": "metamorphic-12",
+        "status": "no_reference",
+        "afterHash": "3de35dd4278ce2834ce2cd35d1dd5a8ba3bfd37f4e106e1f63ad5bb16a139245",
+        "afterArtifact": "scenes/metamorphic-relations/requests/12-metamorphic-12.json",
+        "changes": [],
+        "truncated": false
+      },
+      {
+        "kind": "api",
+        "key": "api|metamorphic-relations|metamorphic-13|0",
+        "scene": "metamorphic-relations",
+        "name": "metamorphic-13",
+        "status": "no_reference",
+        "afterHash": "702008b5ae71caacc0d56745883e73e0a1afb8301254b25cfb61eca977f49e64",
+        "afterArtifact": "scenes/metamorphic-relations/requests/13-metamorphic-13.json",
+        "changes": [],
+        "truncated": false
+      },
+      {
+        "kind": "api",
+        "key": "api|metamorphic-relations|metamorphic-14|0",
+        "scene": "metamorphic-relations",
+        "name": "metamorphic-14",
+        "status": "no_reference",
+        "afterHash": "3de35dd4278ce2834ce2cd35d1dd5a8ba3bfd37f4e106e1f63ad5bb16a139245",
+        "afterArtifact": "scenes/metamorphic-relations/requests/14-metamorphic-14.json",
+        "changes": [],
+        "truncated": false
+      },
+      {
+        "kind": "api",
+        "key": "api|metamorphic-relations|metamorphic-15|0",
+        "scene": "metamorphic-relations",
+        "name": "metamorphic-15",
+        "status": "no_reference",
+        "afterHash": "702008b5ae71caacc0d56745883e73e0a1afb8301254b25cfb61eca977f49e64",
+        "afterArtifact": "scenes/metamorphic-relations/requests/15-metamorphic-15.json",
+        "changes": [],
+        "truncated": false
+      },
+      {
+        "kind": "api",
+        "key": "api|metamorphic-relations|metamorphic-16|0",
+        "scene": "metamorphic-relations",
+        "name": "metamorphic-16",
+        "status": "no_reference",
+        "afterHash": "3de35dd4278ce2834ce2cd35d1dd5a8ba3bfd37f4e106e1f63ad5bb16a139245",
+        "afterArtifact": "scenes/metamorphic-relations/requests/16-metamorphic-16.json",
+        "changes": [],
+        "truncated": false
+      },
+      {
+        "kind": "api",
+        "key": "api|metamorphic-relations|metamorphic-17|0",
+        "scene": "metamorphic-relations",
+        "name": "metamorphic-17",
+        "status": "no_reference",
+        "afterHash": "d1946ec5e7c91250f4d913ae4c78f16267de0deac79ceb763e2f5e92d03bba8f",
+        "afterArtifact": "scenes/metamorphic-relations/requests/17-metamorphic-17.json",
+        "changes": [],
+        "truncated": false
+      },
+      {
+        "kind": "api",
+        "key": "api|metamorphic-relations|metamorphic-18|0",
+        "scene": "metamorphic-relations",
+        "name": "metamorphic-18",
+        "status": "no_reference",
+        "afterHash": "e4077d4807b3ab0355d07bc81285718173834bb5ae7e21eb638914b31f201ea7",
+        "afterArtifact": "scenes/metamorphic-relations/requests/18-metamorphic-18.json",
+        "changes": [],
+        "truncated": false
+      },
+      {
+        "kind": "api",
+        "key": "api|metamorphic-relations|metamorphic-19|0",
+        "scene": "metamorphic-relations",
+        "name": "metamorphic-19",
+        "status": "no_reference",
+        "afterHash": "3de35dd4278ce2834ce2cd35d1dd5a8ba3bfd37f4e106e1f63ad5bb16a139245",
+        "afterArtifact": "scenes/metamorphic-relations/requests/19-metamorphic-19.json",
+        "changes": [],
+        "truncated": false
+      },
+      {
+        "kind": "api",
+        "key": "api|metamorphic-relations|metamorphic-20|0",
+        "scene": "metamorphic-relations",
+        "name": "metamorphic-20",
+        "status": "no_reference",
+        "afterHash": "d1946ec5e7c91250f4d913ae4c78f16267de0deac79ceb763e2f5e92d03bba8f",
+        "afterArtifact": "scenes/metamorphic-relations/requests/20-metamorphic-20.json",
+        "changes": [],
+        "truncated": false
+      },
+      {
+        "kind": "api",
+        "key": "api|metamorphic-relations|metamorphic-21|0",
+        "scene": "metamorphic-relations",
+        "name": "metamorphic-21",
+        "status": "no_reference",
+        "afterHash": "d1946ec5e7c91250f4d913ae4c78f16267de0deac79ceb763e2f5e92d03bba8f",
+        "afterArtifact": "scenes/metamorphic-relations/requests/21-metamorphic-21.json",
+        "changes": [],
+        "truncated": false
+      },
+      {
+        "kind": "api",
+        "key": "api|metamorphic-relations|metamorphic-22|0",
+        "scene": "metamorphic-relations",
+        "name": "metamorphic-22",
+        "status": "no_reference",
+        "afterHash": "d1946ec5e7c91250f4d913ae4c78f16267de0deac79ceb763e2f5e92d03bba8f",
+        "afterArtifact": "scenes/metamorphic-relations/requests/22-metamorphic-22.json",
+        "changes": [],
+        "truncated": false
+      },
+      {
+        "kind": "api",
+        "key": "api|metamorphic-relations|metamorphic-23|0",
+        "scene": "metamorphic-relations",
+        "name": "metamorphic-23",
+        "status": "no_reference",
+        "afterHash": "e4077d4807b3ab0355d07bc81285718173834bb5ae7e21eb638914b31f201ea7",
+        "afterArtifact": "scenes/metamorphic-relations/requests/23-metamorphic-23.json",
+        "changes": [],
+        "truncated": false
+      }
+    ]
+  },
+  "environment": {
+    "node": "v24.22.3",
+    "platform": "win32-x64",
+    "browser": "none",
+    "viewport": [
+      1280,
+      720
+    ]
+  },
+  "artifacts": {
+    "runDir": "<workspace>\\.tmp\\acceptance-adapters\\.eyeguard\\runs\\adapters-api-metamorphic-20261213-094416-630cbf398b5f48976a4379f15affd648",
+    "resultJson": "result.json",
+    "reportMd": "report.md",
+    "reportHtml": "report.html",
+    "configSnapshot": "config.snapshot.yaml",
+    "coverageJson": "coverage.json",
+    "riskJson": "risk.json",
+    "reviewJson": "review.json",
+    "adapterDiffJson": "adapter-diffs.json",
+    "requests": [
+      "scenes/metamorphic-relations/requests/01-health.json",
+      "scenes/metamorphic-relations/requests/02-metamorphic-2.json",
+      "scenes/metamorphic-relations/requests/03-metamorphic-3.json",
+      "scenes/metamorphic-relations/requests/04-metamorphic-4.json",
+      "scenes/metamorphic-relations/requests/05-metamorphic-5.json",
+      "scenes/metamorphic-relations/requests/06-metamorphic-6.json",
+      "scenes/metamorphic-relations/requests/07-metamorphic-7.json",
+      "scenes/metamorphic-relations/requests/08-metamorphic-8.json",
+      "scenes/metamorphic-relations/requests/09-metamorphic-9.json",
+      "scenes/metamorphic-relations/requests/10-metamorphic-10.json",
+      "scenes/metamorphic-relations/requests/11-metamorphic-11.json",
+      "scenes/metamorphic-relations/requests/12-metamorphic-12.json",
+      "scenes/metamorphic-relations/requests/13-metamorphic-13.json",
+      "scenes/metamorphic-relations/requests/14-metamorphic-14.json",
+      "scenes/metamorphic-relations/requests/15-metamorphic-15.json",
+      "scenes/metamorphic-relations/requests/16-metamorphic-16.json",
+      "scenes/metamorphic-relations/requests/17-metamorphic-17.json",
+      "scenes/metamorphic-relations/requests/18-metamorphic-18.json",
+      "scenes/metamorphic-relations/requests/19-metamorphic-19.json",
+      "scenes/metamorphic-relations/requests/20-metamorphic-20.json",
+      "scenes/metamorphic-relations/requests/21-metamorphic-21.json",
+      "scenes/metamorphic-relations/requests/22-metamorphic-22.json",
+      "scenes/metamorphic-relations/requests/23-metamorphic-23.json"
+    ]
+  }
+}

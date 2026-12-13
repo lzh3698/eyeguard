@@ -1,0 +1,292 @@
+{
+  "schemaVersion": "eyeguard.p2-adapters/11",
+  "runId": "acceptance-20261213-094351-36b4e88bf836068d8d7a83c558e8e3b3",
+  "project": "acceptance",
+  "type": "web",
+  "adapter": {
+    "id": "web",
+    "name": "Web 页面适配器",
+    "maturity": "stable",
+    "reliability": "medium",
+    "reliability_notes": [
+      "DOM 确定性断言：高",
+      "像素基线与视觉模型：中（字体渲染、模型波动、截图时序）",
+      "自主/混沌探索：中（覆盖不保证，发现仍需复核）"
+    ],
+    "human_in_loop": [
+      "首次基线、候选基线与像素差异超阈值时人工确认",
+      "视觉 unknown/冲突与主观审美项由人工终审",
+      "自主探索发现的疑似缺陷需人工确认业务影响"
+    ]
+  },
+  "createdAt": "2026-12-13T01:43:51.025Z",
+  "finishedAt": "2026-12-13T01:43:53.275Z",
+  "verdict": "blocked",
+  "verdictLabel": "阻断",
+  "reasons": [
+    "[vision-unknown] 存在 1 个无法评估的视觉检查项且 gate.allow_unknown=false",
+    "[vision-unknown] 首次运行，已生成候选基线；确认截图无误后执行：eyeguard approve acceptance-20261213-094351-36b4e88bf836068d8d7a83c558e8e3b3 vision-unknown"
+  ],
+  "scenes": [
+    {
+      "name": "vision-unknown",
+      "verdict": "blocked",
+      "reasons": [
+        "存在 1 个无法评估的视觉检查项且 gate.allow_unknown=false",
+        "首次运行，已生成候选基线；确认截图无误后执行：eyeguard approve acceptance-20261213-094351-36b4e88bf836068d8d7a83c558e8e3b3 vision-unknown"
+      ],
+      "startedAt": "2026-12-13T01:43:51.923Z",
+      "durationMs": 912,
+      "actions": [
+        {
+          "index": 1,
+          "action": "打开 /",
+          "ok": true,
+          "durationMs": 134
+        },
+        {
+          "index": 2,
+          "action": "等待 500ms",
+          "ok": true,
+          "durationMs": 504
+        },
+        {
+          "index": 3,
+          "action": "截图 vision",
+          "ok": true,
+          "durationMs": 261
+        }
+      ],
+      "checks": [
+        {
+          "id": "c1",
+          "source": "check",
+          "type": "vision",
+          "kind": "vision_pending",
+          "description": "主按钮完整可见，没有重叠或溢出",
+          "status": "unknown",
+          "detail": "视觉引擎未启用（vision.enabled=false）",
+          "evaluated": false
+        }
+      ],
+      "capture": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "networkFailures": [],
+        "warnings": []
+      },
+      "diff": {
+        "status": "no_baseline",
+        "threshold": 0.001,
+        "currentImage": "scenes/vision-unknown/current.png"
+      },
+      "baseline": {
+        "status": "candidate",
+        "message": "首次运行，已生成候选基线；确认截图无误后执行：eyeguard approve acceptance-20261213-094351-36b4e88bf836068d8d7a83c558e8e3b3 vision-unknown"
+      },
+      "screenshots": [
+        "scenes/vision-unknown/vision.png"
+      ],
+      "currentImage": "scenes/vision-unknown/current.png",
+      "vision": {
+        "status": "disabled",
+        "reason": "视觉引擎未启用（vision.enabled=false）",
+        "outputs": [],
+        "votes": []
+      }
+    }
+  ],
+  "summary": {
+    "sceneCount": 1,
+    "passed": 0,
+    "needsReview": 0,
+    "blocked": 1,
+    "deterministicFailures": 0,
+    "consoleErrors": 0,
+    "networkFailures": 0,
+    "uncompiled": 0,
+    "unknown": 1,
+    "diffExceeded": 0,
+    "manualChecks": 0,
+    "visionChecks": 1,
+    "visionFailures": 0,
+    "visualConflicts": 0,
+    "visionUnknown": 1,
+    "criticScenes": 0,
+    "criticIssues": 0,
+    "criticHighIssues": 0,
+    "criticConflicts": 0,
+    "providerErrors": 0,
+    "cachedCalls": 0,
+    "exploreSteps": 0,
+    "exploreStates": 0,
+    "exploreBugs": 0,
+    "bugHistoryTracked": 0,
+    "bugHistoryNew": 0,
+    "bugHistoryRecurring": 0,
+    "bugHistoryNotSeen": 0,
+    "causalHypotheses": 0,
+    "causalSupported": 0,
+    "causalUnverified": 0,
+    "causalRejected": 0,
+    "causalSeamTypes": 0,
+    "strategySources": 0,
+    "strategyHints": 0,
+    "autonomousFindings": 0,
+    "invariantFailures": 0,
+    "chaosExperiments": 0,
+    "chaosFindings": 0,
+    "recordedScenes": 0,
+    "keyframes": 0,
+    "temporalAnomalies": 0,
+    "temporalHighAnomalies": 0,
+    "probeChecks": 0,
+    "probeFailures": 0,
+    "probeScenes": 0,
+    "traversalSteps": 0,
+    "traversalFindings": 0,
+    "traversalVlmDecisions": 0,
+    "traversalVlmCalls": 0,
+    "traversalVlmErrors": 0,
+    "protocolChecks": 0,
+    "protocolFailures": 0,
+    "metricChecks": 0,
+    "metricFailures": 0,
+    "apiRequests": 0,
+    "apiRequestFailures": 0,
+    "cliExecs": 0,
+    "cliFailures": 0,
+    "libraryRuns": 0,
+    "libraryFailures": 0,
+    "perfLoads": 0,
+    "perfErrors": 0,
+    "perfBaselineMissing": 0,
+    "perfBaselineRegressions": 0,
+    "embeddedFrames": 0,
+    "embeddedFailures": 0,
+    "embeddedHilActions": 0,
+    "embeddedHilFailures": 0
+  },
+  "review": {
+    "schema": "eyeguard.review/1",
+    "project": "acceptance",
+    "type": "web",
+    "unitCount": 1,
+    "passed": 0,
+    "needsReview": 0,
+    "blocked": 1,
+    "reviewRate": 0,
+    "clusters": [],
+    "top": [],
+    "unmatchedHits": 0,
+    "unmatchedSamples": [],
+    "boundary": "归因统计只基于本次运行内的原因文本与场景证据；不推断业务语义，也不替代人工判断。未归因原因必须保持可见，不得静默丢弃。"
+  },
+  "vision": {
+    "enabled": false,
+    "providers": [],
+    "checks": 0,
+    "passed": 0,
+    "failed": 0,
+    "unknown": 0,
+    "conflicts": 0,
+    "highIssues": 0,
+    "providerCalls": 0,
+    "providerErrors": 0,
+    "cachedCalls": 0,
+    "inputTokens": 0,
+    "outputTokens": 0
+  },
+  "coverage": {
+    "passed": true,
+    "requiredScenes": [],
+    "missingScenes": [],
+    "requiredCheckTypes": [],
+    "missingCheckTypes": [],
+    "requiredStates": [],
+    "missingStates": [],
+    "notes": [
+      "覆盖率门禁未配置 required_scenes / required_check_types / required_states，本次不检查覆盖门槛"
+    ],
+    "coveredScenes": [
+      "vision-unknown"
+    ],
+    "coveredCheckTypes": [],
+    "coveredStates": []
+  },
+  "risk": {
+    "passed": true,
+    "exceeded": false,
+    "reasons": [],
+    "limits": {},
+    "usage": {
+      "deterministicFailures": 0,
+      "unknown": 1,
+      "visualConflicts": 0,
+      "autonomousHighIssues": 0,
+      "chaosHighIssues": 0
+    }
+  },
+  "cost": {
+    "sources": [],
+    "exceeded": false,
+    "unpricedCalls": 0
+  },
+  "adapterDiff": {
+    "schema": "eyeguard.adapter-diff/1",
+    "runId": "acceptance-20261213-094351-36b4e88bf836068d8d7a83c558e8e3b3",
+    "project": "acceptance",
+    "type": "web",
+    "generatedAt": "2026-12-13T01:43:53.274Z",
+    "reference": {
+      "status": "previous_run",
+      "runId": "acceptance-20261213-094347-3a07d14bbc524538b5fb6bdb1048eb90",
+      "createdAt": "2026-12-13T01:43:47.579Z"
+    },
+    "verdictImpact": "none",
+    "summary": {
+      "total": 0,
+      "same": 0,
+      "changed": 0,
+      "added": 0,
+      "removed": 0,
+      "noReference": 0,
+      "errors": 0,
+      "byKind": {
+        "api": {
+          "total": 0,
+          "changed": 0
+        },
+        "cli": {
+          "total": 0,
+          "changed": 0
+        },
+        "embedded": {
+          "total": 0,
+          "changed": 0
+        }
+      }
+    },
+    "items": []
+  },
+  "environment": {
+    "node": "v24.22.3",
+    "platform": "win32-x64",
+    "browser": "msedge",
+    "viewport": [
+      1280,
+      720
+    ]
+  },
+  "artifacts": {
+    "runDir": "<workspace>\\.tmp\\acceptance\\.eyeguard\\runs\\acceptance-20261213-094351-36b4e88bf836068d8d7a83c558e8e3b3",
+    "resultJson": "result.json",
+    "reportMd": "report.md",
+    "reportHtml": "report.html",
+    "configSnapshot": "config.snapshot.yaml",
+    "coverageJson": "coverage.json",
+    "riskJson": "risk.json",
+    "reviewJson": "review.json",
+    "adapterDiffJson": "adapter-diffs.json"
+  }
+}

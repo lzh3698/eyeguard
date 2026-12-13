@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>火眼验收报告 · acceptance · 阻断</title>
+<style>
+:root{
+  --bg:#f5f6f7;--card:#ffffff;--ink:#1f2933;--muted:#6b7280;--line:#e4e7eb;
+  --accent:#0f766e;--pass:#047857;--pass-bg:#ecfdf5;--review:#a16207;--review-bg:#fffbeb;
+  --blocked:#b91c1c;--blocked-bg:#fef2f2;--chip:#f3f4f6;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.65 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+a{color:var(--accent)}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+.top{background:var(--card);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;justify-content:space-between;align-items:center;height:62px;gap:16px}
+.brand{font-weight:700;font-size:18px;letter-spacing:.02em}
+.brand span{color:var(--muted);font-weight:500;font-size:13px;margin-left:8px}
+.run{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+main{padding-bottom:56px}
+.hero{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:28px 30px;margin:28px 0 20px}
+.hero.pass{border-left:5px solid var(--pass)}
+.hero.review{border-left:5px solid var(--review)}
+.hero.blocked{border-left:5px solid var(--blocked)}
+.kicker{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+.hero h1{margin:6px 0 10px;font-size:28px;letter-spacing:-.01em}
+.verdict{display:inline-block;font-weight:700;font-size:15px;padding:4px 12px;border-radius:999px;margin-bottom:12px}
+.verdict.pass{color:var(--pass);background:var(--pass-bg)}
+.verdict.review{color:var(--review);background:var(--review-bg)}
+.verdict.blocked{color:var(--blocked);background:var(--blocked-bg)}
+.meta{color:var(--muted);font-size:13px;margin:0}
+.meta code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;background:#f1f3f5;padding:1px 6px;border-radius:5px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:22px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.stat-value{font-size:22px;font-weight:700;letter-spacing:-.02em}
+.stat-label{font-size:12px;color:var(--muted);margin-top:2px}
+.stat-hint{font-size:11px;color:var(--muted);margin-top:2px}
+.reasons-panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 22px;margin-bottom:22px}
+.reasons-panel h2{font-size:15px;margin:0 0 10px}
+.gates{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;margin-bottom:22px}
+.gate-card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 20px}
+.gate-card h2{font-size:14px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.gate-list{margin:0;padding-left:18px;font-size:13px;color:var(--muted)}
+.gate-list li{margin:4px 0;word-break:break-word}
+.vision-table{margin-bottom:10px}
+.vision-issues{margin:10px 0}
+.critic-stats{grid-template-columns:repeat(auto-fit,minmax(120px,1fr));margin:12px 0}
+.tag.vision{background:var(--review-bg);color:var(--review)}
+.reasons{margin:0;padding-left:20px}
+.reasons li{margin:6px 0}
+.scene{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 24px;margin-bottom:20px}
+.scene.blocked{border-top:4px solid var(--blocked)}
+.scene.review{border-top:4px solid var(--review)}
+.scene.pass{border-top:4px solid var(--pass)}
+.scene-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:12px}
+.scene-head h2{font-size:19px;margin:0}
+.scene-head p{margin:2px 0 0;font-size:12px}
+.badge{font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;white-space:nowrap}
+.badge.pass{color:var(--pass);background:var(--pass-bg)}
+.badge.review{color:var(--review);background:var(--review-bg)}
+.badge.blocked{color:var(--blocked);background:var(--blocked-bg)}
+.scene h3{font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:22px 0 10px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px 24px;padding:12px 0;border-top:1px dashed var(--line);border-bottom:1px dashed var(--line)}
+.facts>div{display:flex;gap:8px;font-size:13px}
+.label{color:var(--muted);min-width:64px}
+table.checks{width:100%;border-collapse:collapse;font-size:13px}
+table.checks th{text-align:left;font-weight:600;color:var(--muted);font-size:12px;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+table.checks td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.checks tr:last-child td{border-bottom:0}
+.detail{color:var(--muted);font-size:12px;margin-top:3px;word-break:break-word}
+.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px}
+.chip{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--chip);white-space:nowrap}
+.chip.ok{color:var(--pass);background:var(--pass-bg)}
+.chip.bad{color:var(--blocked);background:var(--blocked-bg)}
+.chip.warn{color:var(--review);background:var(--review-bg)}
+.chip.note{color:#4338ca;background:#eef2ff}
+.chip.muted{color:var(--muted)}
+.capture .counts{display:flex;flex-wrap:wrap;gap:18px;font-size:13px;color:var(--muted);margin-bottom:8px}
+.capture .counts b{color:var(--ink)}
+.issues{margin:0;padding-left:18px;font-size:13px}
+.issues li{margin:5px 0;word-break:break-word}
+.tag{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.04em;padding:1px 6px;border-radius:4px;margin-right:8px;background:var(--chip);color:var(--muted)}
+.tag.console{background:var(--blocked-bg);color:var(--blocked)}
+.tag.network{background:var(--review-bg);color:var(--review)}
+.tag.note{background:#eef2ff;color:#4338ca}
+.tag.fail{background:var(--blocked-bg);color:var(--blocked)}
+.tag.warn{background:var(--review-bg);color:var(--review)}
+.recording-video{display:block;width:100%;max-width:640px;margin:12px 0;border:1px solid var(--line);border-radius:10px;background:#111}
+.gallery.keyframes{grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin-top:12px}
+.frames-wrap{margin-top:14px;font-size:13px}
+.frames-wrap summary{cursor:pointer;color:var(--muted)}
+.frames-wrap .gallery{margin-top:10px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
+.temporal-anomalies{margin-top:10px}
+.loc{color:var(--muted);font-size:11px;margin-left:8px}
+.gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.gallery figure{margin:0;background:#fafbfc;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.gallery img{display:block;width:100%;height:auto;background:#fff}
+.gallery figcaption{font-size:12px;color:var(--muted);padding:7px 10px;border-top:1px solid var(--line)}
+.gallery .placeholder{display:flex;align-items:center;justify-content:center;height:140px;color:var(--muted);font-size:12px;background:#f3f4f6}
+.actions-wrap{margin-top:18px;font-size:13px}
+.actions-wrap summary{cursor:pointer;color:var(--muted)}
+.actions{margin:10px 0 0;padding-left:20px}
+.actions li{margin:6px 0}
+.actions li.failed{color:var(--blocked)}
+.explore{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 24px;margin-bottom:20px}
+.explore-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:12px}
+.explore-head h2{font-size:19px;margin:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.explore-head p{margin:4px 0 0;font-size:12px}
+.explore h3{font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:22px 0 10px}
+.explore-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px 24px;padding:12px 0;border-top:1px dashed var(--line);border-bottom:1px dashed var(--line);font-size:13px}
+.explore-facts>div{display:flex;gap:8px;word-break:break-word}
+.bugs{display:grid;gap:12px}
+.bug{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:#fafbfc}
+.bug.bad{border-left:4px solid var(--blocked)}
+.bug.warn{border-left:4px solid var(--review)}
+.bug.note{border-left:4px solid #4338ca}
+.bug-head{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:14px}
+.bug-desc{margin:6px 0;font-size:13px;word-break:break-word}
+.bug-meta{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12px;color:var(--muted)}
+.bug-shot img{display:block;max-width:320px;width:100%;height:auto;border:1px solid var(--line);border-radius:8px;margin-top:10px;background:#fff}
+.ok-text{color:var(--pass)}
+footer{border-top:1px solid var(--line);color:var(--muted);font-size:12px;padding:22px 0 40px}
+footer p{margin:6px 0}
+.muted{color:var(--muted)}
+@media (max-width:640px){
+  .wrap{padding:0 14px}
+  .hero{padding:20px}
+  .scene{padding:18px 16px}
+  .scene-head{flex-direction:column}
+  .explore{padding:18px 16px}
+  .explore-head{flex-direction:column}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand">火眼 <span>EyeGuard · 统一门禁内核 + 多适配器</span></div>
+    <div class="run" title="acceptance-20261213-094351-36b4e88bf836068d8d7a83c558e8e3b3">acceptance-20261213-094351-36b4e88bf836068d8d7a83c558e8e3b3</div>
+  </div>
+</header>
+<main class="wrap">
+  <section class="hero blocked">
+    <div class="kicker">Web 页面适配器 适配器 · 判定可靠性 medium</div>
+    <h1>acceptance</h1>
+    <div class="verdict blocked">阻断</div>
+    <p class="meta">
+      2026-12-13T01:43:51.025Z ·
+      Node v24.22.3 · win32-x64 ·
+      msedge · 1280x720 ·
+      配置快照 <code>config.snapshot.yaml</code>
+    </p>
+    <p class="meta">
+      人工介入点：首次基线、候选基线与像素差异超阈值时人工确认；视觉 unknown/冲突与主观审美项由人工终审；自主探索发现的疑似缺陷需人工确认业务影响
+    </p>
+    <p class="meta">成熟度：稳定（stable）</p>
+    <p class="meta">可靠性说明：DOM 确定性断言：高</p><p class="meta">可靠性说明：像素基线与视觉模型：中（字体渲染、模型波动、截图时序）</p><p class="meta">可靠性说明：自主/混沌探索：中（覆盖不保证，发现仍需复核）</p>
+  </section>
+  <section class="stats">
+    <div class="stat">
+      <div class="stat-value">0 / 0 / 1</div>
+      <div class="stat-label">场景</div>
+      <div class="stat-hint">通过 / 需复核 / 阻断</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">0</div>
+      <div class="stat-label">确定性失败</div>
+      
+    </div>
+    <div class="stat">
+      <div class="stat-value">0</div>
+      <div class="stat-label">控制台错误</div>
+      
+    </div>
+    <div class="stat">
+      <div class="stat-value">0</div>
+      <div class="stat-label">网络失败</div>
+      
+    </div>
+    <div class="stat">
+      <div class="stat-value">0</div>
+      <div class="stat-label">差异超阈值</div>
+      
+    </div>
+    <div class="stat">
+      <div class="stat-value">0 / 0 / 0</div>
+      <div class="stat-label">视觉检查</div>
+      <div class="stat-hint">通过 / 失败 / 未知</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">0</div>
+      <div class="stat-label">视觉冲突</div>
+      
+    </div>
+    <div class="stat">
+      <div class="stat-value">未配置单价</div>
+      <div class="stat-label">视觉成本</div>
+      
+    </div>
+    <div class="stat">
+      <div class="stat-value">0 / 1</div>
+      <div class="stat-label">未编译 / unknown</div>
+      
+    </div>
+    <div class="stat">
+      <div class="stat-value">0</div>
+      <div class="stat-label">待人工主观项</div>
+      
+    </div>
+    <div class="stat">
+      <div class="stat-value">0.000%</div>
+      <div class="stat-label">人工复核率</div>
+      <div class="stat-hint">0/1 个单元</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">0 变 / 0 增 / 0 减</div>
+      <div class="stat-label">适配器差异</div>
+      <div class="stat-hint">无参考 0 · 不改判</div>
+    </div></section>
+  
+  
+  
+  
+  
+    <section class="gates">
+      <div class="gate-card">
+        <h2>覆盖率门禁 <span class="chip note">未配置（仅记录）</span></h2>
+        <ul class="gate-list"><li>覆盖率门禁未配置 required_scenes / required_check_types / required_states，本次不检查覆盖门槛</li></ul>
+      </div>
+      <div class="gate-card">
+        <h2>风险预算 <span class="chip ok">仅统计</span></h2>
+        <ul class="gate-list"><li>确定性失败 0 · unknown 1 · 视觉冲突 0</li><li>未配置预算上限（仅统计）</li></ul>
+      </div>
+    </section>
+  <section class="reasons-panel"><h2>结论原因</h2><ul class="reasons"><li>[vision-unknown] 存在 1 个无法评估的视觉检查项且 gate.allow_unknown=false</li><li>[vision-unknown] 首次运行，已生成候选基线；确认截图无误后执行：eyeguard approve acceptance-20261213-094351-36b4e88bf836068d8d7a83c558e8e3b3 vision-unknown</li></ul></section>
+  <section class="reasons-panel"><h2>人工复核归因</h2>
+    <p>复核率：0/1 个单元（0.000%）· 阻断 1 · 通过 0</p>
+    <p class="muted">本次没有需要人工复核的单元。</p>
+    
+    
+    <p class="muted">边界：归因统计只基于本次运行内的原因文本与场景证据；不推断业务语义，也不替代人工判断。未归因原因必须保持可见，不得静默丢弃。</p>
+  </section>
+  
+  
+  
+  <section class="explore">
+    <header class="explore-head"><div><h2>适配器差异 <span class="chip note">对比上次运行</span></h2><p class="muted">参考运行：acceptance-20261213-094347-3a07d14bbc524538b5fb6bdb1048eb90 · 只报告，不改变三态结论</p></div></header>
+    <div class="explore-facts">
+      <div><span class="label">总计</span><span>0 项</span></div>
+      <div><span class="label">变化</span><span>相同 0 · 有变化 0 · 新增 0 · 移除 0</span></div>
+      <div><span class="label">边界</span><span>无参考 0 · 读取失败 0</span></div>
+      <div><span class="label">产物</span><span><code>adapter-diffs.json</code></span></div>
+    </div>
+    <table class="checks">
+      <thead><tr><th>类型</th><th>场景</th><th>名称</th><th>状态</th><th>变化数</th><th>当前证据</th></tr></thead>
+      <tbody><tr><td colspan="6" class="muted">没有可比较的证据。</td></tr></tbody>
+    </table>
+    
+  </section>
+  
+  
+  <article class="scene blocked">
+    <header class="scene-head">
+      <div>
+        <h2>vision-unknown</h2>
+        <p class="muted">2026-12-13T01:43:51.923Z · 912ms</p>
+        
+      </div>
+      <span class="badge blocked">阻断</span>
+    </header>
+    <ul class="reasons"><li>存在 1 个无法评估的视觉检查项且 gate.allow_unknown=false</li><li>首次运行，已生成候选基线；确认截图无误后执行：eyeguard approve acceptance-20261213-094351-36b4e88bf836068d8d7a83c558e8e3b3 vision-unknown</li></ul>
+    <div class="facts">
+      <div><span class="label">基线</span><span>candidate</span></div>
+      <div><span class="label">像素差异</span><span>no_baseline</span></div>
+      <div><span class="label">检查项</span><span>1 项</span></div>
+    </div>
+    
+    <h3>检查项</h3>
+    
+    <table class="checks">
+      <thead><tr><th>ID</th><th>类型</th><th>状态</th><th>检查项</th></tr></thead>
+      <tbody>
+    <tr>
+      <td class="mono">c1</td>
+      <td>vision</td>
+      <td><span class="chip warn">未知</span></td>
+      <td>主按钮完整可见，没有重叠或溢出<div class="detail">视觉引擎未启用（vision.enabled=false）</div></td>
+    </tr></tbody>
+    </table>
+    <h3>视觉交叉投票</h3><p class="muted">视觉投票未执行：disabled（视觉引擎未启用（vision.enabled=false））</p>
+    
+    
+    
+    <h3>采集</h3>
+    
+    <div class="capture">
+      <div class="counts">
+        <span>控制台错误 <b>0</b></span>
+        <span>页面异常 <b>0</b></span>
+        <span>网络失败 <b>0</b></span>
+      </div>
+      <p class="muted">未捕获控制台错误、页面异常或网络失败。</p>
+    </div>
+    <h3>三图对比</h3><div class="gallery"><figure class="empty"><div class="placeholder">无基线图</div><figcaption>基线</figcaption></figure><figure><a href="scenes/vision-unknown/current.png" target="_blank"><img src="scenes/vision-unknown/current.png" alt="当前截图"></a><figcaption>当前</figcaption></figure><figure class="empty"><div class="placeholder">无差异图</div><figcaption>差异</figcaption></figure></div>
+    <details class="actions-wrap">
+      <summary>动作序列（3 步）</summary>
+      <ol class="actions">
+    <li class="">
+      <span class="mono">1</span>
+      打开 /
+      <span class="muted">成功 · 134ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">2</span>
+      等待 500ms
+      <span class="muted">成功 · 504ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">3</span>
+      截图 vision
+      <span class="muted">成功 · 261ms</span>
+      
+    </li></ol>
+    </details>
+  </article>
+</main>
+<footer>
+  <div class="wrap">
+    <p>适配器范围：统一门禁内核 + Web / API / CLI / 2D 游戏 / 3D 游戏 / 桌面 / 库 / 性能 / 嵌入式适配器。Web 与游戏走浏览器与视觉链路；API / CLI / 库 / 性能 / 嵌入式不启动浏览器，以协议、指标、请求与执行产物取证；桌面走 Windows UI Automation。视觉、控制台、截图类检查在不适用时标记为不适用。</p>
+    <p>可发布 = 确定性/协议/指标检查全过 + Web 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 界面评审无中高严重度问题且评分不冲突 + 录屏成功且无帧间异常 + 引擎探针检查全过且 2D/3D 游历无异常 + 覆盖率达标 + 风险预算内 + 自主探索无确定性/不变式问题且未超预算。</p>
+    <p>需复核 = 候选基线、差异超阈值、视觉冲突/unknown、界面评审低分或评分冲突、录屏失败、帧间异常、2D/3D 游历未完成、比对异常、自主发现、混沌发现、混沌/探索预算耗尽或执行异常、跨系统因果假设有据或生成异常；阻断 = 断言失败、协议/指标失败、请求/执行动作失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、2D/3D 游历卡地形/穿墙/出界/坠落/偏离网格/航点不可走、探索确定性/不变式问题、Bug 历史索引写入失败、覆盖率不达标、风险预算熔断、运行失败。</p>
+    <p>Bug 历史中的「未再出现」只表示该次探索已完成且未复现，不等于已修复；EyeGuard 不会自动把历史 Bug 标记为已修复。</p>
+    <p>跨系统因果假设由模型生成、经证据编号与接缝系统校验；「有据」只代表引用了失败证据，仍需人工确认因果链，EyeGuard 不自动归因。</p>
+    <p>基线漂移提示只说明最近连续运行接近阈值：watch 级仅提示治理，连续次数达到 baseline.drift_alert_runs 的 alert 级会把场景升级为需复核；批准前可用 approve --dry-run 查看基线影响分析。</p>
+    <p>跨项目策略迁移只注入聚合后的语义提示，不包含 selector、URL、截图、输入值或原始控件文本；提示不改变三态结论，selector 仍必须来自当前页面快照。</p>
+    <p>视觉模型只做筛查，不参与主观审美终审；报告中的「人工」项需人工终审。</p>
+    <p>安全审查按配置执行静态、供应链与有限动态测试；扫描通过不等于零漏洞。enforce 模式可因阻断级发现、扫描错误或必需扫描缺失而阻断，audit 模式至少进入需复核。</p>
+  </div>
+</footer>
+</body>
+</html>

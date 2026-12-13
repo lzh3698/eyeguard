@@ -223,8 +223,8 @@ node node_modules\typescript\bin\tsc -p tsconfig.json
 node scripts\acceptance-matrix.mjs
 ```
 
-最近一次本地结果（2026-12-12，全量复审 + D-101 拆分后）：单元 **483/483 通过**；全 `src` 覆盖率为
-单测 **31.69%** / 合并验收 **43.40%**（c8 口径，详见第 7 节），
+最近一次本地结果（2026-12-13，全量复审 + D-104 拆分后）：单元 **492/492 通过**；全 `src` 覆盖率为
+单测 **33.95%** / 合并验收 **43.49%**（c8 口径，详见第 7 节），
 `matrix.js` 行覆盖 94.44%，`verdict/engine.js` 100.00%；组合验收 **72/72** 断言通过
 （12 行 + 三通道联合 + api+library 双通道）。两两矩阵 58 行 / 431 合法元组，
 三三矩阵 138 行 / 563 合法元组，均 0 缺失。CI 由分片 1 的 `matrix` 套件执行，
@@ -232,7 +232,7 @@ node scripts\acceptance-matrix.mjs
 目录都会选中 `matrix`。`node scripts/acceptance-runner.mjs --shard 1` 本次 7 个套件
 全部通过。
 
-## 7. 全量覆盖率基线（2026-12-12，D-002/D-003/D-004）
+## 7. 全量覆盖率基线（2026-12-13，D-002/D-003/D-004）
 
 2026-12-12 起 `npm test` 的覆盖率口径从「13 个文件白名单」改为「全 `src`」（含未加载
 文件，按 0% 计），并用 **`NODE_V8_COVERAGE` + c8** 统一采集；ratchet 只升不降。
@@ -242,26 +242,26 @@ node scripts\acceptance-matrix.mjs
 - 单测基线：`docs/coverage-baseline.json`（schema `eyguard.coverage-baseline/2`）
 - 合并基线：`docs/coverage-baseline.merged.json`（schema `eyguard.coverage-merged/1`）
 - 更新基线：`npm run test:update-coverage` / `npm run coverage:merged:update`（需人工确认）
-- 统计范围：source map 映射回 `src/**/*.ts`，共 **157 个文件**
+- 统计范围：source map 映射回 `src/**/*.ts`，共 **167 个文件**
 - 容差：单文件 0.5pp；总体 0.5pp（V8 计数在两次运行间有约 0.1pp 抖动）
 
 | 指标 | 单测（CI 门禁） | 单测 + p0/adapters 验收 | 旧口径（13 文件） |
 | --- | --- | --- | --- |
-| 行 | **31.69%** | **43.40%** | 87.13% |
-| 分支 | **62.50%** | **61.54%** | 79.91% |
-| 函数 | **32.08%** | **48.09%** | 91.96% |
+| 行 | **33.95%** | **43.49%** | 87.13% |
+| 分支 | **59.13%** | **61.70%** | 79.91% |
+| 函数 | **35.50%** | **48.09%** | 91.96% |
 
 关键模块（行覆盖，单测 → 合并）：`run.ts` 20.98% → **56.04%**、`cli/index.ts` 0% →
-**38.78%**、`mcp/server.ts` 0% → **39.74%**、`report/html.ts` 7.43% → **50.21%**、
-`report/markdown.ts` 7.79% → **36.01%**、`adapters/evaluate.ts` 44.71% → **76.40%**、
+**38.78%**、`mcp/server.ts` 0% → **39.74%**、`adapters/evaluate.ts` 44.71% → **76.40%**、
 `config/*`（11 文件汇总）54.63% → **61.57%**；拆分出的 `pipeline/aggregate.ts` 合并
-**91.92%**、`pipeline/artifacts.ts` **70.41%**、`pipeline/scene-finalize.ts` **25.54%**。
+**91.92%**、`pipeline/artifacts.ts` **70.41%**、`pipeline/scene-finalize.ts` **25.54%**；
+`report/partials/*` 合并行 **25.80%–81.57%**，两个入口薄壳 100%（各 1 行）。
 
 口径说明：
 
-- 旧口径只覆盖 202,005 B（约占编译产物 9.4%），不能代表全仓；新口径覆盖全部 157 个源文件。
+- 旧口径只覆盖 202,005 B（约占编译产物 9.4%），不能代表全仓；新口径覆盖全部 167 个源文件。
 - 合并口径目前只纳入 `acceptance-p0` 与 `acceptance-adapters` 两个套件（其余 36 个
-  套件尚未采集），因此 43.40% 是**下界**。
+  套件尚未采集），因此 43.49% 是**下界**。
 - 未加载（单测 0%）的入口：`src/cli/index.ts`、`src/mcp/server.ts`；合并口径已由验收
   覆盖约 39%，直接单测仍由 D-209/D-210 补。
 - 验证方式：把单测基线临时改成 99% 后门禁退出码 1；恢复后 `npm test` 通过（2026-12-12 实跑）。
@@ -278,6 +278,13 @@ node scripts\acceptance-matrix.mjs
   目录不再直接 import `node:fs` / `node:child_process`。基线文件数 153 → 157，
   单测行 31.54% → 31.69%、合并 43.29% → 43.40%；新增 7 个 deps 用例把
   `record/keyframes.ts` 从 25.24% 拉回 33.98%（合并口径）。
+- D-104（2026-12-13）把 `report/html.ts`（1,815 行）与 `report/markdown.ts`（1,514 行）
+  拆成 10 个 `report/partials/*` 文件，入口各保留 1 行再导出；golden 快照证明 6 份
+  输出逐字节未变。基线文件数 157 → 167，单测行 31.69% → 33.95%、函数 32.08% →
+  35.50%，合并 43.40% → 43.49%。单测分支 62.50% → 59.13% 是**口径修正**而非回退：
+  拆分前 c8 未能为这两个超大文件映射分支（基线分支为 0），拆分后首次计入
+  504 个分支分母（已覆盖 166）；行与函数覆盖同时上升。已在 `docs/depth-backlog.md`
+  D-104 条目显式记录，避免后续把该下降误读为质量退化。
 
 ## 8. 能力成熟度分级（2026-12-12，D-008）
 

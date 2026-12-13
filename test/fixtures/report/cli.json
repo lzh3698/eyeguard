@@ -1,0 +1,572 @@
+{
+  "schemaVersion": "eyeguard.p2-adapters/11",
+  "runId": "adapters-cli-20261213-094425-f502be9b2ebdfa57267185f1074c4867",
+  "project": "adapters-cli",
+  "type": "cli",
+  "adapter": {
+    "id": "cli",
+    "name": "CLI 命令适配器",
+    "maturity": "stable",
+    "reliability": "medium",
+    "reliability_notes": [
+      "退出码与文件哈希：高",
+      "stdout/stderr 文本断言：中（格式与本地化易变）",
+      "环境相关行为（PATH、时区、权限）：中低"
+    ],
+    "human_in_loop": [
+      "包含删除/覆盖/部署等副作用的命令需人工确认执行环境",
+      "stdout/stderr 文本变化需人工判断是兼容性缺陷还是预期调整",
+      "未声明路径的文件系统副作用需人工确认"
+    ]
+  },
+  "createdAt": "2026-12-13T01:44:25.779Z",
+  "finishedAt": "2026-12-13T01:44:26.509Z",
+  "verdict": "pass",
+  "verdictLabel": "可发布",
+  "reasons": [],
+  "scenes": [
+    {
+      "name": "task-lifecycle",
+      "verdict": "pass",
+      "reasons": [],
+      "startedAt": "2026-12-13T01:44:25.781Z",
+      "durationMs": 598,
+      "actions": [
+        {
+          "index": 1,
+          "action": "exec node tools/task-cli.mjs reset",
+          "ok": true,
+          "durationMs": 126
+        },
+        {
+          "index": 2,
+          "action": "exec node tools/task-cli.mjs add write-acceptance-report",
+          "ok": true,
+          "durationMs": 128
+        },
+        {
+          "index": 3,
+          "action": "exec node tools/task-cli.mjs list",
+          "ok": true,
+          "durationMs": 111
+        },
+        {
+          "index": 4,
+          "action": "exec node tools/task-cli.mjs done 1",
+          "ok": true,
+          "durationMs": 111
+        },
+        {
+          "index": 5,
+          "action": "exec node tools/task-cli.mjs done 1",
+          "ok": true,
+          "durationMs": 105
+        }
+      ],
+      "checks": [
+        {
+          "id": "c1",
+          "source": "check",
+          "type": "deterministic",
+          "kind": "expr",
+          "description": "reset/add/done 全部退出码 0",
+          "status": "pass",
+          "expr": "execution('reset').exitCode === 0 && execution('add').exitCode === 0 && execution('done').exitCode === 0",
+          "detail": "通过，返回值：true"
+        },
+        {
+          "id": "c2",
+          "source": "check",
+          "type": "protocol",
+          "kind": "expr",
+          "description": "add 与 done 都写入任务文件",
+          "status": "pass",
+          "expr": "execution('add').changedFiles.includes('data/tasks.json') && execution('done').changedFiles.includes('data/tasks.json')",
+          "detail": "通过，返回值：true"
+        },
+        {
+          "id": "c3",
+          "source": "check",
+          "type": "protocol",
+          "kind": "expr",
+          "description": "重复完成任务不产生文件变更",
+          "status": "pass",
+          "expr": "execution('done-again').changedFiles.length === 0 && unchanged() && stdout.includes('already done')",
+          "detail": "通过，返回值：true"
+        },
+        {
+          "id": "c4",
+          "source": "check",
+          "type": "deterministic",
+          "kind": "expr",
+          "description": "列表在完成前显示 1 个待办",
+          "status": "pass",
+          "expr": "execution('list').stdoutPreview.includes('total=1 open=1')",
+          "detail": "通过，返回值：true"
+        },
+        {
+          "id": "c5",
+          "source": "check",
+          "type": "deterministic",
+          "kind": "expr",
+          "description": "任务文件记录标题与完成状态",
+          "status": "pass",
+          "expr": "fileText('data/tasks.json').includes('\"done\": true') && fileText('data/tasks.json').includes('write-acceptance-report')",
+          "detail": "通过，返回值：true"
+        },
+        {
+          "id": "c6",
+          "source": "check",
+          "type": "metric",
+          "kind": "expr",
+          "description": "单次命令耗时低于 10 秒",
+          "status": "pass",
+          "expr": "durationMs < 10000",
+          "detail": "通过，返回值：true"
+        }
+      ],
+      "capture": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "networkFailures": [],
+        "warnings": []
+      },
+      "diff": {
+        "status": "not_applicable",
+        "threshold": 0.001,
+        "message": "cli 适配器不采集截图"
+      },
+      "baseline": {
+        "status": "not_applicable",
+        "message": "cli 适配器不使用截图基线"
+      },
+      "screenshots": [],
+      "executions": [
+        {
+          "index": 1,
+          "name": "reset",
+          "command": "node tools/task-cli.mjs reset",
+          "cwd": "<workspace>\\.tmp\\acceptance-adapters",
+          "exitCode": 0,
+          "durationMs": 122,
+          "stdoutPreview": "reset: tasks cleared\n",
+          "stderrPreview": "",
+          "stdoutTruncated": false,
+          "stderrTruncated": false,
+          "changedFiles": [],
+          "artifact": "scenes/task-lifecycle/execs/01-reset.json"
+        },
+        {
+          "index": 2,
+          "name": "add",
+          "command": "node tools/task-cli.mjs add write-acceptance-report",
+          "cwd": "<workspace>\\.tmp\\acceptance-adapters",
+          "exitCode": 0,
+          "durationMs": 125,
+          "stdoutPreview": "created task 1: write-acceptance-report\n",
+          "stderrPreview": "",
+          "stdoutTruncated": false,
+          "stderrTruncated": false,
+          "changedFiles": [
+            "data/tasks.json"
+          ],
+          "artifact": "scenes/task-lifecycle/execs/02-add.json"
+        },
+        {
+          "index": 3,
+          "name": "list",
+          "command": "node tools/task-cli.mjs list",
+          "cwd": "<workspace>\\.tmp\\acceptance-adapters",
+          "exitCode": 0,
+          "durationMs": 110,
+          "stdoutPreview": "[todo] 1: write-acceptance-report\ntotal=1 open=1\n",
+          "stderrPreview": "",
+          "stdoutTruncated": false,
+          "stderrTruncated": false,
+          "changedFiles": [],
+          "artifact": "scenes/task-lifecycle/execs/03-list.json"
+        },
+        {
+          "index": 4,
+          "name": "done",
+          "command": "node tools/task-cli.mjs done 1",
+          "cwd": "<workspace>\\.tmp\\acceptance-adapters",
+          "exitCode": 0,
+          "durationMs": 109,
+          "stdoutPreview": "completed task 1\n",
+          "stderrPreview": "",
+          "stdoutTruncated": false,
+          "stderrTruncated": false,
+          "changedFiles": [
+            "data/tasks.json"
+          ],
+          "artifact": "scenes/task-lifecycle/execs/04-done.json"
+        },
+        {
+          "index": 5,
+          "name": "done-again",
+          "command": "node tools/task-cli.mjs done 1",
+          "cwd": "<workspace>\\.tmp\\acceptance-adapters",
+          "exitCode": 0,
+          "durationMs": 104,
+          "stdoutPreview": "task 1 already done\n",
+          "stderrPreview": "",
+          "stdoutTruncated": false,
+          "stderrTruncated": false,
+          "changedFiles": [],
+          "artifact": "scenes/task-lifecycle/execs/05-done-again.json"
+        }
+      ]
+    },
+    {
+      "name": "failure-contract",
+      "verdict": "pass",
+      "reasons": [],
+      "startedAt": "2026-12-13T01:44:26.379Z",
+      "durationMs": 114,
+      "actions": [
+        {
+          "index": 1,
+          "action": "exec node tools/task-cli.mjs fail",
+          "ok": true,
+          "durationMs": 106
+        }
+      ],
+      "checks": [
+        {
+          "id": "c1",
+          "source": "check",
+          "type": "deterministic",
+          "kind": "expr",
+          "description": "未知命令退出码 2 且错误信息明确",
+          "status": "pass",
+          "expr": "exitCode === 2 && stderr.includes('unknown command')",
+          "detail": "通过，返回值：true"
+        },
+        {
+          "id": "c2",
+          "source": "check",
+          "type": "protocol",
+          "kind": "expr",
+          "description": "失败命令不产生文件变更",
+          "status": "pass",
+          "expr": "execution('unknown').changedFiles.length === 0",
+          "detail": "通过，返回值：true"
+        },
+        {
+          "id": "c3",
+          "source": "check",
+          "type": "metric",
+          "kind": "expr",
+          "description": "失败路径快速返回",
+          "status": "pass",
+          "expr": "durationMs < 5000",
+          "detail": "通过，返回值：true"
+        }
+      ],
+      "capture": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "networkFailures": [],
+        "warnings": []
+      },
+      "diff": {
+        "status": "not_applicable",
+        "threshold": 0.001,
+        "message": "cli 适配器不采集截图"
+      },
+      "baseline": {
+        "status": "not_applicable",
+        "message": "cli 适配器不使用截图基线"
+      },
+      "screenshots": [],
+      "executions": [
+        {
+          "index": 1,
+          "name": "unknown",
+          "command": "node tools/task-cli.mjs fail",
+          "cwd": "<workspace>\\.tmp\\acceptance-adapters",
+          "exitCode": 2,
+          "durationMs": 103,
+          "stdoutPreview": "",
+          "stderrPreview": "unknown command: fail\n",
+          "stdoutTruncated": false,
+          "stderrTruncated": false,
+          "changedFiles": [],
+          "artifact": "scenes/failure-contract/execs/01-unknown.json"
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "sceneCount": 2,
+    "passed": 2,
+    "needsReview": 0,
+    "blocked": 0,
+    "deterministicFailures": 0,
+    "consoleErrors": 0,
+    "networkFailures": 0,
+    "uncompiled": 0,
+    "unknown": 0,
+    "diffExceeded": 0,
+    "manualChecks": 0,
+    "visionChecks": 0,
+    "visionFailures": 0,
+    "visualConflicts": 0,
+    "visionUnknown": 0,
+    "criticScenes": 0,
+    "criticIssues": 0,
+    "criticHighIssues": 0,
+    "criticConflicts": 0,
+    "providerErrors": 0,
+    "cachedCalls": 0,
+    "exploreSteps": 0,
+    "exploreStates": 0,
+    "exploreBugs": 0,
+    "bugHistoryTracked": 0,
+    "bugHistoryNew": 0,
+    "bugHistoryRecurring": 0,
+    "bugHistoryNotSeen": 0,
+    "causalHypotheses": 0,
+    "causalSupported": 0,
+    "causalUnverified": 0,
+    "causalRejected": 0,
+    "causalSeamTypes": 0,
+    "strategySources": 0,
+    "strategyHints": 0,
+    "autonomousFindings": 0,
+    "invariantFailures": 0,
+    "chaosExperiments": 0,
+    "chaosFindings": 0,
+    "recordedScenes": 0,
+    "keyframes": 0,
+    "temporalAnomalies": 0,
+    "temporalHighAnomalies": 0,
+    "probeChecks": 0,
+    "probeFailures": 0,
+    "probeScenes": 0,
+    "traversalSteps": 0,
+    "traversalFindings": 0,
+    "traversalVlmDecisions": 0,
+    "traversalVlmCalls": 0,
+    "traversalVlmErrors": 0,
+    "protocolChecks": 3,
+    "protocolFailures": 0,
+    "metricChecks": 2,
+    "metricFailures": 0,
+    "apiRequests": 0,
+    "apiRequestFailures": 0,
+    "cliExecs": 6,
+    "cliFailures": 0,
+    "libraryRuns": 0,
+    "libraryFailures": 0,
+    "perfLoads": 0,
+    "perfErrors": 0,
+    "perfBaselineMissing": 0,
+    "perfBaselineRegressions": 0,
+    "embeddedFrames": 0,
+    "embeddedFailures": 0,
+    "embeddedHilActions": 0,
+    "embeddedHilFailures": 0
+  },
+  "review": {
+    "schema": "eyeguard.review/1",
+    "project": "adapters-cli",
+    "type": "cli",
+    "unitCount": 2,
+    "passed": 2,
+    "needsReview": 0,
+    "blocked": 0,
+    "reviewRate": 0,
+    "clusters": [],
+    "top": [],
+    "unmatchedHits": 0,
+    "unmatchedSamples": [],
+    "boundary": "归因统计只基于本次运行内的原因文本与场景证据；不推断业务语义，也不替代人工判断。未归因原因必须保持可见，不得静默丢弃。"
+  },
+  "vision": {
+    "enabled": false,
+    "providers": [],
+    "checks": 0,
+    "passed": 0,
+    "failed": 0,
+    "unknown": 0,
+    "conflicts": 0,
+    "highIssues": 0,
+    "providerCalls": 0,
+    "providerErrors": 0,
+    "cachedCalls": 0,
+    "inputTokens": 0,
+    "outputTokens": 0
+  },
+  "coverage": {
+    "passed": true,
+    "requiredScenes": [],
+    "missingScenes": [],
+    "requiredCheckTypes": [],
+    "missingCheckTypes": [],
+    "requiredStates": [],
+    "missingStates": [],
+    "notes": [
+      "覆盖率门禁未配置 required_scenes / required_check_types / required_states，本次不检查覆盖门槛"
+    ],
+    "coveredScenes": [
+      "task-lifecycle",
+      "failure-contract"
+    ],
+    "coveredCheckTypes": [
+      "deterministic",
+      "metric",
+      "protocol"
+    ],
+    "coveredStates": []
+  },
+  "risk": {
+    "passed": true,
+    "exceeded": false,
+    "reasons": [],
+    "limits": {},
+    "usage": {
+      "deterministicFailures": 0,
+      "unknown": 0,
+      "visualConflicts": 0,
+      "autonomousHighIssues": 0,
+      "chaosHighIssues": 0
+    }
+  },
+  "cost": {
+    "sources": [],
+    "exceeded": false,
+    "unpricedCalls": 0
+  },
+  "adapterDiff": {
+    "schema": "eyeguard.adapter-diff/1",
+    "runId": "adapters-cli-20261213-094425-f502be9b2ebdfa57267185f1074c4867",
+    "project": "adapters-cli",
+    "type": "cli",
+    "generatedAt": "2026-12-13T01:44:26.509Z",
+    "reference": {
+      "status": "none"
+    },
+    "verdictImpact": "none",
+    "summary": {
+      "total": 6,
+      "same": 0,
+      "changed": 0,
+      "added": 0,
+      "removed": 0,
+      "noReference": 6,
+      "errors": 0,
+      "byKind": {
+        "api": {
+          "total": 0,
+          "changed": 0
+        },
+        "cli": {
+          "total": 6,
+          "changed": 0
+        },
+        "embedded": {
+          "total": 0,
+          "changed": 0
+        }
+      }
+    },
+    "items": [
+      {
+        "kind": "cli",
+        "key": "cli|task-lifecycle|reset|0",
+        "scene": "task-lifecycle",
+        "name": "reset",
+        "status": "no_reference",
+        "afterHash": "21e08dd6325b91376b554c94bd69312afe70c6d0a1230ce392ea45f7d9070566",
+        "afterArtifact": "scenes/task-lifecycle/execs/01-reset.json",
+        "changes": [],
+        "truncated": false
+      },
+      {
+        "kind": "cli",
+        "key": "cli|task-lifecycle|add|0",
+        "scene": "task-lifecycle",
+        "name": "add",
+        "status": "no_reference",
+        "afterHash": "4ea35a0ce73af3615d50e2ed6aa6234b930825a708ab653ae1e84640ee3382d4",
+        "afterArtifact": "scenes/task-lifecycle/execs/02-add.json",
+        "changes": [],
+        "truncated": false
+      },
+      {
+        "kind": "cli",
+        "key": "cli|task-lifecycle|list|0",
+        "scene": "task-lifecycle",
+        "name": "list",
+        "status": "no_reference",
+        "afterHash": "32a77d1b5912db8c86d0645e446e46b69c9d83d050f5af102dd286d8009a431a",
+        "afterArtifact": "scenes/task-lifecycle/execs/03-list.json",
+        "changes": [],
+        "truncated": false
+      },
+      {
+        "kind": "cli",
+        "key": "cli|task-lifecycle|done|0",
+        "scene": "task-lifecycle",
+        "name": "done",
+        "status": "no_reference",
+        "afterHash": "d1eb74a3a39b5ef5bdab506e16f8c4d8fd9f1c746e3d821a3f925deb0e19604c",
+        "afterArtifact": "scenes/task-lifecycle/execs/04-done.json",
+        "changes": [],
+        "truncated": false
+      },
+      {
+        "kind": "cli",
+        "key": "cli|task-lifecycle|done-again|0",
+        "scene": "task-lifecycle",
+        "name": "done-again",
+        "status": "no_reference",
+        "afterHash": "0069535b72213396db9981850458417212517a79970ed1c1da9fad6871d65932",
+        "afterArtifact": "scenes/task-lifecycle/execs/05-done-again.json",
+        "changes": [],
+        "truncated": false
+      },
+      {
+        "kind": "cli",
+        "key": "cli|failure-contract|unknown|0",
+        "scene": "failure-contract",
+        "name": "unknown",
+        "status": "no_reference",
+        "afterHash": "4610d04aafb0430367b6068d1dea9d362aba9ecc671bd5847a6cedf6df5192ee",
+        "afterArtifact": "scenes/failure-contract/execs/01-unknown.json",
+        "changes": [],
+        "truncated": false
+      }
+    ]
+  },
+  "environment": {
+    "node": "v24.22.3",
+    "platform": "win32-x64",
+    "browser": "none",
+    "viewport": [
+      1280,
+      720
+    ]
+  },
+  "artifacts": {
+    "runDir": "<workspace>\\.tmp\\acceptance-adapters\\.eyeguard\\runs\\adapters-cli-20261213-094425-f502be9b2ebdfa57267185f1074c4867",
+    "resultJson": "result.json",
+    "reportMd": "report.md",
+    "reportHtml": "report.html",
+    "configSnapshot": "config.snapshot.yaml",
+    "coverageJson": "coverage.json",
+    "riskJson": "risk.json",
+    "reviewJson": "review.json",
+    "adapterDiffJson": "adapter-diffs.json",
+    "executions": [
+      "scenes/task-lifecycle/execs/01-reset.json",
+      "scenes/task-lifecycle/execs/02-add.json",
+      "scenes/task-lifecycle/execs/03-list.json",
+      "scenes/task-lifecycle/execs/04-done.json",
+      "scenes/task-lifecycle/execs/05-done-again.json",
+      "scenes/failure-contract/execs/01-unknown.json"
+    ]
+  }
+}
