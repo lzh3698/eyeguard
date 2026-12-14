@@ -391,6 +391,18 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
   `snapshot.ts` 的 DOM 遍历在浏览器执行，Node 侧 fake `evaluate` 无法计入，仍为
   27.21%。全量单测行 52.69% → **55.17%**、函数 64.35% → **66.94%**，分支 68.83% →
   68.46%（新集成文件首次进入分母的归一化，0.37pp 在门禁容差内）；`npm test` 607/607。
+- D-203b（2026-12-14）新增 `test/config-submodules.test.ts` 33 用例、
+  `test/config-actions.test.ts` 17 用例、`test/config-adapters.test.ts` 13 用例、
+  `test/config-security.test.ts` 15 用例，覆盖 `config/` 8 个子模块：基础动作/
+  模板/蜕变关系分派（actions）、API/CLI/库/perf 四种传输/嵌入式/桌面/游戏
+  （adapters）、风险预算/门禁 profile/覆盖率门槛/容器镜像/沙箱/外部扫描器/
+  DAST/许可证（security），以及 Web/场景/视觉/联合通道的缺省与冲突。全量单测
+  定向测量：`web.ts` 100% / 分支 100% / 函数 100%、`scenes.ts` 100/100/100、
+  `vision-provider.ts` 100/100/100、`vision.ts` 100/100/100、`joint.ts` 行
+  99.01% / 分支 **96.78%**、`actions.ts` 行 100% / 分支 **97.99%**、`adapters.ts`
+  行 99.61% / 分支 **99.45%**、`security.ts` 行 100% / 分支 **99.71%**。全量单测
+  行 55.17% → **57.06%**、分支 68.46% → **76.72%**、函数 66.94% → **67.57%**；
+  `npm test` 685/685。
 
 ## 8. 能力成熟度分级（2026-12-12，D-008）
 

@@ -276,10 +276,15 @@ D1/D3 优先、而不是重写核心的原因。
       93.33%），行覆盖同步提升。验证：`npm test` 543/543。
       **范围说明**：D-203 只覆盖 `load.ts` 组装层；拆分后的子模块校验仍不足，
       另立 D-203b，不把薄壳高分当作整层已达标。
-- [ ] **D-203b 配置子模块校验**：`web.ts` / `security.ts` / `vision.ts` /
-      `vision-provider.ts` / `adapters.ts` / `scenes.ts` / `joint.ts` / `actions.ts`
-      的缺省/边界/非法组合补到分支 ≥85%（当前约 17%–55%，逐文件登记在
-      `docs/coverage-ledger.md`）。
+- [x] **D-203b 配置子模块校验（2026-12-14 已落地）**：新增
+      `test/config-submodules.test.ts`（33 用例）、`test/config-actions.test.ts`
+      （17 用例）、`test/config-adapters.test.ts`（13 用例）、
+      `test/config-security.test.ts`（15 用例），覆盖 8 个子模块的缺省值、上下界、
+      非法类型/组合、互斥项、URL/镜像/路径规范与 release 强制项。完成标准：分支
+      ≥85%；全量单测实测 `web.ts` / `scenes.ts` / `vision-provider.ts` / `vision.ts`
+      100%、`joint.ts` 96.78%、`actions.ts` 97.99%、`adapters.ts` 99.45%、
+      `security.ts` 99.71%。全量行 57.06%、分支 76.72%、函数 67.57%；`npm test`
+      685/685。逐文件数字见 `docs/coverage-ledger.md`。
 - [x] **D-204 `adapters/evaluate.ts`（2026-12-13 已落地）**：新增
       `test/adapter-evaluate-branches.test.ts`（7 个用例），覆盖 `getPath` 数组/空值/
       非整数索引、`p95` 空集与非有限值、表达式沙箱的宿主函数/循环引用/非法类型/
@@ -582,6 +587,7 @@ npm run size:update    # 人工确认后重写基线（集中拆分后使用）
 | D-201 | 本机 | 2026-12-13 | 2026-12-13 | `test/run-project.test.ts` 35 用例；`npm test` 532/532 | run.ts 语句 98.07%、分支 82.23%；单测 42.15% |
 | D-202 | 本机 | 2026-12-13 | 2026-12-13 | `test/report-escape.test.ts` 6 用例；`npm test` 538/538 | HTML/Markdown 无原始注入标签；golden 未变 |
 | D-203 | 本机 | 2026-12-13 | 2026-12-13 | `test/config-load-branches.test.ts` 44 场景 + 5 用例；`npm test` 543/543 | load.ts 分支 92.66%；子模块另立 D-203b |
+| D-203b | 本机 | 2026-12-14 | 2026-12-14 | 4 个测试文件共 78 用例；`npm test` 685/685 | 8 子模块分支 96.78%–100%；全量行 57.06%、分支 76.72% |
 | D-204 | 本机 | 2026-12-13 | 2026-12-13 | `test/adapter-evaluate-branches.test.ts` 7 用例；`npm test` 550/550；acceptance-adapters 245/245 | evaluate.ts 行 99.60%、分支 96.89% |
 | D-205 | 本机 | 2026-12-13 | 2026-12-13 | `test/diff-adapter.test.ts` 6 用例；`npm test` 556/556 | diff/adapter.ts 行 84.58%、分支 64.29% |
 | D-206 | 本机 | 2026-12-13 | 2026-12-13 | `test/security-supply-chain.test.ts` 7 用例；`npm test` 563/563 | 8 生态 purl、许可证冲突、OSV 失败闭合 |
