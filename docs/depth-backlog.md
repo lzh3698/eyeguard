@@ -95,7 +95,7 @@ D1/D3 优先、而不是重写核心的原因。
 | 维度 | 权重 | 现状 | 满分线（可验收） | 对应阶段 |
 | --- | --- | --- | --- | --- |
 | D1 核心单测 | 25% | 单测 34.29% / 合并 43.78%；核心 8 模块中 7 个单测 <55% | 合并行 ≥70%、合并分支 ≥65%；核心 8 模块合并行 ≥90%、分支 ≥80% | P1/P2 |
-| D2 组合与故障注入 | 20% | api/cli/library/perf/embedded 5 个 I/O 适配器已完成六类契约（正常/超时/畸形/部分失败/取消释放/重试幂等）；浏览器/桌面仍待 D-301b | 每个外部依赖四件套：超时/报错/畸形返回/部分失败；状态机合法+非法+恢复全转移 | P2/P4 |
+| D2 组合与故障注入 | 20% | 8/9 适配器已完成六类契约：5 个 I/O 适配器 + web/game2d/game3d（fake Page）；仅 desktop 待 D-301c | 每个外部依赖四件套：超时/报错/畸形返回/部分失败；状态机合法+非法+恢复全转移 | P2/P4 |
 | D3 适配器真环境 | 20% | 部分 mock + 历史记录 | 每个 stable 适配器有「正常/失败/恢复」三类可复跑验收与签字 | P3 |
 | D4 变异测试 | 15% | **无** | 核心模块 mutation score ≥70%（首期 ≥60%） | P4 |
 | D5 规模与长稳 | 10% | 有脚本，未常态化 | 24h soak 内存平稳、句柄不增长、p95 有回归门禁 | P5 |
@@ -439,11 +439,27 @@ D1/D3 优先、而不是重写核心的原因。
       `test/adapter-contract.test.ts` 5/5。
       **未覆盖**：`web` / `game2d` / `game3d` / `desktop` 需要浏览器或真实窗口，归 D-301b，
       不用假页面冒充六类契约全部通过。
-- [ ] **D-301b 契约套件（浏览器/桌面适配器）**：为 `web` / `game2d` / `game3d` /
-      `desktop` 实现驱动假件并强制同一六类用例；浏览器侧复用 D-211b/D-212b 的
-      fake `Page`/`BrowserContext` 注入方式，桌面侧需可注入的窗口/控件助手或最小
-      Windows UIA 链路。完成前 D2 只按 5 个 I/O 适配器计分，报告不得声称全部 9 个适配器
-      已有契约测试。
+- [x] **D-301b 契约套件（浏览器通道，2026-12-14 已落地）**：新增
+      `test/contract/browser-driver.ts`（可注入失败模式的 fake `Page` /
+      `BrowserContext`，只实现契约用到的 goto/locator/keyboard/mouse/screenshot/
+      evaluate/close 与事件订阅，截图固定为 1×1 PNG）与
+      `test/adapter-contract.test.ts` 中的 web / game2d / game3d 三组六类用例：
+      - 正常：goto → click → screenshot，基线自动建立且 `diff.status=compared`、
+        差异 0、结论可发布；
+      - 超时：点击超过 30s 超时 → 场景阻断、首个动作保留、检查项 `not_run`；
+      - 畸形：`page.goto` 抛非 `Error` 值 → 转成可读错误、适配器不崩溃；
+      - 部分失败：首个 goto 成功、第二个 click 畸形失败、后续 screenshot 不执行；
+      - 取消释放：页面已关闭错误 → 场景阻断，收尾仍调用 `page.close()`；
+      - 重试幂等：同一场景连续两次运行结论一致，第二次与基线差异 0。
+      完成标准：无真实浏览器即可跑通三个浏览器通道适配器的错误闭合与资源释放。
+      证据：`npm test`（等价命令）**693/693**；全量单测行 **58.97%** / 函数
+      **68.75%**；新增契约 8/8（5 个 I/O + 3 个浏览器通道）。
+      **未覆盖**：这台假驱动不模拟渲染、视觉与时序能力（由各自专项套件覆盖），
+      不把 fake Page 的通过当作真实浏览器验收。
+- [ ] **D-301c 契约套件（桌面适配器）**：`desktop.ts` 仍直接 `spawn` PowerShell /
+      Python 助手，无注入点；需先提供可替换的窗口/控件助手（或最小 Windows UIA
+      链路）再实现同一六类用例。完成前 D2 按 8/9 计分，报告不得声称 desktop 已有
+      契约测试。
 - [ ] **D-302 web 真环境**：Edge/Chromium headless 进 CI；视觉模型用 mock provider
       做「成功/超时/非法 JSON/冲突」四类；真实模型单独签字，不进 CI。
 - [ ] **D-303 api/cli/library 真环境**：进 CI，含失败与恢复；library 补 FAT/exFAT
@@ -629,6 +645,7 @@ npm run size:update    # 人工确认后重写基线（集中拆分后使用）
 | D-211b | 本机 | 2026-12-14 | 2026-12-14 | `test/explore-browser-integration.test.ts` 6 用例；`npm test` 607/607 | 行 55.17%、函数 66.94%；loop 71.40%、repro 68.88% |
 | D-213 | 本机 | 2026-12-14 | 2026-12-14 | `scripts/assertion-audit.mjs` 随机 50 条校验删除；50/50 测试失败 | 存活率 0.0%（阈值 <10%）；明细 `docs/assertion-audit-2026-12-14.md` |
 | D-301a | 本机 | 2026-12-14 | 2026-12-14 | `test/contract/adapter-kit.ts` + `test/adapter-contract.test.ts`；api/cli/library/perf/embedded 各 6 类契约 | `npm test` 690/690；行 58.12%、分支 76.69%；浏览器/桌面归 D-301b |
+| D-301b | 本机 | 2026-12-14 | 2026-12-14 | `test/contract/browser-driver.ts` + web/game2d/game3d 各 6 类契约 | `npm test` 693/693；行 58.97%、函数 68.75%；desktop 归 D-301c |
 | D-107 | 本机 | 2026-12-12 | 2026-12-12 | 810 行核心新文件 → exit 1；存量 +1 行 → exit 1 | 存量债务 14 个 >800 行 |
 | … |  |  |  |  |  |
 

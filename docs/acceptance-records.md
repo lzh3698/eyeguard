@@ -1482,4 +1482,11 @@ FAIL  成本熔断原因 — [home] 场景执行失败：动作 1（打开 /）�
 - 实测（本机 Windows，Node v24.22.3，`.tools/node`）：`node --test` 等价命令 **690/690 通过**；全量单测行 **58.12%** / 分支 **76.69%** / 函数 **68.46%**（基线 50.29% / 68.85% / 60.71%，ratchet 通过）；新增契约文件 **5/5**。
 - 覆盖内容：api 超时取消后连接关闭、非法 JSON 保留原文、部分失败保留首请求证据；cli 超时后子进程 PID 不存活、watch_files 重跑无变化；library 缺报告由自动协议检查判失败、非法 JSON 不伪造报告；perf 全失败显式报错、部分失败 `errorRate` 可判定、到期连接全部释放；embedded 超时/畸形帧状态、会话关闭后连接释放、同帧重试一致。
 - 未覆盖：`web` / `game2d` / `game3d` / `desktop` 需浏览器或真实窗口，归 D-301b；本记录不声称 9 个适配器均已有契约测试。
-- 复现：`node node_modules/typescript/bin/tsc -p tsconfig.test.json`，再 `node --test ".tmp/test-build/test/*.test.js"`。；这里不声称根因已定位，也不把重试表述为「CI 抖动已根除」。
+- 复现：`node node_modules/typescript/bin/tsc -p tsconfig.test.json`，再 `node --test ".tmp/test-build/test/*.test.js"`。
+
+## 浏览器通道契约 D-301b（2026-12-14）
+
+- 新增 `test/contract/browser-driver.ts`：可注入 `goto-timeout` / `goto-malformed` / `goto-closed` / `click-timeout` / `click-malformed` / `screenshot-error` 的 fake `Page`/`BrowserContext`，截图为 1×1 PNG；`pageClosed` / `contextClosed` 用于断言资源释放。
+- `test/adapter-contract.test.ts` 扩到 web / game2d / game3d 三组 × 六类：正常（基线自动建立、差异 0）、超时（点击超时→阻断、检查项 not_run）、畸形（非 Error 抛出→可读错误）、部分失败（后续 screenshot 不执行）、取消释放（页面关闭错误下仍 `page.close()`）、重试幂等（连续两次结论一致、差异 0）。
+- 实测：契约文件 **8/8**（5 个 I/O + 3 个浏览器通道）；全量 `node --test` **693/693**；行 **58.97%** / 分支 **76.16%** / 函数 **68.75%**（基线 50.29% / 68.85% / 60.71%，ratchet 通过）。
+- 边界：fake Page 不模拟渲染、视觉、探针与时序能力，不替代真实浏览器验收；`desktop` 仍无注入点，归 D-301c。；这里不声称根因已定位，也不把重试表述为「CI 抖动已根除」。

@@ -8,6 +8,7 @@ import type { AddressInfo } from 'node:net';
 
 import { loadConfig } from '../src/config/load.js';
 import { runAdapterScene } from '../src/adapters/run.js';
+import { runScene } from '../src/pipeline/run-scene.js';
 import { executeApiRequest } from '../src/adapters/api.js';
 import { executeCliCommand, hashWatchFiles } from '../src/adapters/cli.js';
 import { executeLibraryRun } from '../src/adapters/library.js';
@@ -21,7 +22,9 @@ import type {
   LibraryRunAction,
   PerfLoadAction,
   SceneConfig,
+  VideoRuntime,
 } from '../src/types.js';
+import { createBrowserWorld, createFakeBrowser, type BrowserWorld } from './contract/browser-driver.js';
 import {
   isProcessAlive,
   runAdapterContract,
@@ -731,3 +734,184 @@ scenes:
     await workspace.cleanup();
   }
 });
+
+// ---------------------------------------------------------------------------
+// web / game2d / game3d（浏览器通道，fake Page/BrowserContext）
+// ---------------------------------------------------------------------------
+
+interface BrowserAdapterSpec {
+  id: 'web' | 'game2d' | 'game3d';
+  yaml: string;
+}
+
+const BROWSER_ADAPTERS: BrowserAdapterSpec[] = [
+  {
+    id: 'web',
+    yaml: `project: contract-web
+type: web
+base_url: http://contract.local
+baseline:
+  require_approval: false
+capture:
+  stabilize: false
+scenes:
+  - name: contract
+    actions: []
+    checks: []
+`,
+  },
+  {
+    id: 'game2d',
+    yaml: `project: contract-game2d
+type: game2d
+base_url: http://contract.local
+engine:
+  kind: custom
+game:
+  dimension: 2d
+baseline:
+  require_approval: false
+capture:
+  stabilize: false
+scenes:
+  - name: contract
+    actions: []
+    checks: []
+`,
+  },
+  {
+    id: 'game3d',
+    yaml: `project: contract-game3d
+type: game3d
+base_url: http://contract.local
+engine:
+  kind: custom
+game:
+  dimension: 3d
+baseline:
+  require_approval: false
+capture:
+  stabilize: false
+scenes:
+  - name: contract
+    actions: []
+    checks: []
+`,
+  },
+];
+
+const NO_VIDEO = { enabled: false } as VideoRuntime;
+
+for (const spec of BROWSER_ADAPTERS) {
+  test(`契约：${spec.id} 适配器覆盖正常/超时/畸形/部分失败/取消释放/重试幂等`, async () => {
+    const workspace = await createWorkspace(() => spec.yaml);
+    const scene = (name: string, actions: SceneConfig['actions'], checks: SceneConfig['checks'] = []) => (
+      sceneOf(name, actions, checks)
+    );
+    const run = async (world: BrowserWorld, target: SceneConfig, runId = 'contract') => {
+      const browser = createFakeBrowser(world);
+      const outcome = await runScene(
+        workspace.config,
+        browser.context,
+        target,
+        workspace.runDir,
+        runId,
+        NO_VIDEO,
+      );
+      return { outcome, browser };
+    };
+    try {
+      const driver: AdapterContractDriver = {
+        id: spec.id,
+        async run(mode) {
+          if (mode === 'normal') {
+            const world = createBrowserWorld();
+            const { outcome } = await run(
+              world,
+              scene('normal', [
+                { kind: 'goto', url: '/' },
+                { kind: 'click', selector: '#go' },
+                { kind: 'screenshot', name: 'home' },
+              ]),
+            );
+            assert.equal(outcome.result.error, undefined);
+            assert.equal(outcome.result.actions.length, 3);
+            assert.deepEqual(world.clicks, ['#go']);
+            assert.equal(outcome.result.diff.status, 'compared');
+            assert.equal(outcome.result.diff.ratio, 0);
+            assert.equal(outcome.result.verdict, 'pass');
+            return passed(mode, 'goto/click/screenshot 正常执行，基线自动建立且差异 0');
+          }
+          if (mode === 'timeout') {
+            const world = createBrowserWorld({ fail: 'click-timeout' });
+            const { outcome } = await run(
+              world,
+              scene('timeout', [
+                { kind: 'goto', url: '/' },
+                { kind: 'click', selector: '#go' },
+              ], [
+                { type: 'deterministic', expr: '1 === 1', description: '恒真检查' },
+              ] as SceneConfig['checks']),
+            );
+            assert.equal(outcome.result.verdict, 'blocked');
+            assert.match(String(outcome.result.error), /Timeout 30000ms exceeded/);
+            assert.equal(outcome.result.actions[0]?.ok, true);
+            assert.equal(outcome.result.actions[1]?.ok, false);
+            assert.equal(outcome.result.checks[0]?.status, 'not_run');
+            return passed(mode, '点击超时后场景阻断，失败动作保留且检查项标 not_run');
+          }
+          if (mode === 'malformed') {
+            const world = createBrowserWorld({ fail: 'goto-malformed' });
+            const { outcome } = await run(world, scene('malformed', [{ kind: 'goto', url: '/' }]));
+            assert.equal(outcome.result.verdict, 'blocked');
+            assert.match(String(outcome.result.error), /not-an-error/);
+            return passed(mode, '非 Error 的畸形异常被转成可读错误，适配器未崩溃');
+          }
+          if (mode === 'partial_failure') {
+            const world = createBrowserWorld({ fail: 'click-malformed' });
+            const { outcome } = await run(
+              world,
+              scene('partial', [
+                { kind: 'goto', url: '/' },
+                { kind: 'click', selector: '#go' },
+                { kind: 'screenshot', name: 'home' },
+              ]),
+            );
+            assert.equal(outcome.result.verdict, 'blocked');
+            assert.equal(outcome.result.actions.length, 2, '失败后的截图不应执行');
+            assert.equal(outcome.result.actions[0]?.ok, true);
+            assert.equal(outcome.result.actions[1]?.ok, false);
+            assert.match(String(outcome.result.error), /E_MALFORMED|\[object Object\]/);
+            return passed(mode, '首个动作成功、第二个动作畸形失败，后续动作未执行');
+          }
+          if (mode === 'cancel_release') {
+            const world = createBrowserWorld({ fail: 'goto-closed' });
+            const { outcome } = await run(world, scene('cancel', [{ kind: 'goto', url: '/' }]));
+            assert.equal(outcome.result.verdict, 'blocked');
+            assert.match(String(outcome.result.error), /has been closed/);
+            assert.equal(world.pageClosed, true, '即使动作失败也必须关闭页面');
+            return passed(mode, '页面被关闭后场景阻断，收尾仍关闭页面句柄');
+          }
+          // retry_idempotent
+          const world = createBrowserWorld();
+          const target = scene('retry', [
+            { kind: 'goto', url: '/' },
+            { kind: 'screenshot', name: 'home' },
+          ]);
+          const first = await run(world, target, 'contract-retry-1');
+          const second = await run(world, target, 'contract-retry-2');
+          assert.equal(first.outcome.result.verdict, 'pass');
+          assert.equal(second.outcome.result.verdict, 'pass');
+          assert.equal(second.outcome.result.diff.status, 'compared');
+          assert.equal(second.outcome.result.diff.ratio, 0);
+          return passed(mode, '同一场景连续两次运行结论一致，第二次与基线差异 0');
+        },
+      };
+      const report = await runAdapterContract(driver);
+      assert.equal(report.notApplicable, 0, `${spec.id} 适配器六类契约必须全部可执行`);
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+}
+
