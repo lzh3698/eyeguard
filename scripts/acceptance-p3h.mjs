@@ -376,7 +376,7 @@ async function scenarioReports(run) {
     && countOf(md, '### 视觉交叉投票') === 1,
   `请求证据 ${countOf(md, '### 请求/执行证据')} / 视觉 ${countOf(md, '### 视觉交叉投票')}`);
   record('Markdown 联合表与脱敏', md.includes('productId=jp-1')
-    && md.includes('apiSecret（脱敏）') && md.includes('| apiSecret | <已脱敏> |'));
+    && md.includes('apiSecret（脱敏）') && md.includes('| apiSecret | &lt;已脱敏> |'));
   assertNoSecret('Markdown 报告', md);
 
   record('HTML 联合区块', html.includes('多适配器联合场景')
@@ -419,7 +419,8 @@ async function scenarioFilterAndMissing() {
   if (missing?.result) {
     record('缺失联合场景退出码', missing.proc.status === 2, String(missing.proc.status));
     record('缺失联合场景结论', missing.result.verdict === 'blocked'
-      && missing.result.joint?.scenarios?.length === 0
+      // 致命错误会跳过联合执行，此时 result.joint 不出现；语义等价于 0 个可运行场景。
+      && (missing.result.joint?.scenarios?.length ?? 0) === 0
       && missing.result.reasons.some((reason) => reason.includes('找不到联合场景')),
     tail(missing.result.reasons.join('；')));
   }

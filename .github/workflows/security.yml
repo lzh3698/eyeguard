@@ -13,7 +13,13 @@ permissions:
 
 jobs:
   unit:
-    runs-on: ubuntu-latest
+    strategy:
+      # 单测在两个平台各跑一遍：Windows 与基线平台一致，执行单文件覆盖率 ratchet；
+      # Ubuntu 负责跨平台回归，跨平台时 gate 只校验总体覆盖率（平台专用分支不可比）。
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - name: Checkout

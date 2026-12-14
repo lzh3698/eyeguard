@@ -187,9 +187,9 @@ async function scenarioRegistry() {
     .every((id) => text.includes(`● ${id} · `) && text.includes('（可用）')), tail(text, 300));
   record('adapters 无计划中条目', !text.includes('（计划中）')
     && !text.includes('○ desktop ·') && !text.includes('○ game3d ·'));
-  record('adapters 可靠性声明', text.includes('desktop · 桌面应用适配器（可用）· 可靠性 medium-high')
-    && text.includes('game2d · 2D 游戏适配器（可用）· 可靠性 high')
-    && text.includes('game3d · 3D 游戏适配器（可用）· 可靠性 medium'));
+  record('adapters 可靠性声明', text.includes('desktop · 桌面应用适配器（可用）· 成熟度 测试中（beta）· 可靠性 medium-high')
+    && text.includes('game2d · 2D 游戏适配器（可用）· 成熟度 实验性（experimental）· 可靠性 high')
+    && text.includes('game3d · 3D 游戏适配器（可用）· 成熟度 实验性（experimental）· 可靠性 medium'));
   record('adapters 桌面能力与限制', text.includes('UI Automation / AT-SPI 控件树')
     && text.includes('Linux AT-SPI')
     && text.includes('Windows 使用 UI Automation；Linux 仅覆盖 X11 + AT-SPI；macOS 明确不支持'));

@@ -1115,6 +1115,7 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 - 新增 5 个 `node:test` 套件、**52 个用例**：`temporal-fft`（重采样、10Hz 谱峰、边界与低采样率）、`temporal-detector`（帧解码失败、尺寸不一致、整屏突变、闪白/闪黑、局部区域、异常上限）、`temporal-flicker`（采样充分性、闪烁、漂移、色度闪烁、子块、噪声自适应、全局漂移抑制）、`security-pure`（文件清单、严重度、指纹、安全例外与 HMAC、门禁汇总、脱敏、SARIF、版本比较、CVSS）、`verdict-engine`（三态矩阵、确定性/视觉/unknown/Critic/录屏/时序/探针/2D-3D/基线与差异分支）。
 - `npm test` = `tsc -p tsconfig.test.json` + `node --test --experimental-test-coverage`，对 `fft/detector/flicker/common/model/redact/sarif/engine` 八个模块设 **行覆盖 ≥80%**；当前 **86.65% 行覆盖、52/52 通过**（分支 80.03%、函数 88.28%，仅行覆盖作为门禁）。
 - CI 新增 `unit` job：`ubuntu-latest`、15 分钟超时、`npm ci` 后执行 `npm test`，与既有 Windows 全量验收/安全 smoke 并行，作为快速反馈。
+- 2026-12-14：`unit` 改为 `ubuntu-latest` + `windows-latest` 双平台；基线记录录制平台，单文件覆盖率 ratchet 只在基线平台（Windows）执行，Ubuntu 只校验总体覆盖率，避免 `process.platform` 专用分支被误判为覆盖率回退。
 - 单测只覆盖纯逻辑，不替代 calibration / game-visual / security 等检出能力验收；默认判定口径、阈值与量化声明均未改动。
 
 验收（最终构建上串行）：
@@ -1162,7 +1163,7 @@ CI run `47502902021`（master `5978daba`）的 `acceptance-video-evidence` 失�
 
 - 5 个固定分片，覆盖 35 个 Windows 套件；每个分片内部严格串行，桌面/端口/浏览器类不并发。`security` 套件不混入分片，由 `security-smoke` 执行。
 - `security.yml` 四类 job：
-  - `unit`：ubuntu，`npm test`，始终运行。
+  - `unit`：ubuntu + windows 双平台，`npm test`，始终运行（单文件 ratchet 以基线平台 Windows 为准）。
   - `pr-acceptance`：windows，PR 与非 master push 运行；始终跑核心冒烟 `p0/p1/adapters`，再按变更路径追加受影响套件；依赖/类型/运行器/公共脚本变化回退全量。
   - `acceptance-shard`：windows，master push、手动触发与夜间定时运行；matrix `1..5` 并行，片内串行。
   - `security-smoke`：ubuntu，master/手动/夜间运行 `acceptance:security`、真实容器 smoke 与真仓历史扫描。

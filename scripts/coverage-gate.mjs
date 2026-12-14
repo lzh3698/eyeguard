@@ -168,6 +168,7 @@ function writeBaseline(parsed) {
   const payload = {
     schema: 'eyeguard.coverage-baseline/2',
     measuredAt: new Date().toISOString(),
+    platform: process.platform,
     node: process.version,
     tool: 'c8@12 (NODE_V8_COVERAGE)',
     scope: 'src/**/*.ts（含未加载文件，按 0% 计）',
@@ -220,13 +221,19 @@ function main() {
     }
   }
 
+  // 平台专用分支（process.platform）无法跨平台互相覆盖：基线在哪个平台录制，就只在该平台
+  // 做单文件 ratchet；其他平台只校验总体覆盖率，避免把平台差异误判为覆盖率回退。
+  const baselinePlatform = typeof baseline.platform === 'string' ? baseline.platform : null;
+  const enforceFileRatchet = baselinePlatform === null || baselinePlatform === process.platform;
   const drops = [];
-  for (const [file, floor] of Object.entries(baseline.files ?? {})) {
-    if (!existsSync(path.join(root, file))) continue;
-    const now = parsed.files.get(file)?.line ?? 0;
-    const drop = (floor.line ?? 0) - now;
-    if (drop > options.allowDrop + epsilon) {
-      drops.push({ file, from: floor.line, to: now, drop });
+  if (enforceFileRatchet) {
+    for (const [file, floor] of Object.entries(baseline.files ?? {})) {
+      if (!existsSync(path.join(root, file))) continue;
+      const now = parsed.files.get(file)?.line ?? 0;
+      const drop = (floor.line ?? 0) - now;
+      if (drop > options.allowDrop + epsilon) {
+        drops.push({ file, from: floor.line, to: now, drop });
+      }
     }
   }
   if (drops.length > 0) {
@@ -242,6 +249,9 @@ function main() {
       `（基线 ${baseline.overall?.line?.toFixed?.(2) ?? '?'}% / ${baseline.overall?.branch?.toFixed?.(2) ?? '?'}% / ${baseline.overall?.function?.toFixed?.(2) ?? '?'}%）`,
   );
   console.log(`文件：${parsed.files.size} 个；基线 ${Object.keys(baseline.files ?? {}).length} 个`);
+  if (!enforceFileRatchet) {
+    console.log(`当前平台 ${process.platform} 与基线平台 ${baselinePlatform} 不同：只校验总体覆盖率，跳过单文件 ratchet（平台专用分支无法跨平台互相比对）。`);
+  }
 
   if (drops.length > 0) {
     console.log('下降最多的文件：');

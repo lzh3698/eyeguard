@@ -287,7 +287,7 @@ async function scenarioRegistry() {
   const adapters = runCli(['adapters'], 60000);
   const text = `${adapters.stdout ?? ''}\n${adapters.stderr ?? ''}`;
   record('adapters 命令退出码', adapters.status === 0, String(adapters.status));
-  record('adapters 嵌入式 HIL 声明', text.includes('embedded · 嵌入式适配器（可用）· 可靠性 medium-high')
+  record('adapters 嵌入式 HIL 声明', text.includes('embedded · 嵌入式适配器（可用）· 成熟度 测试中（beta）· 可靠性 medium-high')
     && text.includes('hil_power 掉电恢复')
     && text.includes('hil_firmware 烧录/回滚')
     && text.includes('HIL 需要外部夹具')

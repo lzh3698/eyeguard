@@ -276,14 +276,14 @@ async function scenarioRegistry() {
       .every((id) => text.includes(`● ${id} · `) && text.includes('（可用）')),
     tail(text, 300));
   record('adapters 无计划中条目', !text.includes('（计划中）'), tail(text, 300));
-  record('adapters 库能力声明', text.includes('library · 库适配器（可用）· 可靠性 high')
+  record('adapters 库能力声明', text.includes('library · 库适配器（可用）· 成熟度 稳定（stable）· 可靠性 high')
     && text.includes('退出码非 0 与报告缺失/非法 JSON 自动判失败'));
-  record('adapters 性能能力声明', text.includes('perf · 性能适配器（可用）· 可靠性 medium')
+  record('adapters 性能能力声明', text.includes('perf · 性能适配器（可用）· 成熟度 测试中（beta）· 可靠性 medium')
     && text.includes('p50/p95/p99')
     && text.includes('MQTT')
     && text.includes('gRPC')
     && text.includes('未设置 perf.isolated=true 时不能作为可发布结论'));
-  record('adapters 嵌入式能力声明', text.includes('embedded · 嵌入式适配器（可用）· 可靠性 medium-high')
+  record('adapters 嵌入式能力声明', text.includes('embedded · 嵌入式适配器（可用）· 成熟度 测试中（beta）· 可靠性 medium-high')
     && text.includes('hil_power')
     && text.includes('embedded.transport=serial')
     && text.includes('不直接打开设备')

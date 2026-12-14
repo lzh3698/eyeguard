@@ -1,6 +1,7 @@
 {
   "schema": "eyeguard.coverage-baseline/2",
   "measuredAt": "2026-12-13T13:40:20.028Z",
+  "platform": "win32",
   "node": "v24.22.3",
   "tool": "c8@12 (NODE_V8_COVERAGE)",
   "scope": "src/**/*.ts（含未加载文件，按 0% 计）",

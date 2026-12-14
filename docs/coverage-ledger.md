@@ -239,6 +239,8 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
 
 2026-12-12 起 `npm test` 的覆盖率口径从「13 个文件白名单」改为「全 `src`」（含未加载
 文件，按 0% 计），并用 **`NODE_V8_COVERAGE` + c8** 统一采集；ratchet 只升不降。
+基线记录录制平台（`platform`）：单文件 ratchet 只在同一平台执行，跨平台只校验总体覆盖率，
+避免 `process.platform` 专用分支被误判为覆盖率回退（2026-12-14 起）。
 
 - 门禁脚本：`scripts/coverage-gate.mjs`（由 `npm test` 执行，约 40–60s）
 - 合并脚本：`scripts/coverage-merged.mjs`（`npm run coverage:merged`）
