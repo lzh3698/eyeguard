@@ -54,9 +54,7 @@ import { createInterface } from 'node:readline';
 import fs from 'node:fs';
 import path from 'node:path';
 const marker = path.join(process.cwd(), 'started.marker');
-const first = !fs.existsSync(marker);
-if (first) {
-  fs.writeFileSync(marker, '1');
+if (!fs.existsSync(marker)) {
   process.stdout.write('PART'); // 半行，不带换行；之后不再响应，触发超时
   process.stdin.resume();
 } else {
@@ -64,11 +62,14 @@ if (first) {
   rl.on('line', () => process.stdout.write('OK\\n'));
 }
 `;
-  await withBridge(bridge, async (config) => {
+  await withBridge(bridge, async (config, dir) => {
     const session = new EmbeddedSerialSession(config);
     try {
       const first = await session.exchange('{"cmd":"first"}', 500);
       assert.equal(first.timeout, true);
+      // 重启标记由测试侧写入：首进程可能在 500ms 超时前尚未启动（CI 高并发时），
+      // 若依赖首进程自己写 marker，第二次启动会误走“首进程”分支而永不响应。
+      await writeFile(path.join(dir, 'started.marker'), '1', 'utf8');
       const second = await session.exchange('{"cmd":"second"}', 15000);
       assert.equal(second.timeout, undefined);
       assert.equal(second.response, 'OK');
