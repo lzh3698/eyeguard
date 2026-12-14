@@ -364,9 +364,20 @@ D1/D3 优先、而不是重写核心的原因。
       成功、wait 动作）。定向测量：`budget.ts` 100%、`verdict.ts` 100% / 分支 88.24%、
       `invariants.ts` 95.77%、`planner.ts` 78.45%、`snapshot.ts` 27.21%。
       验证：`npm test` 587/587。
-- [ ] **D-211b `explore/*` 浏览器集成**：用可注入的 fake Page/BrowserContext 覆盖
-      页面崩溃、状态图重建、混沌轨迹最小化与 `buildBugs` 重放预算；当前未完成，
-      不以纯函数覆盖冒充整层完成。
+- [x] **D-211b `explore/*` 浏览器集成（2026-12-14 已落地）**：新增
+      `test/explore-browser-integration.test.ts`（6 个用例，全部用可注入 fake
+      Page/BrowserContext，无浏览器依赖）覆盖：base_url 打开失败时 `failed` 闭合并落盘
+      空状态图；真实状态图创建/回访（同一指纹不重复建节点）、S1→S2→S1 两条边、步骤
+      计数与 `state-graph.json`/`action-traces.json`/策略档案落盘；页面无可交互元素时
+      不调用决策模型直接结束；步数上限、tokens 上限与决策模型连续非法 JSON 的显式收尾；
+      死按钮识别 → `buildBugs` 自动复现为 `BUG-001`（`minimizedSteps` 只保留探针动作）；
+      3 条 20 动作轨迹在 24 次重放预算下依次得到 reproduced/reproduced/budget_exhausted，
+      预算耗尽后不再打开页面。定向测量：`explore/loop.ts` 行 **71.40%** / 分支
+      **64.81%**、`repro.ts` 行 **68.88%** / 分支 **45.65%**、`planner.ts` 行
+      **82.56%**、`actions.ts` 行 **68.96%**；`snapshot.ts` 的 DOM 遍历在浏览器执行，
+      Node 侧 fake `evaluate` 无法计入，仍为 27.21%。验证：`npm test` **607/607**；
+      全量行 52.69% → **55.17%**、函数 64.35% → **66.94%**，分支 68.83% → 68.46%
+      （新集成文件首次进入分母的归一化，0.37pp 在门禁容差内）。
 - [x] **D-212a 视觉投票与失败闭合（2026-12-13 已落地）**：新增
       `test/vision-judge.test.ts`（4 个用例），覆盖 JSON 提取/畸形检查项降级、双模型
       一致通过、pass/fail 冲突、unknown、高严重度失败、单模型失败按
@@ -581,6 +592,7 @@ npm run size:update    # 人工确认后重写基线（集中拆分后使用）
 | D-211a | 本机 | 2026-12-13 | 2026-12-13 | `test/explore-pure.test.ts` 5 用例；`npm test` 587/587 | budget/verdict 100%；planner 模型失败与重试 |
 | D-212a | 本机 | 2026-12-13 | 2026-12-13 | `test/vision-judge.test.ts` 4 用例；`npm test` 591/591 | judge 行 87.92%/分支 87.50%；冲突/all_failed |
 | D-212b | 本机 | 2026-12-14 | 2026-12-14 | `test/temporal-game-integration.test.ts` 10 用例；`npm test` 601/601 | 行 52.69%、函数 64.35%；fake Page/CDP/帧源 |
+| D-211b | 本机 | 2026-12-14 | 2026-12-14 | `test/explore-browser-integration.test.ts` 6 用例；`npm test` 607/607 | 行 55.17%、函数 66.94%；loop 71.40%、repro 68.88% |
 | D-107 | 本机 | 2026-12-12 | 2026-12-12 | 810 行核心新文件 → exit 1；存量 +1 行 → exit 1 | 存量债务 14 个 >800 行 |
 | … |  |  |  |  |  |
 

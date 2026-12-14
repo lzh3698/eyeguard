@@ -380,6 +380,17 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
   上限）与 `evaluateScriptedExpectations`（命中/缺失/多余/越界/探针失败/采样失败）。
   全量单测行 50.29% → **52.69%**、函数 60.71% → **64.35%**，分支 68.85% → 68.83%
   （新增文件首次进入分母的归一化，0.02pp 在容差内）；`npm test` 601/601。
+- D-211b（2026-12-14）新增 `test/explore-browser-integration.test.ts` 6 个用例，使用
+  可注入 fake Page/BrowserContext 覆盖：base_url 打开失败闭合；状态图创建/回访与
+  S1→S2→S1 两条边、步骤与策略档案落盘；空页面直接结束且不调用决策模型；步数/tokens
+  预算耗尽与决策模型连续非法 JSON 收尾；死按钮识别 → `buildBugs` 复现为 `BUG-001`
+  （最小化只保留探针）；3 条长轨迹在 24 次重放预算下得到
+  reproduced/reproduced/budget_exhausted，耗尽后不再打开页面。定向测量
+  `explore/loop.ts` 行 **71.40%** / 分支 **64.81%**、`repro.ts` 行 **68.88%** /
+  分支 **45.65%**、`planner.ts` 行 **82.56%**、`actions.ts` 行 **68.96%**；
+  `snapshot.ts` 的 DOM 遍历在浏览器执行，Node 侧 fake `evaluate` 无法计入，仍为
+  27.21%。全量单测行 52.69% → **55.17%**、函数 64.35% → **66.94%**，分支 68.83% →
+  68.46%（新集成文件首次进入分母的归一化，0.37pp 在门禁容差内）；`npm test` 607/607。
 
 ## 8. 能力成熟度分级（2026-12-12，D-008）
 
