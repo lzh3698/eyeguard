@@ -1473,4 +1473,13 @@ FAIL  成本熔断原因 — [home] 场景执行失败：动作 1（打开 /）�
 - `node --test`（`npm test` 等价命令）：**313/313 通过**，行覆盖 **87.42%**（本轮无产品代码与单测变更）。
 - `node scripts/acceptance-runner.mjs --check`：5 分片/39 套件通过。
 
-说明：重试只在首次失败后发生一次，`::warning::` 注解保留首次失败证据；这里不声称根因已定位，也不把重试表述为「CI 抖动已根除」。
+说明：重试只在首次失败后发生一次，`::warning::` 注解保留首次失败证据
+
+## 适配器契约套件 D-301a（2026-12-14）
+
+- 新增 `test/contract/adapter-kit.ts` 与 `test/adapter-contract.test.ts`，对 api / cli / library / perf / embedded 五个 I/O 适配器各执行六类契约：正常、超时、畸形返回、部分失败、取消后资源释放、重试幂等。
+- 全部使用本地假驱动（HTTP 服务、临时脚本、TCP 服务），不启动浏览器、不接触真实设备；不适用必须显式写原因，六类缺一即失败。
+- 实测（本机 Windows，Node v24.22.3，`.tools/node`）：`node --test` 等价命令 **690/690 通过**；全量单测行 **58.12%** / 分支 **76.69%** / 函数 **68.46%**（基线 50.29% / 68.85% / 60.71%，ratchet 通过）；新增契约文件 **5/5**。
+- 覆盖内容：api 超时取消后连接关闭、非法 JSON 保留原文、部分失败保留首请求证据；cli 超时后子进程 PID 不存活、watch_files 重跑无变化；library 缺报告由自动协议检查判失败、非法 JSON 不伪造报告；perf 全失败显式报错、部分失败 `errorRate` 可判定、到期连接全部释放；embedded 超时/畸形帧状态、会话关闭后连接释放、同帧重试一致。
+- 未覆盖：`web` / `game2d` / `game3d` / `desktop` 需浏览器或真实窗口，归 D-301b；本记录不声称 9 个适配器均已有契约测试。
+- 复现：`node node_modules/typescript/bin/tsc -p tsconfig.test.json`，再 `node --test ".tmp/test-build/test/*.test.js"`。；这里不声称根因已定位，也不把重试表述为「CI 抖动已根除」。

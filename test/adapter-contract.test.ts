@@ -1,0 +1,733 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import net from 'node:net';
+import path from 'node:path';
+import os from 'node:os';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import type { AddressInfo } from 'node:net';
+
+import { loadConfig } from '../src/config/load.js';
+import { runAdapterScene } from '../src/adapters/run.js';
+import { executeApiRequest } from '../src/adapters/api.js';
+import { executeCliCommand, hashWatchFiles } from '../src/adapters/cli.js';
+import { executeLibraryRun } from '../src/adapters/library.js';
+import { runPerfLoad } from '../src/adapters/perf.js';
+import { createEmbeddedSession } from '../src/adapters/embedded.js';
+import type {
+  ApiRequestAction,
+  CliExecAction,
+  Config,
+  EmbeddedFrameAction,
+  LibraryRunAction,
+  PerfLoadAction,
+  SceneConfig,
+} from '../src/types.js';
+import {
+  isProcessAlive,
+  runAdapterContract,
+  startLocalHttpServer,
+  waitFor,
+  type AdapterContractDriver,
+  type ContractCaseResult,
+  type LocalHttpServer,
+} from './contract/adapter-kit.js';
+
+const TMP_PREFIX = 'eyeguard-contract-';
+
+interface Workspace {
+  dir: string;
+  runDir: string;
+  config: Config;
+  cleanup: () => Promise<void>;
+}
+
+async function createWorkspace(yaml: (dir: string) => string): Promise<Workspace> {
+  const dir = await mkdtemp(path.join(os.tmpdir(), TMP_PREFIX));
+  const file = path.join(dir, 'eyeguard.yaml');
+  await writeFile(file, yaml(dir), 'utf8');
+  const config = await loadConfig(file);
+  const runDir = path.join(dir, '.eyeguard', 'runs', 'contract');
+  return {
+    dir,
+    runDir,
+    config,
+    cleanup: () => rm(dir, { recursive: true, force: true }),
+  };
+}
+
+function sceneOf(name: string, actions: SceneConfig['actions'], checks: SceneConfig['checks'] = []): SceneConfig {
+  return { name, actions, checks } as SceneConfig;
+}
+
+function quote(value: string): string {
+  return `"${value.replace(/"/g, '\\"')}"`;
+}
+
+function nodeScript(script: string): string {
+  return `${quote(process.execPath)} ${quote(script)}`;
+}
+
+function passed(mode: ContractCaseResult['mode'], detail: string): ContractCaseResult {
+  return { mode, status: 'passed', detail };
+}
+
+function notApplicable(mode: ContractCaseResult['mode'], detail: string): ContractCaseResult {
+  return { mode, status: 'not_applicable', detail };
+}
+
+function actionOptions(workspace: Workspace, name = 'contract') {
+  return {
+    sceneName: name,
+    sceneDir: path.join(workspace.runDir, 'scenes', name),
+    runDir: workspace.runDir,
+    index: 1,
+  };
+}
+
+async function readArtifact(workspace: Workspace, action: { artifact?: string }): Promise<Record<string, unknown>> {
+  assert.ok(action.artifact, '动作缺少证据路径');
+  const text = await readFile(path.join(workspace.runDir, action.artifact), 'utf8');
+  return JSON.parse(text) as Record<string, unknown>;
+}
+
+// ---------------------------------------------------------------------------
+// api
+// ---------------------------------------------------------------------------
+
+test('契约：api 适配器覆盖正常/超时/畸形/部分失败/取消释放/重试幂等', async () => {
+  let modeIndex = 0;
+  const server = await startLocalHttpServer((request, response) => {
+    if (request.url === '/ok') {
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end('{"ok":true,"value":7}');
+      return;
+    }
+    if (request.url === '/slow') return 'hang';
+    if (request.url === '/bad') {
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end('{not-json');
+      return;
+    }
+    if (request.url === '/reset') return 'reset';
+    if (request.url === '/mixed') {
+      modeIndex += 1;
+      response.writeHead(modeIndex % 2 === 0 ? 200 : 500, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({ index: modeIndex }));
+      return;
+    }
+    response.writeHead(404);
+    response.end('missing');
+  });
+  const workspace = await createWorkspace(() => `project: contract-api
+type: api
+api:
+  base_url: ${server.url}
+  timeout_ms: 200
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+scenes:
+  - name: contract
+    actions: []
+    checks: []
+`);
+  try {
+    const request = (name: string, url: string, timeoutMs?: number): ApiRequestAction => ({
+      kind: 'request',
+      name,
+      method: 'GET',
+      url,
+      ...(timeoutMs === undefined ? {} : { timeoutMs }),
+    });
+    const driver: AdapterContractDriver = {
+      id: 'api',
+      async run(mode) {
+        if (mode === 'normal') {
+          const outcome = await executeApiRequest(workspace.config, request('ok', '/ok'), actionOptions(workspace));
+          assert.equal(outcome.status, 200);
+          assert.deepEqual(outcome.body, { ok: true, value: 7 });
+          assert.equal(outcome.record.ok, true);
+          const artifact = await readArtifact(workspace, outcome.record);
+          assert.equal(artifact.schema_version, 'eyeguard.request/1');
+          return passed(mode, 'GET /ok 返回 200、JSON 被解析，请求证据落盘');
+        }
+        if (mode === 'timeout') {
+          const started = Date.now();
+          const outcome = await executeApiRequest(
+            workspace.config,
+            request('slow', '/slow', 150),
+            actionOptions(workspace),
+          );
+          const elapsed = Date.now() - started;
+          assert.ok(outcome.error, '超时请求必须返回错误');
+          assert.equal(outcome.record.ok, false);
+          assert.ok(elapsed < 2000, `超时应在 150ms 附近返回，实际 ${elapsed}ms`);
+          const artifact = await readArtifact(workspace, outcome.record);
+          assert.ok(String(artifact.error).length > 0, '超时证据必须写入 error');
+          return passed(mode, `150ms 超时在 ${elapsed}ms 内返回错误并落盘，没有挂起`);
+        }
+        if (mode === 'malformed') {
+          const outcome = await executeApiRequest(
+            workspace.config,
+            request('bad', '/bad'),
+            actionOptions(workspace),
+          );
+          assert.equal(outcome.status, 200);
+          assert.equal(outcome.text, '{not-json');
+          assert.equal(outcome.body, '{not-json', '非法 JSON 应保留原文，不得抛错');
+          return passed(mode, '声明 JSON 的非法响应体被保留为原文，适配器未崩溃');
+        }
+        if (mode === 'partial_failure') {
+          const result = await runAdapterScene(
+            workspace.config,
+            sceneOf('partial', [request('first', '/ok'), request('second', '/reset')], [
+              { type: 'deterministic', expr: 'request("first").status === 200', description: '首请求成功' },
+            ] as SceneConfig['checks']),
+            workspace.runDir,
+          );
+          assert.ok(result.requests && result.requests.length === 2, '失败前的请求证据必须保留');
+          assert.equal(result.requests[0]?.ok, true);
+          assert.equal(result.requests[1]?.ok, false);
+          assert.ok(result.error, '第二个请求失败必须让场景带错误结束');
+          assert.ok(result.checks.length === 1 && result.checks[0]?.status === 'not_run');
+          return passed(mode, '首个请求证据保留，第二个连接被重置后场景停止且检查项标 not_run');
+        }
+        if (mode === 'cancel_release') {
+          const before = server.stats();
+          await executeApiRequest(workspace.config, request('hang', '/slow', 120), actionOptions(workspace));
+          await waitFor(
+            () => server.stats().active <= before.active,
+            '超时取消后连接归还/关闭',
+            3000,
+          );
+          const after = server.stats();
+          assert.ok(after.closed >= before.closed, '取消后连接必须被关闭');
+          return passed(mode, `取消后服务端连接关闭（closed ${before.closed}→${after.closed}，active=${after.active}）`);
+        }
+        // retry_idempotent
+        const first = await executeApiRequest(workspace.config, request('retry', '/ok'), actionOptions(workspace));
+        const second = await executeApiRequest(
+          { ...workspace.config, api: { ...workspace.config.api, baseUrl: server.url } },
+          request('retry', '/ok'),
+          { ...actionOptions(workspace), index: 2 },
+        );
+        assert.deepEqual(first.body, second.body, '幂等 GET 的两次响应必须一致');
+        assert.notEqual(first.record.artifact, second.record.artifact, '两次重试必须各自落盘证据');
+        return passed(mode, '同一 GET 重试两次得到一致响应，证据按序号分开保存');
+      },
+    };
+    const report = await runAdapterContract(driver);
+    assert.equal(report.results.length, 6);
+    assert.equal(report.notApplicable, 0, 'api 适配器六类契约必须全部可执行');
+  } finally {
+    await server.close();
+    await workspace.cleanup();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// cli
+// ---------------------------------------------------------------------------
+
+test('契约：cli 适配器覆盖正常/超时/畸形/部分失败/取消释放/重试幂等', async () => {
+  const workspace = await createWorkspace((dir) => {
+    return `project: contract-cli
+type: cli
+cli:
+  cwd: .
+  timeout_ms: 15000
+  watch_files: [out.txt]
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+scenes:
+  - name: contract
+    actions: []
+    checks: []
+`;
+  });
+  const scripts = {
+    ok: path.join(workspace.dir, 'ok.mjs'),
+    bad: path.join(workspace.dir, 'bad.mjs'),
+    hang: path.join(workspace.dir, 'hang.mjs'),
+    idle: path.join(workspace.dir, 'idle.mjs'),
+  };
+  const pidFile = path.join(workspace.dir, 'child.pid');
+  await writeFile(scripts.ok, "console.log('contract-ok');\n", 'utf8');
+  await writeFile(scripts.bad, "process.stdout.write('{not-json');\n", 'utf8');
+  await writeFile(
+    scripts.hang,
+    `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(pidFile)}, String(process.pid));\nsetInterval(() => {}, 1000);\n`,
+    'utf8',
+  );
+  await writeFile(
+    scripts.idle,
+    "import { writeFileSync } from 'node:fs';\nwriteFileSync('out.txt', 'stable-content');\nconsole.log('written');\n",
+    'utf8',
+  );
+  try {
+    const exec = (name: string, script: string, timeoutMs?: number): CliExecAction => ({
+      kind: 'exec',
+      name,
+      command: nodeScript(script),
+      ...(timeoutMs === undefined ? {} : { timeoutMs }),
+    });
+    const runExec = async (action: CliExecAction, index = 1) => {
+      const beforeFiles = await hashWatchFiles(workspace.config);
+      return executeCliCommand(workspace.config, action, { ...actionOptions(workspace), index, beforeFiles });
+    };
+    const driver: AdapterContractDriver = {
+      id: 'cli',
+      async run(mode) {
+        if (mode === 'normal') {
+          const { outcome } = await runExec(exec('ok', scripts.ok));
+          assert.equal(outcome.record.exitCode, 0);
+          assert.match(outcome.stdout, /contract-ok/);
+          const artifact = await readArtifact(workspace, outcome.record);
+          assert.equal(artifact.schema_version, 'eyeguard.exec/1');
+          return passed(mode, '命令退出码 0、stdout 被采集，执行证据落盘');
+        }
+        if (mode === 'timeout') {
+          const { outcome } = await runExec(exec('hang', scripts.hang, 200));
+          assert.match(String(outcome.record.error), /命令超时/);
+          const artifact = await readArtifact(workspace, outcome.record);
+          assert.equal(artifact.timed_out, true, '超时证据必须标记 timed_out');
+          return passed(mode, '子进程超时被终止，记录明确超时错误与 timed_out 证据');
+        }
+        if (mode === 'malformed') {
+          const { outcome } = await runExec(exec('bad', scripts.bad));
+          assert.equal(outcome.record.exitCode, 0);
+          assert.equal(outcome.stdout, '{not-json', '非结构化输出必须原样保留');
+          return passed(mode, '非 JSON 的畸形输出被原样保留，适配器未崩溃');
+        }
+        if (mode === 'partial_failure') {
+          const result = await runAdapterScene(
+            workspace.config,
+            sceneOf('partial', [exec('first', scripts.ok), exec('second', scripts.hang, 150)], [
+              { type: 'deterministic', expr: 'exitCode === 0', description: '退出码为 0' },
+            ] as SceneConfig['checks']),
+            workspace.runDir,
+          );
+          assert.ok(result.executions && result.executions.length === 2, '失败前的执行证据必须保留');
+          assert.equal(result.executions[0]?.error, undefined);
+          assert.match(String(result.executions[1]?.error), /命令超时/);
+          assert.ok(result.error, '第二个命令超时必须让场景带错误结束');
+          return passed(mode, '首个命令证据保留，第二个命令超时后场景停止');
+        }
+        if (mode === 'cancel_release') {
+          await runExec(exec('hang', scripts.hang, 300));
+          const pid = Number(await readFile(pidFile, 'utf8'));
+          assert.ok(Number.isInteger(pid) && pid > 0, '子进程必须写出自己的 PID');
+          await waitFor(() => !isProcessAlive(pid), `超时取消后子进程 ${pid} 退出`, 5000);
+          return passed(mode, `超时取消后子进程 ${pid} 已退出，没有残留进程`);
+        }
+        // retry_idempotent
+        const result = await runAdapterScene(
+          workspace.config,
+          sceneOf('retry', [exec('write', scripts.idle), exec('write-again', scripts.idle)]),
+          workspace.runDir,
+        );
+        assert.equal(result.executions?.length, 2);
+        assert.deepEqual(result.executions?.[0]?.changedFiles, ['out.txt'], '首次写入应被 watch_files 发现');
+        assert.deepEqual(result.executions?.[1]?.changedFiles, [], '重复写入相同内容不应再产生文件变化');
+        return passed(mode, '重复执行相同命令时第二次无文件变化，幂等性可判定');
+      },
+    };
+    const report = await runAdapterContract(driver);
+    assert.equal(report.notApplicable, 0, 'cli 适配器六类契约必须全部可执行');
+  } finally {
+    await workspace.cleanup();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// library
+// ---------------------------------------------------------------------------
+
+test('契约：library 适配器覆盖正常/超时/畸形/部分失败/取消释放/重试幂等', async () => {
+  const workspace = await createWorkspace(() => `project: contract-library
+type: library
+library:
+  cwd: .
+  timeout_ms: 15000
+  report_path: reports/report.json
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+scenes:
+  - name: contract
+    actions: []
+    checks: []
+`);
+  const okScript = path.join(workspace.dir, 'lib-ok.mjs');
+  const badScript = path.join(workspace.dir, 'lib-bad.mjs');
+  const hangScript = path.join(workspace.dir, 'lib-hang.mjs');
+  const missingScript = path.join(workspace.dir, 'lib-missing.mjs');
+  const pidFile = path.join(workspace.dir, 'lib-child.pid');
+  await writeFile(
+    okScript,
+    "import { mkdirSync, writeFileSync } from 'node:fs';\nmkdirSync('reports', { recursive: true });\nwriteFileSync('reports/report.json', JSON.stringify({ failed: 0, passed: 3 }));\nconsole.log('suite ok');\n",
+    'utf8',
+  );
+  await writeFile(
+    badScript,
+    "import { mkdirSync, writeFileSync } from 'node:fs';\nmkdirSync('reports', { recursive: true });\nwriteFileSync('reports/report.json', '{not-json');\nconsole.log('suite bad');\n",
+    'utf8',
+  );
+  await writeFile(
+    hangScript,
+    `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(pidFile)}, String(process.pid));\nsetInterval(() => {}, 1000);\n`,
+    'utf8',
+  );
+  await writeFile(missingScript, "console.log('no report');\n", 'utf8');
+  try {
+    const runLibrary = async (action: LibraryRunAction, index = 1) => executeLibraryRun(
+      workspace.config,
+      action,
+      { ...actionOptions(workspace), index },
+    );
+    const driver: AdapterContractDriver = {
+      id: 'library',
+      async run(mode) {
+        if (mode === 'normal') {
+          const { record } = await runLibrary({ kind: 'library_run', name: 'ok', command: nodeScript(okScript) });
+          assert.equal(record.exitCode, 0);
+          assert.deepEqual(record.report, { failed: 0, passed: 3 });
+          const artifact = await readArtifact(workspace, record);
+          assert.equal(artifact.schema_version, 'eyeguard.library-run/1');
+          return passed(mode, '测试命令退出 0、JSON 报告被解析，运行证据落盘');
+        }
+        if (mode === 'timeout') {
+          const { record } = await runLibrary({
+            kind: 'library_run',
+            name: 'hang',
+            command: nodeScript(hangScript),
+            timeoutMs: 200,
+          });
+          assert.match(String(record.error), /超时/);
+          return passed(mode, '测试命令超时被终止，记录明确超时错误');
+        }
+        if (mode === 'malformed') {
+          const { record } = await runLibrary({
+            kind: 'library_run',
+            name: 'bad',
+            command: nodeScript(badScript),
+          });
+          assert.match(String(record.reportError), /不是合法 JSON/);
+          assert.equal(record.report, undefined, '非法报告不得被当作已解析');
+          return passed(mode, '非法 JSON 报告被标记 reportError，未伪造报告内容');
+        }
+        if (mode === 'partial_failure') {
+          const result = await runAdapterScene(
+            workspace.config,
+            sceneOf('partial', [
+              { kind: 'library_run', name: 'ok', command: nodeScript(okScript) },
+              {
+                kind: 'library_run',
+                name: 'missing',
+                command: nodeScript(missingScript),
+                reportPath: 'reports/other.json',
+              },
+            ], []),
+            workspace.runDir,
+          );
+          assert.equal(result.libraryRuns?.length, 2);
+          assert.equal(result.libraryRuns?.[0]?.reportError, undefined);
+          assert.match(String(result.libraryRuns?.[1]?.reportError), /找不到报告文件/);
+          const autoFail = result.checks.find((check) => check.id === 'auto-library-2-report');
+          assert.equal(autoFail?.status, 'fail', '缺少报告必须生成失败协议检查');
+          assert.equal(result.verdict, 'blocked');
+          return passed(mode, '首个运行报告可用，第二次缺报告由自动协议检查判失败');
+        }
+        if (mode === 'cancel_release') {
+          await runLibrary({
+            kind: 'library_run',
+            name: 'hang',
+            command: nodeScript(hangScript),
+            timeoutMs: 300,
+          });
+          const pid = Number(await readFile(pidFile, 'utf8'));
+          assert.ok(Number.isInteger(pid) && pid > 0);
+          await waitFor(() => !isProcessAlive(pid), `超时取消后测试进程 ${pid} 退出`, 5000);
+          return passed(mode, `超时取消后测试子进程 ${pid} 已退出`);
+        }
+        // retry_idempotent
+        const first = await runLibrary({ kind: 'library_run', name: 'retry', command: nodeScript(okScript) }, 1);
+        const second = await runLibrary({ kind: 'library_run', name: 'retry', command: nodeScript(okScript) }, 2);
+        assert.deepEqual(first.record.report, second.record.report, '重复运行应得到一致的报告内容');
+        assert.notEqual(first.record.artifact, second.record.artifact);
+        return passed(mode, '重复运行两次得到一致报告，证据按序号分开保存');
+      },
+    };
+    const report = await runAdapterContract(driver);
+    assert.equal(report.notApplicable, 0, 'library 适配器六类契约必须全部可执行');
+  } finally {
+    await workspace.cleanup();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// perf
+// ---------------------------------------------------------------------------
+
+test('契约：perf 适配器覆盖正常/超时/畸形/部分失败/取消释放/重试幂等', async () => {
+  let mixed = 0;
+  const server = await startLocalHttpServer((request, response) => {
+    if (request.url === '/slow') return 'hang';
+    if (request.url === '/reset') return 'reset';
+    if (request.url === '/mixed') {
+      mixed += 1;
+      response.writeHead(mixed % 2 === 0 ? 200 : 500, { 'content-type': 'application/json' });
+      response.end('{"ok":true}');
+      return;
+    }
+    response.writeHead(200, { 'content-type': 'application/json' });
+    response.end('{"ok":true}');
+  });
+  const workspace = await createWorkspace(() => `project: contract-perf
+type: perf
+base_url: ${server.url}
+perf:
+  isolated: true
+  allow_on_production: false
+  duration_ms: 300
+  concurrency: 2
+  warmup_ms: 0
+  timeout_ms: 250
+  method: GET
+  path: /
+  max_samples: 50
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+scenes:
+  - name: contract
+    actions: []
+    checks: []
+`);
+  try {
+    const load = (name: string, target: string): PerfLoadAction => ({
+      kind: 'load',
+      name,
+      path: target,
+      durationMs: 300,
+      concurrency: 2,
+    });
+    const runLoad = async (action: PerfLoadAction, index = 1) => runPerfLoad(
+      workspace.config,
+      action,
+      { ...actionOptions(workspace), index },
+    );
+    const driver: AdapterContractDriver = {
+      id: 'perf',
+      async run(mode) {
+        if (mode === 'normal') {
+          const { record } = await runLoad(load('ok', '/'));
+          assert.ok(record.success > 0, '正常压测必须有成功请求');
+          assert.equal(record.failure, 0);
+          assert.equal(record.error, undefined);
+          const artifact = await readArtifact(workspace, record);
+          assert.equal(artifact.schema_version, 'eyeguard.perf-load/1');
+          return passed(mode, `正常压测 success=${record.success}，错误率 0，证据落盘`);
+        }
+        if (mode === 'timeout') {
+          const { record } = await runLoad(load('slow', '/slow'));
+          assert.match(String(record.error), /全部 \d+ 个压测请求失败/);
+          assert.equal(record.success, 0);
+          return passed(mode, '超时样本全部失败时动作显式报错，不伪装成通过');
+        }
+        if (mode === 'malformed') {
+          const { record } = await runLoad(load('reset', '/reset'));
+          assert.ok(record.total > 0, '连接被重置也要留下样本');
+          assert.ok(
+            record.samples?.some((sample) => sample.error !== undefined),
+            '连接重置必须作为样本错误记录',
+          );
+          return passed(mode, '服务端重置连接时保留错误样本，压测不崩溃');
+        }
+        if (mode === 'partial_failure') {
+          const { record } = await runLoad(load('mixed', '/mixed'));
+          assert.ok(record.success > 0, '部分失败时必须保留成功计数');
+          assert.ok(record.failure > 0, '部分失败时必须统计失败计数');
+          assert.ok(record.errorRate > 0 && record.errorRate < 1);
+          return passed(mode, `部分失败：success=${record.success}、failure=${record.failure}、errorRate=${record.errorRate}`);
+        }
+        if (mode === 'cancel_release') {
+          await runLoad(load('release', '/'));
+          await waitFor(() => server.stats().active === 0, '压测结束后连接全部释放', 5000);
+          return passed(mode, '压测到期后连接全部释放，没有挂起请求');
+        }
+        // retry_idempotent
+        const first = await runLoad(load('retry', '/'), 1);
+        const second = await runLoad(load('retry', '/'), 2);
+        assert.ok(first.record.success > 0 && second.record.success > 0);
+        assert.notEqual(first.record.artifact, second.record.artifact);
+        return passed(mode, '重复压测相互独立，各自产出具证据');
+      },
+    };
+    const report = await runAdapterContract(driver);
+    assert.equal(report.notApplicable, 0, 'perf 适配器六类契约必须全部可执行');
+  } finally {
+    await server.close();
+    await workspace.cleanup();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// embedded
+// ---------------------------------------------------------------------------
+
+interface EmbeddedServer {
+  port: number;
+  stats(): { connections: number; closed: number };
+  close(): Promise<void>;
+}
+
+function startEmbeddedServer(): Promise<EmbeddedServer> {
+  let connections = 0;
+  let closed = 0;
+  const server = net.createServer((socket) => {
+    connections += 1;
+    socket.setNoDelay(true);
+    socket.on('error', () => undefined);
+    socket.on('close', () => {
+      closed += 1;
+    });
+    let buffer = '';
+    socket.on('data', (chunk) => {
+      buffer += chunk.toString('utf8');
+      let index = buffer.indexOf('\n');
+      while (index >= 0) {
+        const line = buffer.slice(0, index).trim();
+        buffer = buffer.slice(index + 1);
+        if (line === '') continue;
+        let command: string;
+        try {
+          command = (JSON.parse(line) as { cmd?: string }).cmd ?? '';
+        } catch {
+          command = '';
+        }
+        if (command === 'ping') socket.write('{"ok":true,"pong":true}\n');
+        else if (command === 'bad') socket.write('not-json\n');
+        else if (command === 'silent') {
+          // 故意不响应，用于超时契约
+        } else socket.write('{"ok":false,"error":"unknown"}\n');
+        index = buffer.indexOf('\n');
+      }
+    });
+  });
+  return new Promise<EmbeddedServer>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address() as AddressInfo;
+      resolve({
+        port: address.port,
+        stats: () => ({ connections, closed }),
+        close: () => new Promise<void>((done) => server.close(() => done())),
+      });
+    });
+  });
+}
+
+test('契约：embedded 适配器覆盖正常/超时/畸形/部分失败/取消释放/重试幂等', async () => {
+  const server = await startEmbeddedServer();
+  const workspace = await createWorkspace(() => `project: contract-embedded
+type: embedded
+embedded:
+  mode: simulation
+  transport: tcp
+  host: 127.0.0.1
+  port: ${server.port}
+  timeout_ms: 300
+  logs: []
+  max_log_bytes: 65536
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+scenes:
+  - name: contract
+    actions: []
+    checks: []
+`);
+  try {
+    const frame = (name: string, cmd: string, expectJson?: unknown): EmbeddedFrameAction => ({
+      kind: 'frame',
+      name,
+      send: JSON.stringify({ cmd }),
+      ...(expectJson === undefined ? {} : { expectJson }),
+    });
+    const runFrames = async (actions: EmbeddedFrameAction[]) => runAdapterScene(
+      workspace.config,
+      sceneOf('contract', actions, []),
+      workspace.runDir,
+    );
+    const driver: AdapterContractDriver = {
+      id: 'embedded',
+      async run(mode) {
+        if (mode === 'normal') {
+          const result = await runFrames([frame('ping', 'ping', { ok: true, pong: true })]);
+          const record = result.embedded?.frames?.[0];
+          assert.equal(record?.status, 'ok');
+          assert.ok((record?.rttMs ?? -1) >= 0);
+          return passed(mode, 'TCP 帧往返成功，状态与 RTT 被记录');
+        }
+        if (mode === 'timeout') {
+          const result = await runFrames([frame('silent', 'silent', { ok: true })]);
+          const record = result.embedded?.frames?.[0];
+          assert.equal(record?.status, 'timeout');
+          assert.match(String(record?.error), /超时/);
+          assert.equal(result.verdict, 'blocked');
+          return passed(mode, '设备不响应时帧状态为 timeout，场景被阻断');
+        }
+        if (mode === 'malformed') {
+          const result = await runFrames([frame('bad', 'bad', { ok: true })]);
+          const record = result.embedded?.frames?.[0];
+          assert.equal(record?.status, 'mismatch');
+          assert.ok(String(record?.error).length > 0);
+          return passed(mode, '非 JSON 响应被记录为 mismatch，适配器未崩溃');
+        }
+        if (mode === 'partial_failure') {
+          const result = await runFrames([
+            frame('first', 'ping', { ok: true, pong: true }),
+            frame('second', 'silent', { ok: true }),
+          ]);
+          assert.equal(result.embedded?.frames?.length, 2);
+          assert.equal(result.embedded?.frames?.[0]?.status, 'ok');
+          assert.equal(result.embedded?.frames?.[1]?.status, 'timeout');
+          assert.equal(result.verdict, 'blocked');
+          return passed(mode, '首帧成功、次帧超时，两帧证据均保留');
+        }
+        if (mode === 'cancel_release') {
+          const session = createEmbeddedSession(workspace.config);
+          try {
+            const outcome = await session.exchange('{"cmd":"ping"}', 1000);
+            assert.ok(outcome.response);
+          } finally {
+            session.close();
+          }
+          await waitFor(
+            () => server.stats().closed >= server.stats().connections,
+            '会话关闭后服务端连接释放',
+            3000,
+          );
+          return passed(mode, 'session.close() 后服务端连接关闭，没有悬挂连接');
+        }
+        // retry_idempotent
+        const session = createEmbeddedSession(workspace.config);
+        try {
+          const first = await session.exchange('{"cmd":"ping"}', 1000);
+          const second = await session.exchange('{"cmd":"ping"}', 1000);
+          assert.equal(first.response, second.response, '同一帧重试应得到一致响应');
+        } finally {
+          session.close();
+        }
+        return passed(mode, '同一握手帧连续发送两次得到一致响应，无状态污染');
+      },
+    };
+    const report = await runAdapterContract(driver);
+    assert.equal(report.notApplicable, 0, 'embedded 适配器六类契约必须全部可执行');
+  } finally {
+    await server.close();
+    await workspace.cleanup();
+  }
+});
