@@ -38,14 +38,17 @@ test('3 个报告样例的 Markdown/HTML 输出逐字节可复现', () => {
         continue;
       }
       assert.ok(existsSync(golden), `缺少 golden 文件：${golden}`);
-      const expected = readFileSync(golden, 'utf8');
-      if (expected !== actual) {
+      // Git 在 Windows 上可能按 core.autocrlf 检出 CRLF，而渲染结果固定用 LF；
+      // 逐字节比对前统一换行，避免把检出设置当成报告漂移。
+      const expected = readFileSync(golden, 'utf8').replace(/\r\n/g, '\n');
+      const actualNormalized = actual.replace(/\r\n/g, '\n');
+      if (expected !== actualNormalized) {
         let offset = 0;
-        while (offset < expected.length && expected[offset] === actual[offset]) offset += 1;
+        while (offset < expected.length && expected[offset] === actualNormalized[offset]) offset += 1;
         mismatches.push(
           `${sample}.${extension}: 第 ${offset} 个字符起不一致，` +
             `期望 ${JSON.stringify(expected.slice(offset, offset + 60))}，` +
-            `实际 ${JSON.stringify(actual.slice(offset, offset + 60))}`,
+            `实际 ${JSON.stringify(actualNormalized.slice(offset, offset + 60))}`,
         );
       }
     }
