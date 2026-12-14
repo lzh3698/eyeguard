@@ -375,8 +375,23 @@ D1/D3 优先、而不是重写核心的原因。
       定向测量：`vision/judge.ts` 行 **87.92%** / 分支 **87.50%**、`schema.ts` 94.49%、
       `provider.ts` 94.74%、`prompt.ts` 87.23%、`chat.ts` 64.37%。
       验证：`npm test` 591/591。
-- [ ] **D-212b `game/*` + `temporal/*` 浏览器集成**：导航网格/2D 游历路径、碰撞与
-      跌落、时间线采样/录屏帧解码、重放一致性；需要可注入 fake Page/帧源，当前未完成。
+- [x] **D-212b `game/*` + `temporal/*` 浏览器集成（2026-12-14 已落地）**：新增
+      `test/temporal-game-integration.test.ts`（10 个用例，全部用可注入 fake Page /
+      fake CDP session / fake 帧源，无浏览器依赖）覆盖：
+      `frame-decode` 的亮度/色度/子块极值与区域裁剪、非法 PNG 闭合；
+      `compareReplayRuns` 的基准失败/单次失败/帧数不一致/块数不一致/阈值边界/
+      异常上限 8/命中块坐标；`captureTimeline` 完成、页面错误、等待超时与执行异常
+      四条路径（新增测试注入点 `deadlineMs`/`pollIntervalMs`，生产默认不变）；
+      `captureScreencast` 的双帧 worker 解码与时间归一化（100000ms 间隔）、
+      startScreencast 宽度/高度参数、逐帧 ack、零帧与坏帧失败闭合；
+      `runGridTraversal` 脚本路径走通、出界、穿墙、起始穿墙、航点不可走、
+      探针异常与路径不存在；`runNavmeshTraversal` 路径走通与 3D 产物、
+      坠落、探针异常、节点缺失、无边、步数上限与路径不存在；
+      `evaluateScriptedExpectations` 的命中/缺失/多余/越界/块数不一致/探针读取失败/
+      探针路径缺失/偏差超限/采样失败。全部断言落在返回值与落盘产物上，不依赖
+      mock 调用次数。验证：`npm test` → 601/601；全量行 50.29% → **52.69%**、
+      函数 60.71% → **64.35%**，分支 68.85% → 68.83%（新增文件首次进入分母的
+      归一化，0.02pp 在容差内）。
 - [ ] **D-213 断言质量抽查**：随机抽 50 个用例，人工确认「删掉实现能让测试失败」；
       结果记入台账。完成标准：抽查失败率 <10%，否则回到对应用例重写。
 
@@ -565,6 +580,7 @@ npm run size:update    # 人工确认后重写基线（集中拆分后使用）
 | D-210 | 本机 | 2026-12-13 | 2026-12-13 | `test/cli.test.ts` 4 用例；`npm test` 582/582 | 29 子命令帮助/缺参/越界/退出码；cli 行 29.09% |
 | D-211a | 本机 | 2026-12-13 | 2026-12-13 | `test/explore-pure.test.ts` 5 用例；`npm test` 587/587 | budget/verdict 100%；planner 模型失败与重试 |
 | D-212a | 本机 | 2026-12-13 | 2026-12-13 | `test/vision-judge.test.ts` 4 用例；`npm test` 591/591 | judge 行 87.92%/分支 87.50%；冲突/all_failed |
+| D-212b | 本机 | 2026-12-14 | 2026-12-14 | `test/temporal-game-integration.test.ts` 10 用例；`npm test` 601/601 | 行 52.69%、函数 64.35%；fake Page/CDP/帧源 |
 | D-107 | 本机 | 2026-12-12 | 2026-12-12 | 810 行核心新文件 → exit 1；存量 +1 行 → exit 1 | 存量债务 14 个 >800 行 |
 | … |  |  |  |  |  |
 

@@ -12,6 +12,10 @@ export interface TimelineCaptureInput {
   selector: string;
   channels?: 'luma' | 'luma_chroma';
   subBlocks?: number;
+  /** 测试注入：覆盖「durationMs + 20s」的完成等待上限，生产不传。 */
+  deadlineMs?: number;
+  /** 测试注入：轮询页面完成状态的间隔，生产默认 100ms。 */
+  pollIntervalMs?: number;
 }
 
 export interface TimelineChroma {
@@ -195,15 +199,16 @@ export async function captureTimeline(input: TimelineCaptureInput): Promise<Time
       subBlocks: input.subBlocks ?? 1,
     },
   );
-  const deadline = Date.now() + input.durationMs + 20000;
+  const deadline = Date.now() + (input.deadlineMs ?? input.durationMs + 20000);
+  const pollIntervalMs = input.pollIntervalMs ?? 100;
   let finished = false;
   while (Date.now() < deadline) {
     finished = await input.page.evaluate(() => window.__eyeguardTimeline.done());
     if (finished) break;
-    await sleep(100);
+    await sleep(pollIntervalMs);
   }
   if (!finished) {
-    return { records: [], error: `时序采样在 ${input.durationMs + 20000}ms 内未完成` };
+    return { records: [], error: `时序采样在 ${input.deadlineMs ?? input.durationMs + 20000}ms 内未完成` };
   }
   const snapshot = await input.page.evaluate(() => window.__eyeguardTimeline.snapshot());
   return { records: snapshot.records as TimelineRecord[], error: snapshot.error ?? undefined };

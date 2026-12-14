@@ -370,6 +370,16 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
   **87.92%** / 分支 **87.50%**、`schema.ts` 94.49%、`provider.ts` 94.74%；全量单测
   行 49.51% → **50.29%**、分支 68.71% → **68.85%**、函数 59.43% → **60.71%**。
   game/temporal 浏览器集成另立 D-212b。
+- D-212b（2026-12-14）新增 `test/temporal-game-integration.test.ts` 10 个用例，使用
+  可注入 fake Page / fake CDP session / fake 帧源覆盖 `frame-decode`（亮度/色度/子块
+  /区域裁剪）、`compareReplayRuns`（失败、帧数、块数、阈值、异常上限）、
+  `captureTimeline`（完成/页面错误/超时/执行异常，新增测试注入点 `deadlineMs` /
+  `pollIntervalMs`，生产默认不变）、`captureScreencast`（双帧 worker 解码、时间归一化、
+  宽度上限、逐帧 ack、零帧/坏帧闭合）、`runGridTraversal`（脚本路径/出界/穿墙/卡住/
+  探针异常/非法航点）、`runNavmeshTraversal`（路径/坠落/探针异常/节点缺失/无边/步数
+  上限）与 `evaluateScriptedExpectations`（命中/缺失/多余/越界/探针失败/采样失败）。
+  全量单测行 50.29% → **52.69%**、函数 60.71% → **64.35%**，分支 68.85% → 68.83%
+  （新增文件首次进入分母的归一化，0.02pp 在容差内）；`npm test` 601/601。
 
 ## 8. 能力成熟度分级（2026-12-12，D-008）
 
