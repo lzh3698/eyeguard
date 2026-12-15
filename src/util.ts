@@ -30,7 +30,13 @@ export async function ensureSafeDir(root: string, target: string): Promise<strin
       info = await lstat(current);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      await mkdir(current);
+      try {
+        await mkdir(current);
+      } catch (mkdirError) {
+        // 多个 run 同时首次创建 .eyguard 时，另一个进程/协程可能已经建好目录；
+        // EEXIST 不是错误，后面仍要 lstat 校验它确实是目录而不是符号链接。
+        if ((mkdirError as NodeJS.ErrnoException).code !== 'EEXIST') throw mkdirError;
+      }
       info = await lstat(current);
     }
     if (info.isSymbolicLink() || !info.isDirectory()) throw new Error(`目录路径包含符号链接或非目录：${current}`);
