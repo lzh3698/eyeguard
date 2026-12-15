@@ -97,7 +97,7 @@ D1/D3 优先、而不是重写核心的原因。
 | D1 核心单测 | 25% | 单测 **60.80%**（2026-12-15，171 文件）；合并 **43.78%**（2026-12-12 基线，尚未刷新）；核心 8 模块中仍有 `report/summary` 24.94%、`report/partials/*/scene` 25–27%、`report/metrics` 46.96%、`report/triage` 41.46%、`spec/baselines` 56.99% 等单文件 <55% | 合并行 ≥70%、合并分支 ≥65%；核心 8 模块合并行 ≥90%、分支 ≥80% | P1/P2 |
 | D2 组合与故障注入 | 20% | 9/9 适配器已完成六类契约：5 个 I/O + web/game2d/game3d（fake Page）+ desktop（fake 助手） | 每个外部依赖四件套：超时/报错/畸形返回/部分失败；状态机合法+非法+恢复全转移 | P2/P4 |
 | D3 适配器真环境 | 20% | 部分 mock + 历史记录 | 每个 stable 适配器有「正常/失败/恢复」三类可复跑验收与签字 | P3 |
-| D4 变异测试 | 15% | **无** | 核心模块 mutation score ≥70%（首期 ≥60%） | P4 |
+| D4 变异测试 | 15% | 首期 3 模块已测（2026-12-15）：`verdict/engine` 65.58%、`coverage/matrices` 61.75%、`adapters/evaluate` 77.06%，合计 69.91%；核心 8 模块 ≥70% 与 CI 增量门禁未做 | 核心模块 mutation score ≥70%（首期 ≥60%） | P4 |
 | D5 规模与长稳 | 10% | D-502/D-503/D-504/D-505 已有本机基线（1,000 场景、10 万条发现、8 并发、5 条核心路径 p95 门禁）；24h soak 未做 | 24h soak 内存平稳、句柄不增长、p95 有回归门禁 | P5 |
 | D6 外部独立验证 | 5% | 0 | ≥2 名外部使用者独立复现；≥1 次无上下文盲审 | P6 |
 | D7 可维护性 | 5% | 6 个文件 >1,500 行（`config/load.ts` 已拆分） | 核心文件 ≤800 行；I/O 全部可注入；模块边界有 ADR | P1 |
@@ -492,14 +492,23 @@ D1/D3 优先、而不是重写核心的原因。
 
 ### P4 变异测试（1–2 周）
 
-- [ ] **D-401 引入 Stryker**：`devDependencies` 增加 `@stryker-mutator/core` 与
-      `@stryker-mutator/typescript-checker`；仓库用 `node:test`，先接 `command` runner
-      复用 `npm test`，不为变异测试引入第二套测试框架。
-- [ ] **D-402 首期 3 模块**：`verdict/engine.ts`、`coverage/matrices.ts`、
-      `adapters/evaluate.ts`，目标 mutation score ≥60%。
+- [x] **D-401 引入 Stryker（2026-12-15 本机实测）**：`devDependencies` 增加
+      `@stryker-mutator/core`、`@stryker-mutator/tap-runner`、
+      `@stryker-mutator/typescript-checker`。npm 上不存在 `command` runner，改用 tap runner
+      以 `node --test-reporter=tap` 复用原生 `node:test`，未引入第二套测试框架。
+      TypeScript 7.0.2 缺少 Stryker 需要的 `ts.parseConfigFileTextToJson`，本轮变异
+      编译后 JS（可用 `tsc` 重建），TS 源级变异与 typescript-checker 均未启用，见
+      `docs/mutation-report.md` §1。
+- [x] **D-402 首期 3 模块（2026-12-15 本机实测）**：`verdict/engine` **65.58%**
+      （735 变异体）、`coverage/matrices` **61.75%**（183）、`adapters/evaluate`
+      **77.06%**（654），均 ≥60%；合计 1,572 个变异体、1,099 杀死、431 存活、42 无覆盖、
+      0 错误。配置 `stryker.conf.json` / `stryker.matrices.json` / `stryker.evaluate.json`，
+      明细见 `docs/mutation-report.md`。
 - [ ] **D-403 二期扩到核心 8 模块**，目标 ≥70%；不可杀死的等价变异登记豁免并说明理由。
 - [ ] **D-404 CI 门禁**：每 PR 只跑受影响模块的增量变异；夜间跑全量。
-- [ ] **D-405 变异报告入账**：`docs/mutation-report.md`（分数、存活变异、豁免清单）。
+- [x] **D-405 变异报告入账（2026-12-15）**：新增 `docs/mutation-report.md`，记录
+      3 模块的分数、存活类型分布、复现命令与限制；本轮**未登记等价变异豁免**
+      （D-403 逐条审计前不豁免）。
 
 ### P5 规模与长稳（1–2 周）
 
@@ -695,6 +704,9 @@ npm run size:update    # 人工确认后重写基线（集中拆分后使用）
 | D-503 | 本机 | 2026-12-15 | 2026-12-15 | `scripts/scale-bench.mjs --suite artifacts --findings 100000` | SARIF/MD/HTML 中位 923.7/584.0/872.6ms；峰值 935.3/447.3/655.8 MiB |
 | D-504 | 本机 | 2026-12-15 | 2026-12-15 | `test/run-concurrency.test.ts` 3 用例；`scripts/check-concurrency.mjs --runs 8` | 单进程 8 并发 + 跨进程 8/8 退出 0、8 份有效结果；修复 `.eyeguard` EEXIST 竞态 |
 | D-505 | 本机 | 2026-12-15 | 2026-12-15 | `scripts/perf-gate.mjs`（5 条核心路径 × 25 采样）；`test/perf-gate.test.ts` | 基线 31.21/113.03/106.62/101.67/95.51ms；6 轮通过（≤1.13x）；`--self-test` 5/5 拦截 |
+| D-401 | 本机 | 2026-12-15 | 2026-12-15 | `stryker run stryker.conf.json`（core + tap-runner） | 变异编译后 JS；TS 7 缺 `parseConfigFileTextToJson`，TS 源级变异未启用 |
+| D-402 | 本机 | 2026-12-15 | 2026-12-15 | `stryker.conf.json` / `stryker.matrices.json` / `stryker.evaluate.json` | 65.58% / 61.75% / 77.06%，3/3 ≥60%；合计 69.91% |
+| D-405 | 本机 | 2026-12-15 | 2026-12-15 | `docs/mutation-report.md` | 分数、存活类型、命令、限制入账；未登记等价豁免 |
 | D-604 | 本机 | 2026-12-15 | 2026-12-15 | `docs/waivers.md` W-001–W-008 + 待办映射 | 覆盖当前全部未勾选待办；新增 CI/规模/外部验证三项缺口 |
 | D-605 | 本机 | 2026-12-15 | 2026-12-15 | README 单测数/覆盖率口径/D1 评分卡同步；`claims:check` | 694 测试；实测 59.97%/75.94%/70.03%；合并 43.78% 标未刷新 |
 | D-107 | 本机 | 2026-12-12 | 2026-12-12 | 810 行核心新文件 → exit 1；存量 +1 行 → exit 1 | 存量债务 14 个 >800 行 |

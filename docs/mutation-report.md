@@ -1,0 +1,89 @@
+# 变异测试报告（D-401 / D-402 / D-405）
+
+- 记录日期：2026-12-15
+- 工具：StrykerJS **10.1.1**（`@stryker-mutator/core` + `@stryker-mutator/tap-runner`）
+- 测试框架：沿用仓库原生 `node:test`，由 tap runner 以
+  `node --test-reporter=tap <testFile>` 执行，不引入第二套测试框架
+- 环境：Windows `win32-x64`，Node **v24.22.3**（`.tools/node`），CPU i3-9100
+- 目标（D-402）：首期 3 模块 mutation score **≥60%**
+
+## 1. 口径与复现
+
+变异对象是 `tsc -p tsconfig.test.json` 产出的编译后 JS（`.tmp/test-build/src/...`），
+测试文件同目录编译产物（`.tmp/test-build/test/...`）。每个模块只跑它的专项测试：
+
+| 模块 | 变异文件 | 测试文件 | 配置 |
+| --- | --- | --- | --- |
+| `verdict/engine` | `.tmp/test-build/src/verdict/engine.js` | `test/verdict-engine.test.js` | `stryker.conf.json` |
+| `coverage/matrices` | `.tmp/test-build/src/coverage/matrices.js` | `test/combination.test.js` | `stryker.matrices.json` |
+| `adapters/evaluate` | `.tmp/test-build/src/adapters/evaluate.js` | `test/adapter-evaluate.test.js`、`test/adapter-evaluate-branches.test.js` | `stryker.evaluate.json` |
+
+```powershell
+# 1. 先编译测试构建
+.\.tools\node\node.exe .\node_modules\typescript\bin\tsc -p tsconfig.test.json
+
+# 2. 逐模块跑变异测试（输出 JSON 到 .tmp/mutation/）
+.\.tools\node\node.exe .\node_modules\@stryker-mutator\core\bin\stryker.js run stryker.conf.json
+.\.tools\node\node.exe .\node_modules\@stryker-mutator\core\bin\stryker.js run stryker.matrices.json
+.\.tools\node\node.exe .\node_modules\@stryker-mutator\core\bin\stryker.js run stryker.evaluate.json
+```
+
+配置要点：
+
+- `coverageAnalysis: "off"`：tap runner 不支持按测试用例覆盖分析；
+- `inPlace: true`：Stryker 直接改写 `.tmp/test-build` 中的编译产物，结束后从
+  `.stryker-tmp/backup-*` 还原。变异对象是构建产物，随时可由 `tsc` 重建；
+- `thresholds: { high: 80, low: 60, break: 60 }`：低于 60% 时返回非零退出码。
+
+> **为什么变异编译产物而不是 TS 源文件**：仓库使用 TypeScript **7.0.2**，
+> Stryker 10 的 `TSConfigPreprocessor` 调用 `ts.parseConfigFileTextToJson`，
+> 该 API 在 TS 7 中不存在，直接变异 `src/**/*.ts` 会在启动阶段崩溃
+> （`TypeError: ts.parseConfigFileTextToJson is not a function`）。
+> 若绕过预处理，用 `buildCommand` 每变异一次就全量 `tsc`，735 个变异体将耗时数小时，
+> 不可接受。`@stryker-mutator/typescript-checker` 已加入 `devDependencies`，但本机
+> 同样受 TS 7 兼容性限制，本轮未启用。因此本报告的位置是**编译后 JS 的行列号**，
+> 不等同于 TS 源码位置；变异分数反映测试对真实执行逻辑的杀伤力。
+
+## 2. 结果
+
+| 模块 | 变异体 | 杀死 | 存活 | 无覆盖 | 错误 | mutation score（total） | covered |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `verdict/engine` | 735 | 482 | 225 | 28 | 0 | **65.58%** | 68.18% |
+| `coverage/matrices` | 183 | 113 | 68 | 2 | 0 | **61.75%** | 62.43% |
+| `adapters/evaluate` | 654 | 504 | 138 | 12 | 0 | **77.06%** | 78.50% |
+| **合计** | **1,572** | **1,099** | **431** | **42** | **0** | **69.91%** | 71.83% |
+
+- 3 个模块均达到 D-402 的 **≥60%** 目标。
+- `total` 把无覆盖变异计入分母；`covered` 只统计被测试执行到的变异。
+- 运行耗时：verdict 约 1 分 15 秒、matrices 约 3 分 27 秒、evaluate 约 2 分 18 秒
+  （concurrency 4，timeout 20s，无超时变异）。
+
+## 3. 存活变异分布（前几类）
+
+| 模块 | 主要存活类型 | 说明 |
+| --- | --- | --- |
+| `verdict/engine` | StringLiteral 62、ConditionalExpression 57、EqualityOperator 30、LogicalOperator 30、MethodExpression 25、ArrowFunction 19 | 大量 `reason` 文案字符串未被断言；部分 `diff.status` 分支组合没有专门用例 |
+| `coverage/matrices` | StringLiteral 56、ConditionalExpression 9、BooleanLiteral 3 | 维度/取值字符串未逐字断言；部分约束边界只测了合法组合 |
+| `adapters/evaluate` | ConditionalExpression 56、StringLiteral 41、LogicalOperator 10、EqualityOperator 8、BooleanLiteral 7 | 适配器状态判定分支多，负向组合覆盖不均匀 |
+
+本轮**没有登记等价变异豁免**：D-403 尚未逐条审计 431 个存活变异，不能把未审计的
+存活体直接当作「等价」放行。当前结论是「首期 3 模块达到 60%」，不是「变异测试已收敛」。
+
+## 4. 未完成项（零静默）
+
+| 项 | 状态 | 原因 / 下一步 |
+| --- | --- | --- |
+| D-403 扩展到核心 8 模块 ≥70% | 未做 | 需为 `run.ts`、`config/*`、`report/*`、`baseline/*`、`spec/*`、`diff/*` 补专项测试并逐条审计等价变异 |
+| D-404 CI 增量门禁 | 未做 | 需在 CI 中按变更文件选择模块并缓存增量结果；本机尚未接入 |
+| TS 源文件级变异 | 未做 | 需等 Stryker 支持 TypeScript 7，或引入与 TS 7 并存的兼容工具链 |
+| 等价变异豁免清单 | 未做 | 依赖 D-403 的逐条审计；未审计即不豁免 |
+| 跨平台复跑 | 未做 | 结果为本机 Windows；CI runner 需重新录制 |
+
+## 5. 与覆盖率的关系
+
+变异分数不能替代覆盖率，也不能被覆盖率替代：
+
+- 覆盖率说明「代码被执行过」，变异分数说明「断言能否识别行为变化」；
+- 本轮 `verdict/engine` 行覆盖较高但仍有 225 个存活变异，说明存在「执行到但没断言」；
+- 反过来，`matrices` 的 2 个无覆盖变异说明仍有未执行分支；
+- 引用时须同时给出模块、命令、日期与 total/covered 口径。

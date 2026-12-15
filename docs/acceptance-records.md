@@ -1525,3 +1525,11 @@ FAIL  成本熔断原因 — [home] 场景执行失败：动作 1（打开 /）�
 - `--self-test` 用基线 ×1.25 确定性注入退化，**5/5 项被拦截**；`test/perf-gate.test.ts` 3 个用例覆盖通过/超阈值/缺基线/非法基线/阈值覆盖。
 - 边界：只在录制基线的平台 + CPU 型号上比较，其它机器明确打印跳过；10 万条大产物与真实浏览器渲染未纳入硬门禁。
 - 实测：全量 `node --test` **700/700**；行 **60.80%** / 分支 **75.39%** / 函数 **71.15%**（171 文件，ratchet 通过）。
+
+## 变异测试 D-401 / D-402 / D-405（2026-12-15）
+
+- 引入 StrykerJS 10.1.1 + tap runner，用 `node --test-reporter=tap` 复用原生 `node:test`；新增 `stryker.conf.json`、`stryker.matrices.json`、`stryker.evaluate.json`。
+- 首期 3 模块 mutation score：`verdict/engine` **65.58%**（735 变异体）、`coverage/matrices` **61.75%**（183）、`adapters/evaluate` **77.06%**（654），均 ≥60%；合计 **69.91%**，0 错误。
+- 本轮变异对象是 `tsc` 产出的编译后 JS：TypeScript 7.0.2 缺少 Stryker 10 依赖的 `ts.parseConfigFileTextToJson`，直接变异 TS 会在启动阶段崩溃；TS 源级变异与 typescript-checker 未启用。位置为编译后行列号。
+- 明细与未完成项见 `docs/mutation-report.md`；本轮未登记等价变异豁免（D-403 审计前不豁免）。
+

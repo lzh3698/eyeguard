@@ -2,6 +2,7 @@ node_modules/
 dist/
 .tools/
 .tmp/
+.stryker-tmp/
 .eyeguard/
 .eyguard/
 examples/demo-site/.eyeguard/

@@ -1,0 +1,36 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "tap",
+  "tap": {
+    "testFiles": [
+      ".tmp/test-build/test/verdict-engine.test.js"
+    ]
+  },
+  "mutate": [
+    ".tmp/test-build/src/verdict/engine.js"
+  ],
+  "coverageAnalysis": "off",
+  "reporters": [
+    "clear-text",
+    "json"
+  ],
+  "jsonReporter": {
+    "fileName": ".tmp/mutation/verdict-engine.json"
+  },
+  "concurrency": 4,
+  "timeoutMS": 20000,
+  "inPlace": true,
+  "ignorePatterns": [
+    "dist",
+    ".tools",
+    ".tmp/scale-bench",
+    ".tmp/coverage",
+    ".tmp/mutation",
+    "docs"
+  ],
+  "thresholds": {
+    "high": 80,
+    "low": 60,
+    "break": 60
+  }
+}

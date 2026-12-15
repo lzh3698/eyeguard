@@ -25,6 +25,9 @@
     "perf:gate": "node scripts/perf-gate.mjs",
     "perf:baseline": "node scripts/perf-gate.mjs --update",
     "perf:self-test": "node scripts/perf-gate.mjs --self-test",
+    "mutation:verdict": "node node_modules/@stryker-mutator/core/bin/stryker.js run stryker.conf.json",
+    "mutation:matrices": "node node_modules/@stryker-mutator/core/bin/stryker.js run stryker.matrices.json",
+    "mutation:evaluate": "node node_modules/@stryker-mutator/core/bin/stryker.js run stryker.evaluate.json",
     "dev": "tsx src/cli/index.ts",
     "start": "node dist/cli/index.js",
     "acceptance": "node scripts/acceptance-p0.mjs && node scripts/acceptance-p1.mjs && node scripts/acceptance-p2a.mjs && node scripts/acceptance-p2b.mjs && node scripts/acceptance-p2c.mjs && node scripts/acceptance-p2d.mjs && node scripts/acceptance-p2e.mjs && node scripts/acceptance-adapters.mjs && node scripts/acceptance-consensus.mjs && node scripts/acceptance-spec.mjs && node scripts/acceptance-exceptions.mjs && node scripts/acceptance-desktop-game3d.mjs && node scripts/acceptance-p2f.mjs && node scripts/acceptance-p2g.mjs && node scripts/acceptance-p2h.mjs && node scripts/acceptance-p2i.mjs && node scripts/acceptance-p3a.mjs && node scripts/acceptance-p3b.mjs && node scripts/acceptance-p3c.mjs && node scripts/acceptance-p3d.mjs && node scripts/acceptance-p3e.mjs && node scripts/acceptance-p3f.mjs && node scripts/acceptance-p3g.mjs && node scripts/acceptance-p3h.mjs && node scripts/acceptance-p3i.mjs && node scripts/acceptance-p3j.mjs && node scripts/acceptance-p3k.mjs && node scripts/acceptance-p3l.mjs && node scripts/acceptance-p3m.mjs && node scripts/acceptance-game-visual.mjs && node scripts/acceptance-screencast.mjs && node scripts/acceptance-calibration.mjs && node scripts/acceptance-probe-series.mjs && node scripts/acceptance-monitor.mjs && node scripts/acceptance-governance.mjs && node scripts/acceptance-formal.mjs && node scripts/acceptance-security.mjs && node scripts/acceptance-video-evidence.mjs && node scripts/acceptance-replay-evidence.mjs && node scripts/acceptance-matrix.mjs",
@@ -100,6 +103,9 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/tap-runner": "^10.1.1",
+    "@stryker-mutator/typescript-checker": "^10.1.1",
     "@types/node": "^26.6.6",
     "@types/pngjs": "^6.0.5",
     "c8": "^12.0.0",
