@@ -481,7 +481,9 @@ scenes:
             kind: 'library_run',
             name: 'hang',
             command: nodeScript(hangScript),
-            timeoutMs: 300,
+            // 2s 给 Linux/CI 上的 Node 启动与写 PID 留余量；300ms 在高负载下
+            // 会在子进程写 PID 前就杀掉它，导致误报 ENOENT（与 cli 用例同因）。
+            timeoutMs: 2000,
           });
           const pid = Number(await readFile(pidFile, 'utf8'));
           assert.ok(Number.isInteger(pid) && pid > 0);

@@ -38,9 +38,12 @@ export function createDesktopWorld(overrides: Partial<DesktopWorld> = {}): Deskt
   };
 }
 
-function argValue(args: string[], flag: string): string {
-  const index = args.indexOf(flag);
-  return index >= 0 ? args[index + 1] ?? '' : '';
+function argValue(args: string[], ...flags: string[]): string {
+  for (const flag of flags) {
+    const index = args.indexOf(flag);
+    if (index >= 0) return args[index + 1] ?? '';
+  }
+  return '';
 }
 
 export function desktopPayload(action: string): Record<string, unknown> {
@@ -97,9 +100,12 @@ export function desktopFailurePayload(): Record<string, unknown> {
 export function createDesktopSpawn(world: DesktopWorld): (...args: unknown[]) => ChildProcess {
   return (...args: unknown[]): ChildProcess => {
     const argv = Array.isArray(args[1]) ? (args[1] as string[]) : [];
-    const outPath = argValue(argv, '-Out');
-    const action = argValue(argv, '-Action');
-    const screenshotPath = argValue(argv, '-ScreenshotOut');
+    // Windows 走 PowerShell 的 `-Out/-Action/-ScreenshotOut`，Linux 走 AT-SPI
+    // Python 助手的 `--out/--action/--screenshot-out`；假助手两种都要认，
+    // 否则同一份契约在 Linux 上会因读不到输出路径而误报 exit=1。
+    const outPath = argValue(argv, '-Out', '--out');
+    const action = argValue(argv, '-Action', '--action');
+    const screenshotPath = argValue(argv, '-ScreenshotOut', '--screenshot-out');
     const child = new EventEmitter() as unknown as ChildProcess & {
       stderr: EventEmitter;
       kill: () => boolean;

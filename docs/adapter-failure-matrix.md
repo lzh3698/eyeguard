@@ -18,6 +18,11 @@
   默认 `timeout_ms` 从 200ms 提高到 1000ms，并在正常/畸形/重试分支显式断言
   `outcome.error`，避免高负载下本地 GET 被 200ms 超时截断后只报
   `undefined !== 200`、掩盖真实错误。
+- 2026-12-15 CI 复验（GitHub run #49，`unit (ubuntu-latest)` 失败）：Linux 上暴露两处
+  平台差异并已修复——desktop 假助手原来只认 PowerShell 的 `-Out/-Action`，现同时识别
+  AT-SPI 的 `--out/--action`；library 取消用例的超时从 300ms 提到 2s，等子进程先写
+  PID。修复后在 WSL Ubuntu 上全量 **697 个测试（3 个平台条件跳过）0 失败**，
+  Windows 仍 **700/700**。
 
 ## 1. 契约矩阵（本地假驱动，不计真实环境）
 
