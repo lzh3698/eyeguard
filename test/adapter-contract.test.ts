@@ -331,9 +331,26 @@ scenes:
           return passed(mode, '首个命令证据保留，第二个命令超时后场景停止');
         }
         if (mode === 'cancel_release') {
-          await runExec(exec('hang', scripts.hang, 300));
-          const pid = Number(await readFile(pidFile, 'utf8'));
-          assert.ok(Number.isInteger(pid) && pid > 0, '子进程必须写出自己的 PID');
+          // 前序 timeout/partial_failure 也用过同一个 hang 脚本，先删掉旧 PID 文件，
+          // 否则这里可能读到已退出的旧进程，断言会变成空转。
+          await rm(pidFile, { force: true });
+          // 2s 超时是留给 Node 启动写 PID 的余量；200–300ms 在高负载下会让子进程
+          // 还没写完 PID 就被杀掉，测试会以 ENOENT 误报成产品缺陷。
+          const pending = runExec(exec('hang', scripts.hang, 2000));
+          let pid = 0;
+          await waitFor(async () => {
+            try {
+              const value = Number(await readFile(pidFile, 'utf8'));
+              if (!Number.isInteger(value) || value <= 0) return false;
+              pid = value;
+              return true;
+            } catch {
+              return false;
+            }
+          }, '子进程必须写出自己的 PID', 5000);
+          const { outcome } = await pending;
+          assert.match(String(outcome.record.error), /命令超时/);
+          assert.ok(pid > 0, '子进程必须写出自己的 PID');
           await waitFor(() => !isProcessAlive(pid), `超时取消后子进程 ${pid} 退出`, 5000);
           return passed(mode, `超时取消后子进程 ${pid} 已退出，没有残留进程`);
         }

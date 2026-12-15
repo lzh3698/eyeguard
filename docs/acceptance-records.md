@@ -1497,5 +1497,13 @@ FAIL  成本熔断原因 — [home] 场景执行失败：动作 1（打开 /）�
 - 新增 `test/contract/desktop-driver.ts`：假 PowerShell 助手按 `-Out` 写 JSON、按 `-ScreenshotOut` 写 1×1 PNG，可注入 `normal` / `hang` / `malformed`，并支持第 N 次 spawn 失败的 `failAt`；`spawned` / `settled` / `kills` 用于断言子进程释放。
 - desktop 六类用例：正常（初始截图→click→动作截图→终态截图，快照与 attempts 落盘、差异 0）、超时（助手悬挂超过 15s 宽限→`helper_timeout`，`kill()` 后句柄关闭）、畸形（非 JSON→`helper_no_result`，不崩溃且 retries=0 不重试）、部分失败（第二个点击 `control_not_found`，后续截图不执行）、取消释放（初始采集失败即中止，无场景动作、spawn=settled、attempts 落盘）、重试幂等（连续两次运行结论一致、第二次差异 0）。
 - 实测（本机 Windows，Node v24.22.3，`.tools/node`）：契约文件 **9/9**（5 个 I/O + 3 个浏览器通道 + 桌面）；全量 `node --test` **694/694**；行 **59.97%** / 分支 **75.94%** / 函数 **70.03%**（基线 50.29% / 68.85% / 60.71%，ratchet 通过）。超时用例走真实 15s 宽限计时器，契约文件单独运行约 **26.7s**。
+- 2026-12-15 补丁：cli「取消后资源释放」用例先删除旧 `child.pid`，再以 2s 超时并发等待子进程写 PID（原 300ms 在高负载下会在 Node 启动完成前杀进程，误报 ENOENT）。契约文件耗时约 **27.5s**，9/9 连续两轮通过，全量 694/694。
 - 边界：假助手不验证真实 UIA 控件树、权限与 DPI 行为，不替代 Windows UIA 验收；真实窗口链路仍归 D-304。
 - 复现：`node node_modules/typescript/bin/tsc -p tsconfig.test.json`，再 `node --test ".tmp/test-build/test/*.test.js"`。
+
+## 规模基线 D-502 / D-503（2026-12-15）
+
+- 新增 `scripts/scale-bench.mjs`：子进程隔离测量 `maxRSS`，输出回读校验；数据集构造与渲染耗时分开记账。
+- D-503（10 万条安全发现，Windows 本机 Node v24.22.3，重复 3 次）：SARIF 中位 **923.7ms** / 88.25 MiB / 峰值 **935.3 MiB**；Markdown **584.0ms** / 32.92 MiB / 447.3 MiB；HTML **872.6ms** / 56.40 MiB / 655.8 MiB；均未 OOM。
+- D-502（1,000 场景）：真实 `loadConfig` 解析 + 校验，中位 **170.1ms**、峰值 **123.7 MiB**；只测配置层，不启动浏览器。
+- 复现、阈值候选与未测项见 `docs/scale-baseline.md`；D-501 24h soak、D-504 并发写、D-505 p95 门禁仍未做（W-004 / W-007）。
