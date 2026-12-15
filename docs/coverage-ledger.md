@@ -247,7 +247,7 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
 - 单测基线：`docs/coverage-baseline.json`（schema `eyguard.coverage-baseline/2`）
 - 合并基线：`docs/coverage-baseline.merged.json`（schema `eyguard.coverage-merged/1`）
 - 更新基线：`npm run test:update-coverage` / `npm run coverage:merged:update`（需人工确认）
-- 统计范围：source map 映射回 `src/**/*.ts`，共 **170 个文件**
+- 统计范围：source map 映射回 `src/**/*.ts`，共 **171 个文件**
 - 容差：单文件 0.5pp；总体 0.5pp（V8 计数在两次运行间有约 0.1pp 抖动）
 
 | 指标 | 单测（CI 门禁） | 单测 + p0/adapters 验收 | 旧口径（13 文件） |
@@ -431,9 +431,13 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
 - D-504（2026-12-15）新增 `test/run-concurrency.test.ts`（8 个并发 run、8 个视觉
   缓存键、8 次趋势构建/保存）与 `scripts/check-concurrency.mjs`（8 个独立 CLI
   进程）。跨进程 **8/8 退出码 0、8 个唯一运行目录、8 份有效 result.json**；修复
-  `ensureSafeDir` 首次创建 `.eyeguard` 的 EEXIST 竞态。全量单测 **697/697**；行
-  **60.74%**、分支 **75.37%**、函数 **71.13%**（新覆盖 run 路径进入分支分母，
+  `ensureSafeDir` 首次创建 `.eyeguard` 的 EEXIST 竞态。全量单测 **700/700**；行
+  **60.80%**、分支 **75.39%**、函数 **71.15%**（新覆盖 run 路径进入分支分母，
   仍高于 ratchet 下限 68.85%）。
+- D-505（2026-12-15）新增 `src/perf/gate.ts`（比较逻辑）与 `scripts/perf-gate.mjs`
+  （5 条核心路径 × 25 采样，每样本重复多轮）；基线 31.21/113.03/106.62/101.67/
+  95.51ms，compare 6 轮通过（≤1.13x），`--self-test` 5/5 拦截确定性 25% 退化。全量单测 **700/700**；行 **60.80%**、
+  分支 **75.39%**、函数 **71.15%**（171 文件，ratchet 通过）。
 
 ## 8. 能力成熟度分级（2026-12-12，D-008）
 

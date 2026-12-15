@@ -1,0 +1,40 @@
+{
+  "schemaVersion": "eyeguard.perf/1",
+  "recordedAt": "2026-12-15T10:49:26.291Z",
+  "node": "v24.22.3",
+  "platform": "win32-x64",
+  "cpuModel": "Intel(R) Core(TM) i3-9100 CPU @ 3.60GHz",
+  "thresholdPct": 20,
+  "operations": {
+    "verdict": {
+      "p95Ms": 31.21,
+      "medianMs": 29.96,
+      "samples": 25,
+      "workload": "50 × [500 × evaluateSceneVerdict(50 checks)]"
+    },
+    "sarif-1k": {
+      "p95Ms": 113.03,
+      "medianMs": 91.41,
+      "samples": 25,
+      "workload": "20 × [1,000 findings → SARIF + 2-space JSON]"
+    },
+    "markdown-1k": {
+      "p95Ms": 106.62,
+      "medianMs": 84.18,
+      "samples": 25,
+      "workload": "20 × [1,000 findings → renderMarkdown]"
+    },
+    "html-1k": {
+      "p95Ms": 101.67,
+      "medianMs": 97.12,
+      "samples": 25,
+      "workload": "20 × [1,000 findings → renderHtml]"
+    },
+    "config-100": {
+      "p95Ms": 95.51,
+      "medianMs": 89.15,
+      "samples": 25,
+      "workload": "8 × [100 scenes → loadConfig（YAML + zod）]"
+    }
+  }
+}

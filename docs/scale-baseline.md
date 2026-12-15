@@ -1,9 +1,10 @@
-# 规模与长稳基线（D-502 / D-503 / D-504）
+# 规模与长稳基线（D-502 / D-503 / D-504 / D-505）
 
 - 建立日期：2026-12-15
 - 执行环境：Windows `win32-x64` 本机，Node **v24.22.3**（`.tools/node`）
-- 脚本：`scripts/scale-bench.mjs`（每个阶段在独立子进程中执行）
-- 本文件只登记**本机实测**；CI 常态化、24h 长稳与并发写仍按
+- 脚本：`scripts/scale-bench.mjs`（每个阶段在独立子进程中执行）、
+  `scripts/perf-gate.mjs`（D-505 性能回归门禁）
+- 本文件只登记**本机实测**；CI 常态化与 24h 长稳仍按
   `docs/waivers.md` W-004 / W-007 记账。
 
 ## 复现命令
@@ -16,6 +17,9 @@
 
 # D-502：1,000 场景的配置加载 + 校验 + 汇总
 .\.tools\node\node.exe .\scripts\scale-bench.mjs --suite config --scenes 1000 --repeat 3
+
+# D-505：核心路径 p95 回归门禁（20% 阈值）
+.\.tools\node\node.exe .\scripts\perf-gate.mjs
 ```
 
 产物与汇总（不提交，重新生成即可）：
@@ -104,20 +108,42 @@
   多写入者合并语义。
 - web 基线的并发批准（图片 + meta + 审批日志）未覆盖，需真实浏览器链路。
 
-## 4. 阈值候选（尚未强制）
+## 4. 性能回归门禁（D-505，已强制）
 
-以下是本机基线推导出的**候选预算**，只用于 D-505 设计，当前没有门禁强制，
-也不代表其他机器/CI 能通过：
+`scripts/perf-gate.mjs` 对 5 条核心纯逻辑/报告路径采样 p95，与
+`docs/perf-baseline.json` 比较，**超过基线 20% 即失败**：
 
-| 范围 | 候选耗时上限 | 候选 RSS 上限 |
-| --- | ---: | ---: |
-| 10 万条发现 SARIF | p95 ≤ 1,500ms | ≤ 1.2 GiB |
-| 10 万条发现 Markdown | p95 ≤ 1,200ms | ≤ 1.0 GiB |
-| 10 万条发现 HTML | p95 ≤ 1,500ms | ≤ 1.2 GiB |
-| 1,000 场景配置加载 | p95 ≤ 500ms | ≤ 256 MiB |
+| 操作 | 每个样本的工作负载 | 基线 p95（本机） |
+| --- | --- | ---: |
+| `verdict` | 50 × [500 × `evaluateSceneVerdict`（50 条检查）] | 31.21ms |
+| `sarif-1k` | 20 × [1,000 条发现 → SARIF + 2 空格 JSON] | 113.03ms |
+| `markdown-1k` | 20 × [1,000 条发现 → `renderMarkdown`] | 106.62ms |
+| `html-1k` | 20 × [1,000 条发现 → `renderHtml`] | 101.67ms |
+| `config-100` | 8 × [100 场景 → `loadConfig`（YAML + zod）] | 95.51ms |
 
-D-505 落地时应先把上述值写进基线文件，再按「超过基线 20% 失败」实现门禁；
-在门禁实现前，任何发布声明不得引用本节数字作为回归保证。
+```powershell
+# 比较（默认 20% 阈值）；缺基线/基线非法一律失败闭合
+.\.tools\node\node.exe .\scripts\perf-gate.mjs
+# 重建基线（只在录制平台生效）
+.\.tools\node\node.exe .\scripts\perf-gate.mjs --update
+# 自检：注入 25% 退化，必须被拦截
+.\.tools\node\node.exe .\scripts\perf-gate.mjs --self-test
+```
+
+口径与边界：
+
+- 每个操作在**独立子进程**中热身 2 次后采样 25 次，避免 JIT/GC 互相污染；
+  每个样本重复若干轮（见上表），把单样本耗时放大到约 30–110ms，避免 1ms 级
+  噪声左右 p95。报告 p95 与中位数，比较只看 p95。
+- 比较逻辑在 `src/perf/gate.ts`（有单测）：缺基线、基线 `p95 <= 0`、
+  恰好等于阈值都不算通过条件外的放行——缺基线直接失败。
+- 基线记录平台（`win32-x64`）、CPU 型号与 Node 版本；平台或 CPU 不一致时
+  **明确打印跳过**，不伪造成通过，也不跨机器比较。其它 runner 需用 `--update`
+  重建自己的基线。
+- 实测稳定性：基线重建后连续 6 轮 compare 全部通过，最大比例 **1.13x**（阈值 1.20x）；
+  `--self-test` 用基线 ×1.25 做确定性注入，**5/5** 项被拦截。
+- 本门禁只覆盖上述纯逻辑路径；10 万条发现的大产物（§1）仍用 `scale:artifacts`
+  人工跑，尚未纳入 20% 硬门禁（见 §5）。
 
 ## 5. 未测项与原因（零静默）
 
@@ -127,6 +153,6 @@ D-505 落地时应先把上述值写进基线文件，再按「超过基线 20% 
 | 浏览器打开 56 MiB HTML 的渲染耗时 | 未跑 | 需要真实浏览器与版式测量，属于 D-302 真实环境范围 |
 | 24h soak、句柄/端口/子进程泄漏（D-501） | 未跑 | 需要长时间独占机器；`soak` 能力已有，未按 24h 执行 |
 | 8 个 run 并发写 `.eyeguard`（D-504） | 单进程 + 跨进程 CLI 已跑 | 见 `test/run-concurrency.test.ts` 与 `scripts/check-concurrency.mjs`；web 基线并发批准与真实端口未跑 |
-| p95 回归门禁（D-505） | 未实现 | 当前只有单次基线，尚未固定核心路径与采样窗口 |
+| p95 回归门禁（D-505） | 已强制 | `scripts/perf-gate.mjs` 覆盖 5 条核心路径，超基线 20% 失败；10 万条大产物与真实浏览器渲染仍未纳入硬门禁 |
 | Linux / macOS / CI runner 上的同规模数据 | 未跑 | 本机为 Windows；跨平台数字需在对应 runner 复跑 |
 | 覆盖 `scanner` 真实输出到 SARIF 的全链路 | 未跑 | 基准直接使用 `SecurityFinding`，不经过外部扫描器进程 |
