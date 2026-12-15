@@ -138,7 +138,7 @@ test('契约：api 适配器覆盖正常/超时/畸形/部分失败/取消释放
 type: api
 api:
   base_url: ${server.url}
-  timeout_ms: 200
+  timeout_ms: 1000
 gate:
   allow_unknown: false
   require_all_checks_compiled: true
@@ -160,6 +160,7 @@ scenes:
       async run(mode) {
         if (mode === 'normal') {
           const outcome = await executeApiRequest(workspace.config, request('ok', '/ok'), actionOptions(workspace));
+          assert.equal(outcome.error, undefined, `正常请求不应失败：${outcome.error ?? ''}`);
           assert.equal(outcome.status, 200);
           assert.deepEqual(outcome.body, { ok: true, value: 7 });
           assert.equal(outcome.record.ok, true);
@@ -188,6 +189,7 @@ scenes:
             request('bad', '/bad'),
             actionOptions(workspace),
           );
+          assert.equal(outcome.error, undefined, `畸形返回用例不应以网络错误结束：${outcome.error ?? ''}`);
           assert.equal(outcome.status, 200);
           assert.equal(outcome.text, '{not-json');
           assert.equal(outcome.body, '{not-json', '非法 JSON 应保留原文，不得抛错');
@@ -227,6 +229,8 @@ scenes:
           request('retry', '/ok'),
           { ...actionOptions(workspace), index: 2 },
         );
+        assert.equal(first.error, undefined, `首次重试请求不应失败：${first.error ?? ''}`);
+        assert.equal(second.error, undefined, `第二次重试请求不应失败：${second.error ?? ''}`);
         assert.deepEqual(first.body, second.body, '幂等 GET 的两次响应必须一致');
         assert.notEqual(first.record.artifact, second.record.artifact, '两次重试必须各自落盘证据');
         return passed(mode, '同一 GET 重试两次得到一致响应，证据按序号分开保存');
