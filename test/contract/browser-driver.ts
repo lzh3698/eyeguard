@@ -1,5 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import type { BrowserContext, Page } from 'playwright';
+import { PNG_1X1 } from './fixtures.js';
 
 /**
  * 浏览器适配器契约用假驱动（D-301b）。
@@ -30,11 +31,6 @@ export interface BrowserWorld {
   contextClosed: boolean;
   evaluate: (fn: unknown, arg?: unknown) => unknown;
 }
-
-export const PNG_1X1 = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
-  'base64',
-);
 
 export function createBrowserWorld(
   overrides: Partial<BrowserWorld> = {},

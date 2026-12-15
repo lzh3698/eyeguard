@@ -418,6 +418,11 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
   fake Page/BrowserContext）与 web/game2d/game3d 各 6 类契约。全量单测行 58.12% →
   **58.97%**、分支 76.69% → **76.16%**、函数 68.46% → **68.75%**，`npm test`
   **693/693**；分支下降是新增 driver 分支首次进入分母的归一化。`desktop` 归 D-301c。
+- D-301c（2026-12-14）`desktop.ts` 助手启动改走 `getDeps().spawn`，新增
+  `test/contract/desktop-driver.ts`（假 PowerShell 助手 + 失败注入）与 desktop 6 类
+  契约。全量单测行 58.97% → **59.97%**、分支 76.16% → **75.94%**、函数 68.75% →
+  **70.03%**，`npm test` **694/694**；分支小幅下降同样是新增驱动分支进入分母。
+  真实 Windows UIA 链路仍归 D-304，未计分。
 
 ## 8. 能力成熟度分级（2026-12-12，D-008）
 

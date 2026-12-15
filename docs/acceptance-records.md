@@ -1489,4 +1489,13 @@ FAIL  成本熔断原因 — [home] 场景执行失败：动作 1（打开 /）�
 - 新增 `test/contract/browser-driver.ts`：可注入 `goto-timeout` / `goto-malformed` / `goto-closed` / `click-timeout` / `click-malformed` / `screenshot-error` 的 fake `Page`/`BrowserContext`，截图为 1×1 PNG；`pageClosed` / `contextClosed` 用于断言资源释放。
 - `test/adapter-contract.test.ts` 扩到 web / game2d / game3d 三组 × 六类：正常（基线自动建立、差异 0）、超时（点击超时→阻断、检查项 not_run）、畸形（非 Error 抛出→可读错误）、部分失败（后续 screenshot 不执行）、取消释放（页面关闭错误下仍 `page.close()`）、重试幂等（连续两次结论一致、差异 0）。
 - 实测：契约文件 **8/8**（5 个 I/O + 3 个浏览器通道）；全量 `node --test` **693/693**；行 **58.97%** / 分支 **76.16%** / 函数 **68.75%**（基线 50.29% / 68.85% / 60.71%，ratchet 通过）。
-- 边界：fake Page 不模拟渲染、视觉、探针与时序能力，不替代真实浏览器验收；`desktop` 仍无注入点，归 D-301c。；这里不声称根因已定位，也不把重试表述为「CI 抖动已根除」。
+- 边界：fake Page 不模拟渲染、视觉、探针与时序能力，不替代真实浏览器验收；`desktop` 归 D-301c。
+
+## 桌面通道契约 D-301c（2026-12-14）
+
+- 生产改动：`src/adapters/desktop.ts` 的助手启动从直接 `import { spawn }` 改为 `getDeps().spawn`，与 D-103 依赖注入契约一致；生产默认行为不变。
+- 新增 `test/contract/desktop-driver.ts`：假 PowerShell 助手按 `-Out` 写 JSON、按 `-ScreenshotOut` 写 1×1 PNG，可注入 `normal` / `hang` / `malformed`，并支持第 N 次 spawn 失败的 `failAt`；`spawned` / `settled` / `kills` 用于断言子进程释放。
+- desktop 六类用例：正常（初始截图→click→动作截图→终态截图，快照与 attempts 落盘、差异 0）、超时（助手悬挂超过 15s 宽限→`helper_timeout`，`kill()` 后句柄关闭）、畸形（非 JSON→`helper_no_result`，不崩溃且 retries=0 不重试）、部分失败（第二个点击 `control_not_found`，后续截图不执行）、取消释放（初始采集失败即中止，无场景动作、spawn=settled、attempts 落盘）、重试幂等（连续两次运行结论一致、第二次差异 0）。
+- 实测（本机 Windows，Node v24.22.3，`.tools/node`）：契约文件 **9/9**（5 个 I/O + 3 个浏览器通道 + 桌面）；全量 `node --test` **694/694**；行 **59.97%** / 分支 **75.94%** / 函数 **70.03%**（基线 50.29% / 68.85% / 60.71%，ratchet 通过）。超时用例走真实 15s 宽限计时器，契约文件单独运行约 **26.7s**。
+- 边界：假助手不验证真实 UIA 控件树、权限与 DPI 行为，不替代 Windows UIA 验收；真实窗口链路仍归 D-304。
+- 复现：`node node_modules/typescript/bin/tsc -p tsconfig.test.json`，再 `node --test ".tmp/test-build/test/*.test.js"`。

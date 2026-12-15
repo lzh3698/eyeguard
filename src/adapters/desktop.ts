@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { open, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -17,6 +16,7 @@ import { truncate } from '../util.js';
 import { evaluateAdapterExpr, getPath } from './evaluate.js';
 import { DESKTOP_HELPER_SCRIPT } from './desktop-script.js';
 import { DESKTOP_LINUX_HELPER_SCRIPT } from './desktop-linux-script.js';
+import { getDeps } from '../deps/index.js';
 
 export const DESKTOP_LOG_TAIL_BYTES = 262144;
 
@@ -260,7 +260,7 @@ async function invokeDesktop(
   const { code, stderr } = await new Promise<{ code: number | null; stderr: string }>((resolve, reject) => {
     let child;
     try {
-      child = spawn(command, args, {
+      child = getDeps().spawn(command, args, {
         windowsHide: true,
         stdio: ['ignore', 'ignore', 'pipe'],
       });

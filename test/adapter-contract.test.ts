@@ -3,17 +3,25 @@ import assert from 'node:assert/strict';
 import net from 'node:net';
 import path from 'node:path';
 import os from 'node:os';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
+import type { spawn } from 'node:child_process';
 
 import { loadConfig } from '../src/config/load.js';
 import { runAdapterScene } from '../src/adapters/run.js';
 import { runScene } from '../src/pipeline/run-scene.js';
+import { runDesktopScene } from '../src/pipeline/run-desktop.js';
 import { executeApiRequest } from '../src/adapters/api.js';
 import { executeCliCommand, hashWatchFiles } from '../src/adapters/cli.js';
 import { executeLibraryRun } from '../src/adapters/library.js';
 import { runPerfLoad } from '../src/adapters/perf.js';
 import { createEmbeddedSession } from '../src/adapters/embedded.js';
+import {
+  DesktopInvokeError,
+  desktopScreenshot,
+  ensureDesktopHelper,
+} from '../src/adapters/desktop.js';
+import { setDeps } from '../src/deps/index.js';
 import type {
   ApiRequestAction,
   CliExecAction,
@@ -25,6 +33,11 @@ import type {
   VideoRuntime,
 } from '../src/types.js';
 import { createBrowserWorld, createFakeBrowser, type BrowserWorld } from './contract/browser-driver.js';
+import {
+  createDesktopSpawn,
+  createDesktopWorld,
+  type DesktopWorld,
+} from './contract/desktop-driver.js';
 import {
   isProcessAlive,
   runAdapterContract,
@@ -914,4 +927,207 @@ for (const spec of BROWSER_ADAPTERS) {
     }
   });
 }
+
+// ---------------------------------------------------------------------------
+// desktop（fake PowerShell 助手，走 Deps.spawn 注入）
+// ---------------------------------------------------------------------------
+
+const DESKTOP_CONTRACT_YAML = `project: contract-desktop
+type: desktop
+desktop:
+  window_title: contract-window
+  timeout_ms: 500
+  control_timeout_ms: 200
+  retries: 0
+baseline:
+  require_approval: false
+record:
+  video: false
+scenes:
+  - name: contract
+    actions: []
+    checks: []
+`;
+
+async function withDesktopWorld<T>(
+  world: DesktopWorld,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const restore = setDeps({
+    spawn: createDesktopSpawn(world) as unknown as typeof spawn,
+  });
+  try {
+    return await fn();
+  } finally {
+    restore();
+  }
+}
+
+test('契约：desktop 适配器覆盖正常/超时/畸形/部分失败/取消释放/重试幂等', async () => {
+  const workspace = await createWorkspace(() => DESKTOP_CONTRACT_YAML);
+  try {
+    await mkdir(workspace.runDir, { recursive: true });
+    const helper = await ensureDesktopHelper(workspace.runDir);
+    const driver: AdapterContractDriver = {
+      id: 'desktop',
+      async run(mode) {
+        if (mode === 'normal') {
+          const world = createDesktopWorld();
+          const result = await withDesktopWorld(world, () => runDesktopScene(
+            workspace.config,
+            sceneOf('normal', [
+              { kind: 'click', selector: 'Go' },
+              { kind: 'screenshot', name: 'after-click' },
+            ], [
+              {
+                type: 'deterministic',
+                expr: "controlExists('Go') && windowSize().width === 320",
+                description: '控件与窗口尺寸',
+              },
+            ] as SceneConfig['checks']),
+            workspace.runDir,
+            'contract-desktop-normal',
+            NO_VIDEO,
+          ));
+          assert.equal(result.error, undefined);
+          assert.equal(result.verdict, 'pass');
+          assert.deepEqual(
+            world.actions,
+            ['screenshot', 'click', 'screenshot', 'screenshot'],
+            '初始截图、点击、动作截图、终态截图应按顺序调用助手',
+          );
+          assert.equal(result.actions.length, 2);
+          assert.equal(result.screenshots.length, 3);
+          assert.equal(result.diff.status, 'compared');
+          assert.equal(result.diff.ratio, 0);
+          const snapshotRel = result.desktop?.snapshot;
+          assert.ok(snapshotRel, '桌面快照证据缺失');
+          const artifact = JSON.parse(
+            await readFile(path.join(workspace.runDir, snapshotRel), 'utf8'),
+          ) as { attempts?: unknown[] };
+          assert.equal(artifact.attempts?.length, 4);
+          return passed(mode, '点击+截图正常执行，桌面快照/尝试记录落盘，基线差异 0');
+        }
+        if (mode === 'timeout') {
+          const world = createDesktopWorld({ mode: 'hang' });
+          const sceneDir = path.join(workspace.runDir, 'scenes', 'timeout');
+          await mkdir(sceneDir, { recursive: true });
+          const started = Date.now();
+          await assert.rejects(
+            withDesktopWorld(world, () => desktopScreenshot(
+              workspace.config,
+              helper,
+              path.join(sceneDir, 'desktop-timeout.json'),
+              path.join(sceneDir, 'timeout.png'),
+            )),
+            (error) => error instanceof DesktopInvokeError
+              && error.code === 'helper_timeout'
+              && /执行超时/.test(error.message),
+          );
+          assert.ok(Date.now() - started >= 15000, '超时应来自助手宽限计时器而非即时失败');
+          assert.equal(world.kills, 1, '超时后必须 kill 助手进程');
+          assert.equal(world.settled, 1, 'kill 后子进程句柄应关闭');
+          return passed(mode, '助手悬挂超过宽限期 → helper_timeout，kill 后句柄关闭');
+        }
+        if (mode === 'malformed') {
+          const world = createDesktopWorld({ mode: 'malformed' });
+          const sceneDir = path.join(workspace.runDir, 'scenes', 'malformed');
+          await mkdir(sceneDir, { recursive: true });
+          await assert.rejects(
+            withDesktopWorld(world, () => desktopScreenshot(
+              workspace.config,
+              helper,
+              path.join(sceneDir, 'desktop-malformed.json'),
+              path.join(sceneDir, 'malformed.png'),
+            )),
+            (error) => error instanceof DesktopInvokeError
+              && error.code === 'helper_no_result'
+              && /没有返回有效结果/.test(error.message),
+          );
+          assert.equal(world.spawned, 1, 'retries=0 时畸形返回不应重试');
+          return passed(mode, '助手写出非 JSON → helper_no_result，适配器未崩溃');
+        }
+        if (mode === 'partial_failure') {
+          const world = createDesktopWorld({ failAt: 3 });
+          const result = await withDesktopWorld(world, () => runDesktopScene(
+            workspace.config,
+            sceneOf('partial', [
+              { kind: 'click', selector: 'Go' },
+              { kind: 'click', selector: 'Missing' },
+              { kind: 'screenshot', name: 'never' },
+            ]),
+            workspace.runDir,
+            'contract-desktop-partial',
+            NO_VIDEO,
+          ));
+          assert.equal(result.verdict, 'blocked');
+          assert.equal(result.actions.length, 2, '失败后的截图不应执行');
+          assert.equal(result.actions[0]?.ok, true);
+          assert.equal(result.actions[1]?.ok, false);
+          assert.match(String(result.error), /找不到控件 Go/);
+          assert.deepEqual(world.actions, ['screenshot', 'click', 'click']);
+          assert.equal(result.screenshots.length, 1, '仅初始截图成功');
+          assert.equal(result.desktop, undefined, '失败场景不应产出终态快照');
+          return passed(mode, '首个点击成功、第二个点击失败，后续动作未执行且无终态快照');
+        }
+        if (mode === 'cancel_release') {
+          const world = createDesktopWorld({ failAt: 1 });
+          const result = await withDesktopWorld(world, () => runDesktopScene(
+            workspace.config,
+            sceneOf('cancel', [
+              { kind: 'click', selector: 'Go' },
+            ]),
+            workspace.runDir,
+            'contract-desktop-cancel',
+            NO_VIDEO,
+          ));
+          assert.equal(result.verdict, 'blocked');
+          assert.match(String(result.error), /桌面窗口采集失败/);
+          assert.equal(result.actions.length, 0, '初始采集失败后不得执行场景动作');
+          assert.equal(world.spawned, world.settled, '场景中止后不得残留助手子进程');
+          const attemptsPath = path.join(
+            workspace.runDir,
+            'scenes',
+            'cancel',
+            'desktop-initial-attempts.json',
+          );
+          const attempts = JSON.parse(await readFile(attemptsPath, 'utf8')) as {
+            attempts?: Array<{ ok?: boolean; code?: string }>;
+          };
+          assert.equal(attempts.attempts?.length, 1);
+          assert.equal(attempts.attempts?.[0]?.ok, false);
+          assert.equal(attempts.attempts?.[0]?.code, 'control_not_found');
+          return passed(mode, '初始采集失败即中止，助手子进程全部关闭且诊断落盘');
+        }
+        // retry_idempotent
+        const world = createDesktopWorld();
+        const target = sceneOf('retry', [{ kind: 'screenshot', name: 'home' }]);
+        const first = await withDesktopWorld(world, () => runDesktopScene(
+          workspace.config,
+          target,
+          workspace.runDir,
+          'contract-desktop-retry-1',
+          NO_VIDEO,
+        ));
+        const second = await withDesktopWorld(world, () => runDesktopScene(
+          workspace.config,
+          target,
+          workspace.runDir,
+          'contract-desktop-retry-2',
+          NO_VIDEO,
+        ));
+        assert.equal(first.verdict, 'pass');
+        assert.equal(second.verdict, 'pass');
+        assert.equal(second.diff.status, 'compared');
+        assert.equal(second.diff.ratio, 0);
+        return passed(mode, '同一场景连续两次运行结论一致，第二次与基线差异 0');
+      },
+    };
+    const report = await runAdapterContract(driver);
+    assert.equal(report.notApplicable, 0, 'desktop 适配器六类契约必须全部可执行');
+  } finally {
+    await workspace.cleanup();
+  }
+});
+
 

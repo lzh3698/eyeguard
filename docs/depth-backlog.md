@@ -95,7 +95,7 @@ D1/D3 优先、而不是重写核心的原因。
 | 维度 | 权重 | 现状 | 满分线（可验收） | 对应阶段 |
 | --- | --- | --- | --- | --- |
 | D1 核心单测 | 25% | 单测 34.29% / 合并 43.78%；核心 8 模块中 7 个单测 <55% | 合并行 ≥70%、合并分支 ≥65%；核心 8 模块合并行 ≥90%、分支 ≥80% | P1/P2 |
-| D2 组合与故障注入 | 20% | 8/9 适配器已完成六类契约：5 个 I/O 适配器 + web/game2d/game3d（fake Page）；仅 desktop 待 D-301c | 每个外部依赖四件套：超时/报错/畸形返回/部分失败；状态机合法+非法+恢复全转移 | P2/P4 |
+| D2 组合与故障注入 | 20% | 9/9 适配器已完成六类契约：5 个 I/O + web/game2d/game3d（fake Page）+ desktop（fake 助手） | 每个外部依赖四件套：超时/报错/畸形返回/部分失败；状态机合法+非法+恢复全转移 | P2/P4 |
 | D3 适配器真环境 | 20% | 部分 mock + 历史记录 | 每个 stable 适配器有「正常/失败/恢复」三类可复跑验收与签字 | P3 |
 | D4 变异测试 | 15% | **无** | 核心模块 mutation score ≥70%（首期 ≥60%） | P4 |
 | D5 规模与长稳 | 10% | 有脚本，未常态化 | 24h soak 内存平稳、句柄不增长、p95 有回归门禁 | P5 |
@@ -456,10 +456,22 @@ D1/D3 优先、而不是重写核心的原因。
       **68.75%**；新增契约 8/8（5 个 I/O + 3 个浏览器通道）。
       **未覆盖**：这台假驱动不模拟渲染、视觉与时序能力（由各自专项套件覆盖），
       不把 fake Page 的通过当作真实浏览器验收。
-- [ ] **D-301c 契约套件（桌面适配器）**：`desktop.ts` 仍直接 `spawn` PowerShell /
-      Python 助手，无注入点；需先提供可替换的窗口/控件助手（或最小 Windows UIA
-      链路）再实现同一六类用例。完成前 D2 按 8/9 计分，报告不得声称 desktop 已有
-      契约测试。
+- [x] **D-301c 契约套件（桌面适配器，2026-12-14 已落地）**：`desktop.ts` 的助手
+      启动改走 `getDeps().spawn`，不再直接 `import { spawn } from 'node:child_process'`；
+      新增 `test/contract/desktop-driver.ts`：假 PowerShell 助手按 `-Out` 写 JSON、
+      按 `-ScreenshotOut` 写 1×1 PNG，可注入 `normal` / `hang` / `malformed`，
+      并支持按第 N 次 spawn 失败的 `failAt`。六类用例：
+      - 正常：初始截图 → click → 动作截图 → 终态截图，快照与 attempts 落盘、差异 0；
+      - 超时：助手悬挂超过 15s 宽限 → `helper_timeout`，`kill()` 后子进程句柄关闭；
+      - 畸形：`--out` 写出非 JSON → `helper_no_result`，适配器不崩溃、retries=0 不重试；
+      - 部分失败：首个点击成功、第二个点击 `control_not_found`、后续截图不执行；
+      - 取消释放：初始采集即失败 → 场景中止、无场景动作、spawn=settled、attempts 落盘；
+      - 重试幂等：同一场景连续两次运行结论一致，第二次与基线差异 0。
+      完成标准：无 Windows 窗口即可跑通桌面适配器的错误闭合与子进程释放。
+      证据：`npm test`（等价命令）**694/694**；全量单测行 **59.97%** / 分支
+      **75.94%** / 函数 **70.03%**；新增契约 9/9（5 个 I/O + 3 个浏览器通道 + 桌面）。
+      **未覆盖**：假助手不验证真实 UIA 控件树、权限与 DPI 行为；真实窗口链路仍归
+      D-304，不把假助手的通过当作 Windows UIA 验收。
 - [ ] **D-302 web 真环境**：Edge/Chromium headless 进 CI；视觉模型用 mock provider
       做「成功/超时/非法 JSON/冲突」四类；真实模型单独签字，不进 CI。
 - [ ] **D-303 api/cli/library 真环境**：进 CI，含失败与恢复；library 补 FAT/exFAT
@@ -646,6 +658,7 @@ npm run size:update    # 人工确认后重写基线（集中拆分后使用）
 | D-213 | 本机 | 2026-12-14 | 2026-12-14 | `scripts/assertion-audit.mjs` 随机 50 条校验删除；50/50 测试失败 | 存活率 0.0%（阈值 <10%）；明细 `docs/assertion-audit-2026-12-14.md` |
 | D-301a | 本机 | 2026-12-14 | 2026-12-14 | `test/contract/adapter-kit.ts` + `test/adapter-contract.test.ts`；api/cli/library/perf/embedded 各 6 类契约 | `npm test` 690/690；行 58.12%、分支 76.69%；浏览器/桌面归 D-301b |
 | D-301b | 本机 | 2026-12-14 | 2026-12-14 | `test/contract/browser-driver.ts` + web/game2d/game3d 各 6 类契约 | `npm test` 693/693；行 58.97%、函数 68.75%；desktop 归 D-301c |
+| D-301c | 本机 | 2026-12-14 | 2026-12-14 | `test/contract/desktop-driver.ts` + `Deps.spawn` 注入 + desktop 6 类契约 | `npm test` 694/694；行 59.97%、分支 75.94%、函数 70.03%；真实 UIA 归 D-304 |
 | D-107 | 本机 | 2026-12-12 | 2026-12-12 | 810 行核心新文件 → exit 1；存量 +1 行 → exit 1 | 存量债务 14 个 >800 行 |
 | … |  |  |  |  |  |
 
