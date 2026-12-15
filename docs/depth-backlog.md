@@ -482,7 +482,13 @@ D1/D3 优先、而不是重写核心的原因。
       产物与日志入 `docs/acceptance-records.md`；未跑环境保持阻塞记录。
 - [ ] **D-306 embedded**：TCP 仿真进 CI；串口/CAN 桥接与 HIL 需真实设备，
       完成前在 `adapters` 中标 beta 并签字豁免。
-- [ ] **D-307 适配器失败矩阵入账**：9 × 6 类故障的执行记录表（已跑/未跑/原因）。
+- [x] **D-307 适配器失败矩阵入账（2026-12-14 已落地）**：新增
+      `docs/adapter-failure-matrix.md`，登记 9 个适配器 × 6 类故障的 **54/54**
+      本地契约执行结果、每个单元格的可观察证据，以及真实环境/CI/设备未跑项与原因。
+      契约矩阵与「真实环境执行状态」分表记账，不把 fake 驱动通过当作真机验收。
+      证据：`node --test ".tmp/test-build/test/adapter-contract.test.js"` 9/9 适配器、
+      54/54 子用例通过，0 个 `not_applicable`；真实链路状态与 D-302–D-306 对齐。
+      复现命令与耗时见矩阵文档开头。
 
 ### P4 变异测试（1–2 周）
 
@@ -659,6 +665,7 @@ npm run size:update    # 人工确认后重写基线（集中拆分后使用）
 | D-301a | 本机 | 2026-12-14 | 2026-12-14 | `test/contract/adapter-kit.ts` + `test/adapter-contract.test.ts`；api/cli/library/perf/embedded 各 6 类契约 | `npm test` 690/690；行 58.12%、分支 76.69%；浏览器/桌面归 D-301b |
 | D-301b | 本机 | 2026-12-14 | 2026-12-14 | `test/contract/browser-driver.ts` + web/game2d/game3d 各 6 类契约 | `npm test` 693/693；行 58.97%、函数 68.75%；desktop 归 D-301c |
 | D-301c | 本机 | 2026-12-14 | 2026-12-14 | `test/contract/desktop-driver.ts` + `Deps.spawn` 注入 + desktop 6 类契约 | `npm test` 694/694；行 59.97%、分支 75.94%、函数 70.03%；真实 UIA 归 D-304 |
+| D-307 | 本机 | 2026-12-14 | 2026-12-14 | `docs/adapter-failure-matrix.md`；9 × 6 矩阵 | 54/54 通过、0 not_applicable；真实环境/CI/设备未跑项已列原因 |
 | D-107 | 本机 | 2026-12-12 | 2026-12-12 | 810 行核心新文件 → exit 1；存量 +1 行 → exit 1 | 存量债务 14 个 >800 行 |
 | … |  |  |  |  |  |
 
