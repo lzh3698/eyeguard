@@ -1540,7 +1540,8 @@ FAIL  成本熔断原因 — [home] 场景执行失败：动作 1（打开 /）�
 - `.github/workflows/security.yml` 新增 `mutation` job（ubuntu-latest，45 分钟）：PR/push 用 `git diff base...head` 跑 `--affected`，夜间与手动触发跑 `--all`；任一模块低于 `break: 60` 即失败并终止后续模块。`unit` job 双平台先执行 `npm run mutation:check`。
 - 实测：`--check` 4 个模块配置一致；变更 `src/adapters/evaluate.ts` 只跑 evaluate **77.06%**；变更 `src/coverage/matrix.ts` 只跑 matrices **61.75%**；变更 `src/diff/compare.ts` 只跑 diff-compare **90.00%**；WSL Ubuntu 变更 `test/verdict-engine.test.ts` 只跑 verdict-engine **65.58%**；均 exit 0。`--all --dry-run` 输出 `verdict-engine, matrices, evaluate, diff-compare`。
 - `test/mutation-gate.test.ts` **4/4**；同一提交全量单测 Windows **709/709**、WSL Ubuntu **706 个测试（703 通过、3 个平台条件跳过）0 失败**，行 **60.83%** / 分支 **75.43%** / 函数 **71.15%**（171 文件，ratchet 通过）。
-- 未验证项：真实 GitHub PR 触发结果需等下一次 PR 回填；本轮只验证脚本、工作流语法与 Windows/WSL 本机执行。
+- 真实 CI：GitHub Actions run **49795911838**（push master，`aae3766`）的 `mutation` job 与双平台 `unit` 均 success；PR 事件路径尚未触发。
+- 未验证项：PR 触发结果需等下一次 PR 回填；4 模块版本（`f9fc1be`）的 CI 结果待后续运行。
 
 ## 变异测试 D-403 进展（2026-12-16）
 

@@ -517,7 +517,9 @@ D1/D3 优先、而不是重写核心的原因。
       仅文档变更显式跳过。`security.yml` 新增 `mutation` job（ubuntu-latest，45 分钟）：
       PR/push 跑受影响模块，夜间/手动触发跑全量；`unit` job 先跑 `mutation:check`。
       实测：evaluate 77.06%、matrices 61.75%、diff/compare 90.00%、WSL Ubuntu verdict 65.58%，均 exit 0；
-      全量单测 **709/709**。未验证项：真实 GitHub PR 触发结果待下一次 PR 回填。
+      全量单测 **709/709**。真实 CI：GitHub Actions run 49795911838（push master，
+      `aae3766`）的 `mutation` job 与双平台 `unit` 均 success；PR 触发与 4 模块版本的
+      CI 结果待后续回填。
 - [x] **D-405 变异报告入账（2026-12-15）**：新增 `docs/mutation-report.md`，记录
       3 模块的分数、存活类型分布、复现命令与限制；本轮**未登记等价变异豁免**
       （D-403 逐条审计前不豁免）。

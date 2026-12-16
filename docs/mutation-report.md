@@ -141,5 +141,8 @@ CI 接线（`.github/workflows/security.yml`）：
 - `test/mutation-gate.test.ts` 覆盖选择规则、共享依赖、全局文件、空清单回退、
   docs 跳过、反斜杠归一化与配置一致性，**4/4** 通过；
 - 同一提交全量单测：Windows **709/709**，WSL Ubuntu **706 个测试（703 通过、3 个平台条件跳过）0 失败**；
-- 未验证项：真实 GitHub PR 运行结果需等下一次 PR 触发后回填；本轮只验证了脚本、
-  工作流语法与 Linux/Windows 本机执行。
+- 真实 CI 回填：GitHub Actions run **49795911838**（push master，`aae3766`）中
+  `mutation` job **completed/success**，同批 `unit (ubuntu-latest)` 与
+  `unit (windows-latest)` 也 success；PR 事件路径尚未触发，等下一次 PR 回填。
+- 本轮只验证了脚本、工作流语法与 Linux/Windows 本机执行；4 模块版本的 CI 运行
+  需等后续提交回填。
