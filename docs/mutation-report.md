@@ -1,4 +1,4 @@
-# 变异测试报告（D-401 / D-402 / D-405）
+# 变异测试报告（D-401 / D-402 / D-404 / D-405）
 
 - 记录日期：2026-12-15
 - 工具：StrykerJS **10.1.1**（`@stryker-mutator/core` + `@stryker-mutator/tap-runner`）
@@ -74,7 +74,7 @@
 | 项 | 状态 | 原因 / 下一步 |
 | --- | --- | --- |
 | D-403 扩展到核心 8 模块 ≥70% | 未做 | 需为 `run.ts`、`config/*`、`report/*`、`baseline/*`、`spec/*`、`diff/*` 补专项测试并逐条审计等价变异 |
-| D-404 CI 增量门禁 | 未做 | 需在 CI 中按变更文件选择模块并缓存增量结果；本机尚未接入 |
+| D-404 CI 增量门禁 | 已完成（2026-12-16） | `scripts/mutation-gate.mjs` + `security.yml` 的 `mutation` job；PR/push 跑受影响模块，夜间/手动触发跑全量，见 §6 |
 | TS 源文件级变异 | 未做 | 需等 Stryker 支持 TypeScript 7，或引入与 TS 7 并存的兼容工具链 |
 | 等价变异豁免清单 | 未做 | 依赖 D-403 的逐条审计；未审计即不豁免 |
 | 跨平台复跑 | 未做 | 结果为本机 Windows；CI runner 需重新录制 |
@@ -87,3 +87,50 @@
 - 本轮 `verdict/engine` 行覆盖较高但仍有 225 个存活变异，说明存在「执行到但没断言」；
 - 反过来，`matrices` 的 2 个无覆盖变异说明仍有未执行分支；
 - 引用时须同时给出模块、命令、日期与 total/covered 口径。
+
+## 6. D-404 CI 增量门禁（2026-12-16）
+
+唯一入口是 `scripts/mutation-gate.mjs`，CI 与本机共用，模块注册表在脚本顶部：
+
+| 模式 | 行为 |
+| --- | --- |
+| `--check` | 校验每个模块的源码/测试存在，且 `mutate`、`tap.testFiles`、`thresholds.break ≥ 60` 与注册表一致 |
+| `--affected <changed.txt>` | 只跑依赖闭包命中变更文件的模块；`--dry-run` 只打印选择结果 |
+| `--all` | 跑全部已登记模块 |
+
+选择规则（fail-closed）：
+
+- 依赖闭包由静态扫描相对 `import` 递归计算，既包含源码依赖也包含测试文件的 import；
+  例如 `src/verdict/engine.ts` 变更会同时命中 `verdict-engine` 与 `matrices`，因为
+  `test/combination.test.ts` 也导入了 engine；
+- 共享依赖（如 `src/util.ts`）变更会命中所有引用它的模块；
+- `package.json` / `package-lock.json`、`tsconfig*.json`、`stryker*.json`、
+  `scripts/mutation-gate.mjs`、`.github/workflows/security.yml` 变更按全量执行；
+- 变更清单缺失或为空按全量执行，不把「没拿到变更」当成「没有受影响模块」；
+- 仅 `docs/`、`README*`、`CHANGELOG*` 变更时显式打印跳过原因并退出 0；
+- 门禁的「增量」是**模块级选择**，不使用 Stryker `incremental` 缓存；测试文件变更
+  会重新执行对应模块，避免跨测试版本的缓存复用。
+
+CI 接线（`.github/workflows/security.yml`）：
+
+- `unit` job（ubuntu/windows 双平台）在单测前执行 `npm run mutation:check`，配置漂移直接失败；
+- 新增 `mutation` job（ubuntu-latest，45 分钟）：PR / push 用
+  `git diff base...head` 生成变更清单后跑 `--affected`；`schedule` /
+  `workflow_dispatch` 跑 `--all`；
+- 任一模块低于 `break: 60` 时 Stryker 返回非零，job 失败并终止后续模块。
+
+实测（2026-12-16，Windows 本机与 WSL Ubuntu，Node v24.22.3）：
+
+| 场景 | 选择结果 | 分数 | 退出码 |
+| --- | --- | --- | --- |
+| `--check` | 3 个模块配置一致 | — | 0 |
+| 变更 `src/adapters/evaluate.ts` | 仅 `evaluate` | 77.06% | 0 |
+| 变更 `src/coverage/matrix.ts` | 仅 `matrices` | 61.75% | 0 |
+| WSL 变更 `test/verdict-engine.test.ts` | 仅 `verdict-engine` | 65.58% | 0 |
+| `--all --dry-run` | `verdict-engine, matrices, evaluate` | — | 0 |
+
+- `test/mutation-gate.test.ts` 覆盖选择规则、共享依赖、全局文件、空清单回退、
+  docs 跳过、反斜杠归一化与配置一致性，**4/4** 通过；
+- 同一提交全量单测：Windows **704/704**，WSL Ubuntu **701 个测试（698 通过、3 个平台条件跳过）0 失败**；
+- 未验证项：真实 GitHub PR 运行结果需等下一次 PR 触发后回填；本轮只验证了脚本、
+  工作流语法与 Linux/Windows 本机执行。

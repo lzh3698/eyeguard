@@ -31,12 +31,48 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Mutation gate config check
+        run: npm run mutation:check
       - name: Unit tests and coverage gate
         run: npm test
       - name: Detector envelope claims check
         run: npm run claims:check
       - name: File size guard
         run: node scripts/check-file-size.mjs
+
+  # D-404 变异门禁：PR / push 只跑受影响模块，夜间与手动触发跑全量。
+  # 变更清单为空或缺失时脚本按全量 fail-closed；单模块低于 break=60 即失败。
+  mutation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Mutation gate
+        shell: bash
+        run: |
+          mkdir -p .tmp
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            node scripts/mutation-gate.mjs --all
+          else
+            base="${{ github.event.pull_request.base.sha }}"
+            if [ -z "$base" ]; then base="${{ github.event.before }}"; fi
+            if [ -n "$base" ] && [[ ! "$base" =~ ^0+$ ]]; then
+              git diff --name-only "$base...${{ github.sha }}" > .tmp/changed-files.txt || : > .tmp/changed-files.txt
+            else
+              : > .tmp/changed-files.txt
+            fi
+            node scripts/mutation-gate.mjs --affected .tmp/changed-files.txt
+          fi
 
   # PR 与非 master 分支：只跑核心冒烟 + 受影响套件；依赖/类型/运行器变化回退全量。
   pr-acceptance:

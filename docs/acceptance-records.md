@@ -1533,3 +1533,12 @@ FAIL  成本熔断原因 — [home] 场景执行失败：动作 1（打开 /）�
 - 本轮变异对象是 `tsc` 产出的编译后 JS：TypeScript 7.0.2 缺少 Stryker 10 依赖的 `ts.parseConfigFileTextToJson`，直接变异 TS 会在启动阶段崩溃；TS 源级变异与 typescript-checker 未启用。位置为编译后行列号。
 - 明细与未完成项见 `docs/mutation-report.md`；本轮未登记等价变异豁免（D-403 审计前不豁免）。
 
+## 变异测试 CI 增量门禁 D-404（2026-12-16）
+
+- 新增 `scripts/mutation-gate.mjs`：`--check` 校验注册表与 Stryker 配置一致，`--affected <changed.txt>` 只跑依赖闭包命中的模块，`--all` 跑全量，`--dry-run` 只打印选择结果。
+- 选择规则 fail-closed：`package*.json`、`tsconfig*`、`stryker*`、门禁脚本、`security.yml` 变更或变更清单缺失/为空时跑全量；仅 `docs/`、`README*`、`CHANGELOG*` 变更显式跳过并打印原因；源码与测试的相对 import 依赖闭包都参与匹配。
+- `.github/workflows/security.yml` 新增 `mutation` job（ubuntu-latest，45 分钟）：PR/push 用 `git diff base...head` 跑 `--affected`，夜间与手动触发跑 `--all`；任一模块低于 `break: 60` 即失败并终止后续模块。`unit` job 双平台先执行 `npm run mutation:check`。
+- 实测：`--check` 3 个模块配置一致；变更 `src/adapters/evaluate.ts` 只跑 evaluate **77.06%**；变更 `src/coverage/matrix.ts` 只跑 matrices **61.75%**；WSL Ubuntu 变更 `test/verdict-engine.test.ts` 只跑 verdict-engine **65.58%**；三者 exit 0。`--all --dry-run` 输出 `verdict-engine, matrices, evaluate`。
+- `test/mutation-gate.test.ts` **4/4**；同一提交全量单测 Windows **704/704**、WSL Ubuntu **701 个测试（698 通过、3 个平台条件跳过）0 失败**，行 **60.80%** / 分支 **75.38%** / 函数 **71.15%**（171 文件，ratchet 通过）。
+- 未验证项：真实 GitHub PR 触发结果需等下一次 PR 回填；本轮只验证脚本、工作流语法与 Windows/WSL 本机执行。
+
