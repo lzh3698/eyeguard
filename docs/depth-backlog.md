@@ -94,10 +94,10 @@ D1/D3 优先、而不是重写核心的原因。
 
 | 维度 | 权重 | 现状 | 满分线（可验收） | 对应阶段 |
 | --- | --- | --- | --- | --- |
-| D1 核心单测 | 25% | 单测 **60.80%**（2026-12-15，171 文件）；合并 **43.78%**（2026-12-12 基线，尚未刷新）；核心 8 模块中仍有 `report/summary` 24.94%、`report/partials/*/scene` 25–27%、`report/metrics` 46.96%、`report/triage` 41.46%、`spec/baselines` 56.99% 等单文件 <55% | 合并行 ≥70%、合并分支 ≥65%；核心 8 模块合并行 ≥90%、分支 ≥80% | P1/P2 |
+| D1 核心单测 | 25% | 单测 **60.83%**（2026-12-16，171 文件）；合并 **43.78%**（2026-12-12 基线，尚未刷新）；核心 8 模块中仍有 `report/summary` 24.94%、`report/partials/*/scene` 25–27%、`report/metrics` 46.96%、`report/triage` 41.46%、`spec/baselines` 56.99% 等单文件 <55% | 合并行 ≥70%、合并分支 ≥65%；核心 8 模块合并行 ≥90%、分支 ≥80% | P1/P2 |
 | D2 组合与故障注入 | 20% | 9/9 适配器已完成六类契约：5 个 I/O + web/game2d/game3d（fake Page）+ desktop（fake 助手） | 每个外部依赖四件套：超时/报错/畸形返回/部分失败；状态机合法+非法+恢复全转移 | P2/P4 |
 | D3 适配器真环境 | 20% | 部分 mock + 历史记录 | 每个 stable 适配器有「正常/失败/恢复」三类可复跑验收与签字 | P3 |
-| D4 变异测试 | 15% | 首期 3 模块已测（2026-12-15）：`verdict/engine` 65.58%、`coverage/matrices` 61.75%、`adapters/evaluate` 77.06%，合计 69.91%；CI 增量门禁 D-404 已于 2026-12-16 接入；核心 8 模块 ≥70% 仍待 D-403 | 核心模块 mutation score ≥70%（首期 ≥60%） | P4 |
+| D4 变异测试 | 15% | 首期 3 模块已测（2026-12-15）：`verdict/engine` 65.58%、`coverage/matrices` 61.75%、`adapters/evaluate` 77.06%；2026-12-16 新增 `diff/compare` **90.00%**，合计 1,652 变异体、**70.88%**；CI 增量门禁 D-404 已接入；核心 8 模块 ≥70% 仍待 D-403 | 核心模块 mutation score ≥70%（首期 ≥60%） | P4 |
 | D5 规模与长稳 | 10% | D-502/D-503/D-504/D-505 已有本机基线（1,000 场景、10 万条发现、8 并发、5 条核心路径 p95 门禁）；24h soak 未做 | 24h soak 内存平稳、句柄不增长、p95 有回归门禁 | P5 |
 | D6 外部独立验证 | 5% | 0 | ≥2 名外部使用者独立复现；≥1 次无上下文盲审 | P6 |
 | D7 可维护性 | 5% | 6 个文件 >1,500 行（`config/load.ts` 已拆分） | 核心文件 ≤800 行；I/O 全部可注入；模块边界有 ADR | P1 |
@@ -505,14 +505,19 @@ D1/D3 优先、而不是重写核心的原因。
       0 错误。配置 `stryker.conf.json` / `stryker.matrices.json` / `stryker.evaluate.json`，
       明细见 `docs/mutation-report.md`。
 - [ ] **D-403 二期扩到核心 8 模块**，目标 ≥70%；不可杀死的等价变异登记豁免并说明理由。
+      **2026-12-16 进展**：新增 `test/diff-compare.test.ts`（5 个用例）与
+      `stryker.diff.json`，`diff/compare` **90.00%**（80 变异体，68 杀死、4 超时、8 存活、0 无覆盖），
+      已纳入 `scripts/mutation-gate.mjs` 的 `diff-compare` 模块。累计 4 个模块 ≥60%，
+      其中 3 个 ≥70%；仍需把 `verdict/engine` 65.58%、`coverage/matrices` 61.75% 提升到
+      ≥70%，并覆盖 `run.ts`、`config/*`、`report/*`、`baseline/*`、`spec/*`、`diff/adapter.ts`。
 - [x] **D-404 CI 增量门禁（2026-12-16 已接入）**：新增 `scripts/mutation-gate.mjs`
       （`--check` / `--list` / `--all` / `--affected` / `--dry-run`）与
       `test/mutation-gate.test.ts`（4/4）。按模块源码与测试的相对 import 依赖闭包选模块，
       共享文件、依赖/构建/Stryker 配置/门禁脚本变更与空清单均回退全量（fail-closed），
       仅文档变更显式跳过。`security.yml` 新增 `mutation` job（ubuntu-latest，45 分钟）：
       PR/push 跑受影响模块，夜间/手动触发跑全量；`unit` job 先跑 `mutation:check`。
-      实测：evaluate 77.06%、matrices 61.75%、WSL Ubuntu verdict 65.58%，均 exit 0；
-      全量单测 **704/704**。未验证项：真实 GitHub PR 触发结果待下一次 PR 回填。
+      实测：evaluate 77.06%、matrices 61.75%、diff/compare 90.00%、WSL Ubuntu verdict 65.58%，均 exit 0；
+      全量单测 **709/709**。未验证项：真实 GitHub PR 触发结果待下一次 PR 回填。
 - [x] **D-405 变异报告入账（2026-12-15）**：新增 `docs/mutation-report.md`，记录
       3 模块的分数、存活类型分布、复现命令与限制；本轮**未登记等价变异豁免**
       （D-403 逐条审计前不豁免）。
@@ -616,7 +621,7 @@ npm run coverage:merged:update
 | 阶段 | 单测行 | 单测分支 | 合并行 | 核心 8 模块合并行 |
 | --- | --- | --- | --- | --- |
 | 基线（2026-12-13） | 34.29% | 60.64% | 43.78% | 记录现状 |
-| 当前实测（2026-12-16） | **60.80%** | **75.38%** | 43.78%（未刷新） | 见 §6.1 与 `docs/coverage-ledger.md`；分支低于 12-14 的约 75.9% 是新覆盖 run 路径进入分母 |
+| 当前实测（2026-12-16） | **60.83%** | **75.43%** | 43.78%（未刷新） | 见 §6.1 与 `docs/coverage-ledger.md`；分支低于 12-14 的约 75.9% 是新覆盖 run 路径进入分母 |
 | P2 完成 | ≥45% | ≥65% | ≥60% | ≥85% |
 | P4 完成 | ≥55% | ≥70% | ≥70% | ≥90% |
 | 满分 | ≥55% | ≥70% | ≥70% | ≥90% |

@@ -441,9 +441,11 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
 - D-404（2026-12-16）新增 `scripts/mutation-gate.mjs` 与 `test/mutation-gate.test.ts`
   （4 个用例）：按源码/测试相对 import 依赖闭包选择变异模块，全局文件与空清单
   回退全量，文档变更显式跳过；`security.yml` 增加 `mutation` job（PR 增量、夜间全量）
-  与双平台 `mutation:check`。实测 evaluate 77.06%、matrices 61.75%、WSL verdict
-  65.58% 均 exit 0。全量单测 **704/704**；行 **60.80%**、分支 **75.38%**、
-  函数 **71.15%**（171 文件，ratchet 通过）。
+  与双平台 `mutation:check`。D-403 进展：新增 `test/diff-compare.test.ts`（5 个用例）
+  与 `stryker.diff.json`，`diff/compare` **90.00%**（80 变异体）并纳入门禁。实测
+  evaluate 77.06%、matrices 61.75%、diff/compare 90.00%、WSL verdict 65.58% 均
+  exit 0。全量单测 **709/709**；行 **60.83%**、分支 **75.43%**、函数 **71.15%**
+  （171 文件，ratchet 通过）。
 
 ## 8. 能力成熟度分级（2026-12-12，D-008）
 

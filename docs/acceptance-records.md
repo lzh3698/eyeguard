@@ -1538,7 +1538,14 @@ FAIL  成本熔断原因 — [home] 场景执行失败：动作 1（打开 /）�
 - 新增 `scripts/mutation-gate.mjs`：`--check` 校验注册表与 Stryker 配置一致，`--affected <changed.txt>` 只跑依赖闭包命中的模块，`--all` 跑全量，`--dry-run` 只打印选择结果。
 - 选择规则 fail-closed：`package*.json`、`tsconfig*`、`stryker*`、门禁脚本、`security.yml` 变更或变更清单缺失/为空时跑全量；仅 `docs/`、`README*`、`CHANGELOG*` 变更显式跳过并打印原因；源码与测试的相对 import 依赖闭包都参与匹配。
 - `.github/workflows/security.yml` 新增 `mutation` job（ubuntu-latest，45 分钟）：PR/push 用 `git diff base...head` 跑 `--affected`，夜间与手动触发跑 `--all`；任一模块低于 `break: 60` 即失败并终止后续模块。`unit` job 双平台先执行 `npm run mutation:check`。
-- 实测：`--check` 3 个模块配置一致；变更 `src/adapters/evaluate.ts` 只跑 evaluate **77.06%**；变更 `src/coverage/matrix.ts` 只跑 matrices **61.75%**；WSL Ubuntu 变更 `test/verdict-engine.test.ts` 只跑 verdict-engine **65.58%**；三者 exit 0。`--all --dry-run` 输出 `verdict-engine, matrices, evaluate`。
-- `test/mutation-gate.test.ts` **4/4**；同一提交全量单测 Windows **704/704**、WSL Ubuntu **701 个测试（698 通过、3 个平台条件跳过）0 失败**，行 **60.80%** / 分支 **75.38%** / 函数 **71.15%**（171 文件，ratchet 通过）。
+- 实测：`--check` 4 个模块配置一致；变更 `src/adapters/evaluate.ts` 只跑 evaluate **77.06%**；变更 `src/coverage/matrix.ts` 只跑 matrices **61.75%**；变更 `src/diff/compare.ts` 只跑 diff-compare **90.00%**；WSL Ubuntu 变更 `test/verdict-engine.test.ts` 只跑 verdict-engine **65.58%**；均 exit 0。`--all --dry-run` 输出 `verdict-engine, matrices, evaluate, diff-compare`。
+- `test/mutation-gate.test.ts` **4/4**；同一提交全量单测 Windows **709/709**、WSL Ubuntu **706 个测试（703 通过、3 个平台条件跳过）0 失败**，行 **60.83%** / 分支 **75.43%** / 函数 **71.15%**（171 文件，ratchet 通过）。
 - 未验证项：真实 GitHub PR 触发结果需等下一次 PR 回填；本轮只验证脚本、工作流语法与 Windows/WSL 本机执行。
+
+## 变异测试 D-403 进展（2026-12-16）
+
+- 新增 `test/diff-compare.test.ts`（5 个用例）与 `stryker.diff.json`，覆盖完全一致、单像素变化、忽略区域覆盖、越界裁剪/重叠/全忽略、尺寸不一致异常与差异图写出。
+- `diff/compare` mutation score **90.00%**：80 变异体，68 杀死、4 超时、8 存活、0 无覆盖、0 错误（total 口径）。
+- 已加入 `scripts/mutation-gate.mjs` 的 `diff-compare` 模块，影响 `src/diff/compare.ts` 或该测试的变更会触发；仍属 D-403 的部分进展。
+- 未完成：`verdict/engine` 65.58%、`coverage/matrices` 61.75% 仍需升到 ≥70%；`run.ts`、`config/*`、`report/*`、`baseline/*`、`spec/*`、`diff/adapter.ts` 尚未纳入变异门禁。
 

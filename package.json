@@ -28,6 +28,7 @@
     "mutation:verdict": "node node_modules/@stryker-mutator/core/bin/stryker.js run stryker.conf.json",
     "mutation:matrices": "node node_modules/@stryker-mutator/core/bin/stryker.js run stryker.matrices.json",
     "mutation:evaluate": "node node_modules/@stryker-mutator/core/bin/stryker.js run stryker.evaluate.json",
+    "mutation:diff": "node node_modules/@stryker-mutator/core/bin/stryker.js run stryker.diff.json",
     "mutation:check": "node scripts/mutation-gate.mjs --check",
     "mutation:gate": "node scripts/mutation-gate.mjs --affected .tmp/changed-files.txt",
     "mutation:all": "node scripts/mutation-gate.mjs --all",

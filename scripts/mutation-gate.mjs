@@ -41,6 +41,11 @@ export const MODULES = {
     sources: ['src/adapters/evaluate.ts'],
     tests: ['test/adapter-evaluate.test.ts', 'test/adapter-evaluate-branches.test.ts'],
   },
+  'diff-compare': {
+    config: 'stryker.diff.json',
+    sources: ['src/diff/compare.ts'],
+    tests: ['test/diff-compare.test.ts'],
+  },
 };
 
 const BUILD_DIR = '.tmp/test-build';

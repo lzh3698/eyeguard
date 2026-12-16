@@ -338,9 +338,9 @@ scenes:
           // 前序 timeout/partial_failure 也用过同一个 hang 脚本，先删掉旧 PID 文件，
           // 否则这里可能读到已退出的旧进程，断言会变成空转。
           await rm(pidFile, { force: true });
-          // 2s 超时是留给 Node 启动写 PID 的余量；200–300ms 在高负载下会让子进程
-          // 还没写完 PID 就被杀掉，测试会以 ENOENT 误报成产品缺陷。
-          const pending = runExec(exec('hang', scripts.hang, 2000));
+          // 5s 超时是留给 Node 启动写 PID 的余量；200–300ms 在高负载/覆盖率插桩下
+          // 会让子进程还没写完 PID 就被杀掉，测试会以 ENOENT 或等待超时误报成产品缺陷。
+          const pending = runExec(exec('hang', scripts.hang, 5000));
           let pid = 0;
           await waitFor(async () => {
             try {
@@ -351,7 +351,7 @@ scenes:
             } catch {
               return false;
             }
-          }, '子进程必须写出自己的 PID', 5000);
+          }, '子进程必须写出自己的 PID', 10000);
           const { outcome } = await pending;
           assert.match(String(outcome.record.error), /命令超时/);
           assert.ok(pid > 0, '子进程必须写出自己的 PID');
@@ -481,9 +481,9 @@ scenes:
             kind: 'library_run',
             name: 'hang',
             command: nodeScript(hangScript),
-            // 2s 给 Linux/CI 上的 Node 启动与写 PID 留余量；300ms 在高负载下
+            // 5s 给 Linux/CI 上的 Node 启动与写 PID 留余量；300ms 在高负载下
             // 会在子进程写 PID 前就杀掉它，导致误报 ENOENT（与 cli 用例同因）。
-            timeoutMs: 2000,
+            timeoutMs: 5000,
           });
           const pid = Number(await readFile(pidFile, 'utf8'));
           assert.ok(Number.isInteger(pid) && pid > 0);
