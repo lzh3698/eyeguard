@@ -29,12 +29,16 @@ export const MODULES = {
   'verdict-engine': {
     config: 'stryker.conf.json',
     sources: ['src/verdict/engine.ts'],
-    tests: ['test/verdict-engine.test.ts'],
+    tests: [
+      'test/verdict-engine.test.ts',
+      'test/verdict-engine-boundaries.test.ts',
+      'test/verdict-engine-targeted.test.ts',
+    ],
   },
   matrices: {
     config: 'stryker.matrices.json',
     sources: ['src/coverage/matrices.ts'],
-    tests: ['test/combination.test.ts'],
+    tests: ['test/combination.test.ts', 'test/matrices-contract.test.ts'],
   },
   evaluate: {
     config: 'stryker.evaluate.json',
@@ -45,6 +49,31 @@ export const MODULES = {
     config: 'stryker.diff.json',
     sources: ['src/diff/compare.ts'],
     tests: ['test/diff-compare.test.ts'],
+  },
+  baseline: {
+    config: 'stryker.baseline.json',
+    sources: [
+      'src/baseline/approve.ts',
+      'src/baseline/governance.ts',
+      'src/baseline/perf.ts',
+      'src/baseline/run-store.ts',
+      'src/baseline/store.ts',
+    ],
+    tests: [
+      'test/baseline-store.test.ts',
+      'test/state-machines.test.ts',
+      'test/baseline-governance-targeted.test.ts',
+    ],
+  },
+  spec: {
+    config: 'stryker.spec.json',
+    sources: ['src/spec/baselines.ts', 'src/spec/engine.ts'],
+    tests: [
+      'test/spec-engine.test.ts',
+      'test/spec-approval-null.test.ts',
+      'test/state-machines.test.ts',
+      'test/spec-targeted.test.ts',
+    ],
   },
 };
 

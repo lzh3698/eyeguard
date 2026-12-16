@@ -1,0 +1,34 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "tap",
+  "tap": {
+    "testFiles": [
+      ".tmp/test-build/test/baseline-store.test.js",
+      ".tmp/test-build/test/state-machines.test.js",
+      ".tmp/test-build/test/baseline-governance-targeted.test.js"
+    ]
+  },
+  "mutate": [
+    ".tmp/test-build/src/baseline/approve.js",
+    ".tmp/test-build/src/baseline/governance.js",
+    ".tmp/test-build/src/baseline/perf.js",
+    ".tmp/test-build/src/baseline/run-store.js",
+    ".tmp/test-build/src/baseline/store.js"
+  ],
+  "coverageAnalysis": "off",
+  "reporters": [
+    "clear-text",
+    "json"
+  ],
+  "jsonReporter": {
+    "fileName": ".tmp/mutation/baseline.json"
+  },
+  "concurrency": 4,
+  "timeoutMS": 30000,
+  "inPlace": true,
+  "thresholds": {
+    "high": 80,
+    "low": 60,
+    "break": 60
+  }
+}

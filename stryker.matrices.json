@@ -3,7 +3,8 @@
   "testRunner": "tap",
   "tap": {
     "testFiles": [
-      ".tmp/test-build/test/combination.test.js"
+      ".tmp/test-build/test/combination.test.js",
+      ".tmp/test-build/test/matrices-contract.test.js"
     ]
   },
   "mutate": [

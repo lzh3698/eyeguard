@@ -3,7 +3,9 @@
   "testRunner": "tap",
   "tap": {
     "testFiles": [
-      ".tmp/test-build/test/verdict-engine.test.js"
+      ".tmp/test-build/test/verdict-engine.test.js",
+      ".tmp/test-build/test/verdict-engine-boundaries.test.js",
+      ".tmp/test-build/test/verdict-engine-targeted.test.js"
     ]
   },
   "mutate": [

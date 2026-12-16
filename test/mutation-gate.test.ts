@@ -32,7 +32,7 @@ function runGate(args: string[]) {
 test('D-404 变异门禁：按模块依赖闭包选择受影响模块', async () => {
   const gate = await loadGate();
   const all = Object.keys(gate.MODULES).sort();
-  assert.deepEqual(all, ['diff-compare', 'evaluate', 'matrices', 'verdict-engine']);
+  assert.deepEqual(all, ['baseline', 'diff-compare', 'evaluate', 'matrices', 'spec', 'verdict-engine']);
 
   // combination.test.ts 同时导入 verdict/engine，因此 engine 变更会保守地带出 matrices。
   assert.deepEqual(gate.selectModules(['src/verdict/engine.ts']).modules, ['verdict-engine', 'matrices']);
@@ -45,22 +45,22 @@ test('D-404 变异门禁：按模块依赖闭包选择受影响模块', async ()
 test('D-404 变异门禁：共享依赖、全局文件与缺失清单按全量 fail-closed', async () => {
   const gate = await loadGate();
 
-  // src/util.ts 被 engine 与 evaluate 直接导入，也被 matrices 的测试闭包间接导入。
+  // src/util.ts 被 engine、evaluate、baseline 与 spec 直接/间接导入；今 matrices 也经测试闭包引用。
   const util = gate.selectModules(['src/util.ts']);
-  assert.deepEqual(util.modules, ['verdict-engine', 'matrices', 'evaluate']);
+  assert.deepEqual(util.modules, ['verdict-engine', 'matrices', 'evaluate', 'baseline', 'spec']);
   assert.equal(util.full, false);
 
   // 构建/依赖/配置/门禁脚本变更必须重跑全部模块。
   for (const file of ['package.json', 'package-lock.json', 'tsconfig.test.json', 'stryker.conf.json', 'scripts/mutation-gate.mjs']) {
     const result = gate.selectModules([file]);
-    assert.deepEqual(result.modules, ['verdict-engine', 'matrices', 'evaluate', 'diff-compare'], file);
+    assert.deepEqual(result.modules, ['verdict-engine', 'matrices', 'evaluate', 'diff-compare', 'baseline', 'spec'], file);
     assert.equal(result.full, true, file);
   }
 
   // 空清单/缺失清单不能当成「无受影响模块」。
   for (const files of [[], null, undefined]) {
     const result = gate.selectModules(files);
-    assert.deepEqual(result.modules, ['verdict-engine', 'matrices', 'evaluate', 'diff-compare']);
+    assert.deepEqual(result.modules, ['verdict-engine', 'matrices', 'evaluate', 'diff-compare', 'baseline', 'spec']);
     assert.equal(result.full, true);
     assert.match(result.reason, /fail-closed/);
   }
@@ -88,7 +88,7 @@ test('D-404 变异门禁：依赖闭包包含传递依赖且注册表与 Stryker
   assert.deepEqual(gate.validateRegistry(), []);
   const checked = runGate(['--check']);
   assert.equal(checked.status, 0, checked.stderr);
-  assert.match(checked.stdout, /配置校验通过：4 个模块/);
+  assert.match(checked.stdout, /配置校验通过：6 个模块/);
 });
 
 test('D-404 变异门禁 CLI：--affected 支持增量、docs 跳过与缺失清单回退全量', async () => {
@@ -110,7 +110,7 @@ test('D-404 变异门禁 CLI：--affected 支持增量、docs 跳过与缺失清
     const missing = runGate(['--affected', path.join(dir, 'missing.txt'), '--dry-run']);
     assert.equal(missing.status, 0, missing.stderr);
     assert.match(missing.stderr, /变更清单文件不存在/);
-    assert.match(missing.stdout, /选择结果（全量）：verdict-engine, matrices, evaluate, diff-compare/);
+    assert.match(missing.stdout, /选择结果（全量）：verdict-engine, matrices, evaluate, diff-compare, baseline, spec/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

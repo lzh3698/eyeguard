@@ -1,0 +1,32 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "tap",
+  "tap": {
+    "testFiles": [
+      ".tmp/test-build/test/spec-engine.test.js",
+      ".tmp/test-build/test/spec-approval-null.test.js",
+      ".tmp/test-build/test/state-machines.test.js",
+      ".tmp/test-build/test/spec-targeted.test.js"
+    ]
+  },
+  "mutate": [
+    ".tmp/test-build/src/spec/baselines.js",
+    ".tmp/test-build/src/spec/engine.js"
+  ],
+  "coverageAnalysis": "off",
+  "reporters": [
+    "clear-text",
+    "json"
+  ],
+  "jsonReporter": {
+    "fileName": ".tmp/mutation/spec.json"
+  },
+  "concurrency": 4,
+  "timeoutMS": 30000,
+  "inPlace": true,
+  "thresholds": {
+    "high": 80,
+    "low": 60,
+    "break": 60
+  }
+}
