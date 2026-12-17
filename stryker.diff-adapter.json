@@ -3,7 +3,13 @@
   "testRunner": "tap",
   "tap": {
     "testFiles": [
-      ".tmp/test-build/test/diff-adapter.test.js"
+      ".tmp/test-build/test/diff-adapter.test.js",
+      ".tmp/test-build/test/diff-adapter-redaction.test.js",
+      ".tmp/test-build/test/diff-adapter-json.test.js",
+      ".tmp/test-build/test/diff-adapter-compare.test.js",
+      ".tmp/test-build/test/diff-adapter-evidence.test.js",
+      ".tmp/test-build/test/diff-adapter-history.test.js",
+      ".tmp/test-build/test/diff-adapter-report.test.js"
     ]
   },
   "mutate": [

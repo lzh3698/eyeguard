@@ -1,6 +1,6 @@
 # 变异测试报告（D-401 / D-402 / D-404 / D-405 / D-403 进展）
 
-- 记录日期：2026-12-16
+- 记录日期：2026-12-16 ～ 2026-12-17
 - 工具：StrykerJS **10.1.1**（`@stryker-mutator/core` + `@stryker-mutator/tap-runner`）
 - 测试框架：沿用仓库原有 `node:test`，由 tap runner 以 `node --test-reporter=tap <testFile>` 执行，不引入第二套测试框架。
 - 环境：Windows `win32-x64`，Node **v24.22.3**（`.tools/node`），CPU i3-9100
@@ -17,13 +17,24 @@
 | `matrices` | `.tmp/test-build/src/coverage/matrices.js` | `test/combination.test.js`、`test/matrices-contract.test.js` | `stryker.matrices.json` |
 | `evaluate` | `.tmp/test-build/src/adapters/evaluate.js` | `test/adapter-evaluate.test.js`、`test/adapter-evaluate-branches.test.js` | `stryker.evaluate.json` |
 | `diff-compare` | `.tmp/test-build/src/diff/compare.js` | `test/diff-compare.test.js` | `stryker.diff.json` |
+| `diff-adapter` | `.tmp/test-build/src/diff/adapter.js` | `test/diff-adapter.test.js`、`test/diff-adapter-redaction.test.js`、`test/diff-adapter-json.test.js`、`test/diff-adapter-compare.test.js`、`test/diff-adapter-evidence.test.js`、`test/diff-adapter-history.test.js`、`test/diff-adapter-report.test.js` | `stryker.diff-adapter.json` |
 | `baseline` | `.tmp/test-build/src/baseline/{approve,governance,perf,run-store,store}.js` | `test/baseline-store.test.js`、`test/state-machines.test.js`、`test/baseline-governance-targeted.test.js` | `stryker.baseline.json` |
 | `spec` | `.tmp/test-build/src/spec/{baselines,engine}.js` | `test/spec-engine.test.js`、`test/spec-approval-null.test.js`、`test/state-machines.test.js`、`test/spec-targeted.test.js` | `stryker.spec.json` |
+| `report` | `.tmp/test-build/src/report/{html,markdown,metrics,review,summary,triage}.js` 与 `partials/{html,markdown}/{common,document,explore,run,scene}.js`（共 16 个） | `test/report-golden.test.js`、`test/report-escape.test.js`、`test/report-targeted.test.js`、`test/report-variants.test.js`、`test/report-result-variants.test.js`、`test/report-review-rules.test.js` | `stryker.report.json` |
+| `config` | `.tmp/test-build/src/config/{actions,adapters,joint,load,primitives,scenes,security,template,vision-provider,vision,web}.js`（共 11 个） | `test/config-actions.test.js`、`test/config-adapters.test.js`、`test/config-load-branches.test.js`、`test/config-load.test.js`、`test/config-security.test.js`、`test/config-submodules.test.js`、`test/config-template.test.js` | `stryker.config.json` |
+| `run` | `.tmp/test-build/src/run.js` | `test/run-project.test.js`、`test/run-concurrency.test.js`、`test/combination.test.js`、`test/run-targeted.test.js` | `stryker.run.json` |
 
-本轮新增定向测试：`test/verdict-engine-targeted.test.ts`（7 个用例）、
-`test/matrices-contract.test.ts`（5 个）、`test/baseline-governance-targeted.test.ts`（8 个）、
-`test/spec-targeted.test.ts`（7 个）。已登记模块的配置与测试清单由
-`scripts/mutation-gate.mjs --check` 校验为一致。
+本轮新增测试：
+- `test/report-targeted.test.ts`（摘要/归因/指标/triage 定向用例）
+- `test/report-variants.test.ts` + `test/fixtures/report/scene-variants.json`（48 个真实场景分支样例的哈希快照）
+- `test/report-result-variants.test.ts` + `test/fixtures/report/result-variants.json`（231 个结果级分支补丁的哈希快照）
+- `test/report-review-rules.test.ts` + `test/fixtures/report/review-rule-cases.json`（48 条复核规则的逐条命中与哈希快照）
+- `test/config-template.test.ts`（release 配置模板替换）
+- `test/run-targeted.test.ts`（16 个 run.ts 分支用例）
+- `test/diff-adapter-redaction.test.ts`（4 用例）、`test/diff-adapter-json.test.ts`（3）、`test/diff-adapter-compare.test.ts`（5）、`test/diff-adapter-evidence.test.ts`（2）、`test/diff-adapter-history.test.ts`（3）、`test/diff-adapter-report.test.ts`（3）及公共夹具 `test/diff-adapter-helpers.ts`（共 20 个新用例，覆盖脱敏/JSON 差异/文本差异/证据校验/历史运行选择/序列化与摘要）
+- `test/report-golden.test.ts` / `test/report-targeted.test.ts` 增加合成样例 `rich.json`（13 个真实场景 + 真实探索/因果/联合/共识/规格/例外/安全结果，规则见 `test/fixtures/report/README.md`）
+
+已登记模块的配置与测试清单由 `scripts/mutation-gate.mjs --check` 校验为一致。
 
 ```powershell
 # 1. 先编译测试构建
@@ -34,11 +45,11 @@
 .\.tools\node\node.exe .\node_modules\@stryker-mutator\core\bin\stryker.js run stryker.matrices.json
 .\.tools\node\node.exe .\node_modules\@stryker-mutator\core\bin\stryker.js run stryker.evaluate.json
 .\.tools\node\node.exe .\node_modules\@stryker-mutator\core\bin\stryker.js run stryker.diff.json
+.\.tools\node\node.exe .\node_modules\@stryker-mutator\core\bin\stryker.js run stryker.diff-adapter.json
 .\.tools\node\node.exe .\node_modules\@stryker-mutator\core\bin\stryker.js run stryker.baseline.json
 .\.tools\node\node.exe .\node_modules\@stryker-mutator\core\bin\stryker.js run stryker.spec.json
-
-# 3. 未登记候选配置（仍可复现）
-.\.tools\node\node.exe .\node_modules\@stryker-mutator\core\bin\stryker.js run stryker.diff-adapter.json
+.\.tools\node\node.exe .\node_modules\@stryker-mutator\core\bin\stryker.js run stryker.report.json
+.\.tools\node\node.exe .\node_modules\@stryker-mutator\core\bin\stryker.js run stryker.config.json
 .\.tools\node\node.exe .\node_modules\@stryker-mutator\core\bin\stryker.js run stryker.run.json
 ```
 
@@ -53,67 +64,73 @@
 > `@stryker-mutator/typescript-checker` 已加入 `devDependencies`，但本机同样受 TS 7 兼容性限制，本轮未启用。
 > 因此本报告的位置是**编译后 JS 的行列号**，不等同于 TS 源码位置；变异分数反映测试对真实执行逻辑的杀伤力。
 
-## 2. 已登记模块结果（2026-12-16，Windows 实测）
+## 2. 已登记模块结果（Windows 实测）
 
-| 模块 | 变异体 | 杀死 | 超时 | 存活 | 无覆盖 | 错误 | mutation score（total） | covered |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `verdict-engine` | 735 | 667 | 0 | 68 | 0 | 0 | **90.75%** | 90.75% |
-| `matrices` | 183 | 183 | 0 | 0 | 0 | 0 | **100.00%** | 100.00% |
-| `evaluate` | 654 | 504 | 0 | 138 | 12 | 0 | **77.06%** | 78.50% |
-| `diff-compare` | 80 | 68 | 4 | 8 | 0 | 0 | **90.00%** | 90.00% |
-| `baseline` | 933 | 807 | 0 | 115 | 11 | 0 | **86.50%** | 87.53% |
-| `spec` | 774 | 649 | 0 | 115 | 10 | 0 | **83.85%** | 84.95% |
-| **合计** | **3,359** | **2,878** | **4** | **444** | **33** | **0** | **85.80%** | **86.65%** |
+| 模块 | 变异体 | 杀死 | 超时 | 存活 | 无覆盖 | 错误 | mutation score（total） | covered | 实测耗时 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| `verdict-engine` | 735 | 667 | 0 | 68 | 0 | 0 | **90.75%** | 90.75% | 2026-12-16 |
+| `matrices` | 183 | 183 | 0 | 0 | 0 | 0 | **100.00%** | 100.00% | 2026-12-16 |
+| `evaluate` | 654 | 504 | 0 | 138 | 12 | 0 | **77.06%** | 78.50% | 2026-12-16 |
+| `diff-compare` | 80 | 68 | 4 | 8 | 0 | 0 | **90.00%** | 90.00% | 2026-12-16 |
+| `diff-adapter` | 1,906 | 1,606 | 46 | 229 | 25 | 0 | **86.67%** | 87.83% | 约 14m06s（2026-12-17） |
+| `baseline` | 933 | 807 | 0 | 115 | 11 | 0 | **86.50%** | 87.53% | 2026-12-16 |
+| `spec` | 774 | 649 | 0 | 115 | 10 | 0 | **83.85%** | 84.95% | 2026-12-16 |
+| `report` | 7,112 | 5,022 | 0 | 939 | 1,151 | 0 | **70.61%** | 84.25% | 27m58s（2026-12-17） |
+| `config` | 6,083 | 5,313 | 0 | 723 | 47 | 0 | **87.34%** | 88.02% | 17m39s（2026-12-17） |
+| `run` | 593 | 441 | 14 | 105 | 33 | 0 | **76.73%** | 81.25% | 约 11m18s（2026-12-17） |
+| **合计** | **19,053** | **15,260** | **64** | **2,440** | **1,289** | **0** | **80.43%** | **86.26%** | — |
 
-- 6 个已登记模块全部 ≥70%；`covered` 只统计被测试执行到的变异，`total` 把无覆盖变异计入分母；
-  Stryker 的 `# timeout` 计入杀死，因此合计 killing = 2,878 杀死 + 4 超时。
-- `baseline` 分文件：`approve.js` 70.83%、`governance.js` 88.66%、`perf.js` 83.64%、
-  `run-store.js` 96.61%、`store.js` 78.57%。
-- `spec` 分文件：`baselines.js` 88.61%、`engine.js` 81.75%。
-- JSON 明细位于 `.tmp/mutation/{verdict-engine,matrices,evaluate,diff-compare,baseline,spec}.json`。
+- 10 个已登记模块全部 ≥70%；核心 8 模块组（`run.ts`、`verdict/engine.ts`、`config/*`、`report/*`、`adapters/evaluate.ts`、`baseline/*`、`spec/*`、`diff/*`）全部 ≥70%，其中 `diff/*` 由 `diff-compare` 90.00% 与 `diff-adapter` 86.67% 组成。
+- `covered` 只统计被测试执行到的变异，`total` 把无覆盖变异计入分母；
+  Stryker 的 `# timeout` 计入杀死，因此合计 killing = 15,260 杀死 + 64 超时 = 15,324，15,324 / 19,053 = 80.43%。
+- `diff-adapter` 2026-12-17 新增 6 个测试文件/20 个用例后实测：1,906 变异体、1,606 杀死、46 超时、229 存活、25 无覆盖、0 错误，total 86.67%、covered 87.83%，耗时约 14m06s。
+- `report` 分文件：`metrics.js` 53.54%、`review.js` 84.70%、`summary.js` 77.71%、`triage.js` 76.22%；
+  partials：html `common.js` 57.14% / `document.js` 85.80% / `explore.js` 66.09% / `run.js` 57.52% / `scene.js` 62.47%；
+  markdown `common.js` 46.23% / `document.js` 84.55% / `explore.js` 68.31% / `run.js` 64.75% / `scene.js` 61.93%。
+- `config` 分文件：`actions.js` 88.43%、`adapters.js` 91.68%、`joint.js` 82.58%、`load.js` 69.48%、
+  `primitives.js` 87.76%、`scenes.js` 96.23%、`security.js` 88.74%、`template.js` 72.00%、
+  `vision-provider.js` 90.28%、`vision.js` 96.46%、`web.js` 89.14%。
+- JSON 明细位于 `.tmp/mutation/{verdict-engine,matrices,evaluate,diff-compare,diff-adapter,baseline,spec,report,config,run}.json`。
 
-### 未登记候选（已实测，不满足登记条件或未达 D-403 目标）
+### 候选转登记记录
 
-| 候选 | 变异文件 | 变异体 | 杀死 | 超时 | 存活 | 无覆盖 | 错误 | score | covered | 结论 |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| `diff-adapter` | `.tmp/test-build/src/diff/adapter.js` | 1,906 | 492 | 22 | 902 | 490 | 0 | **26.97%** | 36.30% | 低于 `break: 60`，未登记；`stryker.diff-adapter.json`，仅跑 `test/diff-adapter.test.js`（6 用例） |
-| `run` | `.tmp/test-build/src/run.js` | 593 | 367 | 10 | 178 | 38 | 0 | **63.58%** | 67.93% | 过 `break: 60` 但低于 D-403 目标 70%；本机全量 11 分 18 秒，暂未加入 CI 全量清单；`stryker.run.json` |
+| 候选 | 补测前实测 | 补测后实测 | 结论 |
+| --- | --- | --- | --- |
+| `diff-adapter` | 26.97%（仅 6 用例：492 杀死、22 超时、902 存活、490 无覆盖） | 根因是 41 KB 适配器主体几乎未被测试执行；2026-12-17 新增 20 个用例后 **1,906 变异体、1,606 杀死、46 超时、229 存活、25 无覆盖、0 错误，total 86.67%、covered 87.83%** | 满足 `break: 60` 与 D-403 ≥70% 目标，已登记为第 10 个模块（`stryker.diff-adapter.json`） |
 
-- `diff/adapter.ts` 的 490 个无覆盖变异表明现有 6 个用例远未覆盖 41 KB 适配器主体；不得把低分解释为「等价变异」。
-- `run.ts` 已实测但尚有 178 存活 + 38 无覆盖；仍低于 D-403 的 70% 目标。
-- `config/*`、`report/*` 尚未跑出模块级 mutation score，本轮不声称任何分数。
+- 补测前 490 个无覆盖变异没有被解释为「等价变异」；补测后仍保留 229 存活 + 25 无覆盖，全部按存活体清点、零豁免处理。
 
 ## 3. 存活变异与豁免
 
-- 已登记 6 模块合计 **444 存活 + 33 无覆盖**（另有 4 超时已计入杀伤）；候选 `diff-adapter` 与 `run` 另有
-  902 + 178 存活和 490 + 38 无覆盖。
-- 本轮**没有登记等价变异豁免**：D-403 尚未逐条审计这些存活变异，不能把未审计的存活体当作「等价」放行。
-  逐条审计前，存活体保留为待补测试的证据。
-- 每个变异的 `mutatorName`、状态和编译后行列号见 `.tmp/mutation/*.json`；后续补齐测试或登记豁免时需逐条引用。
+- 已登记 10 模块合计 **2,440 存活 + 1,289 无覆盖**（另有 64 超时已计入杀伤），逐模块/逐文件清点见
+  `docs/mutation-survivor-audit.md`。
+- 本轮**没有登记等价变异豁免（0 条）**：存活/无覆盖变异全部保留为待补测试的证据，未做逐条等价性判定，
+  也不把任何未审计存活体当作「等价」放行。后续如主张某个存活体为等价变异，必须先逐条登记理由与审计人。
+- 每个变异的 `mutatorName`、状态、替换文本和编译后行列号见 `.tmp/mutation/*.json`；后续补齐测试或登记豁免时需逐条引用。
 
 ## 4. 未完成项（零静默）
 
 | 项 | 状态 | 原因 / 下一步 |
 | --- | --- | --- |
-| D-403 扩展到核心 8 模块 ≥70% | 部分完成（2026-12-16） | 6 个已登记模块均 ≥70%（`verdict-engine` 90.75%、`matrices` 100%、`evaluate` 77.06%、`diff-compare` 90.00%、`baseline` 86.50%、`spec` 83.85%）；但 `diff/*` 中的 `diff/adapter.ts` 仅 26.97%，`run.ts` 63.58%，`config/*`、`report/*` 未测，D-403 仍未完成 |
-| D-404 CI 增量门禁 | 已完成（2026-12-16，配置已扩到 6 模块） | `scripts/mutation-gate.mjs` + `security.yml`；模块注册表 6 个；新模块 CI 结果待后续 push 运行回填，未自主轮询 GitHub |
+| D-403 扩展到核心 8 模块 ≥70% | 分数目标达成（2026-12-17） | 核心 8 模块组全部 ≥70% 并登记为 10 个模块：`run.ts` 76.73%、`verdict/engine.ts` 90.75%、`config/*` 87.34%、`report/*` 70.61%、`adapters/evaluate.ts` 77.06%、`baseline/*` 86.50%、`spec/*` 83.85%、`diff/*`（`diff-compare` 90.00% + `diff-adapter` 86.67%）；合计 19,053 变异体 / 80.43%、0 错误。等价豁免 0 条，存活/无覆盖清点见 `docs/mutation-survivor-audit.md`；未做逐条等价性判定 |
+| D-404 CI 增量门禁 | 配置完成，CI 结果待回填 | `scripts/mutation-gate.mjs` + `security.yml`；模块注册表 10 个；`mutation` job 超时 180 分钟（本机 10 模块串行约 95 分钟）；当前 10 模块注册表的真实 CI 结果尚未回填，未自主轮询 GitHub |
 | TS 源文件级变异 | 未做 | 需 Stryker 支持 TypeScript 7，或引入与 TS 7 并存的兼容工具链 |
-| 等价变异豁免清单 | 未做 | 依赖 D-403 逐条审计；未审计即不豁免 |
-| 跨平台复跑 | 部分完成 | Windows 完成 6 模块；WSL Ubuntu 复用同一编译产物重跑全量单测 **736/736 通过**，但 6 模块变异分数仅 Windows 实测，WSL 分数未重测 |
+| 等价变异豁免清单 | 0 条（未做逐条等价性审计） | 未审计即不豁免；后续逐条审计结论需写入 `docs/mutation-survivor-audit.md` |
+| 跨平台复跑 | 部分完成 | 10 个模块变异分数仅 Windows 实测；WSL Ubuntu 复用同一编译产物重跑全量单测，但未重测变异分数 |
+| 存活变异逐条审计 | 清点完成，等价性未审计 | 2,440 存活 + 1,289 无覆盖已按模块/文件清点并记录 0 豁免；逐条等价性审计与补测待后续 |
 
 ## 5. 与覆盖率的关系
 
 变异分数不能替代覆盖率，也不能被覆盖率替代：
 - 覆盖率说明「代码被执行过」，变异分数说明「断言能否识别行为变化」；
 - 例如 `verdict-engine` 已达 90.75% 但仍有 68 个存活变异，说明仍存在「执行到但没断言」；
-- `evaluate` 的 12 个无覆盖变异说明仍有未执行分支；`diff/adapter.ts` 的 490 个无覆盖变异说明需要先补执行覆盖，再谈断言强度；
+- `report/*` 的 1,151 个无覆盖变异集中在 html/markdown partials 与 explore/run 分支；`diff/adapter.ts` 补测后仍有 25 个无覆盖变异与 229 个存活变异，说明执行覆盖与断言强度都不能由高分替代；
 - 引用时须同时给出模块、命令、日期与 total/covered 口径。
 
-## 6. D-404 CI 增量门禁（2026-12-16）
+## 6. D-404 CI 增量门禁（2026-12-16 接入，2026-12-17 扩到 10 模块）
 
-唯一入口是 `scripts/mutation-gate.mjs`，CI 与本机共用，模块注册表在脚本顶部（当前 6 个模块：
-
-`verdict-engine`、`matrices`、`evaluate`、`diff-compare`、`baseline`、`spec`）。
+唯一入口是 `scripts/mutation-gate.mjs`，CI 与本机共用，模块注册表在脚本顶部（当前 10 个模块：
+`verdict-engine`、`matrices`、`evaluate`、`diff-compare`、`diff-adapter`、`baseline`、`spec`、`report`、`config`、`run`）。
 
 | 模式 | 行为 |
 | --- | --- |
@@ -123,8 +140,9 @@
 
 选择规则（fail-closed）：
 - 依赖闭包由静态扫描相对 `import` 递归计算，既包含源码依赖也包含测试文件的 import。
-- 共享依赖变更会命中所有引用它的模块；例如 `src/util.ts` 命中 `verdict-engine`、`matrices`、`evaluate`、`baseline`、`spec`；
-  `src/types.ts` 命中 `verdict-engine`、`matrices`、`diff-compare`、`baseline`、`spec`。
+- 共享依赖变更会命中所有引用它的模块；例如 `src/util.ts` 命中 `verdict-engine`、`matrices`、`evaluate`、`diff-adapter`、`baseline`、`spec`、`report`、`config`、`run`；
+  `src/diff/adapter.ts` 变更命中 `diff-adapter`、`report`、`run`；`src/report/*` 变更命中 `report`，且因 `run.ts` 导入报告渲染而保守带出 `run`；
+  `src/config/load.ts` 变更命中 `baseline`、`spec`、`config`、`run`。
 - `package.json` / `package-lock.json`、`tsconfig*.json`、`stryker*.json`、`scripts/mutation-gate.mjs`、
   `.github/workflows/security.yml` 变更按全量执行；
 - 变更清单缺失或为空按全量执行，不把「没拿到变更」当成「没有受影响模块」；
@@ -133,16 +151,17 @@
 
 CI 接线（`.github/workflows/security.yml`）：
 - `unit` job（ubuntu/windows 双平台）在单测前执行 `npm run mutation:check`，配置漂移直接失败；
-- 新增 `mutation` job（ubuntu-latest，45 分钟）：PR / push 用变更清单跑 `--affected`；`schedule` / `workflow_dispatch` 跑 `--all`；
+- `mutation` job（ubuntu-latest，180 分钟）：PR / push 用变更清单跑 `--affected`；`schedule` / `workflow_dispatch` 跑 `--all`；
+- 本机耗时实测：`report` 27m58s、`config` 17m39s、`run` 约 11m18s、`diff-adapter` 约 14m06s、其余 6 模块累计约 25m，10 模块串行约 95 分钟；180 分钟超时预留约 85 分钟余量（Linux runner 通常慢于本机），若 CI 夜间全量仍超时，下一步应改为按模块矩阵并行；
 - 任一模块低于 `break: 60` 时 Stryker 返回非零，job 失败并终止后续模块。
 
-本机实测（2026-12-16，Windows，Node v24.22.3）：
-- `--check`：6 个模块源码/测试/配置一致，退出码 0；
-- `--all --dry-run`：`verdict-engine, matrices, evaluate, diff-compare, baseline, spec`；
-- `test/mutation-gate.test.ts` **4/4** 通过（选择规则、共享依赖、全局文件、空清单回退、docs 跳过、注册表 6 模块）；
-- 同一提交全量单测：Windows **736/736**，WSL Ubuntu **736/736**（0 跳过、0 失败）；
-- 覆盖率（全 `src` 口径，171 个文件，ratchet 通过）：行 **61.27%** / 分支 **76.76%** / 函数 **71.56%**。
+本机实测（2026-12-17，Windows，Node v24.22.3）：
+- `--check`：10 个模块源码/测试/配置一致，退出码 0；
+- `--all --dry-run`：`verdict-engine, matrices, evaluate, diff-compare, diff-adapter, baseline, spec, report, config, run`；
+- `test/mutation-gate.test.ts` **4/4** 通过（选择规则、共享依赖、全局文件、空清单回退、docs 跳过、注册表 10 模块）；
+- 同一提交全量单测：Windows **789/789**（0 跳过、0 失败）；WSL Ubuntu 本轮未复跑（上一提交 736/736）；
+- 覆盖率（全 `src` 口径，171 个文件，ratchet 通过）：行 **64.38%** / 分支 **79.18%** / 函数 **72.71%**（上一提交 61.27% / 76.76% / 71.56%）。
 
 真实 CI 回填（不主动轮询）：最近已核对成功的推送运行 GitHub Actions run **49795911838**（`aae3766`）对应
-4 模块版本的 `mutation` job 与双平台 `unit` job 均 success；当前 6 模块注册表的新 CI 运行尚未回填，
-PR 事件路径也尚未实际触发。
+4 模块版本的 `mutation` job 与双平台 `unit` job 均 success；当前 10 模块注册表、`report`/`config`/`run`/`diff-adapter` 模块
+以及 PR 事件路径的 CI 运行尚未回填。

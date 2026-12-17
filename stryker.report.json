@@ -1,0 +1,48 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "tap",
+  "tap": {
+    "testFiles": [
+      ".tmp/test-build/test/report-golden.test.js",
+      ".tmp/test-build/test/report-escape.test.js",
+      ".tmp/test-build/test/report-targeted.test.js",
+      ".tmp/test-build/test/report-variants.test.js",
+      ".tmp/test-build/test/report-result-variants.test.js",
+      ".tmp/test-build/test/report-review-rules.test.js"
+    ]
+  },
+  "mutate": [
+    ".tmp/test-build/src/report/html.js",
+    ".tmp/test-build/src/report/markdown.js",
+    ".tmp/test-build/src/report/metrics.js",
+    ".tmp/test-build/src/report/review.js",
+    ".tmp/test-build/src/report/summary.js",
+    ".tmp/test-build/src/report/triage.js",
+    ".tmp/test-build/src/report/partials/html/common.js",
+    ".tmp/test-build/src/report/partials/html/document.js",
+    ".tmp/test-build/src/report/partials/html/explore.js",
+    ".tmp/test-build/src/report/partials/html/run.js",
+    ".tmp/test-build/src/report/partials/html/scene.js",
+    ".tmp/test-build/src/report/partials/markdown/common.js",
+    ".tmp/test-build/src/report/partials/markdown/document.js",
+    ".tmp/test-build/src/report/partials/markdown/explore.js",
+    ".tmp/test-build/src/report/partials/markdown/run.js",
+    ".tmp/test-build/src/report/partials/markdown/scene.js"
+  ],
+  "coverageAnalysis": "off",
+  "reporters": [
+    "clear-text",
+    "json"
+  ],
+  "jsonReporter": {
+    "fileName": ".tmp/mutation/report.json"
+  },
+  "concurrency": 4,
+  "timeoutMS": 30000,
+  "inPlace": true,
+  "thresholds": {
+    "high": 80,
+    "low": 60,
+    "break": 60
+  }
+}

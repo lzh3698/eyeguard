@@ -1,0 +1,5024 @@
+{
+  "schemaVersion": "eyeguard.p2-adapters/11",
+  "runId": "rich-sample-20261216-000000-000000000000000000000000000000",
+  "project": "rich-sample",
+  "type": "web",
+  "adapter": {
+    "id": "web",
+    "name": "Web 页面适配器",
+    "maturity": "stable",
+    "reliability": "medium",
+    "reliability_notes": [
+      "DOM 确定性断言：高",
+      "像素基线与视觉模型：中（字体渲染、模型波动、截图时序）",
+      "自主/混沌探索：中（覆盖不保证，发现仍需复核）"
+    ],
+    "human_in_loop": [
+      "首次基线、候选基线与像素差异超阈值时人工确认",
+      "视觉 unknown/冲突与主观审美项由人工终审",
+      "自主探索发现的疑似缺陷需人工确认业务影响"
+    ]
+  },
+  "createdAt": "2026-12-13T01:43:51.025Z",
+  "finishedAt": "2026-12-13T01:43:53.275Z",
+  "verdict": "blocked",
+  "verdictLabel": "阻断",
+  "reasons": [
+    "[vision-unknown] 存在 1 个无法评估的视觉检查项且 gate.allow_unknown=false",
+    "[vision-unknown] 首次运行，已生成候选基线；确认截图无误后执行：eyeguard approve acceptance-20261213-094351-36b4e88bf836068d8d7a83c558e8e3b3 vision-unknown"
+  ],
+  "scenes": [
+    {
+      "name": "s0-flicker",
+      "verdict": "needs_review",
+      "reasons": [
+        "视觉时序异常 4 项（高严重度 4 项）：区域 (1,1) 检测到周期性闪烁：约 1.2Hz，亮度幅度 47.9（第 28 帧最强）；区域 (3,1) 检测到周期性闪烁：约 1.2Hz，亮度幅度 47.9（第 28 帧最强）；区域 (6,1) 检测到周期性闪烁：约 1.2Hz，亮度幅度 47.9（第 28 帧最强）"
+      ],
+      "startedAt": "2026-12-07T08:41:33.127Z",
+      "durationMs": 5953,
+      "actions": [
+        {
+          "index": 1,
+          "action": "打开 /?bug=flicker&hz=1.2",
+          "ok": true,
+          "durationMs": 58
+        },
+        {
+          "index": 2,
+          "action": "等待 500ms",
+          "ok": true,
+          "durationMs": 501
+        },
+        {
+          "index": 3,
+          "action": "时序采样 4000ms（默认模式 默认fps）",
+          "ok": true,
+          "durationMs": 4081
+        },
+        {
+          "index": 4,
+          "action": "截图 final",
+          "ok": true,
+          "durationMs": 259
+        }
+      ],
+      "checks": [
+        {
+          "id": "c1",
+          "source": "check",
+          "type": "deterministic",
+          "kind": "expr",
+          "description": "通用网页已渲染",
+          "status": "pass",
+          "expr": "document.title.includes('网页')",
+          "detail": "通过，返回值：true"
+        },
+        {
+          "id": "c2",
+          "source": "check",
+          "type": "deterministic",
+          "kind": "console_errors_absent",
+          "description": "无控制台 error",
+          "status": "pass",
+          "detail": "未捕获控制台错误或未捕获异常"
+        },
+        {
+          "id": "c3",
+          "source": "check",
+          "type": "vision",
+          "kind": "vision_pending",
+          "description": "主按钮完整可见，没有重叠或缺块",
+          "status": "pass",
+          "detail": "视觉模型一致通过（provider-a=pass，provider-b=pass）",
+          "evaluated": true
+        }
+      ],
+      "capture": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "networkFailures": [],
+        "warnings": []
+      },
+      "diff": {
+        "status": "compared",
+        "threshold": 0.001,
+        "ratio": 0,
+        "diffPixels": 0,
+        "totalPixels": 921600,
+        "ignoredPixels": 0,
+        "width": 1280,
+        "height": 720,
+        "baselineImage": "scenes/flicker/baseline.png",
+        "currentImage": "scenes/flicker/current.png",
+        "diffImage": "scenes/flicker/diff.png"
+      },
+      "baseline": {
+        "status": "approved",
+        "approvedAt": "2026-12-07T08:41:38.879Z",
+        "approvedBy": "auto (require_approval=false)",
+        "runId": "acceptance-video-evidence-20261207-164132-e99c9685723de1ca3d986f99e83e45a5",
+        "viewport": [
+          1280,
+          720
+        ],
+        "message": "已按配置自动批准基线（require_approval=false）"
+      },
+      "screenshots": [
+        "scenes/flicker/final.png"
+      ],
+      "currentImage": "scenes/flicker/current.png",
+      "recording": {
+        "status": "recorded",
+        "video": "scenes/flicker/video.webm",
+        "keyframes": [
+          "scenes/flicker/keyframes/key-01.png",
+          "scenes/flicker/keyframes/key-02.png"
+        ]
+      },
+      "videoEvidence": {
+        "clips": [
+          {
+            "id": "clip-01",
+            "video": "scenes/flicker/evidence/clip-01.webm",
+            "startMs": 0,
+            "durationMs": 3028,
+            "source": "timeline",
+            "timelineRun": 1,
+            "frameIndex": 28,
+            "fps": 57.7,
+            "anomalies": [
+              {
+                "kind": "flicker",
+                "severity": "high",
+                "frameIndex": 28,
+                "atMs": 1028
+              }
+            ]
+          }
+        ],
+        "source": "scenes/flicker/video.webm",
+        "contactSheet": "scenes/flicker/evidence/contact-sheet.png",
+        "sheetFrames": [
+          {
+            "tile": 1,
+            "source": "timeline",
+            "timelineRun": 1,
+            "frameIndex": 28,
+            "atMs": 1028,
+            "kinds": [
+              "flicker"
+            ]
+          }
+        ],
+        "artifact": "scenes/flicker/evidence/clips.json"
+      },
+      "temporalVlmAdvisory": {
+        "note": "仅作人工复核参考，不参与通过/失败判定、投票或退出码",
+        "providers": [
+          {
+            "provider": "provider-a",
+            "model": "mock-a",
+            "status": "ok",
+            "summary": "拼图显示横幅区域存在周期性明暗变化（仅观察）",
+            "issues": [
+              {
+                "type": "animation_artifact",
+                "severity": "medium",
+                "description": "拼图第 2~4 格横幅区域出现周期性明暗变化",
+                "evidenceRegion": "banner",
+                "suggestion": "人工复核该区域闪烁是否在真实设备上可见"
+              }
+            ],
+            "cached": false,
+            "durationMs": 16
+          },
+          {
+            "provider": "provider-b",
+            "model": "mock-b",
+            "status": "ok",
+            "summary": "拼图显示横幅区域存在周期性明暗变化（仅观察）",
+            "issues": [
+              {
+                "type": "animation_artifact",
+                "severity": "medium",
+                "description": "拼图第 2~4 格横幅区域出现周期性明暗变化",
+                "evidenceRegion": "banner",
+                "suggestion": "人工复核该区域闪烁是否在真实设备上可见"
+              }
+            ],
+            "cached": false,
+            "durationMs": 4
+          }
+        ],
+        "artifact": "scenes/flicker/temporal-vlm-advisory.json",
+        "status": "evaluated"
+      },
+      "visualTimeline": {
+        "status": "checked",
+        "mode": "screencast",
+        "fps": 57.7,
+        "frames": 230,
+        "durationMs": 3967,
+        "blocks": {
+          "cols": 10,
+          "rows": 6
+        },
+        "anomalies": [
+          {
+            "kind": "flicker",
+            "severity": "high",
+            "frameIndex": 28,
+            "region": {
+              "col": 1,
+              "row": 1
+            },
+            "frequencyHz": 1.2,
+            "amplitude": 47.9,
+            "description": "区域 (1,1) 检测到周期性闪烁：约 1.2Hz，亮度幅度 47.9（第 28 帧最强）"
+          },
+          {
+            "kind": "flicker",
+            "severity": "high",
+            "frameIndex": 28,
+            "region": {
+              "col": 3,
+              "row": 1
+            },
+            "frequencyHz": 1.2,
+            "amplitude": 47.9,
+            "description": "区域 (3,1) 检测到周期性闪烁：约 1.2Hz，亮度幅度 47.9（第 28 帧最强）"
+          },
+          {
+            "kind": "flicker",
+            "severity": "high",
+            "frameIndex": 28,
+            "region": {
+              "col": 6,
+              "row": 1
+            },
+            "frequencyHz": 1.2,
+            "amplitude": 47.9,
+            "description": "区域 (6,1) 检测到周期性闪烁：约 1.2Hz，亮度幅度 47.9（第 28 帧最强）"
+          },
+          {
+            "kind": "flicker",
+            "severity": "high",
+            "frameIndex": 28,
+            "region": {
+              "col": 8,
+              "row": 1
+            },
+            "frequencyHz": 1.2,
+            "amplitude": 47.9,
+            "description": "区域 (8,1) 检测到周期性闪烁：约 1.2Hz，亮度幅度 47.9（第 28 帧最强）"
+          }
+        ],
+        "suppressed": 0,
+        "coverage": {
+          "declaredMinHz": 1,
+          "declaredMaxHz": 50,
+          "coveredMaxHz": 23.1,
+          "requiredMinFps": 2.5,
+          "requiredMaxFps": 125,
+          "complete": false,
+          "insufficientRuns": 0,
+          "partialRuns": 1,
+          "note": "采样覆盖 1~23.1Hz，声明上限 50Hz（完整覆盖需 ≥125fps）"
+        },
+        "summary": "1 段时序采样共 230 帧（screencast 57.7fps）；发现 4 个时序异常（flicker 4），其中高严重度 4 个；采样覆盖 1~23.1Hz，声明上限 50Hz（完整覆盖需 ≥125fps）",
+        "artifact": "scenes/flicker/timeline.json"
+      },
+      "vision": {
+        "status": "evaluated",
+        "outputs": [
+          {
+            "provider": "provider-a",
+            "model": "mock-a",
+            "status": "ok",
+            "cached": false,
+            "attempts": 1,
+            "durationMs": 4,
+            "usage": {
+              "inputTokens": 1000,
+              "outputTokens": 200,
+              "totalTokens": 1200
+            },
+            "costUsd": 0.0014,
+            "checks": [
+              {
+                "checkId": "c3",
+                "verdict": "pass",
+                "confidence": 0.88,
+                "issues": [],
+                "summary": "检查项成立"
+              }
+            ]
+          },
+          {
+            "provider": "provider-b",
+            "model": "mock-b",
+            "status": "ok",
+            "cached": false,
+            "attempts": 1,
+            "durationMs": 4,
+            "usage": {
+              "inputTokens": 1000,
+              "outputTokens": 200,
+              "totalTokens": 1200
+            },
+            "costUsd": 0.0014,
+            "checks": [
+              {
+                "checkId": "c3",
+                "verdict": "pass",
+                "confidence": 0.88,
+                "issues": [],
+                "summary": "检查项成立"
+              }
+            ]
+          }
+        ],
+        "votes": [
+          {
+            "checkId": "c3",
+            "description": "主按钮完整可见，没有重叠或缺块",
+            "verdict": "pass",
+            "reason": "视觉模型一致通过（provider-a=pass，provider-b=pass）",
+            "conflict": false,
+            "highSeverity": false,
+            "availableProviders": 2,
+            "issues": [],
+            "providerVerdicts": [
+              {
+                "provider": "provider-a",
+                "verdict": "pass",
+                "confidence": 0.88,
+                "summary": "检查项成立"
+              },
+              {
+                "provider": "provider-b",
+                "verdict": "pass",
+                "confidence": 0.88,
+                "summary": "检查项成立"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "s1-home",
+      "verdict": "pass",
+      "reasons": [],
+      "startedAt": "2026-12-10T13:36:55.051Z",
+      "durationMs": 858,
+      "actions": [
+        {
+          "index": 1,
+          "action": "打开 /",
+          "ok": true,
+          "durationMs": 44
+        },
+        {
+          "index": 2,
+          "action": "等待 200ms",
+          "ok": true,
+          "durationMs": 208
+        },
+        {
+          "index": 3,
+          "action": "2D 网格随机游历 30 步",
+          "ok": true,
+          "durationMs": 168
+        },
+        {
+          "index": 4,
+          "action": "采集引擎探针 final",
+          "ok": true,
+          "durationMs": 3
+        },
+        {
+          "index": 5,
+          "action": "截图 final",
+          "ok": true,
+          "durationMs": 241
+        }
+      ],
+      "checks": [
+        {
+          "id": "c1",
+          "source": "check",
+          "type": "deterministic",
+          "kind": "expr",
+          "description": "游戏页面已渲染",
+          "status": "pass",
+          "expr": "document.title.includes('2D')",
+          "detail": "通过，返回值：true"
+        },
+        {
+          "id": "c2",
+          "source": "check",
+          "type": "probe",
+          "kind": "probe_expr",
+          "description": "角色精灵可见",
+          "status": "pass",
+          "expr": "player.visible === true",
+          "detail": "通过，返回值：true"
+        },
+        {
+          "id": "c3",
+          "source": "check",
+          "type": "deterministic",
+          "kind": "console_errors_absent",
+          "description": "无控制台 error",
+          "status": "pass",
+          "detail": "未捕获控制台错误或未捕获异常"
+        },
+        {
+          "id": "c4",
+          "source": "check",
+          "type": "deterministic",
+          "kind": "no_network_failures",
+          "description": "无资源 404",
+          "status": "pass",
+          "detail": "未捕获网络失败或 4xx/5xx 响应"
+        },
+        {
+          "id": "g1",
+          "source": "check",
+          "type": "probe",
+          "kind": "probe_expr",
+          "description": "引擎探针：tiles.walkable[player.row]?.[player.col] === true",
+          "status": "pass",
+          "expr": "tiles.walkable[player.row]?.[player.col] === true",
+          "detail": "通过，返回值：true"
+        },
+        {
+          "id": "g2",
+          "source": "check",
+          "type": "probe",
+          "kind": "probe_expr",
+          "description": "引擎探针：player.col < tiles.cols && player.row < tiles.rows",
+          "status": "pass",
+          "expr": "player.col < tiles.cols && player.row < tiles.rows",
+          "detail": "通过，返回值：true"
+        }
+      ],
+      "capture": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "networkFailures": [],
+        "warnings": []
+      },
+      "diff": {
+        "status": "compared",
+        "threshold": 0.001,
+        "ratio": 0,
+        "diffPixels": 0,
+        "totalPixels": 921600,
+        "ignoredPixels": 0,
+        "width": 1280,
+        "height": 720,
+        "baselineImage": "scenes/home/baseline.png",
+        "currentImage": "scenes/home/current.png",
+        "diffImage": "scenes/home/diff.png"
+      },
+      "baseline": {
+        "status": "approved",
+        "approvedAt": "2026-12-10T13:36:55.735Z",
+        "approvedBy": "auto (require_approval=false)",
+        "runId": "p2e-pass-20261210-213654-3b0eab92e7ad775089f11e146af99dab",
+        "viewport": [
+          1280,
+          720
+        ],
+        "message": "已按配置自动批准基线（require_approval=false）"
+      },
+      "screenshots": [
+        "scenes/home/final.png"
+      ],
+      "currentImage": "scenes/home/current.png",
+      "probes": [
+        {
+          "name": "final",
+          "status": "sampled",
+          "source": "page",
+          "capturedAt": "2026-12-10T13:36:55.474Z",
+          "artifact": "scenes/home/probes/final.json",
+          "keys": [
+            "player",
+            "tiles",
+            "scene"
+          ],
+          "preview": "{\"player\":{\"col\":2,\"row\":2,\"moves\":30,\"visible\":true},\"tiles\":{\"cols\":6,\"rows\":4,\"walkable\":[[true,false,true,true,true,true],[true,true,true,true,true,true],[true,true,true,false,true,true],[true,true,true,true,true,true]]},\"scene\":{\"bug\":\"none\"}}",
+          "summary": "页面探针，3 个字段：player、tiles、scene"
+        }
+      ],
+      "traversals": [
+        {
+          "dimension": "2d",
+          "mode": "random",
+          "status": "completed",
+          "steps": [
+            {
+              "index": 1,
+              "direction": "down",
+              "from": [
+                0,
+                0
+              ],
+              "to": [
+                0,
+                1
+              ],
+              "ok": true,
+              "durationMs": 19
+            },
+            {
+              "index": 2,
+              "direction": "right",
+              "from": [
+                0,
+                1
+              ],
+              "to": [
+                1,
+                1
+              ],
+              "ok": true,
+              "durationMs": 9
+            },
+            {
+              "index": 3,
+              "direction": "right",
+              "from": [
+                1,
+                1
+              ],
+              "to": [
+                2,
+                1
+              ],
+              "ok": true,
+              "durationMs": 5
+            },
+            {
+              "index": 4,
+              "direction": "down",
+              "from": [
+                2,
+                1
+              ],
+              "to": [
+                2,
+                2
+              ],
+              "ok": true,
+              "durationMs": 6
+            },
+            {
+              "index": 5,
+              "direction": "down",
+              "from": [
+                2,
+                2
+              ],
+              "to": [
+                2,
+                3
+              ],
+              "ok": true,
+              "durationMs": 4
+            },
+            {
+              "index": 6,
+              "direction": "left",
+              "from": [
+                2,
+                3
+              ],
+              "to": [
+                1,
+                3
+              ],
+              "ok": true,
+              "durationMs": 5
+            },
+            {
+              "index": 7,
+              "direction": "left",
+              "from": [
+                1,
+                3
+              ],
+              "to": [
+                0,
+                3
+              ],
+              "ok": true,
+              "durationMs": 8
+            },
+            {
+              "index": 8,
+              "direction": "up",
+              "from": [
+                0,
+                3
+              ],
+              "to": [
+                0,
+                2
+              ],
+              "ok": true,
+              "durationMs": 4
+            },
+            {
+              "index": 9,
+              "direction": "right",
+              "from": [
+                0,
+                2
+              ],
+              "to": [
+                1,
+                2
+              ],
+              "ok": true,
+              "durationMs": 3
+            },
+            {
+              "index": 10,
+              "direction": "up",
+              "from": [
+                1,
+                2
+              ],
+              "to": [
+                1,
+                1
+              ],
+              "ok": true,
+              "durationMs": 4
+            },
+            {
+              "index": 11,
+              "direction": "down",
+              "from": [
+                1,
+                1
+              ],
+              "to": [
+                1,
+                2
+              ],
+              "ok": true,
+              "durationMs": 5
+            },
+            {
+              "index": 12,
+              "direction": "up",
+              "from": [
+                1,
+                2
+              ],
+              "to": [
+                1,
+                1
+              ],
+              "ok": true,
+              "durationMs": 3
+            },
+            {
+              "index": 13,
+              "direction": "right",
+              "from": [
+                1,
+                1
+              ],
+              "to": [
+                2,
+                1
+              ],
+              "ok": true,
+              "durationMs": 3
+            },
+            {
+              "index": 14,
+              "direction": "right",
+              "from": [
+                2,
+                1
+              ],
+              "to": [
+                3,
+                1
+              ],
+              "ok": true,
+              "durationMs": 5
+            },
+            {
+              "index": 15,
+              "direction": "right",
+              "from": [
+                3,
+                1
+              ],
+              "to": [
+                4,
+                1
+              ],
+              "ok": true,
+              "durationMs": 3
+            },
+            {
+              "index": 16,
+              "direction": "up",
+              "from": [
+                4,
+                1
+              ],
+              "to": [
+                4,
+                0
+              ],
+              "ok": true,
+              "durationMs": 4
+            },
+            {
+              "index": 17,
+              "direction": "right",
+              "from": [
+                4,
+                0
+              ],
+              "to": [
+                5,
+                0
+              ],
+              "ok": true,
+              "durationMs": 2
+            },
+            {
+              "index": 18,
+              "direction": "down",
+              "from": [
+                5,
+                0
+              ],
+              "to": [
+                5,
+                1
+              ],
+              "ok": true,
+              "durationMs": 4
+            },
+            {
+              "index": 19,
+              "direction": "down",
+              "from": [
+                5,
+                1
+              ],
+              "to": [
+                5,
+                2
+              ],
+              "ok": true,
+              "durationMs": 3
+            },
+            {
+              "index": 20,
+              "direction": "down",
+              "from": [
+                5,
+                2
+              ],
+              "to": [
+                5,
+                3
+              ],
+              "ok": true,
+              "durationMs": 3
+            },
+            {
+              "index": 21,
+              "direction": "left",
+              "from": [
+                5,
+                3
+              ],
+              "to": [
+                4,
+                3
+              ],
+              "ok": true,
+              "durationMs": 4
+            },
+            {
+              "index": 22,
+              "direction": "up",
+              "from": [
+                4,
+                3
+              ],
+              "to": [
+                4,
+                2
+              ],
+              "ok": true,
+              "durationMs": 3
+            },
+            {
+              "index": 23,
+              "direction": "right",
+              "from": [
+                4,
+                2
+              ],
+              "to": [
+                5,
+                2
+              ],
+              "ok": true,
+              "durationMs": 5
+            },
+            {
+              "index": 24,
+              "direction": "down",
+              "from": [
+                5,
+                2
+              ],
+              "to": [
+                5,
+                3
+              ],
+              "ok": true,
+              "durationMs": 2
+            },
+            {
+              "index": 25,
+              "direction": "left",
+              "from": [
+                5,
+                3
+              ],
+              "to": [
+                4,
+                3
+              ],
+              "ok": true,
+              "durationMs": 3
+            },
+            {
+              "index": 26,
+              "direction": "left",
+              "from": [
+                4,
+                3
+              ],
+              "to": [
+                3,
+                3
+              ],
+              "ok": true,
+              "durationMs": 4
+            },
+            {
+              "index": 27,
+              "direction": "left",
+              "from": [
+                3,
+                3
+              ],
+              "to": [
+                2,
+                3
+              ],
+              "ok": true,
+              "durationMs": 2
+            },
+            {
+              "index": 28,
+              "direction": "right",
+              "from": [
+                2,
+                3
+              ],
+              "to": [
+                3,
+                3
+              ],
+              "ok": true,
+              "durationMs": 4
+            },
+            {
+              "index": 29,
+              "direction": "left",
+              "from": [
+                3,
+                3
+              ],
+              "to": [
+                2,
+                3
+              ],
+              "ok": true,
+              "durationMs": 3
+            },
+            {
+              "index": 30,
+              "direction": "up",
+              "from": [
+                2,
+                3
+              ],
+              "to": [
+                2,
+                2
+              ],
+              "ok": true,
+              "durationMs": 3
+            }
+          ],
+          "visited": 20,
+          "coverage": 0.9090909090909091,
+          "findings": [],
+          "summary": "随机游历 30 步：访问 20 个可走瓦片（覆盖 90.9%）",
+          "artifact": "scenes/home/traverse-1.json"
+        }
+      ]
+    },
+    {
+      "name": "s2-jitter",
+      "verdict": "needs_review",
+      "reasons": [
+        "探针序列异常 2 项（高严重度 1 项）：探针字段 lighting.intensity 相邻采样最大变化 0.12 超过阈值 0.05（第 3 次采样最剧，共 21 次采样）；探针字段 shadows.opacity 相邻采样最大变化 0.024 超过阈值 0.02（第 3 次采样最剧，共 21 次采样）"
+      ],
+      "startedAt": "2026-12-07T08:41:04.501Z",
+      "durationMs": 2709,
+      "actions": [
+        {
+          "index": 1,
+          "action": "打开 /?bug=jitter",
+          "ok": true,
+          "durationMs": 39
+        },
+        {
+          "index": 2,
+          "action": "等待 300ms",
+          "ok": true,
+          "durationMs": 307
+        },
+        {
+          "index": 3,
+          "action": "探针数值序列 2000ms / 间隔 100ms（2 条路径）",
+          "ok": true,
+          "durationMs": 2010
+        },
+        {
+          "index": 4,
+          "action": "截图 final",
+          "ok": true,
+          "durationMs": 201
+        }
+      ],
+      "checks": [
+        {
+          "id": "c1",
+          "source": "check",
+          "type": "deterministic",
+          "kind": "expr",
+          "description": "光照演示页已渲染",
+          "status": "pass",
+          "expr": "document.title.includes('光照')",
+          "detail": "通过，返回值：true"
+        },
+        {
+          "id": "c2",
+          "source": "check",
+          "type": "deterministic",
+          "kind": "console_errors_absent",
+          "description": "无控制台 error",
+          "status": "pass",
+          "detail": "未捕获控制台错误或未捕获异常"
+        },
+        {
+          "id": "c3",
+          "source": "check",
+          "type": "deterministic",
+          "kind": "no_network_failures",
+          "description": "无资源 404",
+          "status": "pass",
+          "detail": "未捕获网络失败或 4xx/5xx 响应"
+        },
+        {
+          "id": "g1",
+          "source": "check",
+          "type": "probe",
+          "kind": "probe_expr",
+          "description": "引擎探针：lighting.intensity > 0.5",
+          "status": "pass",
+          "expr": "lighting.intensity > 0.5",
+          "detail": "通过，返回值：true"
+        }
+      ],
+      "capture": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "networkFailures": [],
+        "warnings": []
+      },
+      "diff": {
+        "status": "compared",
+        "threshold": 0.001,
+        "ratio": 0,
+        "diffPixels": 0,
+        "totalPixels": 921600,
+        "ignoredPixels": 0,
+        "width": 1280,
+        "height": 720,
+        "baselineImage": "scenes/jitter/baseline.png",
+        "currentImage": "scenes/jitter/current.png",
+        "diffImage": "scenes/jitter/diff.png"
+      },
+      "baseline": {
+        "status": "approved",
+        "approvedAt": "2026-12-07T08:41:07.070Z",
+        "approvedBy": "auto (require_approval=false)",
+        "runId": "acceptance-probe-series-20261207-164100-d2a2fd989efd17ccaa5ff92a1ee4e651",
+        "viewport": [
+          1280,
+          720
+        ],
+        "message": "已按配置自动批准基线（require_approval=false）"
+      },
+      "screenshots": [
+        "scenes/jitter/final.png"
+      ],
+      "currentImage": "scenes/jitter/current.png",
+      "probeSeries": {
+        "status": "checked",
+        "runs": [
+          {
+            "durationMs": 2000,
+            "intervalMs": 100,
+            "samples": 21,
+            "source": "page",
+            "capturedAt": "2026-12-07T08:41:06.856Z",
+            "paths": [
+              {
+                "path": "lighting.intensity",
+                "maxDelta": 0.05,
+                "status": "checked",
+                "samples": 21,
+                "min": 0.76,
+                "max": 0.88,
+                "observedDelta": 0.12,
+                "peakSample": 3,
+                "values": [
+                  0.88,
+                  0.88,
+                  0.76,
+                  0.76,
+                  0.76,
+                  0.88,
+                  0.88,
+                  0.88,
+                  0.88,
+                  0.88,
+                  0.76,
+                  0.88,
+                  0.76,
+                  0.76,
+                  0.76,
+                  0.76,
+                  0.88,
+                  0.88,
+                  0.88,
+                  0.88,
+                  0.88
+                ]
+              },
+              {
+                "path": "shadows.opacity",
+                "maxDelta": 0.02,
+                "status": "checked",
+                "samples": 21,
+                "min": 0.388,
+                "max": 0.412,
+                "observedDelta": 0.024,
+                "peakSample": 3,
+                "values": [
+                  0.412,
+                  0.412,
+                  0.388,
+                  0.388,
+                  0.388,
+                  0.412,
+                  0.412,
+                  0.412,
+                  0.412,
+                  0.412,
+                  0.388,
+                  0.412,
+                  0.388,
+                  0.388,
+                  0.388,
+                  0.388,
+                  0.412,
+                  0.412,
+                  0.412,
+                  0.412,
+                  0.412
+                ]
+              }
+            ],
+            "anomalies": [
+              {
+                "kind": "param_jitter",
+                "severity": "high",
+                "frameIndex": 3,
+                "amplitude": 0.12,
+                "description": "探针字段 lighting.intensity 相邻采样最大变化 0.12 超过阈值 0.05（第 3 次采样最剧，共 21 次采样）"
+              },
+              {
+                "kind": "param_jitter",
+                "severity": "medium",
+                "frameIndex": 3,
+                "amplitude": 0.024,
+                "description": "探针字段 shadows.opacity 相邻采样最大变化 0.024 超过阈值 0.02（第 3 次采样最剧，共 21 次采样）"
+              }
+            ]
+          }
+        ],
+        "samples": 21,
+        "paths": 2,
+        "anomalies": [
+          {
+            "kind": "param_jitter",
+            "severity": "high",
+            "frameIndex": 3,
+            "amplitude": 0.12,
+            "description": "探针字段 lighting.intensity 相邻采样最大变化 0.12 超过阈值 0.05（第 3 次采样最剧，共 21 次采样）"
+          },
+          {
+            "kind": "param_jitter",
+            "severity": "medium",
+            "frameIndex": 3,
+            "amplitude": 0.024,
+            "description": "探针字段 shadows.opacity 相邻采样最大变化 0.024 超过阈值 0.02（第 3 次采样最剧，共 21 次采样）"
+          }
+        ],
+        "summary": "1 段探针序列共 21 次采样（2 条路径）；发现 2 个参数异常（param_jitter 2），其中高严重度 1 个",
+        "artifact": "scenes/jitter/probe-series.json"
+      }
+    },
+    {
+      "name": "s3-home",
+      "verdict": "pass",
+      "reasons": [],
+      "startedAt": "2026-12-10T13:35:43.575Z",
+      "durationMs": 1789,
+      "actions": [
+        {
+          "index": 1,
+          "action": "打开 /",
+          "ok": true,
+          "durationMs": 100
+        },
+        {
+          "index": 2,
+          "action": "等待 400ms",
+          "ok": true,
+          "durationMs": 401
+        },
+        {
+          "index": 3,
+          "action": "采样 4 帧（间隔 150ms）",
+          "ok": true,
+          "durationMs": 740
+        },
+        {
+          "index": 4,
+          "action": "等待 100ms",
+          "ok": true,
+          "durationMs": 116
+        },
+        {
+          "index": 5,
+          "action": "截图 shot",
+          "ok": true,
+          "durationMs": 212
+        }
+      ],
+      "checks": [
+        {
+          "id": "c1",
+          "source": "check",
+          "type": "deterministic",
+          "kind": "expr",
+          "description": "页面已渲染",
+          "status": "pass",
+          "expr": "document.body !== null",
+          "detail": "通过，返回值：true"
+        },
+        {
+          "id": "c2",
+          "source": "check",
+          "type": "deterministic",
+          "kind": "console_errors_absent",
+          "description": "无控制台 error",
+          "status": "pass",
+          "detail": "未捕获控制台错误或未捕获异常"
+        },
+        {
+          "id": "c3",
+          "source": "check",
+          "type": "deterministic",
+          "kind": "no_network_failures",
+          "description": "无资源 404",
+          "status": "pass",
+          "detail": "未捕获网络失败或 4xx/5xx 响应"
+        }
+      ],
+      "capture": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "networkFailures": [],
+        "warnings": []
+      },
+      "diff": {
+        "status": "compared",
+        "threshold": 0.001,
+        "ratio": 0,
+        "diffPixels": 0,
+        "totalPixels": 921600,
+        "ignoredPixels": 0,
+        "width": 1280,
+        "height": 720,
+        "baselineImage": "scenes/home/baseline.png",
+        "currentImage": "scenes/home/current.png",
+        "diffImage": "scenes/home/diff.png"
+      },
+      "baseline": {
+        "status": "approved",
+        "approvedAt": "2026-12-10T13:35:45.161Z",
+        "approvedBy": "auto (require_approval=false)",
+        "runId": "p2d-static-20261210-213542-3b7f8c1cd64760fc5c5207c3500c9b80",
+        "viewport": [
+          1280,
+          720
+        ],
+        "message": "已按配置自动批准基线（require_approval=false）"
+      },
+      "screenshots": [
+        "scenes/home/shot.png"
+      ],
+      "currentImage": "scenes/home/current.png",
+      "temporal": {
+        "status": "checked",
+        "samples": [
+          {
+            "index": 1,
+            "frames": [
+              {
+                "index": 1,
+                "timestampMs": 175,
+                "image": "scenes/home/temporal/sample-1/frame-01.png"
+              },
+              {
+                "index": 2,
+                "timestampMs": 309,
+                "image": "scenes/home/temporal/sample-1/frame-02.png"
+              },
+              {
+                "index": 3,
+                "timestampMs": 434,
+                "image": "scenes/home/temporal/sample-1/frame-03.png"
+              },
+              {
+                "index": 4,
+                "timestampMs": 598,
+                "image": "scenes/home/temporal/sample-1/frame-04.png"
+              }
+            ],
+            "anomalies": [],
+            "summary": "采样 4 帧；未发现帧间异常"
+          }
+        ],
+        "frames": 4,
+        "anomalies": [],
+        "summary": "1 组采样共 4 帧；未发现帧间异常",
+        "artifact": "scenes/home/temporal.json"
+      }
+    },
+    {
+      "name": "s4-replay-race",
+      "verdict": "needs_review",
+      "reasons": [
+        "重放一致性异常 8 项（高严重度 8 项）：第 1 帧与第 1 次重放不一致：10/60 个块亮度差超过 2（占 16.7%，最大块差 10）；第 3 帧与第 1 次重放不一致：10/60 个块亮度差超过 2（占 16.7%，最大块差 7）；第 5 帧与第 1 次重放不一致：10/60 个块亮度差超过 2（占 16.7%，最大块差 5）"
+      ],
+      "startedAt": "2026-12-07T11:52:32.044Z",
+      "durationMs": 1848,
+      "actions": [
+        {
+          "index": 1,
+          "action": "打开 /?bug=race",
+          "ok": true,
+          "durationMs": 61
+        },
+        {
+          "index": 2,
+          "action": "等待 500ms",
+          "ok": true,
+          "durationMs": 516
+        },
+        {
+          "index": 3,
+          "action": "重放一致性检验 3 次 × 120 帧（60fps，种子 42）",
+          "ok": true,
+          "durationMs": 861
+        },
+        {
+          "index": 4,
+          "action": "截图 final",
+          "ok": true,
+          "durationMs": 212
+        }
+      ],
+      "checks": [
+        {
+          "id": "c1",
+          "source": "check",
+          "type": "deterministic",
+          "kind": "expr",
+          "description": "视觉演示页已渲染",
+          "status": "pass",
+          "expr": "document.title.includes('视觉')",
+          "detail": "通过，返回值：true"
+        },
+        {
+          "id": "c2",
+          "source": "check",
+          "type": "deterministic",
+          "kind": "console_errors_absent",
+          "description": "无控制台 error",
+          "status": "pass",
+          "detail": "未捕获控制台错误或未捕获异常"
+        }
+      ],
+      "capture": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "networkFailures": [],
+        "warnings": []
+      },
+      "diff": {
+        "status": "compared",
+        "threshold": 0.001,
+        "ratio": 0,
+        "diffPixels": 0,
+        "totalPixels": 921600,
+        "ignoredPixels": 0,
+        "width": 1280,
+        "height": 720,
+        "baselineImage": "scenes/replay-race/baseline.png",
+        "currentImage": "scenes/replay-race/current.png",
+        "diffImage": "scenes/replay-race/diff.png"
+      },
+      "baseline": {
+        "status": "approved",
+        "approvedAt": "2026-12-07T11:52:33.708Z",
+        "approvedBy": "auto (require_approval=false)",
+        "runId": "acceptance-game-visual-replay-20261207-195227-8e01283324216588a3d968f52d9180a0",
+        "viewport": [
+          1280,
+          720
+        ],
+        "message": "已按配置自动批准基线（require_approval=false）"
+      },
+      "screenshots": [
+        "scenes/replay-race/final.png"
+      ],
+      "currentImage": "scenes/replay-race/current.png",
+      "replayConsistency": {
+        "status": "checked",
+        "seed": 42,
+        "fps": 60,
+        "frames": 120,
+        "runs": [
+          {
+            "index": 1,
+            "url": "http://127.0.0.1:5222/?bug=race&eyeguard_seed=42",
+            "frames": 120
+          },
+          {
+            "index": 2,
+            "url": "http://127.0.0.1:5222/?bug=race&eyeguard_seed=42",
+            "frames": 120
+          },
+          {
+            "index": 3,
+            "url": "http://127.0.0.1:5222/?bug=race&eyeguard_seed=42",
+            "frames": 120
+          }
+        ],
+        "blocks": {
+          "cols": 10,
+          "rows": 6
+        },
+        "comparisons": [
+          {
+            "run": 2,
+            "mismatchedFrames": 88,
+            "maxRatio": 0.1667,
+            "mismatches": [
+              {
+                "frame": 1,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 10,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 3,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 7,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 5,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 5,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 6,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 5,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 7,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 3,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 9,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 13,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 10,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 10,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 13,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 12,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 14,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 15,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 15,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 5,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 16,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 17,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 17,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 6,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 22,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 9,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 23,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 9,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 24,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 7,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 25,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 10,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 28,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 4,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 29,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 10,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 30,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 7,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 32,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 5,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 33,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 11,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 34,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 13,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 35,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 4,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 36,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 3,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 38,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 7,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 39,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 4,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 40,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 8,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 41,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 9,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 43,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 9,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 44,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 5,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 45,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 16,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 46,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 4,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              }
+            ]
+          },
+          {
+            "run": 3,
+            "mismatchedFrames": 89,
+            "maxRatio": 0.1667,
+            "mismatches": [
+              {
+                "frame": 1,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 11,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 2,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 10,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 5,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 5,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 6,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 15,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 10,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 17,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 11,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 12,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 12,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 18,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 13,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 3,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 15,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 6,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 16,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 4,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 17,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 3,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 20,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 6,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 21,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 3,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 22,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 10,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 23,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 13,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 24,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 15,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 25,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 12,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 26,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 10,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 27,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 17,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 29,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 7,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 30,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 13,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 31,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 5,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 32,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 8,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 33,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 11,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 34,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 11,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 35,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 8,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 37,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 4,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 38,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 4,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 39,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 6,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 40,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 9,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 42,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 15,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              },
+              {
+                "frame": 44,
+                "diffBlocks": 10,
+                "totalBlocks": 60,
+                "ratio": 0.1667,
+                "maxBlockDiff": 4,
+                "block": {
+                  "col": 0,
+                  "row": 0
+                }
+              }
+            ]
+          }
+        ],
+        "anomalies": [
+          {
+            "kind": "replay_mismatch",
+            "runIndex": 2,
+            "severity": "high",
+            "description": "第 1 帧与第 1 次重放不一致：10/60 个块亮度差超过 2（占 16.7%，最大块差 10）",
+            "frameIndex": 1,
+            "amplitude": 10,
+            "region": {
+              "col": 0,
+              "row": 0
+            }
+          },
+          {
+            "kind": "replay_mismatch",
+            "runIndex": 2,
+            "severity": "high",
+            "description": "第 3 帧与第 1 次重放不一致：10/60 个块亮度差超过 2（占 16.7%，最大块差 7）",
+            "frameIndex": 3,
+            "amplitude": 7,
+            "region": {
+              "col": 0,
+              "row": 0
+            }
+          },
+          {
+            "kind": "replay_mismatch",
+            "runIndex": 2,
+            "severity": "high",
+            "description": "第 5 帧与第 1 次重放不一致：10/60 个块亮度差超过 2（占 16.7%，最大块差 5）",
+            "frameIndex": 5,
+            "amplitude": 5,
+            "region": {
+              "col": 0,
+              "row": 0
+            }
+          },
+          {
+            "kind": "replay_mismatch",
+            "runIndex": 2,
+            "severity": "high",
+            "description": "第 6 帧与第 1 次重放不一致：10/60 个块亮度差超过 2（占 16.7%，最大块差 5）",
+            "frameIndex": 6,
+            "amplitude": 5,
+            "region": {
+              "col": 0,
+              "row": 0
+            }
+          },
+          {
+            "kind": "replay_mismatch",
+            "runIndex": 2,
+            "severity": "high",
+            "description": "第 7 帧与第 1 次重放不一致：10/60 个块亮度差超过 2（占 16.7%，最大块差 3）",
+            "frameIndex": 7,
+            "amplitude": 3,
+            "region": {
+              "col": 0,
+              "row": 0
+            }
+          },
+          {
+            "kind": "replay_mismatch",
+            "runIndex": 2,
+            "severity": "high",
+            "description": "第 9 帧与第 1 次重放不一致：10/60 个块亮度差超过 2（占 16.7%，最大块差 13）",
+            "frameIndex": 9,
+            "amplitude": 13,
+            "region": {
+              "col": 0,
+              "row": 0
+            }
+          },
+          {
+            "kind": "replay_mismatch",
+            "runIndex": 2,
+            "severity": "high",
+            "description": "第 10 帧与第 1 次重放不一致：10/60 个块亮度差超过 2（占 16.7%，最大块差 10）",
+            "frameIndex": 10,
+            "amplitude": 10,
+            "region": {
+              "col": 0,
+              "row": 0
+            }
+          },
+          {
+            "kind": "replay_mismatch",
+            "runIndex": 2,
+            "severity": "high",
+            "description": "第 13 帧与第 1 次重放不一致：10/60 个块亮度差超过 2（占 16.7%，最大块差 12）",
+            "frameIndex": 13,
+            "amplitude": 12,
+            "region": {
+              "col": 0,
+              "row": 0
+            }
+          }
+        ],
+        "summary": "3 次重放各 120 帧（60fps，种子 42）；发现 177 帧重放不一致（最大差异占比 16.7%），其中高严重度 8 帧",
+        "artifact": "scenes/replay-race/replay.json"
+      }
+    },
+    {
+      "name": "s5-scripted-wrong-window",
+      "verdict": "needs_review",
+      "reasons": [
+        "剧本断言异常 4 项（高严重度 4 项）：剧本期望未出现：块 (7,3) 第 140–170 帧应变暗 ≥15，窗口内最大偏差 0（第 140 帧）；剧本窗口外出现变化：块 (7,3) 第 60 帧偏差 23.42（应只出现在第 140–170 帧）；剧本期望未出现：块 (1,1) 第 60–120 帧应变暗 ≥15，窗口内最大偏差 0（第 60 帧）"
+      ],
+      "startedAt": "2026-12-07T11:53:12.730Z",
+      "durationMs": 2139,
+      "actions": [
+        {
+          "index": 1,
+          "action": "打开 /?bug=script",
+          "ok": true,
+          "durationMs": 74
+        },
+        {
+          "index": 2,
+          "action": "等待 500ms",
+          "ok": true,
+          "durationMs": 507
+        },
+        {
+          "index": 3,
+          "action": "剧本断言 3 项（180 帧 60fps）",
+          "ok": true,
+          "durationMs": 404
+        },
+        {
+          "index": 4,
+          "action": "截图 final",
+          "ok": true,
+          "durationMs": 964
+        }
+      ],
+      "checks": [
+        {
+          "id": "c1",
+          "source": "check",
+          "type": "deterministic",
+          "kind": "expr",
+          "description": "视觉演示页已渲染",
+          "status": "pass",
+          "expr": "document.title.includes('视觉')",
+          "detail": "通过，返回值：true"
+        },
+        {
+          "id": "c2",
+          "source": "check",
+          "type": "deterministic",
+          "kind": "console_errors_absent",
+          "description": "无控制台 error",
+          "status": "pass",
+          "detail": "未捕获控制台错误或未捕获异常"
+        }
+      ],
+      "capture": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "networkFailures": [],
+        "warnings": []
+      },
+      "diff": {
+        "status": "compared",
+        "threshold": 0.001,
+        "ratio": 0,
+        "diffPixels": 0,
+        "totalPixels": 921600,
+        "ignoredPixels": 0,
+        "width": 1280,
+        "height": 720,
+        "baselineImage": "scenes/scripted-wrong-window/baseline.png",
+        "currentImage": "scenes/scripted-wrong-window/current.png",
+        "diffImage": "scenes/scripted-wrong-window/diff.png"
+      },
+      "baseline": {
+        "status": "approved",
+        "approvedAt": "2026-12-07T11:53:14.694Z",
+        "approvedBy": "auto (require_approval=false)",
+        "runId": "acceptance-game-visual-scripted-20261207-195309-262f11a14cce01895d0930897306741c",
+        "viewport": [
+          1280,
+          720
+        ],
+        "message": "已按配置自动批准基线（require_approval=false）"
+      },
+      "screenshots": [
+        "scenes/scripted-wrong-window/final.png"
+      ],
+      "currentImage": "scenes/scripted-wrong-window/current.png",
+      "scriptedCheck": {
+        "status": "checked",
+        "frames": 180,
+        "fps": 60,
+        "blocks": {
+          "cols": 10,
+          "rows": 6
+        },
+        "expectations": [
+          {
+            "kind": "block_change",
+            "description": "块 (7,3) 第 140–170 帧应变暗 ≥15",
+            "index": 1,
+            "status": "fail",
+            "detail": "窗口内最大偏差 0（第 140 帧）；未达到 15；窗口外第 60 帧偏差 23.42 超过 15",
+            "block": {
+              "col": 7,
+              "row": 3,
+              "from": 140,
+              "to": 170,
+              "delta": -15,
+              "baseline": 48.16,
+              "peakFrame": 140,
+              "peakDeviation": 0,
+              "outsideFrame": 60,
+              "outsideDeviation": 23.42
+            }
+          },
+          {
+            "kind": "block_change",
+            "description": "块 (1,1) 第 60–120 帧应变暗 ≥15",
+            "index": 2,
+            "status": "fail",
+            "detail": "窗口内最大偏差 0（第 60 帧）；未达到 15",
+            "block": {
+              "col": 1,
+              "row": 1,
+              "from": 60,
+              "to": 120,
+              "delta": -15,
+              "baseline": 61.72,
+              "peakFrame": 60,
+              "peakDeviation": 0
+            }
+          },
+          {
+            "kind": "probe",
+            "description": "第 90 帧探针 shadow.active 应等于 0±0",
+            "index": 3,
+            "status": "fail",
+            "detail": "实测 1（偏差 1）",
+            "probe": {
+              "at": 90,
+              "path": "shadow.active",
+              "equals": 0,
+              "tolerance": 0,
+              "observed": 1
+            }
+          }
+        ],
+        "passed": 0,
+        "failed": 3,
+        "errored": 0,
+        "anomalies": [
+          {
+            "kind": "script_missing",
+            "severity": "high",
+            "description": "剧本期望未出现：块 (7,3) 第 140–170 帧应变暗 ≥15，窗口内最大偏差 0（第 140 帧）",
+            "frameIndex": 140,
+            "amplitude": 0,
+            "region": {
+              "col": 7,
+              "row": 3
+            }
+          },
+          {
+            "kind": "script_unexpected",
+            "severity": "high",
+            "description": "剧本窗口外出现变化：块 (7,3) 第 60 帧偏差 23.42（应只出现在第 140–170 帧）",
+            "frameIndex": 60,
+            "amplitude": 23.42,
+            "region": {
+              "col": 7,
+              "row": 3
+            }
+          },
+          {
+            "kind": "script_missing",
+            "severity": "high",
+            "description": "剧本期望未出现：块 (1,1) 第 60–120 帧应变暗 ≥15，窗口内最大偏差 0（第 60 帧）",
+            "frameIndex": 60,
+            "amplitude": 0,
+            "region": {
+              "col": 1,
+              "row": 1
+            }
+          },
+          {
+            "kind": "script_mismatch",
+            "severity": "high",
+            "description": "剧本探针不符：第 90 帧 shadow.active 期望 0±0，实测 1",
+            "frameIndex": 90,
+            "amplitude": 1
+          }
+        ],
+        "summary": "1 段剧本各 180 帧（60fps）断言 3 项：不符 3 项（高 4 项）",
+        "artifact": "scenes/scripted-wrong-window/scripted.json"
+      }
+    },
+    {
+      "name": "s6-保存流程",
+      "verdict": "pass",
+      "reasons": [],
+      "startedAt": "2026-12-14T10:46:09.928Z",
+      "durationMs": 10834,
+      "actions": [
+        {
+          "index": 1,
+          "action": "fill 控件 nameBox（value）",
+          "ok": true,
+          "durationMs": 2464
+        },
+        {
+          "index": 2,
+          "action": "click 控件 saveButton（invoke）",
+          "ok": true,
+          "durationMs": 2316
+        },
+        {
+          "index": 3,
+          "action": "wait 400ms",
+          "ok": true,
+          "durationMs": 409
+        },
+        {
+          "index": 4,
+          "action": "screenshot saved",
+          "ok": true,
+          "durationMs": 1853
+        }
+      ],
+      "checks": [
+        {
+          "id": "c1",
+          "source": "check",
+          "type": "deterministic",
+          "kind": "expr",
+          "description": "保存按钮存在且启用",
+          "status": "pass",
+          "expr": "controlExists('saveButton') && control('saveButton').enabled",
+          "detail": "通过，返回值：true"
+        },
+        {
+          "id": "c2",
+          "source": "check",
+          "type": "deterministic",
+          "kind": "expr",
+          "description": "按钮控件不少于两个",
+          "status": "pass",
+          "expr": "controlsOfType('Button').length >= 2",
+          "detail": "通过，返回值：true"
+        },
+        {
+          "id": "c3",
+          "source": "check",
+          "type": "deterministic",
+          "kind": "expr",
+          "description": "窗口尺寸符合预期",
+          "status": "pass",
+          "expr": "windowSize().width >= 500 && windowSize().height >= 300",
+          "detail": "通过，返回值：true"
+        },
+        {
+          "id": "c4",
+          "source": "check",
+          "type": "deterministic",
+          "kind": "expr",
+          "description": "进程存活且响应",
+          "status": "pass",
+          "expr": "noCrash()",
+          "detail": "通过，返回值：true"
+        },
+        {
+          "id": "c5",
+          "source": "check",
+          "type": "deterministic",
+          "kind": "expr",
+          "description": "保存日志写入且无错误",
+          "status": "pass",
+          "expr": "logText.includes('已保存') && !logHasError()",
+          "detail": "通过，返回值：true"
+        },
+        {
+          "id": "c6",
+          "source": "check",
+          "type": "subjective",
+          "kind": "subjective_manual",
+          "description": "表单排版与文案符合产品审美",
+          "status": "manual",
+          "detail": "主观项，仅列入人工复核，不参与自动结论"
+        }
+      ],
+      "capture": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "networkFailures": [],
+        "warnings": []
+      },
+      "diff": {
+        "status": "compared",
+        "threshold": 0.005,
+        "ratio": 0.004771075581395349,
+        "diffPixels": 1313,
+        "totalPixels": 275200,
+        "ignoredPixels": 0,
+        "width": 640,
+        "height": 430,
+        "baselineImage": "scenes/保存流程/baseline.png",
+        "currentImage": "scenes/保存流程/current.png",
+        "diffImage": "scenes/保存流程/diff.png"
+      },
+      "baseline": {
+        "status": "approved",
+        "approvedAt": "2026-12-14T10:46:06.314Z",
+        "approvedBy": "auto (require_approval=false)",
+        "runId": "acceptance-desktop-20261214-184549-7f2d1c4cd2764d26a3e58a5b04b28609",
+        "viewport": [
+          640,
+          430
+        ],
+        "drift": {
+          "status": "ok",
+          "consecutive": 0,
+          "alertRuns": 3,
+          "threshold": 0.005,
+          "ratios": []
+        }
+      },
+      "screenshots": [
+        "scenes/保存流程/initial.png",
+        "scenes/保存流程/saved.png",
+        "scenes/保存流程/final.png"
+      ],
+      "currentImage": "scenes/保存流程/current.png",
+      "desktop": {
+        "window": {
+          "title": "火眼桌面验收演示",
+          "className": "WindowsForms10.Window.8.app.0.ff8f3d_r10_ad1",
+          "processId": 15792,
+          "bounds": {
+            "x": 40,
+            "y": 40,
+            "width": 640,
+            "height": 430
+          },
+          "enabled": true,
+          "offscreen": false
+        },
+        "process": {
+          "name": "powershell",
+          "pid": 15792,
+          "responding": true,
+          "alive": true
+        },
+        "controls": [
+          {
+            "name": "火眼桌面验收演示",
+            "type": "Text",
+            "automationId": "1247304",
+            "className": "WindowsForms10.STATIC.app.0.ff8f3d_r10_ad1",
+            "bounds": {
+              "x": 80,
+              "y": 95,
+              "width": 560,
+              "height": 34
+            },
+            "enabled": true,
+            "offscreen": false,
+            "patterns": []
+          },
+          {
+            "name": "项目名称",
+            "type": "Text",
+            "automationId": "1312768",
+            "className": "WindowsForms10.STATIC.app.0.ff8f3d_r10_ad1",
+            "bounds": {
+              "x": 80,
+              "y": 155,
+              "width": 100,
+              "height": 26
+            },
+            "enabled": true,
+            "offscreen": false,
+            "patterns": []
+          },
+          {
+            "name": "nameBox",
+            "type": "Edit",
+            "automationId": "nameBox",
+            "className": "WindowsForms10.EDIT.app.0.ff8f3d_r10_ad1",
+            "bounds": {
+              "x": 188,
+              "y": 153,
+              "width": 330,
+              "height": 24
+            },
+            "enabled": true,
+            "offscreen": false,
+            "patterns": [
+              "ValuePatternIdentifiers.Pattern",
+              "TextPatternIdentifiers.Pattern"
+            ],
+            "value": "火眼验收"
+          },
+          {
+            "name": "saveButton",
+            "type": "Button",
+            "automationId": "saveButton",
+            "className": "WindowsForms10.BUTTON.app.0.ff8f3d_r10_ad1",
+            "bounds": {
+              "x": 188,
+              "y": 201,
+              "width": 120,
+              "height": 36
+            },
+            "enabled": true,
+            "offscreen": false,
+            "patterns": [
+              "InvokePatternIdentifiers.Pattern"
+            ]
+          },
+          {
+            "name": "errorButton",
+            "type": "Button",
+            "automationId": "errorButton",
+            "className": "WindowsForms10.BUTTON.app.0.ff8f3d_r10_ad1",
+            "bounds": {
+              "x": 322,
+              "y": 201,
+              "width": 120,
+              "height": 36
+            },
+            "enabled": true,
+            "offscreen": false,
+            "patterns": [
+              "InvokePatternIdentifiers.Pattern"
+            ]
+          },
+          {
+            "name": "statusLabel",
+            "type": "Text",
+            "automationId": "statusLabel",
+            "className": "WindowsForms10.STATIC.app.0.ff8f3d_r10_ad1",
+            "bounds": {
+              "x": 80,
+              "y": 259,
+              "width": 520,
+              "height": 28
+            },
+            "enabled": true,
+            "offscreen": false,
+            "patterns": []
+          },
+          {
+            "name": "日志文件：<workspace>\\.tmp\\acceptance-desktop-game3d\\desktop\\demo.log",
+            "type": "Text",
+            "automationId": "1639382",
+            "className": "WindowsForms10.STATIC.app.0.ff8f3d_r10_ad1",
+            "bounds": {
+              "x": 80,
+              "y": 371,
+              "width": 560,
+              "height": 24
+            },
+            "enabled": true,
+            "offscreen": false,
+            "patterns": []
+          },
+          {
+            "name": "火眼桌面验收演示",
+            "type": "TitleBar",
+            "automationId": "TitleBar",
+            "bounds": {
+              "x": 48,
+              "y": 48,
+              "width": 624,
+              "height": 23
+            },
+            "enabled": true,
+            "offscreen": false,
+            "patterns": []
+          },
+          {
+            "name": "系统菜单栏",
+            "type": "MenuBar",
+            "bounds": {
+              "x": 48,
+              "y": 48,
+              "width": 22,
+              "height": 22
+            },
+            "enabled": true,
+            "offscreen": false,
+            "patterns": []
+          },
+          {
+            "name": "系统",
+            "type": "MenuItem",
+            "automationId": "Item 1",
+            "bounds": {
+              "x": 48,
+              "y": 48,
+              "width": 22,
+              "height": 22
+            },
+            "enabled": true,
+            "offscreen": false,
+            "patterns": [
+              "ExpandCollapsePatternIdentifiers.Pattern"
+            ]
+          },
+          {
+            "name": "最小化",
+            "type": "Button",
+            "automationId": "Minimize",
+            "bounds": {
+              "x": 533,
+              "y": 41,
+              "width": 47,
+              "height": 30
+            },
+            "enabled": true,
+            "offscreen": false,
+            "patterns": [
+              "InvokePatternIdentifiers.Pattern"
+            ]
+          },
+          {
+            "name": "最大化",
+            "type": "Button",
+            "automationId": "Maximize",
+            "bounds": {
+              "x": 580,
+              "y": 41,
+              "width": 46,
+              "height": 30
+            },
+            "enabled": false,
+            "offscreen": false,
+            "patterns": [
+              "InvokePatternIdentifiers.Pattern"
+            ]
+          },
+          {
+            "name": "关闭",
+            "type": "Button",
+            "automationId": "Close",
+            "bounds": {
+              "x": 626,
+              "y": 41,
+              "width": 47,
+              "height": 30
+            },
+            "enabled": true,
+            "offscreen": false,
+            "patterns": [
+              "InvokePatternIdentifiers.Pattern"
+            ]
+          }
+        ],
+        "logs": [
+          {
+            "path": "demo.log",
+            "exists": true,
+            "text": "已保存 火眼验收\r\n"
+          }
+        ],
+        "snapshot": "scenes/保存流程/desktop.json",
+        "attempts": [
+          {
+            "action": "screenshot",
+            "attempt": 1,
+            "ok": true,
+            "durationMs": 1902
+          },
+          {
+            "action": "fill",
+            "attempt": 1,
+            "ok": true,
+            "durationMs": 2464
+          },
+          {
+            "action": "click",
+            "attempt": 1,
+            "ok": true,
+            "durationMs": 2315
+          },
+          {
+            "action": "screenshot",
+            "attempt": 1,
+            "ok": true,
+            "durationMs": 1852
+          },
+          {
+            "action": "screenshot",
+            "attempt": 1,
+            "ok": true,
+            "durationMs": 1783
+          }
+        ]
+      }
+    },
+    {
+      "name": "s7-hil-recovery",
+      "verdict": "blocked",
+      "reasons": [
+        "协议/指标/确定性检查失败 4 项：掉电与回滚前后四帧全部通过（失败，返回值：false）；掉电与固件回滚两次 HIL 控制全部成功（失败，返回值：false）；帧 #4「after-rollback」符合协议与时限预期（响应 JSON 与预期不一致：预期 {\"ok\":true,\"version\":\"9.9.9\"}，实际 {\"ok\":true,\"version\":\"0.9.0\"}）"
+      ],
+      "startedAt": "2026-12-14T10:45:17.875Z",
+      "durationMs": 911,
+      "actions": [
+        {
+          "index": 1,
+          "action": "frame {\"cmd\":\"version\"}",
+          "ok": true,
+          "durationMs": 6
+        },
+        {
+          "index": 2,
+          "action": "frame {\"cmd\":\"slow\"}",
+          "ok": true,
+          "durationMs": 311
+        },
+        {
+          "index": 3,
+          "action": "HIL 掉电 300ms",
+          "ok": true,
+          "durationMs": 459
+        },
+        {
+          "index": 4,
+          "action": "HIL 固件 rollback 0.9.0",
+          "ok": false,
+          "durationMs": 119,
+          "error": "响应 JSON 与预期不一致：预期 {\"ok\":true,\"version\":\"9.9.9\"}，实际 {\"ok\":true,\"version\":\"0.9.0\"}"
+        }
+      ],
+      "checks": [
+        {
+          "id": "c1",
+          "source": "check",
+          "type": "protocol",
+          "kind": "expr",
+          "description": "掉电与回滚前后四帧全部通过",
+          "status": "fail",
+          "expr": "framesOk === 4 && framesFailed === 0",
+          "detail": "失败，返回值：false"
+        },
+        {
+          "id": "c2",
+          "source": "check",
+          "type": "protocol",
+          "kind": "expr",
+          "description": "掉电与固件回滚两次 HIL 控制全部成功",
+          "status": "fail",
+          "expr": "hilOk === 2 && hilFailed === 0",
+          "detail": "失败，返回值：false"
+        },
+        {
+          "id": "c3",
+          "source": "check",
+          "type": "protocol",
+          "kind": "expr",
+          "description": "RTT 时序统计覆盖四帧并捕捉慢帧抖动",
+          "status": "pass",
+          "expr": "timing.count === 4 && timing.p95RttMs >= 250 && jitterMs >= 200",
+          "detail": "通过，返回值：true"
+        },
+        {
+          "id": "c4",
+          "source": "check",
+          "type": "deterministic",
+          "kind": "expr",
+          "description": "设备日志记录回滚后的固件版本",
+          "status": "pass",
+          "expr": "logText.includes('version 0.9.0')",
+          "detail": "通过，返回值：true"
+        },
+        {
+          "id": "auto-embedded-1-frame",
+          "source": "action",
+          "type": "protocol",
+          "kind": "expr",
+          "description": "帧 #1「before」符合协议与时限预期",
+          "status": "pass",
+          "detail": "status=ok，rtt=2ms",
+          "evaluated": true
+        },
+        {
+          "id": "auto-embedded-2-frame",
+          "source": "action",
+          "type": "protocol",
+          "kind": "expr",
+          "description": "帧 #2「slow-probe」符合协议与时限预期",
+          "status": "pass",
+          "detail": "status=ok，rtt=307ms",
+          "evaluated": true
+        },
+        {
+          "id": "auto-embedded-3-frame",
+          "source": "action",
+          "type": "protocol",
+          "kind": "expr",
+          "description": "帧 #3「after-power」符合协议与时限预期",
+          "status": "pass",
+          "detail": "status=ok，rtt=2ms",
+          "evaluated": true
+        },
+        {
+          "id": "auto-embedded-4-frame",
+          "source": "action",
+          "type": "protocol",
+          "kind": "expr",
+          "description": "帧 #4「after-rollback」符合协议与时限预期",
+          "status": "fail",
+          "detail": "响应 JSON 与预期不一致：预期 {\"ok\":true,\"version\":\"9.9.9\"}，实际 {\"ok\":true,\"version\":\"0.9.0\"}",
+          "evaluated": true
+        },
+        {
+          "id": "auto-embedded-hil-3-power-cycle",
+          "source": "action",
+          "type": "protocol",
+          "kind": "expr",
+          "description": "HIL 掉电「power-cycle」执行成功",
+          "status": "pass",
+          "detail": "status=ok，http=200，455ms",
+          "evaluated": true
+        },
+        {
+          "id": "auto-embedded-hil-4-rollback",
+          "source": "action",
+          "type": "protocol",
+          "kind": "expr",
+          "description": "HIL 固件「rollback」执行成功",
+          "status": "fail",
+          "detail": "响应 JSON 与预期不一致：预期 {\"ok\":true,\"version\":\"9.9.9\"}，实际 {\"ok\":true,\"version\":\"0.9.0\"}",
+          "evaluated": true
+        },
+        {
+          "id": "auto-embedded-hil-actions",
+          "source": "action",
+          "type": "protocol",
+          "kind": "expr",
+          "description": "HIL 场景至少执行一次掉电或固件控制",
+          "status": "pass",
+          "detail": "hil_actions=2",
+          "evaluated": true
+        },
+        {
+          "id": "auto-embedded-hil-evidence",
+          "source": "action",
+          "type": "protocol",
+          "kind": "expr",
+          "description": "HIL 控制后至少有一个成功的设备验证帧",
+          "status": "pass",
+          "detail": "verified_frames=1",
+          "evaluated": true
+        },
+        {
+          "id": "auto-embedded-timing",
+          "source": "action",
+          "type": "protocol",
+          "kind": "expr",
+          "description": "HIL 帧往返时序可统计",
+          "status": "pass",
+          "detail": "count=4，min=2ms，p50=2ms，p95=307ms，max=307ms，jitter=305ms",
+          "evaluated": true
+        }
+      ],
+      "capture": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "networkFailures": [],
+        "warnings": []
+      },
+      "diff": {
+        "status": "not_applicable",
+        "threshold": 0.001,
+        "message": "embedded 适配器不采集截图"
+      },
+      "baseline": {
+        "status": "not_applicable",
+        "message": "embedded 适配器不使用截图基线"
+      },
+      "screenshots": [],
+      "embedded": {
+        "mode": "hil",
+        "transport": "tcp",
+        "frames": [
+          {
+            "index": 1,
+            "name": "before",
+            "sent": "{\"cmd\":\"version\"}",
+            "response": "{\"ok\":true,\"version\":\"1.0.0\"}",
+            "status": "ok",
+            "rttMs": 2,
+            "expectWithinMs": 2000,
+            "expectation": {
+              "ok": true,
+              "version": "1.0.0"
+            },
+            "artifact": "scenes/hil-recovery/embedded/frames/01-before.json"
+          },
+          {
+            "index": 2,
+            "name": "slow-probe",
+            "sent": "{\"cmd\":\"slow\"}",
+            "response": "{\"ok\":true,\"slow\":true}",
+            "status": "ok",
+            "rttMs": 307,
+            "expectWithinMs": 3000,
+            "expectation": {
+              "ok": true,
+              "slow": true
+            },
+            "artifact": "scenes/hil-recovery/embedded/frames/02-slow-probe.json"
+          },
+          {
+            "index": 3,
+            "name": "after-power",
+            "sent": "{\"cmd\":\"read\"}",
+            "response": "{\"ok\":true,\"temp\":23.5}",
+            "status": "ok",
+            "rttMs": 2,
+            "expectWithinMs": 2000,
+            "expectation": {
+              "ok": true,
+              "temp": 23.5
+            },
+            "artifact": "scenes/hil-recovery/embedded/frames/03-after-power.json"
+          },
+          {
+            "index": 4,
+            "name": "after-rollback",
+            "sent": "{\"cmd\":\"version\"}",
+            "response": "{\"ok\":true,\"version\":\"0.9.0\"}",
+            "status": "mismatch",
+            "rttMs": 2,
+            "expectWithinMs": 2000,
+            "expectation": {
+              "ok": true,
+              "version": "9.9.9"
+            },
+            "error": "响应 JSON 与预期不一致：预期 {\"ok\":true,\"version\":\"9.9.9\"}，实际 {\"ok\":true,\"version\":\"0.9.0\"}",
+            "artifact": "scenes/hil-recovery/embedded/frames/04-after-rollback.json"
+          }
+        ],
+        "logs": [
+          {
+            "path": "device.log",
+            "exists": true,
+            "text": "boot ok\nversion 0.9.0\nready for commands\n2026-12-14T10:45:18.762Z rx {\"cmd\":\"version\"}\n2026-12-14T10:45:18.763Z tx {\"ok\":true,\"version\":\"0.9.0\"}\n"
+          }
+        ],
+        "hil": {
+          "controlUrl": "http://127.0.0.1:5312",
+          "reliability": "low",
+          "actions": [
+            {
+              "index": 3,
+              "kind": "power",
+              "name": "power-cycle",
+              "status": "ok",
+              "request": {
+                "off_ms": 300,
+                "wait_ready_ms": 5000
+              },
+              "response": {
+                "ok": true,
+                "off_ms": 300,
+                "ready": true,
+                "version": "1.0.0"
+              },
+              "httpStatus": 200,
+              "frame": {
+                "index": 3,
+                "name": "after-power",
+                "sent": "{\"cmd\":\"read\"}",
+                "response": "{\"ok\":true,\"temp\":23.5}",
+                "status": "ok",
+                "rttMs": 2,
+                "expectWithinMs": 2000,
+                "expectation": {
+                  "ok": true,
+                  "temp": 23.5
+                },
+                "artifact": "scenes/hil-recovery/embedded/frames/03-after-power.json"
+              },
+              "artifact": "scenes/hil-recovery/embedded/hil/03-power-cycle.json",
+              "durationMs": 455
+            },
+            {
+              "index": 4,
+              "kind": "firmware",
+              "name": "rollback",
+              "status": "mismatch",
+              "request": {
+                "action": "rollback",
+                "version": "0.9.0"
+              },
+              "response": {
+                "ok": true,
+                "action": "rollback",
+                "version": "0.9.0",
+                "previous_version": "1.0.0",
+                "ready": true
+              },
+              "httpStatus": 200,
+              "frame": {
+                "index": 4,
+                "name": "after-rollback",
+                "sent": "{\"cmd\":\"version\"}",
+                "response": "{\"ok\":true,\"version\":\"0.9.0\"}",
+                "status": "mismatch",
+                "rttMs": 2,
+                "expectWithinMs": 2000,
+                "expectation": {
+                  "ok": true,
+                  "version": "9.9.9"
+                },
+                "error": "响应 JSON 与预期不一致：预期 {\"ok\":true,\"version\":\"9.9.9\"}，实际 {\"ok\":true,\"version\":\"0.9.0\"}",
+                "artifact": "scenes/hil-recovery/embedded/frames/04-after-rollback.json"
+              },
+              "error": "响应 JSON 与预期不一致：预期 {\"ok\":true,\"version\":\"9.9.9\"}，实际 {\"ok\":true,\"version\":\"0.9.0\"}",
+              "artifact": "scenes/hil-recovery/embedded/hil/04-rollback.json",
+              "durationMs": 118
+            }
+          ],
+          "timing": {
+            "count": 4,
+            "minRttMs": 2,
+            "p50RttMs": 2,
+            "p95RttMs": 307,
+            "maxRttMs": 307,
+            "jitterMs": 305
+          }
+        },
+        "summary": "HIL 模式：4 帧，通过 3，失败 1；HIL 控制 2 次，通过 1，失败 1，RTT p50 2ms / p95 307ms / 抖动 305ms",
+        "artifact": "scenes/hil-recovery/embedded/summary.json"
+      }
+    },
+    {
+      "name": "s8-buggy-suite",
+      "verdict": "blocked",
+      "reasons": [
+        "协议/指标/确定性检查失败 2 项：测试报告失败数为 0（失败，返回值：false）；库运行「buggy」退出码为 0（exitCode=1，耗时 104ms）"
+      ],
+      "startedAt": "2026-12-12T05:15:15.864Z",
+      "durationMs": 114,
+      "actions": [
+        {
+          "index": 1,
+          "action": "library_run （默认测试命令）",
+          "ok": true,
+          "durationMs": 108
+        }
+      ],
+      "checks": [
+        {
+          "id": "c1",
+          "source": "check",
+          "type": "protocol",
+          "kind": "expr",
+          "description": "测试报告失败数为 0",
+          "status": "fail",
+          "expr": "report.failed === 0",
+          "detail": "失败，返回值：false"
+        },
+        {
+          "id": "c2",
+          "source": "check",
+          "type": "metric",
+          "kind": "expr",
+          "description": "基准吞吐不低于 10000 ops/s",
+          "status": "pass",
+          "expr": "report.benchmark.ops_per_sec >= 10000",
+          "detail": "通过，返回值：true"
+        },
+        {
+          "id": "auto-library-1-exit",
+          "source": "action",
+          "type": "deterministic",
+          "kind": "expr",
+          "description": "库运行「buggy」退出码为 0",
+          "status": "fail",
+          "detail": "exitCode=1，耗时 104ms",
+          "evaluated": true
+        },
+        {
+          "id": "auto-library-1-report",
+          "source": "action",
+          "type": "protocol",
+          "kind": "expr",
+          "description": "库运行「buggy」测试报告可解析",
+          "status": "pass",
+          "detail": "已读取并解析 JSON 报告",
+          "evaluated": true
+        }
+      ],
+      "capture": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "networkFailures": [],
+        "warnings": []
+      },
+      "diff": {
+        "status": "not_applicable",
+        "threshold": 0.001,
+        "message": "library 适配器不采集截图"
+      },
+      "baseline": {
+        "status": "not_applicable",
+        "message": "library 适配器不使用截图基线"
+      },
+      "screenshots": [],
+      "libraryRuns": [
+        {
+          "index": 1,
+          "name": "buggy",
+          "command": "node test-runner.mjs --bug",
+          "cwd": "<workspace>\\.tmp\\acceptance-matrix\\configs\\library",
+          "exitCode": 1,
+          "durationMs": 104,
+          "stdoutPreview": "library-demo: 740/843 通过，失败 103，benchmark 27525461 ops/s，sink=true\n",
+          "stderrPreview": "",
+          "stdoutTruncated": false,
+          "stderrTruncated": false,
+          "report": {
+            "suite": "library-demo",
+            "bug_mode": true,
+            "total": 843,
+            "passed": 740,
+            "failed": 103,
+            "unit": {
+              "cases": 43,
+              "failures": 0
+            },
+            "property": {
+              "cases": 300,
+              "failures": 103
+            },
+            "fuzz": {
+              "cases": 200,
+              "failures": 0
+            },
+            "differential": {
+              "cases": 300,
+              "failures": 0
+            },
+            "benchmark": {
+              "iterations": 50000,
+              "ops_per_sec": 27525461,
+              "threshold": 10000
+            },
+            "failures": [
+              {
+                "kind": "property",
+                "message": "clamp(135, -20, -2) = -1 越界"
+              },
+              {
+                "kind": "property",
+                "message": "clamp(54, -8, 26) = 27 越界"
+              },
+              {
+                "kind": "property",
+                "message": "clamp(194, 20, 119) = 120 越界"
+              },
+              {
+                "kind": "property",
+                "message": "clamp(155, 40, 105) = 106 越界"
+              },
+              {
+                "kind": "property",
+                "message": "clamp(76, 45, 56) = 57 越界"
+              },
+              {
+                "kind": "property",
+                "message": "clamp(101, 7, 62) = 63 越界"
+              },
+              {
+                "kind": "property",
+                "message": "clamp(196, -23, -14) = -13 越界"
+              },
+              {
+                "kind": "property",
+                "message": "clamp(176, 3, 3) = 4 越界"
+              },
+              {
+                "kind": "property",
+                "message": "clamp(126, -19, 5) = 6 越界"
+              },
+              {
+                "kind": "property",
+                "message": "clamp(24, -33, 2) = 3 越界"
+              },
+              {
+                "kind": "property",
+                "message": "clamp(183, 1, 21) = 22 越界"
+              },
+              {
+                "kind": "property",
+                "message": "clamp(159, -28, 42) = 43 越界"
+              },
+              {
+                "kind": "property",
+                "message": "clamp(56, -26, 25) = 26 越界"
+              },
+              {
+                "kind": "property",
+                "message": "clamp(166, 25, 40) = 41 越界"
+              },
+              {
+                "kind": "property",
+                "message": "clamp(117, 3, 59) = 60 越界"
+              },
+              {
+                "kind": "property",
+                "message": "clamp(164, -36, -13) = -12 越界"
+              },
+              {
+                "kind": "property",
+                "message": "clamp(72, -39, 13) = 14 越界"
+              },
+              {
+                "kind": "property",
+                "message": "clamp(-17, -39, -39) = -38 越界"
+              },
+              {
+                "kind": "property",
+                "message": "clamp(150, -41, 23) = 24 越界"
+              },
+              {
+                "kind": "property",
+                "message": "clamp(91, -22, -22) = -21 越界"
+              }
+            ],
+            "kinds": [
+              "unit",
+              "property",
+              "fuzz",
+              "differential"
+            ],
+            "generated_at": "2026-12-12T05:15:15.951Z"
+          },
+          "artifact": "scenes/buggy-suite/library/01-buggy.json"
+        }
+      ]
+    },
+    {
+      "name": "s9-fast-load",
+      "verdict": "needs_review",
+      "reasons": [
+        "压测「fast」性能回退：p95 1ms → 33ms（+3200%，容差 20%）；p99 1ms → 34ms（+3300%，容差 20%）（容差 20%，最小增量 10ms）"
+      ],
+      "startedAt": "2026-12-12T05:13:13.231Z",
+      "durationMs": 769,
+      "actions": [
+        {
+          "index": 1,
+          "action": "load 默认方法 /slow",
+          "ok": true,
+          "durationMs": 754
+        }
+      ],
+      "checks": [
+        {
+          "id": "c1",
+          "source": "check",
+          "type": "metric",
+          "kind": "expr",
+          "description": "错误率为 0",
+          "status": "pass",
+          "expr": "errorRate === 0",
+          "detail": "通过，返回值：true"
+        },
+        {
+          "id": "c2",
+          "source": "check",
+          "type": "metric",
+          "kind": "expr",
+          "description": "p95 低于 500ms",
+          "status": "pass",
+          "expr": "p95Ms < 500",
+          "detail": "通过，返回值：true"
+        },
+        {
+          "id": "auto-perf-1-alive",
+          "source": "action",
+          "type": "metric",
+          "kind": "expr",
+          "description": "压测「fast」至少有一个成功请求",
+          "status": "pass",
+          "detail": "total=60，success=60，failure=0",
+          "evaluated": true
+        }
+      ],
+      "capture": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "networkFailures": [],
+        "warnings": []
+      },
+      "diff": {
+        "status": "not_applicable",
+        "threshold": 0.001,
+        "message": "perf 适配器不采集截图"
+      },
+      "baseline": {
+        "status": "not_applicable",
+        "message": "perf 适配器不使用截图基线"
+      },
+      "screenshots": [],
+      "perfLoads": [
+        {
+          "index": 1,
+          "name": "fast",
+          "url": "http://127.0.0.1:5214/slow",
+          "method": "GET",
+          "transport": "http",
+          "durationMs": 620,
+          "concurrency": 3,
+          "warmupMs": 100,
+          "total": 60,
+          "success": 60,
+          "failure": 0,
+          "errorRate": 0,
+          "rps": 96.77,
+          "replyBytes": 1560,
+          "minMs": 28,
+          "avgMs": 30.8,
+          "p50Ms": 31,
+          "p95Ms": 33,
+          "p99Ms": 34,
+          "maxMs": 34,
+          "windows": [
+            {
+              "index": 1,
+              "count": 60,
+              "failures": 0,
+              "rps": 100,
+              "p95Ms": 33
+            }
+          ],
+          "samples": [
+            {
+              "status": 200,
+              "latencyMs": 31,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 32,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 32,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 33,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 33,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 34,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 31,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 31,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 31,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 30,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 29,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 28,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 32,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 32,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 33,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 32,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 32,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 33,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 31,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 31,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 31,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 31,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 31,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 31,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 30,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 30,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 30,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 31,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 31,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 30,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 29,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 30,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 29,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 31,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 31,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 31,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 31,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 30,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 31,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 30,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 30,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 31,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 31,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 30,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 31,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 31,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 30,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 31,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 31,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 31,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 31,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 31,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 31,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 31,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 30,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 30,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 30,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 30,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 29,
+              "replyBytes": 26
+            },
+            {
+              "status": 200,
+              "latencyMs": 28,
+              "replyBytes": 26
+            }
+          ],
+          "artifact": "scenes/fast-load/perf/01-fast.json",
+          "baseline": {
+            "status": "regressed",
+            "load": "fast",
+            "tolerancePct": 20,
+            "minDeltaMs": 10,
+            "current": {
+              "avgMs": 30.8,
+              "p95Ms": 33,
+              "p99Ms": 34,
+              "errorRate": 0,
+              "rps": 96.77
+            },
+            "currentIsolated": true,
+            "regressions": [
+              "p95 1ms → 33ms（+3200%，容差 20%）",
+              "p99 1ms → 34ms（+3300%，容差 20%）"
+            ],
+            "baseline": {
+              "avgMs": 1,
+              "p95Ms": 1,
+              "p99Ms": 1,
+              "errorRate": 0,
+              "rps": 1000
+            },
+            "approvedAt": "2026-12-12T05:13:10.626Z",
+            "approvedBy": "HP",
+            "runId": "acceptance-p3j-perf-20261212-131308-d54354e9d20fc62d9f2798823050b37e",
+            "baselineIsolated": true,
+            "deltas": {
+              "p95Pct": 3200,
+              "p99Pct": 3300,
+              "errorRateDelta": 0
+            },
+            "artifact": ".eyeguard/perf-baselines/acceptance-p3j-perf/fast-load/fast.json"
+          }
+        }
+      ]
+    },
+    {
+      "name": "s10-page",
+      "verdict": "needs_review",
+      "reasons": [
+        "首次运行，已生成候选基线；确认截图无误后执行：eyeguard approve p3m-baseline-20261207-163848-05c031931cc8db15904e6068f6a44430 page"
+      ],
+      "startedAt": "2026-12-07T08:38:48.551Z",
+      "durationMs": 371,
+      "actions": [
+        {
+          "index": 1,
+          "action": "打开 /",
+          "ok": true,
+          "durationMs": 53
+        },
+        {
+          "index": 2,
+          "action": "等待 100ms",
+          "ok": true,
+          "durationMs": 103
+        },
+        {
+          "index": 3,
+          "action": "截图 page",
+          "ok": true,
+          "durationMs": 202
+        }
+      ],
+      "checks": [
+        {
+          "id": "c1",
+          "source": "check",
+          "type": "deterministic",
+          "kind": "expr",
+          "description": "页面标题正确",
+          "status": "pass",
+          "expr": "document.title === 'soak baseline'",
+          "detail": "通过，返回值：true"
+        }
+      ],
+      "capture": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "networkFailures": [],
+        "warnings": []
+      },
+      "diff": {
+        "status": "no_baseline",
+        "threshold": 0.001,
+        "currentImage": "scenes/page/current.png"
+      },
+      "baseline": {
+        "status": "candidate",
+        "message": "首次运行，已生成候选基线；确认截图无误后执行：eyeguard approve p3m-baseline-20261207-163848-05c031931cc8db15904e6068f6a44430 page"
+      },
+      "screenshots": [
+        "scenes/page/page.png"
+      ],
+      "currentImage": "scenes/page/current.png"
+    },
+    {
+      "name": "s11-console-error",
+      "verdict": "blocked",
+      "reasons": [
+        "确定性检查失败 1 项：无控制台 error（1 条控制台错误/未捕获异常：[demo] 这是一条故意触发的控制台错误）",
+        "控制台错误/未捕获异常 1 条",
+        "首次运行，已生成候选基线；确认截图无误后执行：eyeguard approve acceptance-20261213-102027-eda4f8c41300048f975d8ab6df4edbea console-error"
+      ],
+      "startedAt": "2026-12-13T02:20:28.550Z",
+      "durationMs": 1267,
+      "actions": [
+        {
+          "index": 1,
+          "action": "打开 /?console=1",
+          "ok": true,
+          "durationMs": 175
+        },
+        {
+          "index": 2,
+          "action": "等待 800ms",
+          "ok": true,
+          "durationMs": 802
+        },
+        {
+          "index": 3,
+          "action": "截图 console-error",
+          "ok": true,
+          "durationMs": 275
+        }
+      ],
+      "checks": [
+        {
+          "id": "c1",
+          "source": "check",
+          "type": "deterministic",
+          "kind": "console_errors_absent",
+          "description": "无控制台 error",
+          "status": "fail",
+          "detail": "1 条控制台错误/未捕获异常：[demo] 这是一条故意触发的控制台错误"
+        }
+      ],
+      "capture": {
+        "consoleErrors": [
+          {
+            "text": "[demo] 这是一条故意触发的控制台错误",
+            "location": "http://127.0.0.1:5173/app.js:9"
+          }
+        ],
+        "pageErrors": [],
+        "networkFailures": [],
+        "warnings": []
+      },
+      "diff": {
+        "status": "no_baseline",
+        "threshold": 0.001,
+        "currentImage": "scenes/console-error/current.png"
+      },
+      "baseline": {
+        "status": "candidate",
+        "message": "首次运行，已生成候选基线；确认截图无误后执行：eyeguard approve acceptance-20261213-102027-eda4f8c41300048f975d8ab6df4edbea console-error"
+      },
+      "screenshots": [
+        "scenes/console-error/console-error.png"
+      ],
+      "currentImage": "scenes/console-error/current.png"
+    },
+    {
+      "name": "s12-home",
+      "verdict": "needs_review",
+      "reasons": [
+        "界面评审没有截图证据：本场景没有截图，界面评审无法执行",
+        "未采集截图，无法建立或比对基线",
+        "本场景没有截图，无法进行基线比对"
+      ],
+      "startedAt": "2026-12-10T13:34:48.608Z",
+      "durationMs": 661,
+      "actions": [
+        {
+          "index": 1,
+          "action": "打开 /",
+          "ok": true,
+          "durationMs": 98
+        },
+        {
+          "index": 2,
+          "action": "等待 500ms",
+          "ok": true,
+          "durationMs": 519
+        }
+      ],
+      "checks": [
+        {
+          "id": "c1",
+          "source": "check",
+          "type": "deterministic",
+          "kind": "expr",
+          "description": "页面已渲染",
+          "status": "pass",
+          "expr": "document.body !== null",
+          "detail": "通过，返回值：true"
+        },
+        {
+          "id": "c2",
+          "source": "check",
+          "type": "deterministic",
+          "kind": "console_errors_absent",
+          "description": "无控制台 error",
+          "status": "pass",
+          "detail": "未捕获控制台错误或未捕获异常"
+        },
+        {
+          "id": "c3",
+          "source": "check",
+          "type": "deterministic",
+          "kind": "no_network_failures",
+          "description": "无资源 404",
+          "status": "pass",
+          "detail": "未捕获网络失败或 4xx/5xx 响应"
+        }
+      ],
+      "capture": {
+        "consoleErrors": [],
+        "pageErrors": [],
+        "networkFailures": [],
+        "warnings": []
+      },
+      "diff": {
+        "status": "no_screenshot",
+        "threshold": 0.001,
+        "message": "未采集截图"
+      },
+      "baseline": {
+        "status": "missing",
+        "message": "未采集截图，无法建立或比对基线"
+      },
+      "screenshots": [],
+      "critic": {
+        "enabled": true,
+        "status": "no_screenshot",
+        "reason": "本场景没有截图，界面评审无法执行",
+        "providers": [
+          "provider-a",
+          "provider-b"
+        ],
+        "outputs": [],
+        "ruleIssues": [],
+        "issues": [],
+        "ruleScore": 5,
+        "conflict": false,
+        "summary": "本场景没有截图，界面评审无法执行",
+        "artifact": "scenes/home/critic.json",
+        "tokens": 0
+      }
+    }
+  ],
+  "summary": {
+    "sceneCount": 1,
+    "passed": 0,
+    "needsReview": 0,
+    "blocked": 1,
+    "deterministicFailures": 0,
+    "consoleErrors": 0,
+    "networkFailures": 0,
+    "uncompiled": 0,
+    "unknown": 1,
+    "diffExceeded": 0,
+    "manualChecks": 0,
+    "visionChecks": 1,
+    "visionFailures": 0,
+    "visualConflicts": 0,
+    "visionUnknown": 1,
+    "criticScenes": 0,
+    "criticIssues": 0,
+    "criticHighIssues": 0,
+    "criticConflicts": 0,
+    "providerErrors": 0,
+    "cachedCalls": 0,
+    "exploreSteps": 0,
+    "exploreStates": 0,
+    "exploreBugs": 0,
+    "bugHistoryTracked": 0,
+    "bugHistoryNew": 0,
+    "bugHistoryRecurring": 0,
+    "bugHistoryNotSeen": 0,
+    "causalHypotheses": 0,
+    "causalSupported": 0,
+    "causalUnverified": 0,
+    "causalRejected": 0,
+    "causalSeamTypes": 0,
+    "strategySources": 0,
+    "strategyHints": 0,
+    "autonomousFindings": 0,
+    "invariantFailures": 0,
+    "chaosExperiments": 0,
+    "chaosFindings": 0,
+    "recordedScenes": 0,
+    "keyframes": 0,
+    "temporalAnomalies": 0,
+    "temporalHighAnomalies": 0,
+    "probeChecks": 0,
+    "probeFailures": 0,
+    "probeScenes": 0,
+    "traversalSteps": 0,
+    "traversalFindings": 0,
+    "traversalVlmDecisions": 0,
+    "traversalVlmCalls": 0,
+    "traversalVlmErrors": 0,
+    "protocolChecks": 0,
+    "protocolFailures": 0,
+    "metricChecks": 0,
+    "metricFailures": 0,
+    "apiRequests": 0,
+    "apiRequestFailures": 0,
+    "cliExecs": 0,
+    "cliFailures": 0,
+    "libraryRuns": 0,
+    "libraryFailures": 0,
+    "perfLoads": 0,
+    "perfErrors": 0,
+    "perfBaselineMissing": 0,
+    "perfBaselineRegressions": 0,
+    "embeddedFrames": 0,
+    "embeddedFailures": 0,
+    "embeddedHilActions": 0,
+    "embeddedHilFailures": 0
+  },
+  "review": {
+    "schema": "eyeguard.review/1",
+    "project": "acceptance",
+    "type": "web",
+    "unitCount": 13,
+    "passed": 0,
+    "needsReview": 0,
+    "blocked": 1,
+    "reviewRate": 0,
+    "clusters": [],
+    "top": [],
+    "unmatchedHits": 0,
+    "unmatchedSamples": [],
+    "boundary": "归因统计只基于本次运行内的原因文本与场景证据；不推断业务语义，也不替代人工判断。未归因原因必须保持可见，不得静默丢弃。"
+  },
+  "vision": {
+    "enabled": false,
+    "providers": [],
+    "checks": 0,
+    "passed": 0,
+    "failed": 0,
+    "unknown": 0,
+    "conflicts": 0,
+    "highIssues": 0,
+    "providerCalls": 0,
+    "providerErrors": 0,
+    "cachedCalls": 0,
+    "inputTokens": 0,
+    "outputTokens": 0
+  },
+  "coverage": {
+    "passed": true,
+    "requiredScenes": [],
+    "missingScenes": [],
+    "requiredCheckTypes": [],
+    "missingCheckTypes": [],
+    "requiredStates": [],
+    "missingStates": [],
+    "notes": [
+      "覆盖率门禁未配置 required_scenes / required_check_types / required_states，本次不检查覆盖门槛"
+    ],
+    "coveredScenes": [
+      "vision-unknown"
+    ],
+    "coveredCheckTypes": [],
+    "coveredStates": []
+  },
+  "risk": {
+    "passed": true,
+    "exceeded": false,
+    "reasons": [],
+    "limits": {},
+    "usage": {
+      "deterministicFailures": 0,
+      "unknown": 1,
+      "visualConflicts": 0,
+      "autonomousHighIssues": 0,
+      "chaosHighIssues": 0
+    }
+  },
+  "cost": {
+    "sources": [],
+    "exceeded": false,
+    "unpricedCalls": 0
+  },
+  "adapterDiff": {
+    "schema": "eyeguard.adapter-diff/1",
+    "runId": "acceptance-20261213-094351-36b4e88bf836068d8d7a83c558e8e3b3",
+    "project": "acceptance",
+    "type": "web",
+    "generatedAt": "2026-12-13T01:43:53.274Z",
+    "reference": {
+      "status": "previous_run",
+      "runId": "acceptance-20261213-094347-3a07d14bbc524538b5fb6bdb1048eb90",
+      "createdAt": "2026-12-13T01:43:47.579Z"
+    },
+    "verdictImpact": "none",
+    "summary": {
+      "total": 0,
+      "same": 0,
+      "changed": 0,
+      "added": 0,
+      "removed": 0,
+      "noReference": 0,
+      "errors": 0,
+      "byKind": {
+        "api": {
+          "total": 0,
+          "changed": 0
+        },
+        "cli": {
+          "total": 0,
+          "changed": 0
+        },
+        "embedded": {
+          "total": 0,
+          "changed": 0
+        }
+      }
+    },
+    "items": []
+  },
+  "environment": {
+    "node": "v24.22.3",
+    "platform": "win32-x64",
+    "browser": "msedge",
+    "viewport": [
+      1280,
+      720
+    ]
+  },
+  "artifacts": {
+    "runDir": "<workspace>\\.tmp\\acceptance\\.eyeguard\\runs\\acceptance-20261213-094351-36b4e88bf836068d8d7a83c558e8e3b3",
+    "resultJson": "result.json",
+    "reportMd": "report.md",
+    "reportHtml": "report.html",
+    "configSnapshot": "config.snapshot.yaml",
+    "coverageJson": "coverage.json",
+    "riskJson": "risk.json",
+    "reviewJson": "review.json",
+    "adapterDiffJson": "adapter-diffs.json"
+  },
+  "explore": {
+    "enabled": true,
+    "adapter": "desktop",
+    "status": "explored",
+    "reason": "决策模型主动结束探索",
+    "startedAt": "2026-12-10T13:42:50.714Z",
+    "finishedAt": "2026-12-10T13:43:15.188Z",
+    "durationMs": 24476,
+    "goal": "探索桌面应用主要功能，发现死控件、交互异常与界面缺陷",
+    "budget": {
+      "maxSteps": 8,
+      "maxMinutes": 5,
+      "maxTokens": 60000
+    },
+    "usage": {
+      "steps": 4,
+      "minutes": 0.41,
+      "tokens": 3680
+    },
+    "states": [
+      {
+        "id": "S1",
+        "label": "主界面",
+        "fingerprint": "c871d6e2a44b1448",
+        "url": "火眼桌面探索演示",
+        "title": "火眼桌面探索演示",
+        "firstStep": 1,
+        "visits": 1,
+        "screenshot": "explore/steps/step-001-before.png",
+        "elements": 7
+      },
+      {
+        "id": "S2",
+        "label": "主界面",
+        "fingerprint": "2e99a940c19fc1ee",
+        "url": "火眼桌面探索演示",
+        "title": "火眼桌面探索演示",
+        "firstStep": 2,
+        "visits": 1,
+        "screenshot": "explore/steps/step-001-after.png",
+        "elements": 7
+      },
+      {
+        "id": "S3",
+        "label": "保存成功",
+        "fingerprint": "2aefe96f8c2796cf",
+        "url": "火眼桌面探索演示",
+        "title": "火眼桌面探索演示",
+        "firstStep": 3,
+        "visits": 2,
+        "screenshot": "explore/steps/step-002-after.png",
+        "elements": 7
+      }
+    ],
+    "edges": [
+      {
+        "from": "S1",
+        "to": "S2",
+        "action": "填写 nameBox = \"火眼\"",
+        "stepIndex": 1
+      },
+      {
+        "from": "S2",
+        "to": "S3",
+        "action": "点击 saveButton",
+        "stepIndex": 2
+      }
+    ],
+    "steps": [
+      {
+        "index": 1,
+        "stateId": "S1",
+        "stateLabel": "主界面",
+        "action": "填写 nameBox = \"火眼\"",
+        "actionJson": {
+          "kind": "fill",
+          "selector": "nameBox",
+          "value": "火眼"
+        },
+        "thought": "mock desktop：火眼桌面探索演示",
+        "expectation": "页面按预期响应",
+        "ok": true,
+        "durationMs": 12514,
+        "url": "火眼桌面探索演示",
+        "screenshot": "explore/steps/step-001-after.png",
+        "beforeScreenshot": "explore/steps/step-001-before.png",
+        "domFingerprint": "2e99a940c19fc1ee",
+        "change": {
+          "urlChanged": false,
+          "domChanged": true,
+          "visualChanged": true,
+          "networkDelta": 0,
+          "consoleDelta": 0,
+          "newPage": false
+        },
+        "newState": true,
+        "planner": {
+          "model": "mock-desktop-explorer",
+          "durationMs": 22,
+          "attempts": 1,
+          "usage": {
+            "inputTokens": 800,
+            "outputTokens": 120,
+            "totalTokens": 920
+          }
+        },
+        "target": {
+          "tag": "edit",
+          "role": "Edit",
+          "name": "nameBox"
+        }
+      },
+      {
+        "index": 2,
+        "stateId": "S2",
+        "stateLabel": "主界面",
+        "action": "点击 saveButton",
+        "actionJson": {
+          "kind": "click",
+          "selector": "saveButton"
+        },
+        "thought": "mock desktop：火眼桌面探索演示",
+        "expectation": "页面按预期响应",
+        "ok": true,
+        "durationMs": 3369,
+        "url": "火眼桌面探索演示",
+        "screenshot": "explore/steps/step-002-after.png",
+        "beforeScreenshot": "explore/steps/step-002-before.png",
+        "domFingerprint": "2aefe96f8c2796cf",
+        "change": {
+          "urlChanged": false,
+          "domChanged": true,
+          "visualChanged": true,
+          "networkDelta": 0,
+          "consoleDelta": 0,
+          "newPage": false
+        },
+        "newState": true,
+        "planner": {
+          "model": "mock-desktop-explorer",
+          "durationMs": 5,
+          "attempts": 1,
+          "usage": {
+            "inputTokens": 800,
+            "outputTokens": 120,
+            "totalTokens": 920
+          }
+        },
+        "target": {
+          "tag": "button",
+          "role": "Button",
+          "name": "saveButton"
+        }
+      },
+      {
+        "index": 3,
+        "stateId": "S3",
+        "stateLabel": "保存成功",
+        "action": "点击 deadButton",
+        "actionJson": {
+          "kind": "click",
+          "selector": "deadButton"
+        },
+        "thought": "mock desktop：火眼桌面探索演示",
+        "expectation": "页面按预期响应",
+        "ok": true,
+        "durationMs": 3203,
+        "url": "火眼桌面探索演示",
+        "screenshot": "explore/steps/step-003-after.png",
+        "beforeScreenshot": "explore/steps/step-003-before.png",
+        "domFingerprint": "2aefe96f8c2796cf",
+        "change": {
+          "urlChanged": false,
+          "domChanged": false,
+          "visualChanged": true,
+          "networkDelta": 0,
+          "consoleDelta": 0,
+          "newPage": false
+        },
+        "newState": false,
+        "planner": {
+          "model": "mock-desktop-explorer",
+          "durationMs": 4,
+          "attempts": 1,
+          "usage": {
+            "inputTokens": 800,
+            "outputTokens": 120,
+            "totalTokens": 920
+          }
+        },
+        "target": {
+          "tag": "button",
+          "role": "Button",
+          "name": "deadButton"
+        }
+      },
+      {
+        "index": 4,
+        "stateId": "S3",
+        "stateLabel": "保存成功",
+        "action": "结束探索",
+        "actionJson": {
+          "kind": "finish"
+        },
+        "thought": "mock desktop：火眼桌面探索演示",
+        "expectation": "页面按预期响应",
+        "ok": true,
+        "durationMs": 3,
+        "url": "火眼桌面探索演示",
+        "screenshot": "explore/steps/step-003-after.png",
+        "beforeScreenshot": "explore/steps/step-003-after.png",
+        "domFingerprint": "2aefe96f8c2796cf",
+        "change": {
+          "urlChanged": false,
+          "domChanged": false,
+          "visualChanged": false,
+          "networkDelta": 0,
+          "consoleDelta": 0,
+          "newPage": false
+        },
+        "newState": false,
+        "planner": {
+          "model": "mock-desktop-explorer",
+          "durationMs": 3,
+          "attempts": 1,
+          "usage": {
+            "inputTokens": 800,
+            "outputTokens": 120,
+            "totalTokens": 920
+          }
+        }
+      }
+    ],
+    "findings": [
+      {
+        "source": "autonomous",
+        "type": "visual_issue",
+        "severity": "low",
+        "description": "保存按钮与导出按钮间距偏小，主次操作视觉区分不足",
+        "evidenceRegion": "action buttons",
+        "suggestion": "拉开按钮间距并强化主按钮样式",
+        "stepIndex": 2,
+        "stateId": "S2",
+        "id": "F-001"
+      },
+      {
+        "source": "autonomous",
+        "type": "dead_control",
+        "severity": "medium",
+        "description": "死控件：「deadButton」点击后窗口标题与控件树均无变化",
+        "evidenceRegion": "deadButton",
+        "suggestion": "检查控件的事件绑定、是否被遮挡或事件是否被阻止；纯视觉反馈无法自动判定",
+        "stepIndex": 3,
+        "stateId": "S3",
+        "id": "F-002"
+      }
+    ],
+    "bugs": [],
+    "plannerCalls": 4,
+    "plannerErrors": 0,
+    "plannerTokens": 3680,
+    "coverage": {
+      "passed": true,
+      "requiredScenes": [],
+      "missingScenes": [],
+      "requiredCheckTypes": [],
+      "missingCheckTypes": [],
+      "requiredStates": [],
+      "missingStates": [],
+      "notes": [
+        "覆盖率门禁未配置 required_scenes / required_check_types / required_states，本次不检查覆盖门槛"
+      ],
+      "coveredScenes": [],
+      "coveredCheckTypes": [],
+      "coveredStates": [
+        "主界面",
+        "保存成功"
+      ]
+    },
+    "verdict": "needs_review",
+    "reasons": [
+      "自主探索发现 2 个异常，需人工复核"
+    ],
+    "strategy": {
+      "enabled": false,
+      "status": "disabled",
+      "sources": [],
+      "hints": [],
+      "warnings": [],
+      "reason": "未启用 explorer.strategy_migration；本地档案仍会自动记录",
+      "profileUpdate": {
+        "status": "written",
+        "path": ".eyeguard/strategies/p2h-happy.json",
+        "runs": 1,
+        "steps": 3
+      }
+    }
+  },
+  "bugHistory": {
+    "status": "updated",
+    "path": ".eyeguard/bug-history.json",
+    "tracked": 0,
+    "open": 0,
+    "newBugs": 0,
+    "recurringBugs": 0,
+    "notSeenBugs": 0,
+    "runBugs": 0,
+    "notSeen": []
+  },
+  "causal": {
+    "enabled": true,
+    "status": "ran",
+    "provider": {
+      "name": "causal-mock",
+      "model": "mock-causal"
+    },
+    "startedAt": "2026-12-10T13:51:19.364Z",
+    "finishedAt": "2026-12-10T13:51:19.374Z",
+    "durationMs": 10,
+    "evidence": [
+      {
+        "id": "OBS-001",
+        "system": "check",
+        "scene": "drifted-contract",
+        "kind": "protocol_check",
+        "bad": false,
+        "summary": "[pass] 接口按错误路径返回 500（本场景接受该状态）：通过，返回值：true"
+      },
+      {
+        "id": "OBS-002",
+        "system": "api",
+        "scene": "drifted-contract",
+        "kind": "api_request",
+        "bad": true,
+        "summary": "GET http://127.0.0.1:5342/api/products?bug=error → 500（5ms）：{\"error\":\"internal_error\",\"message\":\"simulated failure\"}",
+        "artifact": "scenes/drifted-contract/requests/01-failing-list.json"
+      }
+    ],
+    "seams": [
+      {
+        "seam": "api_contract",
+        "label": "接口响应 ↔ 契约断言",
+        "systems": [
+          "api",
+          "check"
+        ],
+        "observations": 2,
+        "hypotheses": 1
+      }
+    ],
+    "hypotheses": [
+      {
+        "id": "CAU-001",
+        "title": "mock api：api_contract 跨系统传递",
+        "seam": "api_contract",
+        "cause": "mock 因果链：api 的「OBS-002」与 check 的「OBS-001」在此接缝上先后出现，前者可能改变了后者的输入或时序。",
+        "prediction": "修复上游系统后，下游失败证据应同步消失。",
+        "confidence": "medium",
+        "severity": "high",
+        "evidence": [
+          "OBS-002",
+          "OBS-001"
+        ],
+        "systems": [
+          "api",
+          "check"
+        ],
+        "status": "supported",
+        "badEvidence": 1
+      }
+    ],
+    "rejected": [],
+    "calls": 1,
+    "errors": 0,
+    "inputTokens": 640,
+    "outputTokens": 160,
+    "totalTokens": 800,
+    "verdictImpact": "needs_review"
+  },
+  "joint": {
+    "schema": "eyeguard.joint/1",
+    "scenarios": [
+      {
+        "name": "api-web-cli",
+        "verdict": "pass",
+        "reasons": [],
+        "startedAt": "2026-12-12T05:15:21.411Z",
+        "durationMs": 1088,
+        "channels": [
+          {
+            "name": "api",
+            "type": "api",
+            "adapter": {
+              "id": "api",
+              "name": "API 接口适配器",
+              "reliability": "high",
+              "reliability_notes": [
+                "HTTP 状态码、响应结构、请求序列：高",
+                "延迟指标：中（受本机与网络环境影响）",
+                "业务语义正确性：低（只能验证协议契约，需人工）"
+              ],
+              "human_in_loop": [
+                "401/403 与鉴权失败需人工判断是环境问题还是缺陷",
+                "写操作（POST/PUT/PATCH/DELETE）触碰真实数据前需人工确认测试环境",
+                "状态码与业务语义的映射、延迟阈值需人工设定"
+              ]
+            },
+            "verdict": "pass",
+            "reasons": [],
+            "sceneNames": [
+              "m-api-create"
+            ],
+            "extracts": [
+              {
+                "name": "productId",
+                "expr": "body.id",
+                "sensitive": false,
+                "status": "ok",
+                "value": "jp-1",
+                "valueLength": 4
+              },
+              {
+                "name": "productTitle",
+                "expr": "body.title",
+                "sensitive": false,
+                "status": "ok",
+                "value": "三通道商品",
+                "valueLength": 5
+              }
+            ]
+          },
+          {
+            "name": "web",
+            "type": "web",
+            "adapter": {
+              "id": "web",
+              "name": "Web 页面适配器",
+              "reliability": "medium",
+              "reliability_notes": [
+                "DOM 确定性断言：高",
+                "像素基线与视觉模型：中（字体渲染、模型波动、截图时序）",
+                "自主/混沌探索：中（覆盖不保证，发现仍需复核）"
+              ],
+              "human_in_loop": [
+                "首次基线、候选基线与像素差异超阈值时人工确认",
+                "视觉 unknown/冲突与主观审美项由人工终审",
+                "自主探索发现的疑似缺陷需人工确认业务影响"
+              ]
+            },
+            "verdict": "pass",
+            "reasons": [],
+            "sceneNames": [
+              "m-web-product"
+            ],
+            "extracts": []
+          },
+          {
+            "name": "cli",
+            "type": "cli",
+            "adapter": {
+              "id": "cli",
+              "name": "CLI 命令适配器",
+              "reliability": "medium",
+              "reliability_notes": [
+                "退出码与文件哈希：高",
+                "stdout/stderr 文本断言：中（格式与本地化易变）",
+                "环境相关行为（PATH、时区、权限）：中低"
+              ],
+              "human_in_loop": [
+                "包含删除/覆盖/部署等副作用的命令需人工确认执行环境",
+                "stdout/stderr 文本变化需人工判断是兼容性缺陷还是预期调整",
+                "未声明路径的文件系统副作用需人工确认"
+              ]
+            },
+            "verdict": "pass",
+            "reasons": [],
+            "sceneNames": [
+              "m-cli-audit"
+            ],
+            "extracts": [
+              {
+                "name": "auditOutput",
+                "expr": "stdout.trim()",
+                "sensitive": false,
+                "status": "ok",
+                "value": "audit-ok",
+                "valueLength": 8
+              }
+            ]
+          }
+        ],
+        "checks": [
+          {
+            "id": "joint-api-web-cli-1",
+            "source": "check",
+            "type": "deterministic",
+            "kind": "expr",
+            "description": "API/Web/CLI 三通道均通过",
+            "status": "pass",
+            "detail": "通过，返回值：true",
+            "expr": "channels.api.verdict === 'pass' && channels.web.verdict === 'pass' && channels.cli.verdict === 'pass'",
+            "evaluated": true
+          },
+          {
+            "id": "joint-api-web-cli-2",
+            "source": "check",
+            "type": "deterministic",
+            "kind": "expr",
+            "description": "三通道提取变量贯通",
+            "status": "pass",
+            "detail": "通过，返回值：true",
+            "expr": "variables.productId === channels.api.extracted.productId && variables.auditOutput === 'audit-ok'",
+            "evaluated": true
+          }
+        ],
+        "variables": {
+          "productId": "jp-1",
+          "productTitle": "三通道商品",
+          "auditOutput": "audit-ok"
+        }
+      },
+      {
+        "name": "api-library",
+        "verdict": "pass",
+        "reasons": [],
+        "startedAt": "2026-12-12T05:15:22.499Z",
+        "durationMs": 129,
+        "channels": [
+          {
+            "name": "api",
+            "type": "api",
+            "adapter": {
+              "id": "api",
+              "name": "API 接口适配器",
+              "reliability": "high",
+              "reliability_notes": [
+                "HTTP 状态码、响应结构、请求序列：高",
+                "延迟指标：中（受本机与网络环境影响）",
+                "业务语义正确性：低（只能验证协议契约，需人工）"
+              ],
+              "human_in_loop": [
+                "401/403 与鉴权失败需人工判断是环境问题还是缺陷",
+                "写操作（POST/PUT/PATCH/DELETE）触碰真实数据前需人工确认测试环境",
+                "状态码与业务语义的映射、延迟阈值需人工设定"
+              ]
+            },
+            "verdict": "pass",
+            "reasons": [],
+            "sceneNames": [
+              "m-api-create-lib"
+            ],
+            "extracts": [
+              {
+                "name": "productId",
+                "expr": "body.id",
+                "sensitive": false,
+                "status": "ok",
+                "value": "jp-2",
+                "valueLength": 4
+              }
+            ]
+          },
+          {
+            "name": "library",
+            "type": "library",
+            "adapter": {
+              "id": "library",
+              "name": "库适配器",
+              "reliability": "high",
+              "reliability_notes": [
+                "退出码与报告 JSON 结构：高",
+                "报告字段业务语义：中（需按库契约声明断言）",
+                "模糊/属性测试的覆盖充分性：低（只能验证已声明用例）"
+              ],
+              "human_in_loop": [
+                "公共 API 兼容性与语义变更需人工确认",
+                "属性/模糊测试的生成器与种子策略需人工设计",
+                "报告字段的业务含义需人工映射到断言"
+              ]
+            },
+            "verdict": "pass",
+            "reasons": [],
+            "sceneNames": [
+              "m-library-suite"
+            ],
+            "extracts": []
+          }
+        ],
+        "checks": [
+          {
+            "id": "joint-api-library-1",
+            "source": "check",
+            "type": "deterministic",
+            "kind": "expr",
+            "description": "API 与库通道均通过",
+            "status": "pass",
+            "detail": "通过，返回值：true",
+            "expr": "channels.api.verdict === 'pass' && channels.library.verdict === 'pass'",
+            "evaluated": true
+          },
+          {
+            "id": "joint-api-library-2",
+            "source": "check",
+            "type": "deterministic",
+            "kind": "expr",
+            "description": "API 变量可被联合检查读取",
+            "status": "pass",
+            "detail": "通过，返回值：true",
+            "expr": "variables.productId === channels.api.extracted.productId",
+            "evaluated": true
+          }
+        ],
+        "variables": {
+          "productId": "jp-2"
+        }
+      }
+    ],
+    "variables": {
+      "api-web-cli": {
+        "productId": "jp-1",
+        "productTitle": "三通道商品",
+        "auditOutput": "audit-ok"
+      },
+      "api-library": {
+        "productId": "jp-2"
+      }
+    },
+    "extracted": 4,
+    "extractionFailures": 0
+  },
+  "consensus": {
+    "schema": "eyeguard.consensus/1",
+    "enabled": true,
+    "status": "evaluated",
+    "groups": [
+      {
+        "id": "catalog-health",
+        "description": "健康检查双检测器",
+        "status": "unknown",
+        "verdictImpact": "needs_review",
+        "detectors": [
+          {
+            "kind": "check",
+            "scene": "catalog",
+            "ref": "catalog#c1",
+            "status": "pass",
+            "detail": "健康检查 200（protocol/check，status=pass）：通过，返回值：true"
+          },
+          {
+            "kind": "check",
+            "scene": "catalog",
+            "ref": "catalog#c99",
+            "status": "absent",
+            "detail": "场景「catalog」找不到检查项「c99」：检查项可能未配置、未执行或 id 已变化"
+          }
+        ],
+        "reason": "多检测器共识证据不完整「catalog-health（健康检查双检测器）」：check@catalog:catalog#c1=pass，check@catalog:catalog#c99=absent"
+      }
+    ],
+    "passed": 0,
+    "failed": 0,
+    "conflicts": 0,
+    "incomplete": 1,
+    "verdictImpact": "needs_review",
+    "reasons": [
+      "多检测器共识证据不完整「catalog-health（健康检查双检测器）」：check@catalog:catalog#c1=pass，check@catalog:catalog#c99=absent"
+    ],
+    "boundary": "共识分组只比对显式引用的检测器结论（检查项 / 界面评审 / 安全发现），不自动推断检测器是否针对同一属性，也不做多数表决：任一检测器失败即不通过，缺证据一律不通过。共识结论只影响本次运行的三态判定，不替代各检测器自身的包络声明。"
+  },
+  "spec": {
+    "enabled": true,
+    "status": "approved",
+    "rulesHash": "e1db9ac0d2567dc769e2f4d488492d974b4557aff54fb3255a6900401ccaad41",
+    "approvedHash": "e1db9ac0d2567dc769e2f4d488492d974b4557aff54fb3255a6900401ccaad41",
+    "baselineBinding": {
+      "screenshots": 1,
+      "verifiedScreenshots": 0,
+      "perf": 0,
+      "scenes": [
+        "catalog"
+      ],
+      "perfRefs": []
+    },
+    "changedSections": [],
+    "approvedBy": "tester",
+    "approvedAt": "2026-12-12T03:57:28.674Z",
+    "artifact": "<workspace>\\.tmp\\acceptance-spec\\.eyeguard\\specs\\spec-main.spec.json",
+    "boundary": "规格审批覆盖验证规则本身：场景动作与检查项、模板、门禁/覆盖率/风险预算、差异与采集阈值、时序阈值、视觉/Critic/探索配置、安全策略与外置扫描策略、适配器检查参数，并绑定审批时刻的截图基线与性能基线版本（图片/元数据/指标文件哈希与审批元数据）。它不覆盖 base_url、启动命令、密钥与环境变量、机器资源或外部服务可用性。规则或已绑定基线变化后必须重新审批；运行期只比对规则与基线哈希，不重新执行历史证据。"
+  },
+  "reviewExceptions": {
+    "enabled": true,
+    "autoClose": true,
+    "file": "<workspace>\\.tmp\\acceptance-exceptions\\.eyeguard\\exc.json",
+    "boundary": "签名例外只在 review_exceptions.enabled=true 时生效，且必须同时满足：项目匹配、未过期、HMAC 校验通过、单元与原因类别匹配；只有该复核单元的全部 needs_review 原因都被有效例外覆盖时才自动改为可发布。阻断单元、未归因原因、规格审批单元、共识与安全等运行级门禁不可被例外关闭。例外默认 auto_close=true；关闭后只审计不改变三态。例外不是缺陷修复，仍需到期复核。",
+    "status": "none",
+    "applied": [],
+    "ignored": [],
+    "reason": "未配置例外文件；本次没有自动关闭任何复核项"
+  },
+  "security": {
+    "schemaVersion": "eyeguard.security/1",
+    "status": "checked",
+    "mode": "enforce",
+    "startedAt": "2026-12-16T00:00:00.000Z",
+    "finishedAt": "2026-12-16T00:00:01.000Z",
+    "durationMs": 1000,
+    "target": "http://127.0.0.1:4173",
+    "sandbox": {
+      "mode": "host",
+      "available": true
+    },
+    "scanners": [
+      {
+        "id": "secrets",
+        "status": "findings",
+        "required": true,
+        "findingCount": 1,
+        "durationMs": 120,
+        "toolVersion": "1.2.3"
+      },
+      {
+        "id": "sast",
+        "status": "skipped",
+        "required": false,
+        "findingCount": 0,
+        "durationMs": 0,
+        "reason": "未安装 semgrep"
+      }
+    ],
+    "findings": [
+      {
+        "id": "SEC-1",
+        "scanner": "secrets",
+        "ruleId": "secret.token",
+        "title": "硬编码令牌",
+        "description": "发现疑似访问令牌",
+        "severity": "high",
+        "confidence": 0.9,
+        "status": "open",
+        "fingerprint": "fp-1",
+        "file": "src/app.ts",
+        "line": 12,
+        "remediation": "改用环境变量"
+      },
+      {
+        "id": "SEC-2",
+        "scanner": "dast",
+        "ruleId": "dast.ssrf",
+        "title": "SSRF 回调",
+        "description": "服务端发起外部请求",
+        "severity": "medium",
+        "confidence": 0.6,
+        "status": "open",
+        "fingerprint": "fp-2",
+        "url": "http://127.0.0.1:4173/fetch",
+        "method": "POST"
+      }
+    ],
+    "summary": {
+      "critical": 0,
+      "high": 1,
+      "medium": 1,
+      "low": 0,
+      "info": 0,
+      "open": 2,
+      "accepted": 0,
+      "falsePositive": 0,
+      "scannerErrors": 0,
+      "requiredMissing": 0
+    },
+    "verdictImpact": "needs_review",
+    "reasons": [
+      "存在高危发现"
+    ],
+    "artifacts": {
+      "json": "security.json",
+      "sarif": "security.sarif",
+      "sbom": "sbom.json"
+    }
+  }
+}

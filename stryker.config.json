@@ -1,0 +1,44 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "tap",
+  "tap": {
+    "testFiles": [
+      ".tmp/test-build/test/config-actions.test.js",
+      ".tmp/test-build/test/config-adapters.test.js",
+      ".tmp/test-build/test/config-load-branches.test.js",
+      ".tmp/test-build/test/config-load.test.js",
+      ".tmp/test-build/test/config-security.test.js",
+      ".tmp/test-build/test/config-submodules.test.js",
+      ".tmp/test-build/test/config-template.test.js"
+    ]
+  },
+  "mutate": [
+    ".tmp/test-build/src/config/actions.js",
+    ".tmp/test-build/src/config/adapters.js",
+    ".tmp/test-build/src/config/joint.js",
+    ".tmp/test-build/src/config/load.js",
+    ".tmp/test-build/src/config/primitives.js",
+    ".tmp/test-build/src/config/scenes.js",
+    ".tmp/test-build/src/config/security.js",
+    ".tmp/test-build/src/config/template.js",
+    ".tmp/test-build/src/config/vision-provider.js",
+    ".tmp/test-build/src/config/vision.js",
+    ".tmp/test-build/src/config/web.js"
+  ],
+  "coverageAnalysis": "off",
+  "reporters": [
+    "clear-text",
+    "json"
+  ],
+  "jsonReporter": {
+    "fileName": ".tmp/mutation/config.json"
+  },
+  "concurrency": 4,
+  "timeoutMS": 30000,
+  "inPlace": true,
+  "thresholds": {
+    "high": 80,
+    "low": 60,
+    "break": 60
+  }
+}

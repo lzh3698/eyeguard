@@ -44,7 +44,11 @@ jobs:
   # 变更清单为空或缺失时脚本按全量 fail-closed；单模块低于 break=60 即失败。
   mutation:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # 本机（win32-x64，i3-9100，concurrency=4）实测：report 27m58s、config 17m39s、run 约 11m18s、
+    # diff-adapter 约 14m06s，其余 6 模块串行累计约 25m；10 模块全量串行约 95 分钟。
+    # 这里放宽到 180 分钟（Linux 单核/共享 runner 慢于本机，预留约 85 分钟余量）；
+    # 若夜间全量仍超时需改为按模块矩阵并行（当前 10 模块注册表的 CI 实测尚未回填）。
+    timeout-minutes: 180
     steps:
       - name: Checkout
         uses: actions/checkout@v5

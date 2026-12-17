@@ -1,0 +1,2095 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>火眼验收报告 · rich-sample · 阻断</title>
+<style>
+:root{
+  --bg:#f5f6f7;--card:#ffffff;--ink:#1f2933;--muted:#6b7280;--line:#e4e7eb;
+  --accent:#0f766e;--pass:#047857;--pass-bg:#ecfdf5;--review:#a16207;--review-bg:#fffbeb;
+  --blocked:#b91c1c;--blocked-bg:#fef2f2;--chip:#f3f4f6;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.65 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+a{color:var(--accent)}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+.top{background:var(--card);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;justify-content:space-between;align-items:center;height:62px;gap:16px}
+.brand{font-weight:700;font-size:18px;letter-spacing:.02em}
+.brand span{color:var(--muted);font-weight:500;font-size:13px;margin-left:8px}
+.run{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+main{padding-bottom:56px}
+.hero{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:28px 30px;margin:28px 0 20px}
+.hero.pass{border-left:5px solid var(--pass)}
+.hero.review{border-left:5px solid var(--review)}
+.hero.blocked{border-left:5px solid var(--blocked)}
+.kicker{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+.hero h1{margin:6px 0 10px;font-size:28px;letter-spacing:-.01em}
+.verdict{display:inline-block;font-weight:700;font-size:15px;padding:4px 12px;border-radius:999px;margin-bottom:12px}
+.verdict.pass{color:var(--pass);background:var(--pass-bg)}
+.verdict.review{color:var(--review);background:var(--review-bg)}
+.verdict.blocked{color:var(--blocked);background:var(--blocked-bg)}
+.meta{color:var(--muted);font-size:13px;margin:0}
+.meta code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;background:#f1f3f5;padding:1px 6px;border-radius:5px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:22px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.stat-value{font-size:22px;font-weight:700;letter-spacing:-.02em}
+.stat-label{font-size:12px;color:var(--muted);margin-top:2px}
+.stat-hint{font-size:11px;color:var(--muted);margin-top:2px}
+.reasons-panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 22px;margin-bottom:22px}
+.reasons-panel h2{font-size:15px;margin:0 0 10px}
+.gates{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;margin-bottom:22px}
+.gate-card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 20px}
+.gate-card h2{font-size:14px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.gate-list{margin:0;padding-left:18px;font-size:13px;color:var(--muted)}
+.gate-list li{margin:4px 0;word-break:break-word}
+.vision-table{margin-bottom:10px}
+.vision-issues{margin:10px 0}
+.critic-stats{grid-template-columns:repeat(auto-fit,minmax(120px,1fr));margin:12px 0}
+.tag.vision{background:var(--review-bg);color:var(--review)}
+.reasons{margin:0;padding-left:20px}
+.reasons li{margin:6px 0}
+.scene{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 24px;margin-bottom:20px}
+.scene.blocked{border-top:4px solid var(--blocked)}
+.scene.review{border-top:4px solid var(--review)}
+.scene.pass{border-top:4px solid var(--pass)}
+.scene-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:12px}
+.scene-head h2{font-size:19px;margin:0}
+.scene-head p{margin:2px 0 0;font-size:12px}
+.badge{font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;white-space:nowrap}
+.badge.pass{color:var(--pass);background:var(--pass-bg)}
+.badge.review{color:var(--review);background:var(--review-bg)}
+.badge.blocked{color:var(--blocked);background:var(--blocked-bg)}
+.scene h3{font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:22px 0 10px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px 24px;padding:12px 0;border-top:1px dashed var(--line);border-bottom:1px dashed var(--line)}
+.facts>div{display:flex;gap:8px;font-size:13px}
+.label{color:var(--muted);min-width:64px}
+table.checks{width:100%;border-collapse:collapse;font-size:13px}
+table.checks th{text-align:left;font-weight:600;color:var(--muted);font-size:12px;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+table.checks td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.checks tr:last-child td{border-bottom:0}
+.detail{color:var(--muted);font-size:12px;margin-top:3px;word-break:break-word}
+.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px}
+.chip{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--chip);white-space:nowrap}
+.chip.ok{color:var(--pass);background:var(--pass-bg)}
+.chip.bad{color:var(--blocked);background:var(--blocked-bg)}
+.chip.warn{color:var(--review);background:var(--review-bg)}
+.chip.note{color:#4338ca;background:#eef2ff}
+.chip.muted{color:var(--muted)}
+.capture .counts{display:flex;flex-wrap:wrap;gap:18px;font-size:13px;color:var(--muted);margin-bottom:8px}
+.capture .counts b{color:var(--ink)}
+.issues{margin:0;padding-left:18px;font-size:13px}
+.issues li{margin:5px 0;word-break:break-word}
+.tag{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.04em;padding:1px 6px;border-radius:4px;margin-right:8px;background:var(--chip);color:var(--muted)}
+.tag.console{background:var(--blocked-bg);color:var(--blocked)}
+.tag.network{background:var(--review-bg);color:var(--review)}
+.tag.note{background:#eef2ff;color:#4338ca}
+.tag.fail{background:var(--blocked-bg);color:var(--blocked)}
+.tag.warn{background:var(--review-bg);color:var(--review)}
+.recording-video{display:block;width:100%;max-width:640px;margin:12px 0;border:1px solid var(--line);border-radius:10px;background:#111}
+.gallery.keyframes{grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin-top:12px}
+.frames-wrap{margin-top:14px;font-size:13px}
+.frames-wrap summary{cursor:pointer;color:var(--muted)}
+.frames-wrap .gallery{margin-top:10px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
+.temporal-anomalies{margin-top:10px}
+.loc{color:var(--muted);font-size:11px;margin-left:8px}
+.gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.gallery figure{margin:0;background:#fafbfc;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.gallery img{display:block;width:100%;height:auto;background:#fff}
+.gallery figcaption{font-size:12px;color:var(--muted);padding:7px 10px;border-top:1px solid var(--line)}
+.gallery .placeholder{display:flex;align-items:center;justify-content:center;height:140px;color:var(--muted);font-size:12px;background:#f3f4f6}
+.actions-wrap{margin-top:18px;font-size:13px}
+.actions-wrap summary{cursor:pointer;color:var(--muted)}
+.actions{margin:10px 0 0;padding-left:20px}
+.actions li{margin:6px 0}
+.actions li.failed{color:var(--blocked)}
+.explore{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 24px;margin-bottom:20px}
+.explore-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:12px}
+.explore-head h2{font-size:19px;margin:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.explore-head p{margin:4px 0 0;font-size:12px}
+.explore h3{font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:22px 0 10px}
+.explore-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px 24px;padding:12px 0;border-top:1px dashed var(--line);border-bottom:1px dashed var(--line);font-size:13px}
+.explore-facts>div{display:flex;gap:8px;word-break:break-word}
+.bugs{display:grid;gap:12px}
+.bug{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:#fafbfc}
+.bug.bad{border-left:4px solid var(--blocked)}
+.bug.warn{border-left:4px solid var(--review)}
+.bug.note{border-left:4px solid #4338ca}
+.bug-head{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:14px}
+.bug-desc{margin:6px 0;font-size:13px;word-break:break-word}
+.bug-meta{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12px;color:var(--muted)}
+.bug-shot img{display:block;max-width:320px;width:100%;height:auto;border:1px solid var(--line);border-radius:8px;margin-top:10px;background:#fff}
+.ok-text{color:var(--pass)}
+footer{border-top:1px solid var(--line);color:var(--muted);font-size:12px;padding:22px 0 40px}
+footer p{margin:6px 0}
+.muted{color:var(--muted)}
+@media (max-width:640px){
+  .wrap{padding:0 14px}
+  .hero{padding:20px}
+  .scene{padding:18px 16px}
+  .scene-head{flex-direction:column}
+  .explore{padding:18px 16px}
+  .explore-head{flex-direction:column}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand">火眼 <span>EyeGuard · 统一门禁内核 + 多适配器</span></div>
+    <div class="run" title="rich-sample-20261216-000000-000000000000000000000000000000">rich-sample-20261216-000000-000000000000000000000000000000</div>
+  </div>
+</header>
+<main class="wrap">
+  <section class="hero blocked">
+    <div class="kicker">Web 页面适配器 适配器 · 判定可靠性 medium</div>
+    <h1>rich-sample</h1>
+    <div class="verdict blocked">阻断</div>
+    <p class="meta">
+      2026-12-13T01:43:51.025Z ·
+      Node v24.22.3 · win32-x64 ·
+      msedge · 1280x720 ·
+      配置快照 <code>config.snapshot.yaml</code>
+    </p>
+    <p class="meta">
+      人工介入点：首次基线、候选基线与像素差异超阈值时人工确认；视觉 unknown/冲突与主观审美项由人工终审；自主探索发现的疑似缺陷需人工确认业务影响
+    </p>
+    <p class="meta">成熟度：稳定（stable）</p>
+    <p class="meta">可靠性说明：DOM 确定性断言：高</p><p class="meta">可靠性说明：像素基线与视觉模型：中（字体渲染、模型波动、截图时序）</p><p class="meta">可靠性说明：自主/混沌探索：中（覆盖不保证，发现仍需复核）</p>
+  </section>
+  <section class="stats">
+    <div class="stat">
+      <div class="stat-value">0 / 0 / 1</div>
+      <div class="stat-label">场景</div>
+      <div class="stat-hint">通过 / 需复核 / 阻断</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">0</div>
+      <div class="stat-label">确定性失败</div>
+      
+    </div>
+    <div class="stat">
+      <div class="stat-value">0</div>
+      <div class="stat-label">控制台错误</div>
+      
+    </div>
+    <div class="stat">
+      <div class="stat-value">0</div>
+      <div class="stat-label">网络失败</div>
+      
+    </div>
+    <div class="stat">
+      <div class="stat-value">0</div>
+      <div class="stat-label">差异超阈值</div>
+      
+    </div>
+    <div class="stat">
+      <div class="stat-value">0 / 0 / 0</div>
+      <div class="stat-label">视觉检查</div>
+      <div class="stat-hint">通过 / 失败 / 未知</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">0</div>
+      <div class="stat-label">视觉冲突</div>
+      
+    </div>
+    <div class="stat">
+      <div class="stat-value">未配置单价</div>
+      <div class="stat-label">视觉成本</div>
+      
+    </div>
+    <div class="stat">
+      <div class="stat-value">0 / 1</div>
+      <div class="stat-label">未编译 / unknown</div>
+      
+    </div>
+    <div class="stat">
+      <div class="stat-value">0</div>
+      <div class="stat-label">待人工主观项</div>
+      
+    </div>
+    <div class="stat">
+      <div class="stat-value">0.000%</div>
+      <div class="stat-label">人工复核率</div>
+      <div class="stat-hint">0/13 个单元</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">0</div>
+      <div class="stat-label">界面评审场景</div>
+      
+    </div>
+    <div class="stat">
+      <div class="stat-value">0（高 0）</div>
+      <div class="stat-label">界面评审问题</div>
+      <div class="stat-hint">最高只进需复核</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">0</div>
+      <div class="stat-label">评分冲突</div>
+      
+    </div>
+    <div class="stat">
+      <div class="stat-value">2</div>
+      <div class="stat-label">安全发现</div>
+      <div class="stat-hint">已接受 0 · 误报 0</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">0</div>
+      <div class="stat-label">安全扫描错误</div>
+      <div class="stat-hint">门禁 needs_review</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">0（高 0）</div>
+      <div class="stat-label">帧间异常</div>
+      <div class="stat-hint">最高只进需复核</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">4（高 4）</div>
+      <div class="stat-label">视觉时序异常</div>
+      <div class="stat-hint">最高只进需复核</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">2（高 1）</div>
+      <div class="stat-label">探针序列异常</div>
+      <div class="stat-hint">最高只进需复核</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">177 帧（高 8）</div>
+      <div class="stat-label">重放不一致</div>
+      <div class="stat-hint">最高只进需复核</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">3 / 3 项</div>
+      <div class="stat-label">剧本断言不符</div>
+      <div class="stat-hint">高 4 · 最高只进需复核</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">0</div>
+      <div class="stat-label">2D 游历步数</div>
+      
+    </div>
+    <div class="stat">
+      <div class="stat-value">0</div>
+      <div class="stat-label">游历问题</div>
+      <div class="stat-hint">高严重度直接阻断</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">0 变 / 0 增 / 0 减</div>
+      <div class="stat-label">适配器差异</div>
+      <div class="stat-hint">无参考 0 · 不改判</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">4 / 8</div>
+      <div class="stat-label">探索步数</div>
+      <div class="stat-hint">已用 / 预算</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">3 / 2</div>
+      <div class="stat-label">探索状态 / 迁移</div>
+      
+    </div>
+    <div class="stat">
+      <div class="stat-value">0（可复现 0）</div>
+      <div class="stat-label">探索 Bug</div>
+      
+    </div>
+    <div class="stat">
+      <div class="stat-value">2</div>
+      <div class="stat-label">自主发现</div>
+      
+    </div>
+    <div class="stat">
+      <div class="stat-value">0 追踪 · 0 新增 / 0 复发</div>
+      <div class="stat-label">Bug 历史</div>
+      <div class="stat-hint">未再出现 0（不等于已修复）</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">0 有据 / 0 待验证</div>
+      <div class="stat-label">因果假设</div>
+      <div class="stat-hint">0 类接缝 · 拒绝 0</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">2</div>
+      <div class="stat-label">联合场景</div>
+      <div class="stat-hint">通道 0 · 检查失败 0/4</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">4</div>
+      <div class="stat-label">联合变量</div>
+      <div class="stat-hint">提取失败 0</div>
+    </div></section>
+  <section class="scene security">
+    <div class="scene-head"><div><h2>项目安全审查</h2><p>有限安全扫描与有授权动态测试，不构成零漏洞保证。</p></div><span class="chip warn">门禁 needs_review</span></div>
+    <div class="facts">
+      <div><span class="label">状态</span><span>checked · enforce</span></div>
+      <div><span class="label">目标</span><span class="mono">http://127.0.0.1:4173</span></div>
+      <div><span class="label">沙箱</span><span>host · 可用</span></div>
+      <div><span class="label">发现</span><span>开放 2 / 已接受 0 / 误报 0</span></div>
+      <div><span class="label">严重度</span><span>critical 0 / high 1 / medium 1 / low 0 / info 0</span></div>
+      <div><span class="label">执行健康</span><span>扫描错误 0 / 必需缺失 0</span></div>
+    </div>
+    <p class="muted">能力边界：扫描通过不代表项目没有漏洞，也不能保证发现未知漏洞；内置依赖基线不是实时完整漏洞库，SAST 与有限 DAST 不替代人工渗透测试；SSRF 回调必须人工核对服务端日志。</p>
+    <ul class="reasons"><li>存在高危发现</li></ul>
+    <h3>扫描器</h3>
+    <table class="checks"><thead><tr><th>扫描器</th><th>状态</th><th>必需</th><th>发现数</th><th>耗时</th><th>说明</th></tr></thead><tbody><tr>
+    <td class="mono">secrets</td>
+    <td><span class="chip warn">findings</span></td>
+    <td>是</td>
+    <td>1</td>
+    <td>120ms</td>
+    <td>1.2.3</td>
+  </tr><tr>
+    <td class="mono">sast</td>
+    <td><span class="chip muted">skipped</span></td>
+    <td>否</td>
+    <td>0</td>
+    <td>0ms</td>
+    <td>未安装 semgrep</td>
+  </tr></tbody></table>
+    <h3>安全发现</h3><table class="checks"><thead><tr><th>严重度</th><th>状态</th><th>扫描器 / 规则</th><th>位置</th><th>发现</th><th>修复建议</th></tr></thead><tbody><tr>
+      <td><span class="chip bad">high</span></td>
+      <td>open</td>
+      <td class="mono">secrets / secret.token</td>
+      <td class="mono">src/app.ts:12</td>
+      <td>硬编码令牌<div class="detail">发现疑似访问令牌</div></td>
+      <td>改用环境变量</td>
+    </tr><tr>
+      <td><span class="chip warn">medium</span></td>
+      <td>open</td>
+      <td class="mono">dast / dast.ssrf</td>
+      <td class="mono">POST http://127.0.0.1:4173/fetch</td>
+      <td>SSRF 回调<div class="detail">服务端发起外部请求</div></td>
+      <td>-</td>
+    </tr></tbody></table>
+    <p class="muted">产物：<a href="security.json">security.json</a> · <a href="security.sarif">security.sarif</a> · <a href="sbom.json">sbom.json</a></p>
+  </section>
+  <section class="scene">
+    <div class="scene-head"><div><h2>多检测器共识</h2><p>显式分组的检测器全员通过才通过；冲突或证据不完整一律不放行。</p></div><span class="chip warn">门禁 needs_review</span></div>
+    <div class="facts">
+      <div><span class="label">分组</span><span>1</span></div>
+      <div><span class="label">通过 / 失败 / 冲突 / 不完整</span><span>0 / 0 / 0 / 1</span></div>
+    </div>
+    <p class="muted">边界：共识分组只比对显式引用的检测器结论（检查项 / 界面评审 / 安全发现），不自动推断检测器是否针对同一属性，也不做多数表决：任一检测器失败即不通过，缺证据一律不通过。共识结论只影响本次运行的三态判定，不替代各检测器自身的包络声明。</p>
+    <ul class="reasons"><li>多检测器共识证据不完整「catalog-health（健康检查双检测器）」：check@catalog:catalog#c1=pass，check@catalog:catalog#c99=absent</li></ul>
+    <table class="checks"><thead><tr><th>分组</th><th>检测器结论</th><th>状态</th><th>门禁影响</th></tr></thead><tbody><tr>
+      <td>catalog-health（健康检查双检测器）</td>
+      <td><div class="mono">check@catalog:catalog#c1 <span class="chip ok">pass</span><div class="detail">健康检查 200（protocol/check，status=pass）：通过，返回值：true</div></div><div class="mono">check@catalog:catalog#c99 <span class="chip warn">absent</span><div class="detail">场景「catalog」找不到检查项「c99」：检查项可能未配置、未执行或 id 已变化</div></div></td>
+      <td><span class="chip warn">unknown</span></td>
+      <td>needs_review</td>
+    </tr></tbody></table>
+    <p class="muted">产物：<a href="consensus.json">consensus.json</a></p>
+  </section>
+  <section class="scene">
+    <div class="scene-head"><div><h2>验证规格审批</h2><p>规则变更才需要重新审批；运行期只比对规则哈希，不重新执行历史证据。</p></div><span class="chip ok">approved</span></div>
+    <div class="facts">
+      <div><span class="label">规则哈希</span><span class="mono">e1db9ac0d2567dc769e2f4d488492d974b4557aff54fb3255a6900401ccaad41</span></div>
+      <div><span class="label">已批准哈希</span><span class="mono">e1db9ac0d2567dc769e2f4d488492d974b4557aff54fb3255a6900401ccaad41</span></div>
+      <div><span class="label">审批</span><span>tester · 2026-12-12T03:57:28.674Z</span></div>
+      <div><span class="label">过期</span><span>未设置</span></div>
+      <div><span class="label">基线绑定</span><span>截图 1 个（已验证 0）· 性能 0 个</span></div>
+    </div>
+    
+    
+    <p class="muted">边界：规格审批覆盖验证规则本身：场景动作与检查项、模板、门禁/覆盖率/风险预算、差异与采集阈值、时序阈值、视觉/Critic/探索配置、安全策略与外置扫描策略、适配器检查参数，并绑定审批时刻的截图基线与性能基线版本（图片/元数据/指标文件哈希与审批元数据）。它不覆盖 base_url、启动命令、密钥与环境变量、机器资源或外部服务可用性。规则或已绑定基线变化后必须重新审批；运行期只比对规则与基线哈希，不重新执行历史证据。</p>
+    <p class="muted">审批命令：<code>eyeguard spec-approve &lt;project&gt; --config &lt;配置&gt; --by &lt;审批人&gt;</code></p>
+    <p class="muted">产物：<a href="spec.json">spec.json</a></p>
+  </section>
+  <section class="scene">
+    <div class="scene-head"><div><h2>签名例外</h2><p>只有未过期、签名有效且覆盖某复核单元全部 needs_review 原因的例外才会自动关闭；阻断与运行级门禁不可关闭。</p></div><span class="chip muted">none</span></div>
+    <div class="facts">
+      <div><span class="label">自动关闭</span><span>开启</span></div>
+      <div><span class="label">已关闭单元</span><span>0</span></div>
+      <div><span class="label">忽略条目</span><span>0</span></div>
+    </div>
+    <p class="muted">说明：未配置例外文件；本次没有自动关闭任何复核项</p>
+    
+    
+    <p class="muted">边界：签名例外只在 review_exceptions.enabled=true 时生效，且必须同时满足：项目匹配、未过期、HMAC 校验通过、单元与原因类别匹配；只有该复核单元的全部 needs_review 原因都被有效例外覆盖时才自动改为可发布。阻断单元、未归因原因、规格审批单元、共识与安全等运行级门禁不可被例外关闭。例外默认 auto_close=true；关闭后只审计不改变三态。例外不是缺陷修复，仍需到期复核。</p>
+    <p class="muted">例外文件：<code>&lt;workspace&gt;\.tmp\acceptance-exceptions\.eyeguard\exc.json</code> · 产物：<a href="exceptions.json">exceptions.json</a></p>
+  </section>
+  
+    <section class="gates">
+      <div class="gate-card">
+        <h2>覆盖率门禁 <span class="chip note">未配置（仅记录）</span></h2>
+        <ul class="gate-list"><li>覆盖率门禁未配置 required_scenes / required_check_types / required_states，本次不检查覆盖门槛</li></ul>
+      </div>
+      <div class="gate-card">
+        <h2>风险预算 <span class="chip ok">仅统计</span></h2>
+        <ul class="gate-list"><li>确定性失败 0 · unknown 1 · 视觉冲突 0</li><li>未配置预算上限（仅统计）</li></ul>
+      </div>
+    </section>
+  <section class="reasons-panel"><h2>结论原因</h2><ul class="reasons"><li>[vision-unknown] 存在 1 个无法评估的视觉检查项且 gate.allow_unknown=false</li><li>[vision-unknown] 首次运行，已生成候选基线；确认截图无误后执行：eyeguard approve acceptance-20261213-094351-36b4e88bf836068d8d7a83c558e8e3b3 vision-unknown</li></ul></section>
+  <section class="reasons-panel"><h2>人工复核归因</h2>
+    <p>复核率：0/13 个单元（0.000%）· 阻断 1 · 通过 0</p>
+    <p class="muted">本次没有需要人工复核的单元。</p>
+    
+    
+    <p class="muted">边界：归因统计只基于本次运行内的原因文本与场景证据；不推断业务语义，也不替代人工判断。未归因原因必须保持可见，不得静默丢弃。</p>
+  </section>
+  
+  <section class="explore">
+    <header class="explore-head">
+      <div>
+        <h2>自主探索 <span class="chip ok">已完成</span></h2>
+        <p class="muted">探索桌面应用主要功能，发现死控件、交互异常与界面缺陷 · 决策模型主动结束探索</p>
+      </div>
+      <span class="badge review">需复核</span>
+    </header>
+    <div class="explore-facts">
+      <div><span class="label">适配器</span><span>桌面应用（UI Automation）</span></div>
+      <div><span class="label">预算</span><span>4 / 8 步 · 0.41 / 5 分钟 · 3680 / 60000 tokens</span></div>
+      <div><span class="label">状态图</span><span>3 节点 · 2 迁移 · 4 步动作</span></div>
+      <div><span class="label">决策</span><span>4 次调用（失败 0） · 未配置单价</span></div>
+      <div><span class="label">发现</span><span>2 项问题 · 0 个 bug 单（可复现 0）</span></div>
+      
+      <div><span class="label">策略迁移</span><span>未启用 · 来源 0 · 提示 0 · 档案已更新 1 次</span></div>
+      
+      <div><span class="label">产物</span><span><code>explore/state-graph.json</code> · <code>explore/action-traces.json</code> · <code>explore/strategy.json</code> · <code>bugs/</code></span></div>
+    </div>
+    
+    <ul class="reasons"><li>自主探索发现 2 个异常，需人工复核</li></ul>
+    <h3>Bug 单</h3>
+    <p class="muted">（桌面探索暂不生成自动复现 bug 单，发现见下表）</p>
+    <h3>Bug 历史追踪</h3><div class="explore-facts">
+      <div><span class="label">索引文件</span><span><code>.eyeguard/bug-history.json</code></span></div>
+      <div><span class="label">追踪</span><span>0 个 · 开放 0 个 · 本次新增 0 / 复发 0 / 未再出现 0</span></div>
+      <div><span class="label">口径</span><span>未再出现只表示本次探索已完成且未复现，不等同于已修复；状态保留至再次观察或人工复核</span></div>
+    </div>
+    
+    
+    
+    <h3>跨项目策略迁移 <span class="chip warn">未启用</span></h3>
+    <p class="muted">未启用 explorer.strategy_migration；本地档案仍会自动记录</p>
+    <div class="explore-facts">
+      <div><span class="label">本地档案</span><span>已写入（1 次运行 / 3 步） · <code>.eyeguard/strategies/p2h-happy.json</code></span></div>
+      <div><span class="label">参考来源</span><span>0 个项目 · 0 条提示</span></div>
+      <div><span class="label">隐私</span><span>只含聚合计数与固定语义关键词，不保存 selector、URL、截图、输入值或原始控件文本</span></div>
+      <div><span class="label">口径</span><span>迁移提示只是启发式参考，selector 仍必须来自当前页面快照；不改变可发布/需复核/阻断结论</span></div>
+    </div>
+    
+    <table class="checks">
+      <thead><tr><th>来源项目</th><th>类型</th><th>适配器</th><th>相关度</th><th>步数</th><th>更新时间</th></tr></thead>
+      <tbody><tr><td colspan="6" class="muted">没有参考其它项目档案。</td></tr></tbody>
+    </table>
+    <table class="checks">
+      <thead><tr><th>ID</th><th>类型</th><th>置信度</th><th>提示</th><th>来源项目</th></tr></thead>
+      <tbody><tr><td colspan="5" class="muted">没有生成迁移提示。</td></tr></tbody>
+    </table>
+    <h3>探索发现</h3>
+    <table class="checks">
+      <thead><tr><th>ID</th><th>来源</th><th>类型</th><th>严重度</th><th>描述</th></tr></thead>
+      <tbody>
+      <tr>
+        <td class="mono">F-001</td>
+        <td>自主发现</td>
+        <td>visual_issue</td>
+        <td><span class="chip note">低</span></td>
+        <td>保存按钮与导出按钮间距偏小，主次操作视觉区分不足<div class="detail">建议：拉开按钮间距并强化主按钮样式</div></td>
+      </tr>
+      <tr>
+        <td class="mono">F-002</td>
+        <td>自主发现</td>
+        <td>dead_control</td>
+        <td><span class="chip warn">中</span></td>
+        <td>死控件：「deadButton」点击后窗口标题与控件树均无变化<div class="detail">建议：检查控件的事件绑定、是否被遮挡或事件是否被阻止；纯视觉反馈无法自动判定</div></td>
+      </tr></tbody>
+    </table>
+    <h3>状态图</h3>
+    <table class="checks">
+      <thead><tr><th>ID</th><th>标签</th><th>窗口</th><th>首次步</th><th>访问</th><th>元素</th><th>截图</th></tr></thead>
+      <tbody>
+      <tr>
+        <td class="mono">S1</td>
+        <td>主界面</td>
+        <td class="mono">火眼桌面探索演示</td>
+        <td>1</td>
+        <td>1</td>
+        <td>7</td>
+        <td><a href="explore/steps/step-001-before.png" target="_blank">查看</a></td>
+      </tr>
+      <tr>
+        <td class="mono">S2</td>
+        <td>主界面</td>
+        <td class="mono">火眼桌面探索演示</td>
+        <td>2</td>
+        <td>1</td>
+        <td>7</td>
+        <td><a href="explore/steps/step-001-after.png" target="_blank">查看</a></td>
+      </tr>
+      <tr>
+        <td class="mono">S3</td>
+        <td>保存成功</td>
+        <td class="mono">火眼桌面探索演示</td>
+        <td>3</td>
+        <td>2</td>
+        <td>7</td>
+        <td><a href="explore/steps/step-002-after.png" target="_blank">查看</a></td>
+      </tr></tbody>
+    </table>
+    <ul class="issues"><li><span class="mono">S1 → S2</span> 填写 nameBox = &quot;火眼&quot; <span class="muted">第 1 步</span></li><li><span class="mono">S2 → S3</span> 点击 saveButton <span class="muted">第 2 步</span></li></ul>
+    <details class="actions-wrap">
+      <summary>动作轨迹（4 步）</summary>
+      <table class="checks">
+        <thead><tr><th>步</th><th>状态</th><th>标签</th><th>动作</th><th>结果</th><th>变化</th><th>思考</th><th>证据</th></tr></thead>
+        <tbody>
+      <tr class="">
+        <td>1</td>
+        <td class="mono">S1</td>
+        <td>主界面</td>
+        <td>填写 nameBox = &quot;火眼&quot;</td>
+        <td><span class="chip ok">成功</span></td>
+        <td>DOM / 视觉</td>
+        <td>mock desktop：火眼桌面探索演示</td>
+        <td><a href="explore/steps/step-001-after.png" target="_blank">截图</a></td>
+      </tr>
+      <tr class="">
+        <td>2</td>
+        <td class="mono">S2</td>
+        <td>主界面</td>
+        <td>点击 saveButton</td>
+        <td><span class="chip ok">成功</span></td>
+        <td>DOM / 视觉</td>
+        <td>mock desktop：火眼桌面探索演示</td>
+        <td><a href="explore/steps/step-002-after.png" target="_blank">截图</a></td>
+      </tr>
+      <tr class="">
+        <td>3</td>
+        <td class="mono">S3</td>
+        <td>保存成功</td>
+        <td>点击 deadButton</td>
+        <td><span class="chip ok">成功</span></td>
+        <td>视觉</td>
+        <td>mock desktop：火眼桌面探索演示</td>
+        <td><a href="explore/steps/step-003-after.png" target="_blank">截图</a></td>
+      </tr>
+      <tr class="">
+        <td>4</td>
+        <td class="mono">S3</td>
+        <td>保存成功</td>
+        <td>结束探索</td>
+        <td><span class="chip ok">成功</span></td>
+        <td>无变化</td>
+        <td>mock desktop：火眼桌面探索演示</td>
+        <td><a href="explore/steps/step-003-after.png" target="_blank">截图</a></td>
+      </tr></tbody>
+      </table>
+      <p class="muted">截图：<a href="explore/steps/step-001-after.png" target="_blank">第 1 步</a> · <a href="explore/steps/step-002-after.png" target="_blank">第 2 步</a> · <a href="explore/steps/step-003-after.png" target="_blank">第 3 步</a> · <a href="explore/steps/step-003-after.png" target="_blank">第 4 步</a></p>
+    </details>
+    
+  </section>
+  
+  <section class="explore">
+    <header class="explore-head">
+      <div>
+        <h2>跨系统因果假设 <span class="chip ok">已完成</span></h2>
+        <p class="muted">causal-mock / mock-causal · 证据编号与接缝系统均经内核校验</p>
+      </div>
+    </header>
+    <div class="explore-facts">
+      <div><span class="label">证据</span><span>2 条 · 候选接缝 1 类</span></div>
+      <div><span class="label">假设</span><span>采纳 1 条（有据 1 / 待验证 0）· 拒绝 0 条 · 覆盖接缝 0 类</span></div>
+      <div><span class="label">用量</span><span>1 次调用（错误 0）· 800 tokens · 未配置单价</span></div>
+      <div><span class="label">结论</span><span>有据假设与生成异常只进「需复核」，不直接阻断；待验证假设只作线索</span></div>
+      
+    </div>
+    <h3>证据清单</h3>
+    <table class="checks">
+      <thead><tr><th>ID</th><th>系统</th><th>场景</th><th>类型</th><th>状态</th><th>摘要</th></tr></thead>
+      <tbody>
+      <tr class="">
+        <td class="mono">OBS-001</td>
+        <td>断言</td>
+        <td>drifted-contract</td>
+        <td>protocol_check</td>
+        <td><span class="chip ok">正常</span></td>
+        <td>[pass] 接口按错误路径返回 500（本场景接受该状态）：通过，返回值：true</td>
+      </tr>
+      <tr class="failed">
+        <td class="mono">OBS-002</td>
+        <td>接口</td>
+        <td>drifted-contract</td>
+        <td>api_request</td>
+        <td><span class="chip bad">失败</span></td>
+        <td>GET http://127.0.0.1:5342/api/products?bug=error → 500（5ms）：{&quot;error&quot;:&quot;internal_error&quot;,&quot;message&quot;:&quot;simulated failure&quot;}<div class="detail"><code>scenes/drifted-contract/requests/01-failing-list.json</code></div></td>
+      </tr></tbody>
+    </table>
+    <h3>接缝覆盖</h3>
+    <table class="checks">
+      <thead><tr><th>接缝</th><th>名称</th><th>涉及系统</th><th>证据</th><th>假设</th></tr></thead>
+      <tbody>
+      <tr>
+        <td class="mono">api_contract</td>
+        <td>接口响应 ↔ 契约断言</td>
+        <td>接口、断言</td>
+        <td>2</td>
+        <td>1</td>
+      </tr></tbody>
+    </table>
+    <h3>假设</h3>
+    <div class="bugs">
+      <article class="bug bad">
+        <header class="bug-head">
+          <div><span class="mono">CAU-001</span> <b>mock api：api_contract 跨系统传递</b></div>
+          <span class="chip warn">有据</span>
+        </header>
+        <p class="bug-desc">mock 因果链：api 的「OBS-002」与 check 的「OBS-001」在此接缝上先后出现，前者可能改变了后者的输入或时序。</p>
+        <div class="bug-meta">
+          <span>接缝：接口响应 ↔ 契约断言（<span class="mono">api_contract</span>）</span>
+          <span>置信度：medium · 严重度：<span class="chip bad">高</span></span>
+          <span>系统：接口、断言</span>
+          <span>证据：OBS-002 / OBS-001（失败 1）</span>
+          <span>预测：修复上游系统后，下游失败证据应同步消失。</span>
+        </div>
+      </article></div>
+    
+  </section>
+  
+  <section class="explore">
+    <header class="explore-head"><div><h2>适配器差异 <span class="chip note">对比上次运行</span></h2><p class="muted">参考运行：acceptance-20261213-094347-3a07d14bbc524538b5fb6bdb1048eb90 · 只报告，不改变三态结论</p></div></header>
+    <div class="explore-facts">
+      <div><span class="label">总计</span><span>0 项</span></div>
+      <div><span class="label">变化</span><span>相同 0 · 有变化 0 · 新增 0 · 移除 0</span></div>
+      <div><span class="label">边界</span><span>无参考 0 · 读取失败 0</span></div>
+      <div><span class="label">产物</span><span><code>adapter-diffs.json</code></span></div>
+    </div>
+    <table class="checks">
+      <thead><tr><th>类型</th><th>场景</th><th>名称</th><th>状态</th><th>变化数</th><th>当前证据</th></tr></thead>
+      <tbody><tr><td colspan="6" class="muted">没有可比较的证据。</td></tr></tbody>
+    </table>
+    
+  </section>
+  
+  <section class="explore">
+    <div class="explore-head">
+      <div>
+        <h2>多适配器联合场景</h2>
+        <p class="muted">按顺序执行通道，后续通道可使用前序通道提取的变量；联合检查把通道与场景判定放在同一上下文中评估。</p>
+      </div>
+    </div>
+    <div class="explore-facts">
+      <div><span class="label">场景</span><span>2</span></div>
+      <div><span class="label">提取变量</span><span>4（失败 0）</span></div>
+    </div>
+  </section>
+  
+      <section class="explore">
+        <div class="explore-head">
+          <div>
+            <h2>联合场景：api-web-cli <span class="badge pass">可发布</span></h2>
+            <p class="muted">2026-12-12T05:15:21.411Z · 1088ms</p>
+          </div>
+        </div>
+        
+        
+        <h3>通道</h3>
+        <table class="checks">
+          <thead><tr><th>通道</th><th>适配器</th><th>判定</th><th>场景</th><th>提取变量</th></tr></thead>
+          <tbody><tr><td>api</td><td>API 接口适配器（api）</td><td><span class="chip ok">可发布</span></td><td>m-api-create</td><td>productId=jp-1<br>productTitle=三通道商品</td></tr><tr><td>web</td><td>Web 页面适配器（web）</td><td><span class="chip ok">可发布</span></td><td>m-web-product</td><td>-</td></tr><tr><td>cli</td><td>CLI 命令适配器（cli）</td><td><span class="chip ok">可发布</span></td><td>m-cli-audit</td><td>auditOutput=audit-ok</td></tr></tbody>
+        </table>
+        
+      <h3>提取变量</h3>
+      <table class="checks">
+        <thead><tr><th>变量</th><th>值</th></tr></thead>
+        <tbody><tr><td class="mono">productId</td><td>jp-1</td></tr><tr><td class="mono">productTitle</td><td>三通道商品</td></tr><tr><td class="mono">auditOutput</td><td>audit-ok</td></tr></tbody>
+      </table>
+        
+      <h3>联合检查</h3>
+      <table class="checks">
+        <thead><tr><th>ID</th><th>类型</th><th>状态</th><th>检查项</th><th>详情</th></tr></thead>
+        <tbody>
+      <tr>
+        <td class="mono">joint-api-web-cli-1</td>
+        <td>deterministic</td>
+        <td><span class="chip ok">通过</span></td>
+        <td>API/Web/CLI 三通道均通过</td>
+        <td class="detail">通过，返回值：true</td>
+      </tr>
+      <tr>
+        <td class="mono">joint-api-web-cli-2</td>
+        <td>deterministic</td>
+        <td><span class="chip ok">通过</span></td>
+        <td>三通道提取变量贯通</td>
+        <td class="detail">通过，返回值：true</td>
+      </tr></tbody>
+      </table>
+      </section>
+      <section class="explore">
+        <div class="explore-head">
+          <div>
+            <h2>联合场景：api-library <span class="badge pass">可发布</span></h2>
+            <p class="muted">2026-12-12T05:15:22.499Z · 129ms</p>
+          </div>
+        </div>
+        
+        
+        <h3>通道</h3>
+        <table class="checks">
+          <thead><tr><th>通道</th><th>适配器</th><th>判定</th><th>场景</th><th>提取变量</th></tr></thead>
+          <tbody><tr><td>api</td><td>API 接口适配器（api）</td><td><span class="chip ok">可发布</span></td><td>m-api-create-lib</td><td>productId=jp-2</td></tr><tr><td>library</td><td>库适配器（library）</td><td><span class="chip ok">可发布</span></td><td>m-library-suite</td><td>-</td></tr></tbody>
+        </table>
+        
+      <h3>提取变量</h3>
+      <table class="checks">
+        <thead><tr><th>变量</th><th>值</th></tr></thead>
+        <tbody><tr><td class="mono">productId</td><td>jp-2</td></tr></tbody>
+      </table>
+        
+      <h3>联合检查</h3>
+      <table class="checks">
+        <thead><tr><th>ID</th><th>类型</th><th>状态</th><th>检查项</th><th>详情</th></tr></thead>
+        <tbody>
+      <tr>
+        <td class="mono">joint-api-library-1</td>
+        <td>deterministic</td>
+        <td><span class="chip ok">通过</span></td>
+        <td>API 与库通道均通过</td>
+        <td class="detail">通过，返回值：true</td>
+      </tr>
+      <tr>
+        <td class="mono">joint-api-library-2</td>
+        <td>deterministic</td>
+        <td><span class="chip ok">通过</span></td>
+        <td>API 变量可被联合检查读取</td>
+        <td class="detail">通过，返回值：true</td>
+      </tr></tbody>
+      </table>
+      </section>
+  
+  <article class="scene review">
+    <header class="scene-head">
+      <div>
+        <h2>s0-flicker</h2>
+        <p class="muted">2026-12-07T08:41:33.127Z · 5953ms</p>
+        
+      </div>
+      <span class="badge review">需复核</span>
+    </header>
+    <ul class="reasons"><li>视觉时序异常 4 项（高严重度 4 项）：区域 (1,1) 检测到周期性闪烁：约 1.2Hz，亮度幅度 47.9（第 28 帧最强）；区域 (3,1) 检测到周期性闪烁：约 1.2Hz，亮度幅度 47.9（第 28 帧最强）；区域 (6,1) 检测到周期性闪烁：约 1.2Hz，亮度幅度 47.9（第 28 帧最强）</li></ul>
+    <div class="facts">
+      <div><span class="label">基线</span><span>已批准 · 2026-12-07T08:41:38.879Z · auto (require_approval=false)</span></div>
+      <div><span class="label">像素差异</span><span>0.000% <span class="muted">/ 阈值 0.100%</span></span></div>
+      <div><span class="label">检查项</span><span>3 项</span></div>
+    </div>
+    
+    <h3>检查项</h3>
+    
+    <table class="checks">
+      <thead><tr><th>ID</th><th>类型</th><th>状态</th><th>检查项</th></tr></thead>
+      <tbody>
+    <tr>
+      <td class="mono">c1</td>
+      <td>deterministic</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>通用网页已渲染<div class="detail">通过，返回值：true</div></td>
+    </tr>
+    <tr>
+      <td class="mono">c2</td>
+      <td>deterministic</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>无控制台 error<div class="detail">未捕获控制台错误或未捕获异常</div></td>
+    </tr>
+    <tr>
+      <td class="mono">c3</td>
+      <td>vision</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>主按钮完整可见，没有重叠或缺块<div class="detail">视觉模型一致通过（provider-a=pass，provider-b=pass）</div></td>
+    </tr></tbody>
+    </table>
+    <h3>视觉交叉投票</h3>
+    <table class="checks vision-table">
+      <thead><tr><th>检查项</th><th>provider-a</th><th>provider-b</th><th>合成</th></tr></thead>
+      <tbody><tr><td><span class="mono">c3</span> 主按钮完整可见，没有重叠或缺块<div class="detail">视觉模型一致通过（provider-a=pass，provider-b=pass）</div></td><td><span class="chip ok">通过</span> <span class="muted">0.88</span></td><td><span class="chip ok">通过</span> <span class="muted">0.88</span></td><td><span class="chip ok">通过</span></td></tr></tbody>
+    </table>
+    <div class="vision-issues"><p class="muted">没有视觉缺陷记录。</p></div>
+    <details class="actions-wrap">
+      <summary>提供方调用（2 次）</summary>
+      <table class="checks">
+        <thead><tr><th>提供方</th><th>模型</th><th>状态</th><th>缓存</th><th>尝试</th><th>耗时</th><th>输入/输出 tokens</th><th>成本</th></tr></thead>
+        <tbody>
+    <tr>
+      <td>provider-a</td>
+      <td class="mono">mock-a</td>
+      <td><span class="chip ok">ok</span></td>
+      <td>未命中</td>
+      <td>1</td>
+      <td>4ms</td>
+      <td>1000 / 200</td>
+      <td>$0.001400</td>
+    </tr>
+    <tr>
+      <td>provider-b</td>
+      <td class="mono">mock-b</td>
+      <td><span class="chip ok">ok</span></td>
+      <td>未命中</td>
+      <td>1</td>
+      <td>4ms</td>
+      <td>1000 / 200</td>
+      <td>$0.001400</td>
+    </tr></tbody>
+      </table>
+    </details>
+    
+    <h3>录屏与帧间检查</h3>
+    <div class="facts">
+      <div><span class="label">录屏</span><span><a href="scenes/flicker/video.webm">video.webm</a></span></div>
+      <div><span class="label">关键帧</span><span>2 张</span></div>
+    </div>
+    <video class="recording-video" controls preload="metadata" src="scenes/flicker/video.webm"></video><div class="gallery keyframes">
+      <figure><a href="scenes/flicker/keyframes/key-01.png" target="_blank"><img src="scenes/flicker/keyframes/key-01.png" alt="关键帧 1"></a><figcaption>关键帧 1</figcaption></figure>
+      <figure><a href="scenes/flicker/keyframes/key-02.png" target="_blank"><img src="scenes/flicker/keyframes/key-02.png" alt="关键帧 2"></a><figcaption>关键帧 2</figcaption></figure>
+    </div>
+    <div class="facts">
+      <div><span class="label">视觉时序</span><span>1 段时序采样共 230 帧（screencast 57.7fps）；发现 4 个时序异常（flicker 4），其中高严重度 4 个；采样覆盖 1~23.1Hz，声明上限 50Hz（完整覆盖需 ≥125fps）</span></div>
+      <div><span class="label">异常</span><span>4 项（高 4）</span></div>
+    </div><ul class="reasons timeline-anomalies"><li><span class="tag fail">high</span>区域 (1,1) 检测到周期性闪烁：约 1.2Hz，亮度幅度 47.9（第 28 帧最强）</li><li><span class="tag fail">high</span>区域 (3,1) 检测到周期性闪烁：约 1.2Hz，亮度幅度 47.9（第 28 帧最强）</li><li><span class="tag fail">high</span>区域 (6,1) 检测到周期性闪烁：约 1.2Hz，亮度幅度 47.9（第 28 帧最强）</li><li><span class="tag fail">high</span>区域 (8,1) 检测到周期性闪烁：约 1.2Hz，亮度幅度 47.9（第 28 帧最强）</li></ul><p class="muted">时序数据：<a href="scenes/flicker/timeline.json">timeline.json</a></p>
+    <div class="facts">
+      <div><span class="label">视频证据</span><span>1 个片段</span></div>
+      <div><span class="label">拼图帧</span><span>1 格</span></div>
+    </div><table class="checks"><thead><tr><th>片段</th><th>视频</th><th>对齐帧</th><th>时间窗</th><th>异常</th></tr></thead><tbody>
+      <tr>
+        <td>clip-01</td>
+        <td><a href="scenes/flicker/evidence/clip-01.webm">scenes/flicker/evidence/clip-01.webm</a></td>
+        <td>时序段 1 第 28 帧</td>
+        <td>0.0s 起 · 3.0s</td>
+        <td>flicker/high 第 28 帧（1.03s）</td>
+      </tr></tbody></table><figure class="video-evidence-sheet"><a href="scenes/flicker/evidence/contact-sheet.png" target="_blank"><img src="scenes/flicker/evidence/contact-sheet.png" alt="异常时刻多帧拼图"></a><figcaption>多帧拼图：第 1 格=时序段 1 第 28 帧 @1.03s</figcaption></figure><p class="muted">视频证据数据：<a href="scenes/flicker/evidence/clips.json">clips.json</a></p>
+    <div class="facts">
+      <div><span class="label">时序模型观察</span><span>evaluated</span></div>
+      <div><span class="label">定位</span><span>仅作人工复核参考，不参与通过/失败判定、投票或退出码</span></div>
+    </div><ul class="reasons temporal-vlm-advisory"><li><strong>provider-a/mock-a</strong>：拼图显示横幅区域存在周期性明暗变化（仅观察）<ul><li><span class="tag warn">medium</span>拼图第 2~4 格横幅区域出现周期性明暗变化</li></ul></li><li><strong>provider-b/mock-b</strong>：拼图显示横幅区域存在周期性明暗变化（仅观察）<ul><li><span class="tag warn">medium</span>拼图第 2~4 格横幅区域出现周期性明暗变化</li></ul></li></ul><p class="muted">时序观察数据：<a href="scenes/flicker/temporal-vlm-advisory.json">temporal-vlm-advisory.json</a></p>
+    
+    <h3>采集</h3>
+    
+    <div class="capture">
+      <div class="counts">
+        <span>控制台错误 <b>0</b></span>
+        <span>页面异常 <b>0</b></span>
+        <span>网络失败 <b>0</b></span>
+      </div>
+      <p class="muted">未捕获控制台错误、页面异常或网络失败。</p>
+    </div>
+    <h3>三图对比</h3><div class="gallery"><figure><a href="scenes/flicker/baseline.png" target="_blank"><img src="scenes/flicker/baseline.png" alt="基线截图"></a><figcaption>基线</figcaption></figure><figure><a href="scenes/flicker/current.png" target="_blank"><img src="scenes/flicker/current.png" alt="当前截图"></a><figcaption>当前</figcaption></figure><figure><a href="scenes/flicker/diff.png" target="_blank"><img src="scenes/flicker/diff.png" alt="差异截图"></a><figcaption>差异</figcaption></figure></div>
+    <details class="actions-wrap">
+      <summary>动作序列（4 步）</summary>
+      <ol class="actions">
+    <li class="">
+      <span class="mono">1</span>
+      打开 /?bug=flicker&amp;hz=1.2
+      <span class="muted">成功 · 58ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">2</span>
+      等待 500ms
+      <span class="muted">成功 · 501ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">3</span>
+      时序采样 4000ms（默认模式 默认fps）
+      <span class="muted">成功 · 4081ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">4</span>
+      截图 final
+      <span class="muted">成功 · 259ms</span>
+      
+    </li></ol>
+    </details>
+  </article>
+  <article class="scene pass">
+    <header class="scene-head">
+      <div>
+        <h2>s1-home</h2>
+        <p class="muted">2026-12-10T13:36:55.051Z · 858ms</p>
+        
+      </div>
+      <span class="badge pass">可发布</span>
+    </header>
+    
+    <div class="facts">
+      <div><span class="label">基线</span><span>已批准 · 2026-12-10T13:36:55.735Z · auto (require_approval=false)</span></div>
+      <div><span class="label">像素差异</span><span>0.000% <span class="muted">/ 阈值 0.100%</span></span></div>
+      <div><span class="label">检查项</span><span>6 项</span></div>
+    </div>
+    
+    <h3>检查项</h3>
+    
+    <table class="checks">
+      <thead><tr><th>ID</th><th>类型</th><th>状态</th><th>检查项</th></tr></thead>
+      <tbody>
+    <tr>
+      <td class="mono">c1</td>
+      <td>deterministic</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>游戏页面已渲染<div class="detail">通过，返回值：true</div></td>
+    </tr>
+    <tr>
+      <td class="mono">c2</td>
+      <td>probe</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>角色精灵可见<div class="detail">通过，返回值：true</div></td>
+    </tr>
+    <tr>
+      <td class="mono">c3</td>
+      <td>deterministic</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>无控制台 error<div class="detail">未捕获控制台错误或未捕获异常</div></td>
+    </tr>
+    <tr>
+      <td class="mono">c4</td>
+      <td>deterministic</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>无资源 404<div class="detail">未捕获网络失败或 4xx/5xx 响应</div></td>
+    </tr>
+    <tr>
+      <td class="mono">g1</td>
+      <td>probe</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>引擎探针：tiles.walkable[player.row]?.[player.col] === true<div class="detail">通过，返回值：true</div></td>
+    </tr>
+    <tr>
+      <td class="mono">g2</td>
+      <td>probe</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>引擎探针：player.col &lt; tiles.cols &amp;&amp; player.row &lt; tiles.rows<div class="detail">通过，返回值：true</div></td>
+    </tr></tbody>
+    </table>
+    <h3>视觉交叉投票</h3><p class="muted">本场景没有视觉检查项。</p>
+    
+    
+    <h3>引擎探针与 2D 游历</h3><div class="facts">
+      <div><span class="label">探针 final</span><span>页面探针，3 个字段：player、tiles、scene · <a href="scenes/home/probes/final.json">snapshot.json</a></span></div>
+    </div>
+    <div class="facts">
+      <div><span class="label">2D 游历</span><span>随机游历 · 完成</span></div>
+      <div><span class="label">步数 / 访问</span><span>30 步 / 20 个可走瓦片</span></div>
+      <div><span class="label">覆盖</span><span>90.909%</span></div>
+    </div>
+    <p class="muted">随机游历 30 步：访问 20 个可走瓦片（覆盖 90.9%）</p><p class="muted">游历数据：<a href="scenes/home/traverse-1.json">traverse-1.json</a></p>
+    <h3>采集</h3>
+    
+    <div class="capture">
+      <div class="counts">
+        <span>控制台错误 <b>0</b></span>
+        <span>页面异常 <b>0</b></span>
+        <span>网络失败 <b>0</b></span>
+      </div>
+      <p class="muted">未捕获控制台错误、页面异常或网络失败。</p>
+    </div>
+    <h3>三图对比</h3><div class="gallery"><figure><a href="scenes/home/baseline.png" target="_blank"><img src="scenes/home/baseline.png" alt="基线截图"></a><figcaption>基线</figcaption></figure><figure><a href="scenes/home/current.png" target="_blank"><img src="scenes/home/current.png" alt="当前截图"></a><figcaption>当前</figcaption></figure><figure><a href="scenes/home/diff.png" target="_blank"><img src="scenes/home/diff.png" alt="差异截图"></a><figcaption>差异</figcaption></figure></div>
+    <details class="actions-wrap">
+      <summary>动作序列（5 步）</summary>
+      <ol class="actions">
+    <li class="">
+      <span class="mono">1</span>
+      打开 /
+      <span class="muted">成功 · 44ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">2</span>
+      等待 200ms
+      <span class="muted">成功 · 208ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">3</span>
+      2D 网格随机游历 30 步
+      <span class="muted">成功 · 168ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">4</span>
+      采集引擎探针 final
+      <span class="muted">成功 · 3ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">5</span>
+      截图 final
+      <span class="muted">成功 · 241ms</span>
+      
+    </li></ol>
+    </details>
+  </article>
+  <article class="scene review">
+    <header class="scene-head">
+      <div>
+        <h2>s2-jitter</h2>
+        <p class="muted">2026-12-07T08:41:04.501Z · 2709ms</p>
+        
+      </div>
+      <span class="badge review">需复核</span>
+    </header>
+    <ul class="reasons"><li>探针序列异常 2 项（高严重度 1 项）：探针字段 lighting.intensity 相邻采样最大变化 0.12 超过阈值 0.05（第 3 次采样最剧，共 21 次采样）；探针字段 shadows.opacity 相邻采样最大变化 0.024 超过阈值 0.02（第 3 次采样最剧，共 21 次采样）</li></ul>
+    <div class="facts">
+      <div><span class="label">基线</span><span>已批准 · 2026-12-07T08:41:07.070Z · auto (require_approval=false)</span></div>
+      <div><span class="label">像素差异</span><span>0.000% <span class="muted">/ 阈值 0.100%</span></span></div>
+      <div><span class="label">检查项</span><span>4 项</span></div>
+    </div>
+    
+    <h3>检查项</h3>
+    
+    <table class="checks">
+      <thead><tr><th>ID</th><th>类型</th><th>状态</th><th>检查项</th></tr></thead>
+      <tbody>
+    <tr>
+      <td class="mono">c1</td>
+      <td>deterministic</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>光照演示页已渲染<div class="detail">通过，返回值：true</div></td>
+    </tr>
+    <tr>
+      <td class="mono">c2</td>
+      <td>deterministic</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>无控制台 error<div class="detail">未捕获控制台错误或未捕获异常</div></td>
+    </tr>
+    <tr>
+      <td class="mono">c3</td>
+      <td>deterministic</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>无资源 404<div class="detail">未捕获网络失败或 4xx/5xx 响应</div></td>
+    </tr>
+    <tr>
+      <td class="mono">g1</td>
+      <td>probe</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>引擎探针：lighting.intensity &gt; 0.5<div class="detail">通过，返回值：true</div></td>
+    </tr></tbody>
+    </table>
+    <h3>视觉交叉投票</h3><p class="muted">本场景没有视觉检查项。</p>
+    
+    <h3>录屏与帧间检查</h3>
+    <div class="facts">
+      <div><span class="label">探针序列</span><span>1 段探针序列共 21 次采样（2 条路径）；发现 2 个参数异常（param_jitter 2），其中高严重度 1 个</span></div>
+      <div><span class="label">异常</span><span>2 项（高 1）</span></div>
+    </div><ul class="reasons timeline-anomalies"><li><span class="tag fail">high</span>探针字段 lighting.intensity 相邻采样最大变化 0.12 超过阈值 0.05（第 3 次采样最剧，共 21 次采样）</li><li><span class="tag warn">medium</span>探针字段 shadows.opacity 相邻采样最大变化 0.024 超过阈值 0.02（第 3 次采样最剧，共 21 次采样）</li></ul><p class="muted">序列数据：<a href="scenes/jitter/probe-series.json">probe-series.json</a></p>
+    
+    <h3>采集</h3>
+    
+    <div class="capture">
+      <div class="counts">
+        <span>控制台错误 <b>0</b></span>
+        <span>页面异常 <b>0</b></span>
+        <span>网络失败 <b>0</b></span>
+      </div>
+      <p class="muted">未捕获控制台错误、页面异常或网络失败。</p>
+    </div>
+    <h3>三图对比</h3><div class="gallery"><figure><a href="scenes/jitter/baseline.png" target="_blank"><img src="scenes/jitter/baseline.png" alt="基线截图"></a><figcaption>基线</figcaption></figure><figure><a href="scenes/jitter/current.png" target="_blank"><img src="scenes/jitter/current.png" alt="当前截图"></a><figcaption>当前</figcaption></figure><figure><a href="scenes/jitter/diff.png" target="_blank"><img src="scenes/jitter/diff.png" alt="差异截图"></a><figcaption>差异</figcaption></figure></div>
+    <details class="actions-wrap">
+      <summary>动作序列（4 步）</summary>
+      <ol class="actions">
+    <li class="">
+      <span class="mono">1</span>
+      打开 /?bug=jitter
+      <span class="muted">成功 · 39ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">2</span>
+      等待 300ms
+      <span class="muted">成功 · 307ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">3</span>
+      探针数值序列 2000ms / 间隔 100ms（2 条路径）
+      <span class="muted">成功 · 2010ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">4</span>
+      截图 final
+      <span class="muted">成功 · 201ms</span>
+      
+    </li></ol>
+    </details>
+  </article>
+  <article class="scene pass">
+    <header class="scene-head">
+      <div>
+        <h2>s3-home</h2>
+        <p class="muted">2026-12-10T13:35:43.575Z · 1789ms</p>
+        
+      </div>
+      <span class="badge pass">可发布</span>
+    </header>
+    
+    <div class="facts">
+      <div><span class="label">基线</span><span>已批准 · 2026-12-10T13:35:45.161Z · auto (require_approval=false)</span></div>
+      <div><span class="label">像素差异</span><span>0.000% <span class="muted">/ 阈值 0.100%</span></span></div>
+      <div><span class="label">检查项</span><span>3 项</span></div>
+    </div>
+    
+    <h3>检查项</h3>
+    
+    <table class="checks">
+      <thead><tr><th>ID</th><th>类型</th><th>状态</th><th>检查项</th></tr></thead>
+      <tbody>
+    <tr>
+      <td class="mono">c1</td>
+      <td>deterministic</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>页面已渲染<div class="detail">通过，返回值：true</div></td>
+    </tr>
+    <tr>
+      <td class="mono">c2</td>
+      <td>deterministic</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>无控制台 error<div class="detail">未捕获控制台错误或未捕获异常</div></td>
+    </tr>
+    <tr>
+      <td class="mono">c3</td>
+      <td>deterministic</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>无资源 404<div class="detail">未捕获网络失败或 4xx/5xx 响应</div></td>
+    </tr></tbody>
+    </table>
+    <h3>视觉交叉投票</h3><p class="muted">本场景没有视觉检查项。</p>
+    
+    <h3>录屏与帧间检查</h3>
+    <div class="facts">
+      <div><span class="label">帧间检查</span><span>1 组采样共 4 帧；未发现帧间异常</span></div>
+      <div><span class="label">异常</span><span>0 项（高 0）</span></div>
+    </div><details class="frames-wrap"><summary>帧序列（4 帧）</summary><div class="gallery">
+        <figure><a href="scenes/home/temporal/sample-1/frame-01.png" target="_blank"><img src="scenes/home/temporal/sample-1/frame-01.png" alt="帧 1"></a><figcaption>帧 1 · +175ms</figcaption></figure>
+        <figure><a href="scenes/home/temporal/sample-1/frame-02.png" target="_blank"><img src="scenes/home/temporal/sample-1/frame-02.png" alt="帧 2"></a><figcaption>帧 2 · +309ms</figcaption></figure>
+        <figure><a href="scenes/home/temporal/sample-1/frame-03.png" target="_blank"><img src="scenes/home/temporal/sample-1/frame-03.png" alt="帧 3"></a><figcaption>帧 3 · +434ms</figcaption></figure>
+        <figure><a href="scenes/home/temporal/sample-1/frame-04.png" target="_blank"><img src="scenes/home/temporal/sample-1/frame-04.png" alt="帧 4"></a><figcaption>帧 4 · +598ms</figcaption></figure>
+      </div></details><p class="muted">帧间数据：<a href="scenes/home/temporal.json">temporal.json</a></p>
+    
+    <h3>采集</h3>
+    
+    <div class="capture">
+      <div class="counts">
+        <span>控制台错误 <b>0</b></span>
+        <span>页面异常 <b>0</b></span>
+        <span>网络失败 <b>0</b></span>
+      </div>
+      <p class="muted">未捕获控制台错误、页面异常或网络失败。</p>
+    </div>
+    <h3>三图对比</h3><div class="gallery"><figure><a href="scenes/home/baseline.png" target="_blank"><img src="scenes/home/baseline.png" alt="基线截图"></a><figcaption>基线</figcaption></figure><figure><a href="scenes/home/current.png" target="_blank"><img src="scenes/home/current.png" alt="当前截图"></a><figcaption>当前</figcaption></figure><figure><a href="scenes/home/diff.png" target="_blank"><img src="scenes/home/diff.png" alt="差异截图"></a><figcaption>差异</figcaption></figure></div>
+    <details class="actions-wrap">
+      <summary>动作序列（5 步）</summary>
+      <ol class="actions">
+    <li class="">
+      <span class="mono">1</span>
+      打开 /
+      <span class="muted">成功 · 100ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">2</span>
+      等待 400ms
+      <span class="muted">成功 · 401ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">3</span>
+      采样 4 帧（间隔 150ms）
+      <span class="muted">成功 · 740ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">4</span>
+      等待 100ms
+      <span class="muted">成功 · 116ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">5</span>
+      截图 shot
+      <span class="muted">成功 · 212ms</span>
+      
+    </li></ol>
+    </details>
+  </article>
+  <article class="scene review">
+    <header class="scene-head">
+      <div>
+        <h2>s4-replay-race</h2>
+        <p class="muted">2026-12-07T11:52:32.044Z · 1848ms</p>
+        
+      </div>
+      <span class="badge review">需复核</span>
+    </header>
+    <ul class="reasons"><li>重放一致性异常 8 项（高严重度 8 项）：第 1 帧与第 1 次重放不一致：10/60 个块亮度差超过 2（占 16.7%，最大块差 10）；第 3 帧与第 1 次重放不一致：10/60 个块亮度差超过 2（占 16.7%，最大块差 7）；第 5 帧与第 1 次重放不一致：10/60 个块亮度差超过 2（占 16.7%，最大块差 5）</li></ul>
+    <div class="facts">
+      <div><span class="label">基线</span><span>已批准 · 2026-12-07T11:52:33.708Z · auto (require_approval=false)</span></div>
+      <div><span class="label">像素差异</span><span>0.000% <span class="muted">/ 阈值 0.100%</span></span></div>
+      <div><span class="label">检查项</span><span>2 项</span></div>
+    </div>
+    
+    <h3>检查项</h3>
+    
+    <table class="checks">
+      <thead><tr><th>ID</th><th>类型</th><th>状态</th><th>检查项</th></tr></thead>
+      <tbody>
+    <tr>
+      <td class="mono">c1</td>
+      <td>deterministic</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>视觉演示页已渲染<div class="detail">通过，返回值：true</div></td>
+    </tr>
+    <tr>
+      <td class="mono">c2</td>
+      <td>deterministic</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>无控制台 error<div class="detail">未捕获控制台错误或未捕获异常</div></td>
+    </tr></tbody>
+    </table>
+    <h3>视觉交叉投票</h3><p class="muted">本场景没有视觉检查项。</p>
+    
+    <h3>录屏与帧间检查</h3>
+    <div class="facts">
+      <div><span class="label">重放一致性</span><span>3 次重放各 120 帧（60fps，种子 42）；发现 177 帧重放不一致（最大差异占比 16.7%），其中高严重度 8 帧</span></div>
+      <div><span class="label">不一致</span><span>8 项（高 8）</span></div>
+    </div><ul class="reasons timeline-anomalies"><li><span class="tag fail">high</span>第 1 帧与第 1 次重放不一致：10/60 个块亮度差超过 2（占 16.7%，最大块差 10）</li><li><span class="tag fail">high</span>第 3 帧与第 1 次重放不一致：10/60 个块亮度差超过 2（占 16.7%，最大块差 7）</li><li><span class="tag fail">high</span>第 5 帧与第 1 次重放不一致：10/60 个块亮度差超过 2（占 16.7%，最大块差 5）</li><li><span class="tag fail">high</span>第 6 帧与第 1 次重放不一致：10/60 个块亮度差超过 2（占 16.7%，最大块差 5）</li><li><span class="tag fail">high</span>第 7 帧与第 1 次重放不一致：10/60 个块亮度差超过 2（占 16.7%，最大块差 3）</li><li><span class="tag fail">high</span>第 9 帧与第 1 次重放不一致：10/60 个块亮度差超过 2（占 16.7%，最大块差 13）</li><li><span class="tag fail">high</span>第 10 帧与第 1 次重放不一致：10/60 个块亮度差超过 2（占 16.7%，最大块差 10）</li><li><span class="tag fail">high</span>第 13 帧与第 1 次重放不一致：10/60 个块亮度差超过 2（占 16.7%，最大块差 12）</li></ul><p class="muted">重放数据：<a href="scenes/replay-race/replay.json">replay.json</a></p>
+    
+    <h3>采集</h3>
+    
+    <div class="capture">
+      <div class="counts">
+        <span>控制台错误 <b>0</b></span>
+        <span>页面异常 <b>0</b></span>
+        <span>网络失败 <b>0</b></span>
+      </div>
+      <p class="muted">未捕获控制台错误、页面异常或网络失败。</p>
+    </div>
+    <h3>三图对比</h3><div class="gallery"><figure><a href="scenes/replay-race/baseline.png" target="_blank"><img src="scenes/replay-race/baseline.png" alt="基线截图"></a><figcaption>基线</figcaption></figure><figure><a href="scenes/replay-race/current.png" target="_blank"><img src="scenes/replay-race/current.png" alt="当前截图"></a><figcaption>当前</figcaption></figure><figure><a href="scenes/replay-race/diff.png" target="_blank"><img src="scenes/replay-race/diff.png" alt="差异截图"></a><figcaption>差异</figcaption></figure></div>
+    <details class="actions-wrap">
+      <summary>动作序列（4 步）</summary>
+      <ol class="actions">
+    <li class="">
+      <span class="mono">1</span>
+      打开 /?bug=race
+      <span class="muted">成功 · 61ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">2</span>
+      等待 500ms
+      <span class="muted">成功 · 516ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">3</span>
+      重放一致性检验 3 次 × 120 帧（60fps，种子 42）
+      <span class="muted">成功 · 861ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">4</span>
+      截图 final
+      <span class="muted">成功 · 212ms</span>
+      
+    </li></ol>
+    </details>
+  </article>
+  <article class="scene review">
+    <header class="scene-head">
+      <div>
+        <h2>s5-scripted-wrong-window</h2>
+        <p class="muted">2026-12-07T11:53:12.730Z · 2139ms</p>
+        
+      </div>
+      <span class="badge review">需复核</span>
+    </header>
+    <ul class="reasons"><li>剧本断言异常 4 项（高严重度 4 项）：剧本期望未出现：块 (7,3) 第 140–170 帧应变暗 ≥15，窗口内最大偏差 0（第 140 帧）；剧本窗口外出现变化：块 (7,3) 第 60 帧偏差 23.42（应只出现在第 140–170 帧）；剧本期望未出现：块 (1,1) 第 60–120 帧应变暗 ≥15，窗口内最大偏差 0（第 60 帧）</li></ul>
+    <div class="facts">
+      <div><span class="label">基线</span><span>已批准 · 2026-12-07T11:53:14.694Z · auto (require_approval=false)</span></div>
+      <div><span class="label">像素差异</span><span>0.000% <span class="muted">/ 阈值 0.100%</span></span></div>
+      <div><span class="label">检查项</span><span>2 项</span></div>
+    </div>
+    
+    <h3>检查项</h3>
+    
+    <table class="checks">
+      <thead><tr><th>ID</th><th>类型</th><th>状态</th><th>检查项</th></tr></thead>
+      <tbody>
+    <tr>
+      <td class="mono">c1</td>
+      <td>deterministic</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>视觉演示页已渲染<div class="detail">通过，返回值：true</div></td>
+    </tr>
+    <tr>
+      <td class="mono">c2</td>
+      <td>deterministic</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>无控制台 error<div class="detail">未捕获控制台错误或未捕获异常</div></td>
+    </tr></tbody>
+    </table>
+    <h3>视觉交叉投票</h3><p class="muted">本场景没有视觉检查项。</p>
+    
+    <h3>录屏与帧间检查</h3>
+    <div class="facts">
+      <div><span class="label">剧本断言</span><span>1 段剧本各 180 帧（60fps）断言 3 项：不符 3 项（高 4 项）</span></div>
+      <div><span class="label">不符合</span><span>3 项（无法判定 0）· 异常 4 项（高 4）</span></div>
+    </div><ul class="reasons timeline-anomalies"><li><span class="tag fail">fail</span>块 (7,3) 第 140–170 帧应变暗 ≥15：窗口内最大偏差 0（第 140 帧）；未达到 15；窗口外第 60 帧偏差 23.42 超过 15</li><li><span class="tag fail">fail</span>块 (1,1) 第 60–120 帧应变暗 ≥15：窗口内最大偏差 0（第 60 帧）；未达到 15</li><li><span class="tag fail">fail</span>第 90 帧探针 shadow.active 应等于 0±0：实测 1（偏差 1）</li></ul><ul class="reasons timeline-anomalies"><li><span class="tag fail">high</span>剧本期望未出现：块 (7,3) 第 140–170 帧应变暗 ≥15，窗口内最大偏差 0（第 140 帧）</li><li><span class="tag fail">high</span>剧本窗口外出现变化：块 (7,3) 第 60 帧偏差 23.42（应只出现在第 140–170 帧）</li><li><span class="tag fail">high</span>剧本期望未出现：块 (1,1) 第 60–120 帧应变暗 ≥15，窗口内最大偏差 0（第 60 帧）</li><li><span class="tag fail">high</span>剧本探针不符：第 90 帧 shadow.active 期望 0±0，实测 1</li></ul><p class="muted">剧本数据：<a href="scenes/scripted-wrong-window/scripted.json">scripted.json</a></p>
+    
+    <h3>采集</h3>
+    
+    <div class="capture">
+      <div class="counts">
+        <span>控制台错误 <b>0</b></span>
+        <span>页面异常 <b>0</b></span>
+        <span>网络失败 <b>0</b></span>
+      </div>
+      <p class="muted">未捕获控制台错误、页面异常或网络失败。</p>
+    </div>
+    <h3>三图对比</h3><div class="gallery"><figure><a href="scenes/scripted-wrong-window/baseline.png" target="_blank"><img src="scenes/scripted-wrong-window/baseline.png" alt="基线截图"></a><figcaption>基线</figcaption></figure><figure><a href="scenes/scripted-wrong-window/current.png" target="_blank"><img src="scenes/scripted-wrong-window/current.png" alt="当前截图"></a><figcaption>当前</figcaption></figure><figure><a href="scenes/scripted-wrong-window/diff.png" target="_blank"><img src="scenes/scripted-wrong-window/diff.png" alt="差异截图"></a><figcaption>差异</figcaption></figure></div>
+    <details class="actions-wrap">
+      <summary>动作序列（4 步）</summary>
+      <ol class="actions">
+    <li class="">
+      <span class="mono">1</span>
+      打开 /?bug=script
+      <span class="muted">成功 · 74ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">2</span>
+      等待 500ms
+      <span class="muted">成功 · 507ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">3</span>
+      剧本断言 3 项（180 帧 60fps）
+      <span class="muted">成功 · 404ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">4</span>
+      截图 final
+      <span class="muted">成功 · 964ms</span>
+      
+    </li></ol>
+    </details>
+  </article>
+  <article class="scene pass">
+    <header class="scene-head">
+      <div>
+        <h2>s6-保存流程</h2>
+        <p class="muted">2026-12-14T10:46:09.928Z · 10834ms</p>
+        
+      </div>
+      <span class="badge pass">可发布</span>
+    </header>
+    
+    <div class="facts">
+      <div><span class="label">基线</span><span>已批准 · 2026-12-14T10:46:06.314Z · auto (require_approval=false)</span></div>
+      <div><span class="label">像素差异</span><span>0.477% <span class="muted">/ 阈值 0.500%</span></span></div>
+      <div><span class="label">检查项</span><span>6 项</span></div>
+    </div>
+    
+    <h3>检查项</h3>
+    
+    <table class="checks">
+      <thead><tr><th>ID</th><th>类型</th><th>状态</th><th>检查项</th></tr></thead>
+      <tbody>
+    <tr>
+      <td class="mono">c1</td>
+      <td>deterministic</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>保存按钮存在且启用<div class="detail">通过，返回值：true</div></td>
+    </tr>
+    <tr>
+      <td class="mono">c2</td>
+      <td>deterministic</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>按钮控件不少于两个<div class="detail">通过，返回值：true</div></td>
+    </tr>
+    <tr>
+      <td class="mono">c3</td>
+      <td>deterministic</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>窗口尺寸符合预期<div class="detail">通过，返回值：true</div></td>
+    </tr>
+    <tr>
+      <td class="mono">c4</td>
+      <td>deterministic</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>进程存活且响应<div class="detail">通过，返回值：true</div></td>
+    </tr>
+    <tr>
+      <td class="mono">c5</td>
+      <td>deterministic</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>保存日志写入且无错误<div class="detail">通过，返回值：true</div></td>
+    </tr>
+    <tr>
+      <td class="mono">c6</td>
+      <td>subjective</td>
+      <td><span class="chip note">人工</span></td>
+      <td>表单排版与文案符合产品审美<div class="detail">主观项，仅列入人工复核，不参与自动结论</div></td>
+    </tr></tbody>
+    </table>
+    <h3>视觉交叉投票</h3><p class="muted">本场景没有视觉检查项。</p>
+    
+    
+    
+    <h3>采集</h3>
+    
+    <div class="capture">
+      <div class="counts">
+        <span>窗口 <b>火眼桌面验收演示</b></span>
+        <span>尺寸 <b>640x430</b></span>
+        <span>进程 <b>powershell · PID 15792</b></span>
+        <span>控件 <b>13</b></span>
+      </div>
+      <p class="muted">进程存活且响应 · 快照 <a href="scenes/保存流程/desktop.json">desktop.json</a></p>
+      
+      <table class="checks">
+        <thead><tr><th>#</th><th>控件名称</th><th>类型</th><th>启用</th><th>可见</th><th>边界</th><th>模式</th></tr></thead>
+        <tbody>
+    <tr>
+      <td class="mono">1</td>
+      <td>火眼桌面验收演示</td>
+      <td>Text</td>
+      <td>是</td>
+      <td>是</td>
+      <td class="mono">80,95 560x34</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td class="mono">2</td>
+      <td>项目名称</td>
+      <td>Text</td>
+      <td>是</td>
+      <td>是</td>
+      <td class="mono">80,155 100x26</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td class="mono">3</td>
+      <td>nameBox</td>
+      <td>Edit</td>
+      <td>是</td>
+      <td>是</td>
+      <td class="mono">188,153 330x24</td>
+      <td>ValuePatternIdentifiers.Pattern、TextPatternIdentifiers.Pattern</td>
+    </tr>
+    <tr>
+      <td class="mono">4</td>
+      <td>saveButton</td>
+      <td>Button</td>
+      <td>是</td>
+      <td>是</td>
+      <td class="mono">188,201 120x36</td>
+      <td>InvokePatternIdentifiers.Pattern</td>
+    </tr>
+    <tr>
+      <td class="mono">5</td>
+      <td>errorButton</td>
+      <td>Button</td>
+      <td>是</td>
+      <td>是</td>
+      <td class="mono">322,201 120x36</td>
+      <td>InvokePatternIdentifiers.Pattern</td>
+    </tr>
+    <tr>
+      <td class="mono">6</td>
+      <td>statusLabel</td>
+      <td>Text</td>
+      <td>是</td>
+      <td>是</td>
+      <td class="mono">80,259 520x28</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td class="mono">7</td>
+      <td>日志文件：&lt;workspace&gt;\.tmp\acceptance-desktop-game3d\desktop\demo.log</td>
+      <td>Text</td>
+      <td>是</td>
+      <td>是</td>
+      <td class="mono">80,371 560x24</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td class="mono">8</td>
+      <td>火眼桌面验收演示</td>
+      <td>TitleBar</td>
+      <td>是</td>
+      <td>是</td>
+      <td class="mono">48,48 624x23</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td class="mono">9</td>
+      <td>系统菜单栏</td>
+      <td>MenuBar</td>
+      <td>是</td>
+      <td>是</td>
+      <td class="mono">48,48 22x22</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td class="mono">10</td>
+      <td>系统</td>
+      <td>MenuItem</td>
+      <td>是</td>
+      <td>是</td>
+      <td class="mono">48,48 22x22</td>
+      <td>ExpandCollapsePatternIdentifiers.Pattern</td>
+    </tr>
+    <tr>
+      <td class="mono">11</td>
+      <td>最小化</td>
+      <td>Button</td>
+      <td>是</td>
+      <td>是</td>
+      <td class="mono">533,41 47x30</td>
+      <td>InvokePatternIdentifiers.Pattern</td>
+    </tr>
+    <tr>
+      <td class="mono">12</td>
+      <td>最大化</td>
+      <td>Button</td>
+      <td>否</td>
+      <td>是</td>
+      <td class="mono">580,41 46x30</td>
+      <td>InvokePatternIdentifiers.Pattern</td>
+    </tr>
+    <tr>
+      <td class="mono">13</td>
+      <td>关闭</td>
+      <td>Button</td>
+      <td>是</td>
+      <td>是</td>
+      <td class="mono">626,41 47x30</td>
+      <td>InvokePatternIdentifiers.Pattern</td>
+    </tr></tbody>
+      </table>
+      <ul class="issues"><li>demo.log：10 字符</li></ul>
+    </div>
+    <h3>三图对比</h3><div class="gallery"><figure><a href="scenes/保存流程/baseline.png" target="_blank"><img src="scenes/保存流程/baseline.png" alt="基线截图"></a><figcaption>基线</figcaption></figure><figure><a href="scenes/保存流程/current.png" target="_blank"><img src="scenes/保存流程/current.png" alt="当前截图"></a><figcaption>当前</figcaption></figure><figure><a href="scenes/保存流程/diff.png" target="_blank"><img src="scenes/保存流程/diff.png" alt="差异截图"></a><figcaption>差异</figcaption></figure></div>
+    <details class="actions-wrap">
+      <summary>动作序列（4 步）</summary>
+      <ol class="actions">
+    <li class="">
+      <span class="mono">1</span>
+      fill 控件 nameBox（value）
+      <span class="muted">成功 · 2464ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">2</span>
+      click 控件 saveButton（invoke）
+      <span class="muted">成功 · 2316ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">3</span>
+      wait 400ms
+      <span class="muted">成功 · 409ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">4</span>
+      screenshot saved
+      <span class="muted">成功 · 1853ms</span>
+      
+    </li></ol>
+    </details>
+  </article>
+  <article class="scene blocked">
+    <header class="scene-head">
+      <div>
+        <h2>s7-hil-recovery</h2>
+        <p class="muted">2026-12-14T10:45:17.875Z · 911ms</p>
+        
+      </div>
+      <span class="badge blocked">阻断</span>
+    </header>
+    <ul class="reasons"><li>协议/指标/确定性检查失败 4 项：掉电与回滚前后四帧全部通过（失败，返回值：false）；掉电与固件回滚两次 HIL 控制全部成功（失败，返回值：false）；帧 #4「after-rollback」符合协议与时限预期（响应 JSON 与预期不一致：预期 {&quot;ok&quot;:true,&quot;version&quot;:&quot;9.9.9&quot;}，实际 {&quot;ok&quot;:true,&quot;version&quot;:&quot;0.9.0&quot;}）</li></ul>
+    <div class="facts">
+      <div><span class="label">基线</span><span>不适用</span></div>
+      <div><span class="label">像素差异</span><span>不适用</span></div>
+      <div><span class="label">检查项</span><span>13 项</span></div>
+    </div>
+    
+    <h3>检查项</h3>
+    
+    <table class="checks">
+      <thead><tr><th>ID</th><th>类型</th><th>状态</th><th>检查项</th></tr></thead>
+      <tbody>
+    <tr>
+      <td class="mono">c1</td>
+      <td>protocol</td>
+      <td><span class="chip bad">失败</span></td>
+      <td>掉电与回滚前后四帧全部通过<div class="detail">失败，返回值：false</div></td>
+    </tr>
+    <tr>
+      <td class="mono">c2</td>
+      <td>protocol</td>
+      <td><span class="chip bad">失败</span></td>
+      <td>掉电与固件回滚两次 HIL 控制全部成功<div class="detail">失败，返回值：false</div></td>
+    </tr>
+    <tr>
+      <td class="mono">c3</td>
+      <td>protocol</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>RTT 时序统计覆盖四帧并捕捉慢帧抖动<div class="detail">通过，返回值：true</div></td>
+    </tr>
+    <tr>
+      <td class="mono">c4</td>
+      <td>deterministic</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>设备日志记录回滚后的固件版本<div class="detail">通过，返回值：true</div></td>
+    </tr>
+    <tr>
+      <td class="mono">auto-embedded-1-frame</td>
+      <td>protocol</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>帧 #1「before」符合协议与时限预期<div class="detail">status=ok，rtt=2ms</div></td>
+    </tr>
+    <tr>
+      <td class="mono">auto-embedded-2-frame</td>
+      <td>protocol</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>帧 #2「slow-probe」符合协议与时限预期<div class="detail">status=ok，rtt=307ms</div></td>
+    </tr>
+    <tr>
+      <td class="mono">auto-embedded-3-frame</td>
+      <td>protocol</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>帧 #3「after-power」符合协议与时限预期<div class="detail">status=ok，rtt=2ms</div></td>
+    </tr>
+    <tr>
+      <td class="mono">auto-embedded-4-frame</td>
+      <td>protocol</td>
+      <td><span class="chip bad">失败</span></td>
+      <td>帧 #4「after-rollback」符合协议与时限预期<div class="detail">响应 JSON 与预期不一致：预期 {&quot;ok&quot;:true,&quot;version&quot;:&quot;9.9.9&quot;}，实际 {&quot;ok&quot;:true,&quot;version&quot;:&quot;0.9.0&quot;}</div></td>
+    </tr>
+    <tr>
+      <td class="mono">auto-embedded-hil-3-power-cycle</td>
+      <td>protocol</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>HIL 掉电「power-cycle」执行成功<div class="detail">status=ok，http=200，455ms</div></td>
+    </tr>
+    <tr>
+      <td class="mono">auto-embedded-hil-4-rollback</td>
+      <td>protocol</td>
+      <td><span class="chip bad">失败</span></td>
+      <td>HIL 固件「rollback」执行成功<div class="detail">响应 JSON 与预期不一致：预期 {&quot;ok&quot;:true,&quot;version&quot;:&quot;9.9.9&quot;}，实际 {&quot;ok&quot;:true,&quot;version&quot;:&quot;0.9.0&quot;}</div></td>
+    </tr>
+    <tr>
+      <td class="mono">auto-embedded-hil-actions</td>
+      <td>protocol</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>HIL 场景至少执行一次掉电或固件控制<div class="detail">hil_actions=2</div></td>
+    </tr>
+    <tr>
+      <td class="mono">auto-embedded-hil-evidence</td>
+      <td>protocol</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>HIL 控制后至少有一个成功的设备验证帧<div class="detail">verified_frames=1</div></td>
+    </tr>
+    <tr>
+      <td class="mono">auto-embedded-timing</td>
+      <td>protocol</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>HIL 帧往返时序可统计<div class="detail">count=4，min=2ms，p50=2ms，p95=307ms，max=307ms，jitter=305ms</div></td>
+    </tr></tbody>
+    </table>
+    <h3>视觉交叉投票</h3><p class="muted">本场景没有视觉检查项。</p>
+    
+    
+    
+    <h3>采集</h3>
+    <p class="muted">该适配器不采集浏览器控制台与网络；协议/指标结果见检查项与适配器证据。</p>
+    <h3>三图对比</h3><div class="gallery"><figure class="empty"><div class="placeholder">无基线图</div><figcaption>基线</figcaption></figure><figure class="empty"><div class="placeholder">无当前图</div><figcaption>当前</figcaption></figure><figure class="empty"><div class="placeholder">无差异图</div><figcaption>差异</figcaption></figure></div>
+    <details class="actions-wrap">
+      <summary>动作序列（4 步）</summary>
+      <ol class="actions">
+    <li class="">
+      <span class="mono">1</span>
+      frame {&quot;cmd&quot;:&quot;version&quot;}
+      <span class="muted">成功 · 6ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">2</span>
+      frame {&quot;cmd&quot;:&quot;slow&quot;}
+      <span class="muted">成功 · 311ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">3</span>
+      HIL 掉电 300ms
+      <span class="muted">成功 · 459ms</span>
+      
+    </li>
+    <li class="failed">
+      <span class="mono">4</span>
+      HIL 固件 rollback 0.9.0
+      <span class="muted">失败 · 119ms</span>
+      <div class="detail">响应 JSON 与预期不一致：预期 {&quot;ok&quot;:true,&quot;version&quot;:&quot;9.9.9&quot;}，实际 {&quot;ok&quot;:true,&quot;version&quot;:&quot;0.9.0&quot;}</div>
+    </li></ol>
+    </details>
+  </article>
+  <article class="scene blocked">
+    <header class="scene-head">
+      <div>
+        <h2>s8-buggy-suite</h2>
+        <p class="muted">2026-12-12T05:15:15.864Z · 114ms</p>
+        
+      </div>
+      <span class="badge blocked">阻断</span>
+    </header>
+    <ul class="reasons"><li>协议/指标/确定性检查失败 2 项：测试报告失败数为 0（失败，返回值：false）；库运行「buggy」退出码为 0（exitCode=1，耗时 104ms）</li></ul>
+    <div class="facts">
+      <div><span class="label">基线</span><span>不适用</span></div>
+      <div><span class="label">像素差异</span><span>不适用</span></div>
+      <div><span class="label">检查项</span><span>4 项</span></div>
+    </div>
+    
+    <h3>检查项</h3>
+    
+    <table class="checks">
+      <thead><tr><th>ID</th><th>类型</th><th>状态</th><th>检查项</th></tr></thead>
+      <tbody>
+    <tr>
+      <td class="mono">c1</td>
+      <td>protocol</td>
+      <td><span class="chip bad">失败</span></td>
+      <td>测试报告失败数为 0<div class="detail">失败，返回值：false</div></td>
+    </tr>
+    <tr>
+      <td class="mono">c2</td>
+      <td>metric</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>基准吞吐不低于 10000 ops/s<div class="detail">通过，返回值：true</div></td>
+    </tr>
+    <tr>
+      <td class="mono">auto-library-1-exit</td>
+      <td>deterministic</td>
+      <td><span class="chip bad">失败</span></td>
+      <td>库运行「buggy」退出码为 0<div class="detail">exitCode=1，耗时 104ms</div></td>
+    </tr>
+    <tr>
+      <td class="mono">auto-library-1-report</td>
+      <td>protocol</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>库运行「buggy」测试报告可解析<div class="detail">已读取并解析 JSON 报告</div></td>
+    </tr></tbody>
+    </table>
+    <h3>视觉交叉投票</h3><p class="muted">本场景没有视觉检查项。</p>
+    
+    
+    
+    <h3>采集</h3>
+    <p class="muted">该适配器不采集浏览器控制台与网络；协议/指标结果见检查项与适配器证据。</p>
+    <h3>三图对比</h3><div class="gallery"><figure class="empty"><div class="placeholder">无基线图</div><figcaption>基线</figcaption></figure><figure class="empty"><div class="placeholder">无当前图</div><figcaption>当前</figcaption></figure><figure class="empty"><div class="placeholder">无差异图</div><figcaption>差异</figcaption></figure></div>
+    <details class="actions-wrap">
+      <summary>动作序列（1 步）</summary>
+      <ol class="actions">
+    <li class="">
+      <span class="mono">1</span>
+      library_run （默认测试命令）
+      <span class="muted">成功 · 108ms</span>
+      
+    </li></ol>
+    </details>
+  </article>
+  <article class="scene review">
+    <header class="scene-head">
+      <div>
+        <h2>s9-fast-load</h2>
+        <p class="muted">2026-12-12T05:13:13.231Z · 769ms</p>
+        
+      </div>
+      <span class="badge review">需复核</span>
+    </header>
+    <ul class="reasons"><li>压测「fast」性能回退：p95 1ms → 33ms（+3200%，容差 20%）；p99 1ms → 34ms（+3300%，容差 20%）（容差 20%，最小增量 10ms）</li></ul>
+    <div class="facts">
+      <div><span class="label">基线</span><span>不适用</span></div>
+      <div><span class="label">像素差异</span><span>不适用</span></div>
+      <div><span class="label">检查项</span><span>3 项</span></div>
+    </div>
+    
+    <h3>检查项</h3>
+    
+    <table class="checks">
+      <thead><tr><th>ID</th><th>类型</th><th>状态</th><th>检查项</th></tr></thead>
+      <tbody>
+    <tr>
+      <td class="mono">c1</td>
+      <td>metric</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>错误率为 0<div class="detail">通过，返回值：true</div></td>
+    </tr>
+    <tr>
+      <td class="mono">c2</td>
+      <td>metric</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>p95 低于 500ms<div class="detail">通过，返回值：true</div></td>
+    </tr>
+    <tr>
+      <td class="mono">auto-perf-1-alive</td>
+      <td>metric</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>压测「fast」至少有一个成功请求<div class="detail">total=60，success=60，failure=0</div></td>
+    </tr></tbody>
+    </table>
+    <h3>视觉交叉投票</h3><p class="muted">本场景没有视觉检查项。</p>
+    
+    
+    
+    <h3>采集</h3>
+    <p class="muted">该适配器不采集浏览器控制台与网络；协议/指标结果见检查项与适配器证据。</p>
+    <h3>三图对比</h3><div class="gallery"><figure class="empty"><div class="placeholder">无基线图</div><figcaption>基线</figcaption></figure><figure class="empty"><div class="placeholder">无当前图</div><figcaption>当前</figcaption></figure><figure class="empty"><div class="placeholder">无差异图</div><figcaption>差异</figcaption></figure></div>
+    <details class="actions-wrap">
+      <summary>动作序列（1 步）</summary>
+      <ol class="actions">
+    <li class="">
+      <span class="mono">1</span>
+      load 默认方法 /slow
+      <span class="muted">成功 · 754ms</span>
+      
+    </li></ol>
+    </details>
+  </article>
+  <article class="scene review">
+    <header class="scene-head">
+      <div>
+        <h2>s10-page</h2>
+        <p class="muted">2026-12-07T08:38:48.551Z · 371ms</p>
+        
+      </div>
+      <span class="badge review">需复核</span>
+    </header>
+    <ul class="reasons"><li>首次运行，已生成候选基线；确认截图无误后执行：eyeguard approve p3m-baseline-20261207-163848-05c031931cc8db15904e6068f6a44430 page</li></ul>
+    <div class="facts">
+      <div><span class="label">基线</span><span>candidate</span></div>
+      <div><span class="label">像素差异</span><span>no_baseline</span></div>
+      <div><span class="label">检查项</span><span>1 项</span></div>
+    </div>
+    
+    <h3>检查项</h3>
+    
+    <table class="checks">
+      <thead><tr><th>ID</th><th>类型</th><th>状态</th><th>检查项</th></tr></thead>
+      <tbody>
+    <tr>
+      <td class="mono">c1</td>
+      <td>deterministic</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>页面标题正确<div class="detail">通过，返回值：true</div></td>
+    </tr></tbody>
+    </table>
+    <h3>视觉交叉投票</h3><p class="muted">本场景没有视觉检查项。</p>
+    
+    
+    
+    <h3>采集</h3>
+    
+    <div class="capture">
+      <div class="counts">
+        <span>控制台错误 <b>0</b></span>
+        <span>页面异常 <b>0</b></span>
+        <span>网络失败 <b>0</b></span>
+      </div>
+      <p class="muted">未捕获控制台错误、页面异常或网络失败。</p>
+    </div>
+    <h3>三图对比</h3><div class="gallery"><figure class="empty"><div class="placeholder">无基线图</div><figcaption>基线</figcaption></figure><figure><a href="scenes/page/current.png" target="_blank"><img src="scenes/page/current.png" alt="当前截图"></a><figcaption>当前</figcaption></figure><figure class="empty"><div class="placeholder">无差异图</div><figcaption>差异</figcaption></figure></div>
+    <details class="actions-wrap">
+      <summary>动作序列（3 步）</summary>
+      <ol class="actions">
+    <li class="">
+      <span class="mono">1</span>
+      打开 /
+      <span class="muted">成功 · 53ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">2</span>
+      等待 100ms
+      <span class="muted">成功 · 103ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">3</span>
+      截图 page
+      <span class="muted">成功 · 202ms</span>
+      
+    </li></ol>
+    </details>
+  </article>
+  <article class="scene blocked">
+    <header class="scene-head">
+      <div>
+        <h2>s11-console-error</h2>
+        <p class="muted">2026-12-13T02:20:28.550Z · 1267ms</p>
+        
+      </div>
+      <span class="badge blocked">阻断</span>
+    </header>
+    <ul class="reasons"><li>确定性检查失败 1 项：无控制台 error（1 条控制台错误/未捕获异常：[demo] 这是一条故意触发的控制台错误）</li><li>控制台错误/未捕获异常 1 条</li><li>首次运行，已生成候选基线；确认截图无误后执行：eyeguard approve acceptance-20261213-102027-eda4f8c41300048f975d8ab6df4edbea console-error</li></ul>
+    <div class="facts">
+      <div><span class="label">基线</span><span>candidate</span></div>
+      <div><span class="label">像素差异</span><span>no_baseline</span></div>
+      <div><span class="label">检查项</span><span>1 项</span></div>
+    </div>
+    
+    <h3>检查项</h3>
+    
+    <table class="checks">
+      <thead><tr><th>ID</th><th>类型</th><th>状态</th><th>检查项</th></tr></thead>
+      <tbody>
+    <tr>
+      <td class="mono">c1</td>
+      <td>deterministic</td>
+      <td><span class="chip bad">失败</span></td>
+      <td>无控制台 error<div class="detail">1 条控制台错误/未捕获异常：[demo] 这是一条故意触发的控制台错误</div></td>
+    </tr></tbody>
+    </table>
+    <h3>视觉交叉投票</h3><p class="muted">本场景没有视觉检查项。</p>
+    
+    
+    
+    <h3>采集</h3>
+    
+    <div class="capture">
+      <div class="counts">
+        <span>控制台错误 <b>1</b></span>
+        <span>页面异常 <b>0</b></span>
+        <span>网络失败 <b>0</b></span>
+      </div>
+      <ul class="issues"><li><span class="tag console">控制台</span>[demo] 这是一条故意触发的控制台错误<span class="loc">http://127.0.0.1:5173/app.js:9</span></li></ul>
+    </div>
+    <h3>三图对比</h3><div class="gallery"><figure class="empty"><div class="placeholder">无基线图</div><figcaption>基线</figcaption></figure><figure><a href="scenes/console-error/current.png" target="_blank"><img src="scenes/console-error/current.png" alt="当前截图"></a><figcaption>当前</figcaption></figure><figure class="empty"><div class="placeholder">无差异图</div><figcaption>差异</figcaption></figure></div>
+    <details class="actions-wrap">
+      <summary>动作序列（3 步）</summary>
+      <ol class="actions">
+    <li class="">
+      <span class="mono">1</span>
+      打开 /?console=1
+      <span class="muted">成功 · 175ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">2</span>
+      等待 800ms
+      <span class="muted">成功 · 802ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">3</span>
+      截图 console-error
+      <span class="muted">成功 · 275ms</span>
+      
+    </li></ol>
+    </details>
+  </article>
+  <article class="scene review">
+    <header class="scene-head">
+      <div>
+        <h2>s12-home</h2>
+        <p class="muted">2026-12-10T13:34:48.608Z · 661ms</p>
+        
+      </div>
+      <span class="badge review">需复核</span>
+    </header>
+    <ul class="reasons"><li>界面评审没有截图证据：本场景没有截图，界面评审无法执行</li><li>未采集截图，无法建立或比对基线</li><li>本场景没有截图，无法进行基线比对</li></ul>
+    <div class="facts">
+      <div><span class="label">基线</span><span>missing</span></div>
+      <div><span class="label">像素差异</span><span>未采集截图</span></div>
+      <div><span class="label">检查项</span><span>3 项</span></div>
+    </div>
+    
+    <h3>检查项</h3>
+    
+    <table class="checks">
+      <thead><tr><th>ID</th><th>类型</th><th>状态</th><th>检查项</th></tr></thead>
+      <tbody>
+    <tr>
+      <td class="mono">c1</td>
+      <td>deterministic</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>页面已渲染<div class="detail">通过，返回值：true</div></td>
+    </tr>
+    <tr>
+      <td class="mono">c2</td>
+      <td>deterministic</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>无控制台 error<div class="detail">未捕获控制台错误或未捕获异常</div></td>
+    </tr>
+    <tr>
+      <td class="mono">c3</td>
+      <td>deterministic</td>
+      <td><span class="chip ok">通过</span></td>
+      <td>无资源 404<div class="detail">未捕获网络失败或 4xx/5xx 响应</div></td>
+    </tr></tbody>
+    </table>
+    <h3>视觉交叉投票</h3><p class="muted">本场景没有视觉检查项。</p>
+    <h3>布局与美观评审</h3>
+    <div class="explore-facts">
+      <div><span class="label">状态</span><span><span class="chip warn">无截图</span> 本场景没有截图，界面评审无法执行</span></div>
+      <div><span class="label">模型</span><span>provider-a、provider-b · 冲突 否 · 最高只进需复核</span></div>
+      <div><span class="label">成本</span><span>0 tokens · 未配置单价</span></div>
+      <div><span class="label">产物</span><span><a href="scenes/home/critic.json">critic.json</a></span></div>
+    </div>
+    <div class="stats critic-stats"><div class="stat"><div class="stat-value">5 / 5</div><div class="stat-label">规则分</div></div><div class="stat"><div class="stat-value">-</div><div class="stat-label">布局分</div></div><div class="stat"><div class="stat-value">-</div><div class="stat-label">美观分</div></div><div class="stat"><div class="stat-value">-</div><div class="stat-label">评分分歧</div></div></div>
+    <table class="checks">
+      <thead><tr><th>模型</th><th>模型名</th><th>布局</th><th>美观</th><th>置信度</th><th>状态</th><th>缓存</th><th>输入/输出 tokens</th><th>成本</th></tr></thead>
+      <tbody><tr><td colspan="9" class="muted">没有评分模型输出。</td></tr></tbody>
+    </table>
+    <h3>界面评审问题</h3>
+    <table class="checks">
+      <thead><tr><th>来源</th><th>类型</th><th>严重度</th><th>问题</th></tr></thead>
+      <tbody><tr><td colspan="4" class="muted">没有界面评审问题。</td></tr></tbody>
+    </table>
+    
+    
+    <h3>采集</h3>
+    
+    <div class="capture">
+      <div class="counts">
+        <span>控制台错误 <b>0</b></span>
+        <span>页面异常 <b>0</b></span>
+        <span>网络失败 <b>0</b></span>
+      </div>
+      <p class="muted">未捕获控制台错误、页面异常或网络失败。</p>
+    </div>
+    <h3>三图对比</h3><div class="gallery"><figure class="empty"><div class="placeholder">无基线图</div><figcaption>基线</figcaption></figure><figure class="empty"><div class="placeholder">无当前图</div><figcaption>当前</figcaption></figure><figure class="empty"><div class="placeholder">无差异图</div><figcaption>差异</figcaption></figure></div>
+    <details class="actions-wrap">
+      <summary>动作序列（2 步）</summary>
+      <ol class="actions">
+    <li class="">
+      <span class="mono">1</span>
+      打开 /
+      <span class="muted">成功 · 98ms</span>
+      
+    </li>
+    <li class="">
+      <span class="mono">2</span>
+      等待 500ms
+      <span class="muted">成功 · 519ms</span>
+      
+    </li></ol>
+    </details>
+  </article>
+</main>
+<footer>
+  <div class="wrap">
+    <p>适配器范围：统一门禁内核 + Web / API / CLI / 2D 游戏 / 3D 游戏 / 桌面 / 库 / 性能 / 嵌入式适配器。Web 与游戏走浏览器与视觉链路；API / CLI / 库 / 性能 / 嵌入式不启动浏览器，以协议、指标、请求与执行产物取证；桌面走 Windows UI Automation。视觉、控制台、截图类检查在不适用时标记为不适用。</p>
+    <p>可发布 = 确定性/协议/指标检查全过 + Web 无控制台/网络错误 + 基线已批准且差异未超阈值 + 视觉一致通过 + 界面评审无中高严重度问题且评分不冲突 + 录屏成功且无帧间异常 + 引擎探针检查全过且 2D/3D 游历无异常 + 覆盖率达标 + 风险预算内 + 自主探索无确定性/不变式问题且未超预算。</p>
+    <p>需复核 = 候选基线、差异超阈值、视觉冲突/unknown、界面评审低分或评分冲突、录屏失败、帧间异常、2D/3D 游历未完成、比对异常、自主发现、混沌发现、混沌/探索预算耗尽或执行异常、跨系统因果假设有据或生成异常；阻断 = 断言失败、协议/指标失败、请求/执行动作失败、控制台/网络错误、未编译检查项、视觉一致高严重度失败、2D/3D 游历卡地形/穿墙/出界/坠落/偏离网格/航点不可走、探索确定性/不变式问题、Bug 历史索引写入失败、覆盖率不达标、风险预算熔断、运行失败。</p>
+    <p>Bug 历史中的「未再出现」只表示该次探索已完成且未复现，不等于已修复；EyeGuard 不会自动把历史 Bug 标记为已修复。</p>
+    <p>跨系统因果假设由模型生成、经证据编号与接缝系统校验；「有据」只代表引用了失败证据，仍需人工确认因果链，EyeGuard 不自动归因。</p>
+    <p>基线漂移提示只说明最近连续运行接近阈值：watch 级仅提示治理，连续次数达到 baseline.drift_alert_runs 的 alert 级会把场景升级为需复核；批准前可用 approve --dry-run 查看基线影响分析。</p>
+    <p>跨项目策略迁移只注入聚合后的语义提示，不包含 selector、URL、截图、输入值或原始控件文本；提示不改变三态结论，selector 仍必须来自当前页面快照。</p>
+    <p>视觉模型只做筛查，不参与主观审美终审；报告中的「人工」项需人工终审。</p>
+    <p>安全审查按配置执行静态、供应链与有限动态测试；扫描通过不等于零漏洞。enforce 模式可因阻断级发现、扫描错误或必需扫描缺失而阻断，audit 模式至少进入需复核。</p>
+  </div>
+</footer>
+</body>
+</html>

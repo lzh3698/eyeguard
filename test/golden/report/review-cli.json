@@ -1,0 +1,15 @@
+{
+  "schema": "eyeguard.review/1",
+  "project": "adapters-cli",
+  "type": "cli",
+  "unitCount": 2,
+  "passed": 2,
+  "needsReview": 0,
+  "blocked": 0,
+  "reviewRate": 0,
+  "clusters": [],
+  "top": [],
+  "unmatchedHits": 0,
+  "unmatchedSamples": [],
+  "boundary": "归因统计只基于本次运行内的原因文本与场景证据；不推断业务语义，也不替代人工判断。未归因原因必须保持可见，不得静默丢弃。"
+}

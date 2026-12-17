@@ -1,0 +1,103 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+import { renderHtml } from '../src/report/html.js';
+import { renderMarkdown } from '../src/report/markdown.js';
+import { renderConsoleSummary } from '../src/report/summary.js';
+import { buildReviewReport } from '../src/report/review.js';
+import type { RunResult } from '../src/types.js';
+
+const root = fileURLToPath(new URL('../../../', import.meta.url));
+const fixtureDir = path.join(root, 'test/fixtures/report');
+const hashFile = path.join(fixtureDir, 'result-variant-hashes.json');
+const update = process.env.UPDATE_GOLDEN === '1';
+
+interface Op {
+  op: 'set' | 'del';
+  path: string;
+  value?: unknown;
+}
+
+interface Variant {
+  name: string;
+  ops: Op[];
+}
+
+type Hashes = Record<string, { markdown: string; html: string; summary: string; review: string }>;
+
+const base = JSON.parse(readFileSync(path.join(fixtureDir, 'rich.json'), 'utf8')) as RunResult;
+const variants = JSON.parse(readFileSync(path.join(fixtureDir, 'result-variants.json'), 'utf8')) as Variant[];
+
+function applyOps(source: RunResult, ops: Op[]): RunResult {
+  const clone = JSON.parse(JSON.stringify(source)) as Record<string, unknown>;
+  for (const op of ops) {
+    const parts = op.path.split('.');
+    let target = clone;
+    for (let index = 0; index < parts.length - 1; index += 1) {
+      const key = parts[index]!;
+      if (target[key] === undefined || target[key] === null) target[key] = {};
+      target = target[key] as Record<string, unknown>;
+    }
+    const last = parts[parts.length - 1]!;
+    if (op.op === 'del') delete target[last];
+    else target[last] = op.value;
+  }
+  return clone as unknown as RunResult;
+}
+
+function digest(value: string): string {
+  return createHash('sha256').update(value, 'utf8').digest('hex');
+}
+
+function renderAll(result: RunResult): Hashes[string] {
+  const review = buildReviewReport({
+    project: result.project,
+    type: result.type,
+    scenes: result.scenes,
+    jointScenarios: result.joint?.scenarios,
+    explore: result.explore,
+    spec: result.spec,
+  });
+  return {
+    markdown: digest(renderMarkdown(result)),
+    html: digest(renderHtml(result)),
+    summary: digest(renderConsoleSummary(result, '<workspace>/.eyeguard/runs/rich')),
+    review: digest(JSON.stringify(review)),
+  };
+}
+
+test('结果分支样例：每个变体的 Markdown/HTML/摘要/复核输出哈希稳定', () => {
+  assert.ok(variants.length > 0, '缺少结果分支样例');
+  const next: Hashes = {};
+  const known = existsSync(hashFile) ? (JSON.parse(readFileSync(hashFile, 'utf8')) as Hashes) : {};
+  const mismatches: string[] = [];
+
+  for (const variant of variants) {
+    const hashes = renderAll(applyOps(base, variant.ops));
+    next[variant.name] = hashes;
+    if (update) continue;
+    for (const key of ['markdown', 'html', 'summary', 'review'] as const) {
+      if (known[variant.name]?.[key] !== hashes[key]) mismatches.push(`${variant.name}:${key}`);
+    }
+  }
+
+  if (update) {
+    writeFileSync(hashFile, `${JSON.stringify(next, null, 2)}\n`, 'utf8');
+    return;
+  }
+  assert.deepEqual(mismatches, [], `结果分支输出漂移（UPDATE_GOLDEN=1 可确认更新）：${mismatches.join('；')}`);
+});
+
+test('结果分支样例：摘要包含项目名且变体名唯一', () => {
+  const names = new Set(variants.map((variant) => variant.name));
+  assert.equal(names.size, variants.length, '变体名必须唯一');
+  for (const variant of variants) {
+    const result = applyOps(base, variant.ops);
+    const summary = renderConsoleSummary(result, '<workspace>/.eyeguard/runs/rich');
+    assert.ok(summary.includes('火眼 EyeGuard'), `${variant.name} 的摘要缺少标题`);
+  }
+});

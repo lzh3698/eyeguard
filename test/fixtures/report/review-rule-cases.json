@@ -1,0 +1,242 @@
+[
+  {
+    "name": "rule-checks-uncompiled",
+    "reason": "无法编译的检查项",
+    "expected": "checks-uncompiled"
+  },
+  {
+    "name": "rule-vision-fail",
+    "reason": "视觉检查失败",
+    "expected": "vision-fail"
+  },
+  {
+    "name": "rule-vision-unknown",
+    "reason": "视觉结论需要人工复核",
+    "expected": "vision-unknown"
+  },
+  {
+    "name": "rule-vision-unavailable",
+    "reason": "无法评估的视觉检查项",
+    "expected": "vision-unavailable"
+  },
+  {
+    "name": "rule-check-unknown",
+    "reason": "个 unknown 检查项",
+    "expected": "check-unknown"
+  },
+  {
+    "name": "rule-critic-incomplete",
+    "reason": "界面评审未完成",
+    "expected": "critic-incomplete"
+  },
+  {
+    "name": "rule-critic-no-screenshot",
+    "reason": "界面评审没有截图证据",
+    "expected": "critic-no-screenshot"
+  },
+  {
+    "name": "rule-critic-rules-only",
+    "reason": "界面评审仅完成规则层",
+    "expected": "critic-rules-only"
+  },
+  {
+    "name": "rule-critic-conflict",
+    "reason": "界面评审模型评分分歧",
+    "expected": "critic-conflict"
+  },
+  {
+    "name": "rule-critic-issues",
+    "reason": "界面评审发现",
+    "expected": "critic-issues"
+  },
+  {
+    "name": "rule-critic-low-score",
+    "reason": "界面评审低分",
+    "expected": "critic-low-score"
+  },
+  {
+    "name": "rule-recording-unavailable",
+    "reason": "录屏证据不可用 探索录屏失败",
+    "expected": "recording-unavailable"
+  },
+  {
+    "name": "rule-temporal-incomplete",
+    "reason": "帧间检查未完成",
+    "expected": "temporal-incomplete"
+  },
+  {
+    "name": "rule-temporal-anomalies",
+    "reason": "帧间异常",
+    "expected": "temporal-anomalies"
+  },
+  {
+    "name": "rule-timeline-sampling-insufficient",
+    "reason": "视觉时序采样不足",
+    "expected": "timeline-sampling-insufficient"
+  },
+  {
+    "name": "rule-timeline-incomplete",
+    "reason": "视觉时序检查未完成",
+    "expected": "timeline-incomplete"
+  },
+  {
+    "name": "rule-timeline-partial-failure",
+    "reason": "部分时序采样失败",
+    "expected": "timeline-partial-failure"
+  },
+  {
+    "name": "rule-timeline-suppression-escalation",
+    "reason": "视觉时序抑制升级",
+    "expected": "timeline-suppression-escalation"
+  },
+  {
+    "name": "rule-timeline-anomalies",
+    "reason": "视觉时序异常",
+    "expected": "timeline-anomalies"
+  },
+  {
+    "name": "rule-probe-incomplete",
+    "reason": "探针序列检查未完成",
+    "expected": "probe-incomplete"
+  },
+  {
+    "name": "rule-probe-partial-failure",
+    "reason": "部分探针路径不可用",
+    "expected": "probe-partial-failure"
+  },
+  {
+    "name": "rule-probe-anomalies",
+    "reason": "探针序列异常",
+    "expected": "probe-anomalies"
+  },
+  {
+    "name": "rule-replay-incomplete",
+    "reason": "重放一致性检查未完成",
+    "expected": "replay-incomplete"
+  },
+  {
+    "name": "rule-replay-partial-failure",
+    "reason": "部分重放失败或不可比",
+    "expected": "replay-partial-failure"
+  },
+  {
+    "name": "rule-replay-anomalies",
+    "reason": "重放一致性异常",
+    "expected": "replay-anomalies"
+  },
+  {
+    "name": "rule-script-incomplete",
+    "reason": "剧本断言检查未完成",
+    "expected": "script-incomplete"
+  },
+  {
+    "name": "rule-script-partial-unknown",
+    "reason": "部分剧本期望无法判定",
+    "expected": "script-partial-unknown"
+  },
+  {
+    "name": "rule-script-anomalies",
+    "reason": "剧本断言异常",
+    "expected": "script-anomalies"
+  },
+  {
+    "name": "rule-traversal-incomplete",
+    "reason": "游历未完成",
+    "expected": "traversal-incomplete"
+  },
+  {
+    "name": "rule-traversal-findings",
+    "reason": "游历发现 个问题",
+    "expected": "traversal-findings"
+  },
+  {
+    "name": "rule-diff-no-screenshot",
+    "reason": "本场景没有截图",
+    "expected": "diff-no-screenshot"
+  },
+  {
+    "name": "rule-diff-no-baseline",
+    "reason": "没有可用基线",
+    "expected": "diff-no-baseline"
+  },
+  {
+    "name": "rule-diff-threshold",
+    "reason": "像素差异 超过阈值",
+    "expected": "diff-threshold"
+  },
+  {
+    "name": "rule-consensus-conflict",
+    "reason": "多检测器共识冲突",
+    "expected": "consensus-conflict"
+  },
+  {
+    "name": "rule-consensus-incomplete",
+    "reason": "多检测器共识证据不完整",
+    "expected": "consensus-incomplete"
+  },
+  {
+    "name": "rule-consensus-fail",
+    "reason": "多检测器共识失败",
+    "expected": "consensus-fail"
+  },
+  {
+    "name": "rule-spec-missing",
+    "reason": "未找到规格审批",
+    "expected": "spec-missing"
+  },
+  {
+    "name": "rule-spec-baseline-changed",
+    "reason": "已绑定基线已变更",
+    "expected": "spec-baseline-changed"
+  },
+  {
+    "name": "rule-spec-changed",
+    "reason": "验证规格已变更",
+    "expected": "spec-changed"
+  },
+  {
+    "name": "rule-spec-expired",
+    "reason": "规格审批已过期",
+    "expected": "spec-expired"
+  },
+  {
+    "name": "rule-spec-invalid",
+    "reason": "规格审批 签名 检查失败",
+    "expected": "spec-invalid"
+  },
+  {
+    "name": "rule-explore-chaos-budget",
+    "reason": "混沌探索预算耗尽",
+    "expected": "explore-chaos-budget"
+  },
+  {
+    "name": "rule-explore-chaos-incomplete",
+    "reason": "混沌探索未正常执行",
+    "expected": "explore-chaos-incomplete"
+  },
+  {
+    "name": "rule-explore-chaos-findings",
+    "reason": "混沌探索发现",
+    "expected": "explore-chaos-findings"
+  },
+  {
+    "name": "rule-explore-budget-exhausted",
+    "reason": "探索预算耗尽",
+    "expected": "explore-budget-exhausted"
+  },
+  {
+    "name": "rule-explore-incomplete",
+    "reason": "探索未能正常完成",
+    "expected": "explore-incomplete"
+  },
+  {
+    "name": "rule-explore-deterministic",
+    "reason": "探索发现 确定性异常",
+    "expected": "explore-deterministic"
+  },
+  {
+    "name": "rule-explore-autonomous-findings",
+    "reason": "自主探索发现",
+    "expected": "explore-autonomous-findings"
+  }
+]

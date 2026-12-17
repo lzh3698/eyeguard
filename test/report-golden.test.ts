@@ -10,7 +10,7 @@ import { renderMarkdown } from '../src/report/markdown.js';
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const fixtureDir = path.join(root, 'test/fixtures/report');
 const goldenDir = path.join(root, 'test/golden/report');
-const samples = ['api', 'cli', 'web'];
+  const samples = ['api', 'cli', 'web', 'rich'];
 const update = process.env.UPDATE_GOLDEN === '1';
 
 function nonEmptyLines(file: string): number {
@@ -19,7 +19,7 @@ function nonEmptyLines(file: string): number {
     .filter((line) => line.trim().length > 0).length;
 }
 
-test('3 个报告样例的 Markdown/HTML 输出逐字节可复现', () => {
+test('报告样例的 Markdown/HTML 输出逐字节可复现', () => {
   const mismatches: string[] = [];
 
   for (const sample of samples) {

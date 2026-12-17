@@ -5,7 +5,8 @@
     "testFiles": [
       ".tmp/test-build/test/run-project.test.js",
       ".tmp/test-build/test/run-concurrency.test.js",
-      ".tmp/test-build/test/combination.test.js"
+      ".tmp/test-build/test/combination.test.js",
+      ".tmp/test-build/test/run-targeted.test.js"
     ]
   },
   "mutate": [

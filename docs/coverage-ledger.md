@@ -438,18 +438,20 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
   （5 条核心路径 × 25 采样，每样本重复多轮）；基线 31.21/113.03/106.62/101.67/
   95.51ms，compare 6 轮通过（≤1.13x），`--self-test` 5/5 拦截确定性 25% 退化。全量单测 **700/700**；行 **60.80%**、
   分支 **75.39%**、函数 **71.15%**（171 文件，ratchet 通过）。
-- D-404（2026-12-16）新增 `scripts/mutation-gate.mjs` 与 `test/mutation-gate.test.ts`
-  （4 个用例）：按源码/测试相对 import 依赖闭包选择变异模块，全局文件与空清单
-  回退全量，文档变更显式跳过；`security.yml` 增加 `mutation` job（PR 增量、夜间全量）
-  与双平台 `mutation:check`。D-403 进展（2026-12-15/16）：新增 `test/diff-compare.test.ts`、
-  `test/verdict-engine-targeted.test.ts`、`test/matrices-contract.test.ts`、
-  `test/baseline-governance-targeted.test.ts`、`test/spec-targeted.test.ts`（共 32 个新用例），
-  已登记 6 个模块全部 ≥70%：verdict-engine **90.75%**、matrices **100.00%**、
-  evaluate **77.06%**、diff-compare **90.00%**、baseline **86.50%**、spec **83.85%**
-  （合计 3,359 变异体、2,878 杀死、4 超时、444 存活、33 无覆盖、85.80%）。
-  候选 `run.ts` 63.58%、`diff/adapter.ts` 26.97% 未达 D-403 目标/未登记；`config/*`、`report/*` 未测。
-  全量单测 **736/736**（Windows 与 WSL Ubuntu 均 736 通过）；行 **61.27%**、分支 **76.76%**、
-  函数 **71.56%**（171 文件，ratchet 通过）。
+- D-404（2026-12-16 接入，2026-12-17 扩到 10 模块）新增 `scripts/mutation-gate.mjs` 与
+  `test/mutation-gate.test.ts`（4 个用例）：按源码/测试相对 import 依赖闭包选择变异模块，
+  全局文件与空清单回退全量，文档变更显式跳过；`security.yml` 增加 `mutation` job（PR 增量、
+  夜间全量，180 分钟超时）与双平台 `mutation:check`。D-403（2026-12-17 分数目标达成）：
+  `run.ts` 76.73%、`config/*` 87.34%、`report/*` 70.61% 与 `diff/adapter.ts` 86.67% 全部登记；
+  新增 `test/run-targeted.test.ts`、`test/config-template.test.ts`、报告扩测（含 48 个场景变体、
+  231 个结果变体、48 条复核规则的哈希快照与 `rich.json`）以及 `test/diff-adapter-*.test.ts` 6 个
+  测试文件/20 个用例。已登记 10 模块全部 ≥70%，核心 8 模块组全部达标：verdict-engine 90.75%、
+  matrices 100.00%、evaluate 77.06%、diff-compare 90.00%、diff-adapter 86.67%、baseline 86.50%、
+  spec 83.85%、report 70.61%、config 87.34%、run 76.73%；合计 19,053 变异体、15,260 杀死、
+  64 超时、2,440 存活、1,289 无覆盖、0 错误，80.43%（covered 86.26%）。
+  等价豁免 0 条，存活/无覆盖按模块与文件清点见 `docs/mutation-survivor-audit.md`（未逐条判定等价性，
+  不豁免存活体）。全量单测 **789/789**（Windows，0 跳过、0 失败；WSL Ubuntu 本轮未复跑）；
+  行 **64.38%**、分支 **79.18%**、函数 **72.71%**（171 文件，ratchet 通过）。
 
 ## 8. 能力成熟度分级（2026-12-12，D-008）
 

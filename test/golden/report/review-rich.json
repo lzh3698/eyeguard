@@ -1,0 +1,190 @@
+{
+  "schema": "eyeguard.review/1",
+  "project": "rich-sample",
+  "type": "web",
+  "unitCount": 16,
+  "passed": 5,
+  "needsReview": 8,
+  "blocked": 3,
+  "reviewRate": 0.5,
+  "clusters": [
+    {
+      "code": "baseline-candidate",
+      "label": "首次基线待人工批准",
+      "category": "baseline",
+      "hits": 1,
+      "units": [
+        "s10-page"
+      ],
+      "repeated": false,
+      "deterministicizable": true,
+      "suggestion": "一次性基线审批（OPT-L3-3）后不再逐次确认",
+      "samples": [
+        "首次运行，已生成候选基线；确认截图无误后执行：eyeguard approve p3m-baseline-20261207-163848-05c031931cc8db15904e6068f6a44430 page"
+      ],
+      "evidence": [
+        "scenes/page/page.png",
+        "scenes/page/current.png"
+      ]
+    },
+    {
+      "code": "baseline-missing",
+      "label": "缺少基线",
+      "category": "baseline",
+      "hits": 1,
+      "units": [
+        "s12-home"
+      ],
+      "repeated": false,
+      "deterministicizable": true,
+      "suggestion": "建立并批准基线",
+      "samples": [
+        "未采集截图，无法建立或比对基线"
+      ],
+      "evidence": []
+    },
+    {
+      "code": "critic-no-screenshot",
+      "label": "界面评审缺少截图",
+      "category": "critic",
+      "hits": 1,
+      "units": [
+        "s12-home"
+      ],
+      "repeated": false,
+      "deterministicizable": true,
+      "suggestion": "为该场景配置截图动作",
+      "samples": [
+        "界面评审没有截图证据：本场景没有截图，界面评审无法执行"
+      ],
+      "evidence": []
+    },
+    {
+      "code": "diff-no-screenshot",
+      "label": "场景没有截图，无法比对基线",
+      "category": "diff",
+      "hits": 1,
+      "units": [
+        "s12-home"
+      ],
+      "repeated": false,
+      "deterministicizable": true,
+      "suggestion": "为该场景配置截图动作，或调整核验方式",
+      "samples": [
+        "本场景没有截图，无法进行基线比对"
+      ],
+      "evidence": []
+    },
+    {
+      "code": "explore-autonomous-findings",
+      "label": "自主探索发现异常",
+      "category": "explore",
+      "hits": 1,
+      "units": [
+        "探索"
+      ],
+      "repeated": false,
+      "deterministicizable": false,
+      "samples": [
+        "自主探索发现 2 个异常，需人工复核"
+      ],
+      "evidence": [
+        "@explore"
+      ]
+    },
+    {
+      "code": "probe-anomalies",
+      "label": "探针序列异常",
+      "category": "probe",
+      "hits": 1,
+      "units": [
+        "s2-jitter"
+      ],
+      "repeated": false,
+      "deterministicizable": false,
+      "samples": [
+        "探针序列异常 2 项（高严重度 1 项）：探针字段 lighting.intensity 相邻采样最大变化 0.12 超过阈值 0.05（第 3 次采样最剧，共 21 次采样）；探针字段 shadows.opacity 相邻采样最大变化 0.024 超过阈值 0.02（第 3 次采样最剧，共 21 次采样）"
+      ],
+      "evidence": [
+        "scenes/jitter/final.png",
+        "scenes/jitter/current.png",
+        "scenes/jitter/baseline.png",
+        "scenes/jitter/diff.png"
+      ]
+    },
+    {
+      "code": "replay-anomalies",
+      "label": "重放一致性异常",
+      "category": "replay",
+      "hits": 1,
+      "units": [
+        "s4-replay-race"
+      ],
+      "repeated": false,
+      "deterministicizable": false,
+      "samples": [
+        "重放一致性异常 8 项（高严重度 8 项）：第 1 帧与第 1 次重放不一致：10/60 个块亮度差超过 2（占 16.7%，最大块差 10）；第 3 帧与第 1 次重放不一致：10/60 个块亮度差超过 2（占 16.7%，最大块差 7）；第 5 帧与第 1 次重放不一致：10/60 个块亮度差超过 2（占 16.7%，最大块差 5）"
+      ],
+      "evidence": [
+        "scenes/replay-race/final.png",
+        "scenes/replay-race/current.png",
+        "scenes/replay-race/baseline.png",
+        "scenes/replay-race/diff.png"
+      ]
+    },
+    {
+      "code": "script-anomalies",
+      "label": "剧本断言异常",
+      "category": "scripted",
+      "hits": 1,
+      "units": [
+        "s5-scripted-wrong-window"
+      ],
+      "repeated": false,
+      "deterministicizable": false,
+      "samples": [
+        "剧本断言异常 4 项（高严重度 4 项）：剧本期望未出现：块 (7,3) 第 140–170 帧应变暗 ≥15，窗口内最大偏差 0（第 140 帧）；剧本窗口外出现变化：块 (7,3) 第 60 帧偏差 23.42（应只出现在第 140–170 帧）；剧本期望未出现：块 (1,1) 第 60–120 帧应变暗 ≥15，窗口内最大偏差 0（第 60 帧）"
+      ],
+      "evidence": [
+        "scenes/scripted-wrong-window/final.png",
+        "scenes/scripted-wrong-window/current.png",
+        "scenes/scripted-wrong-window/baseline.png",
+        "scenes/scripted-wrong-window/diff.png"
+      ]
+    },
+    {
+      "code": "timeline-anomalies",
+      "label": "视觉时序异常",
+      "category": "timeline",
+      "hits": 1,
+      "units": [
+        "s0-flicker"
+      ],
+      "repeated": false,
+      "deterministicizable": false,
+      "samples": [
+        "视觉时序异常 4 项（高严重度 4 项）：区域 (1,1) 检测到周期性闪烁：约 1.2Hz，亮度幅度 47.9（第 28 帧最强）；区域 (3,1) 检测到周期性闪烁：约 1.2Hz，亮度幅度 47.9（第 28 帧最强）；区域 (6,1) 检测到周期性闪烁：约 1.2Hz，亮度幅度 47.9（第 28 帧最强）"
+      ],
+      "evidence": [
+        "scenes/flicker/final.png",
+        "scenes/flicker/current.png",
+        "scenes/flicker/baseline.png",
+        "scenes/flicker/diff.png",
+        "scenes/flicker/video.webm",
+        "scenes/flicker/evidence/clip-01.webm"
+      ]
+    }
+  ],
+  "top": [
+    "baseline-candidate",
+    "baseline-missing",
+    "critic-no-screenshot",
+    "diff-no-screenshot",
+    "explore-autonomous-findings"
+  ],
+  "unmatchedHits": 1,
+  "unmatchedSamples": [
+    "压测「fast」性能回退：p95 1ms → 33ms（+3200%，容差 20%）；p99 1ms → 34ms（+3300%，容差 20%）（容差 20%，最小增量 10ms）"
+  ],
+  "boundary": "归因统计只基于本次运行内的原因文本与场景证据；不推断业务语义，也不替代人工判断。未归因原因必须保持可见，不得静默丢弃。"
+}
