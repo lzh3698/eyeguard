@@ -8,16 +8,16 @@
 问题：0 项 · 待人工主观项 0 项
 协议/指标：协议 3 项（失败 0）· 指标 2 项（失败 0）
 CLI 执行：6 次（失败 0）
-执行产物：<workspace>\.eyeguard\runs\cli\scenes\task-lifecycle\execs\01-reset.json
-执行产物：<workspace>\.eyeguard\runs\cli\scenes\task-lifecycle\execs\02-add.json
-执行产物：<workspace>\.eyeguard\runs\cli\scenes\task-lifecycle\execs\03-list.json
-执行产物：<workspace>\.eyeguard\runs\cli\scenes\task-lifecycle\execs\04-done.json
-执行产物：<workspace>\.eyeguard\runs\cli\scenes\task-lifecycle\execs\05-done-again.json
-执行产物：<workspace>\.eyeguard\runs\cli\scenes\failure-contract\execs\01-unknown.json
+执行产物：<workspace>/.eyeguard/runs/cli/scenes/task-lifecycle/execs/01-reset.json
+执行产物：<workspace>/.eyeguard/runs/cli/scenes/task-lifecycle/execs/02-add.json
+执行产物：<workspace>/.eyeguard/runs/cli/scenes/task-lifecycle/execs/03-list.json
+执行产物：<workspace>/.eyeguard/runs/cli/scenes/task-lifecycle/execs/04-done.json
+执行产物：<workspace>/.eyeguard/runs/cli/scenes/task-lifecycle/execs/05-done-again.json
+执行产物：<workspace>/.eyeguard/runs/cli/scenes/failure-contract/execs/01-unknown.json
 适配器差异：6 项 · 有变化 0 · 新增 0 · 移除 0 · 无参考 6 · 读取失败 0 · 不改判
 适配器差异参考：无
-适配器差异产物：<workspace>\.eyeguard\runs\cli\adapter-diffs.json
+适配器差异产物：<workspace>/.eyeguard/runs/cli/adapter-diffs.json
 覆盖率门禁：未配置（仅记录） · 风险预算：未配置上限（仅统计）
-报告：<workspace>\.eyeguard\runs\cli\report.html
-摘要：<workspace>\.eyeguard\runs\cli\report.md
-数据：<workspace>\.eyeguard\runs\cli\result.json
+报告：<workspace>/.eyeguard/runs/cli/report.html
+摘要：<workspace>/.eyeguard/runs/cli/report.md
+数据：<workspace>/.eyeguard/runs/cli/result.json

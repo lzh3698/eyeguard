@@ -7,33 +7,33 @@
 场景：1（通过 1 / 需复核 0 / 阻断 0）
 问题：0 项 · 待人工主观项 0 项
 API 请求：23 次（失败 0）
-请求产物：<workspace>\.eyeguard\runs\api\scenes\metamorphic-relations\requests\01-health.json
-请求产物：<workspace>\.eyeguard\runs\api\scenes\metamorphic-relations\requests\02-metamorphic-2.json
-请求产物：<workspace>\.eyeguard\runs\api\scenes\metamorphic-relations\requests\03-metamorphic-3.json
-请求产物：<workspace>\.eyeguard\runs\api\scenes\metamorphic-relations\requests\04-metamorphic-4.json
-请求产物：<workspace>\.eyeguard\runs\api\scenes\metamorphic-relations\requests\05-metamorphic-5.json
-请求产物：<workspace>\.eyeguard\runs\api\scenes\metamorphic-relations\requests\06-metamorphic-6.json
-请求产物：<workspace>\.eyeguard\runs\api\scenes\metamorphic-relations\requests\07-metamorphic-7.json
-请求产物：<workspace>\.eyeguard\runs\api\scenes\metamorphic-relations\requests\08-metamorphic-8.json
-请求产物：<workspace>\.eyeguard\runs\api\scenes\metamorphic-relations\requests\09-metamorphic-9.json
-请求产物：<workspace>\.eyeguard\runs\api\scenes\metamorphic-relations\requests\10-metamorphic-10.json
-请求产物：<workspace>\.eyeguard\runs\api\scenes\metamorphic-relations\requests\11-metamorphic-11.json
-请求产物：<workspace>\.eyeguard\runs\api\scenes\metamorphic-relations\requests\12-metamorphic-12.json
-请求产物：<workspace>\.eyeguard\runs\api\scenes\metamorphic-relations\requests\13-metamorphic-13.json
-请求产物：<workspace>\.eyeguard\runs\api\scenes\metamorphic-relations\requests\14-metamorphic-14.json
-请求产物：<workspace>\.eyeguard\runs\api\scenes\metamorphic-relations\requests\15-metamorphic-15.json
-请求产物：<workspace>\.eyeguard\runs\api\scenes\metamorphic-relations\requests\16-metamorphic-16.json
-请求产物：<workspace>\.eyeguard\runs\api\scenes\metamorphic-relations\requests\17-metamorphic-17.json
-请求产物：<workspace>\.eyeguard\runs\api\scenes\metamorphic-relations\requests\18-metamorphic-18.json
-请求产物：<workspace>\.eyeguard\runs\api\scenes\metamorphic-relations\requests\19-metamorphic-19.json
-请求产物：<workspace>\.eyeguard\runs\api\scenes\metamorphic-relations\requests\20-metamorphic-20.json
-请求产物：<workspace>\.eyeguard\runs\api\scenes\metamorphic-relations\requests\21-metamorphic-21.json
-请求产物：<workspace>\.eyeguard\runs\api\scenes\metamorphic-relations\requests\22-metamorphic-22.json
-请求产物：<workspace>\.eyeguard\runs\api\scenes\metamorphic-relations\requests\23-metamorphic-23.json
+请求产物：<workspace>/.eyeguard/runs/api/scenes/metamorphic-relations/requests/01-health.json
+请求产物：<workspace>/.eyeguard/runs/api/scenes/metamorphic-relations/requests/02-metamorphic-2.json
+请求产物：<workspace>/.eyeguard/runs/api/scenes/metamorphic-relations/requests/03-metamorphic-3.json
+请求产物：<workspace>/.eyeguard/runs/api/scenes/metamorphic-relations/requests/04-metamorphic-4.json
+请求产物：<workspace>/.eyeguard/runs/api/scenes/metamorphic-relations/requests/05-metamorphic-5.json
+请求产物：<workspace>/.eyeguard/runs/api/scenes/metamorphic-relations/requests/06-metamorphic-6.json
+请求产物：<workspace>/.eyeguard/runs/api/scenes/metamorphic-relations/requests/07-metamorphic-7.json
+请求产物：<workspace>/.eyeguard/runs/api/scenes/metamorphic-relations/requests/08-metamorphic-8.json
+请求产物：<workspace>/.eyeguard/runs/api/scenes/metamorphic-relations/requests/09-metamorphic-9.json
+请求产物：<workspace>/.eyeguard/runs/api/scenes/metamorphic-relations/requests/10-metamorphic-10.json
+请求产物：<workspace>/.eyeguard/runs/api/scenes/metamorphic-relations/requests/11-metamorphic-11.json
+请求产物：<workspace>/.eyeguard/runs/api/scenes/metamorphic-relations/requests/12-metamorphic-12.json
+请求产物：<workspace>/.eyeguard/runs/api/scenes/metamorphic-relations/requests/13-metamorphic-13.json
+请求产物：<workspace>/.eyeguard/runs/api/scenes/metamorphic-relations/requests/14-metamorphic-14.json
+请求产物：<workspace>/.eyeguard/runs/api/scenes/metamorphic-relations/requests/15-metamorphic-15.json
+请求产物：<workspace>/.eyeguard/runs/api/scenes/metamorphic-relations/requests/16-metamorphic-16.json
+请求产物：<workspace>/.eyeguard/runs/api/scenes/metamorphic-relations/requests/17-metamorphic-17.json
+请求产物：<workspace>/.eyeguard/runs/api/scenes/metamorphic-relations/requests/18-metamorphic-18.json
+请求产物：<workspace>/.eyeguard/runs/api/scenes/metamorphic-relations/requests/19-metamorphic-19.json
+请求产物：<workspace>/.eyeguard/runs/api/scenes/metamorphic-relations/requests/20-metamorphic-20.json
+请求产物：<workspace>/.eyeguard/runs/api/scenes/metamorphic-relations/requests/21-metamorphic-21.json
+请求产物：<workspace>/.eyeguard/runs/api/scenes/metamorphic-relations/requests/22-metamorphic-22.json
+请求产物：<workspace>/.eyeguard/runs/api/scenes/metamorphic-relations/requests/23-metamorphic-23.json
 适配器差异：23 项 · 有变化 0 · 新增 0 · 移除 0 · 无参考 23 · 读取失败 0 · 不改判
 适配器差异参考：无
-适配器差异产物：<workspace>\.eyeguard\runs\api\adapter-diffs.json
+适配器差异产物：<workspace>/.eyeguard/runs/api/adapter-diffs.json
 覆盖率门禁：未配置（仅记录） · 风险预算：未配置上限（仅统计）
-报告：<workspace>\.eyeguard\runs\api\report.html
-摘要：<workspace>\.eyeguard\runs\api\report.md
-数据：<workspace>\.eyeguard\runs\api\result.json
+报告：<workspace>/.eyeguard/runs/api/report.html
+摘要：<workspace>/.eyeguard/runs/api/report.md
+数据：<workspace>/.eyeguard/runs/api/result.json

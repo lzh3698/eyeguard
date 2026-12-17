@@ -17,7 +17,7 @@
 签名例外：none · 自动关闭 0 个复核单元 · 忽略 0
 探索：完成 · 4 步 · 3 个状态 · 2 个问题 · 0 个 bug 单（可复现 0）
 探索决策：4 次调用（错误 0）· 3680 tokens · 成本 未配置单价
-探索产物：<workspace>\.eyeguard\runs\rich\explore · bug 单：<workspace>\.eyeguard\runs\rich\bugs
+探索产物：<workspace>/.eyeguard/runs/rich/explore · bug 单：<workspace>/.eyeguard/runs/rich/bugs
 Bug 历史：追踪 0 个（开放 0）· 新增 0 / 复发 0 / 未再出现 0 · 索引 .eyeguard/bug-history.json
 因果假设：完成 · 证据 2 条 · 假设 1 条（有据 0 / 待验证 0 / 拒绝 0）· 接缝 0 类 · 调用 1（错误 0）· 800 tokens · 成本 未配置单价
 有据假设：mock api：api_contract 跨系统传递（api_contract：OBS-002 / OBS-001）
@@ -26,7 +26,7 @@ Bug 历史：追踪 0 个（开放 0）· 新增 0 / 复发 0 / 未再出现 0 �
 2D 游历：0 步 · 问题 0 个 · 高严重度直接阻断
 适配器差异：0 项 · 有变化 0 · 新增 0 · 移除 0 · 无参考 0 · 读取失败 0 · 不改判
 适配器差异参考：acceptance-20261213-094347-3a07d14bbc524538b5fb6bdb1048eb90
-适配器差异产物：<workspace>\.eyeguard\runs\rich\adapter-diffs.json
+适配器差异产物：<workspace>/.eyeguard/runs/rich/adapter-diffs.json
 录屏：0 段 · 关键帧 0 张
 帧间：异常 0 项（高 0）· 最高只进需复核
 视觉时序：异常 4 项（高 4）· 最高只进需复核
@@ -37,6 +37,6 @@ Bug 历史：追踪 0 个（开放 0）· 新增 0 / 复发 0 / 未再出现 0 �
 结论原因：
 - [vision-unknown] 存在 1 个无法评估的视觉检查项且 gate.allow_unknown=false
 - [vision-unknown] 首次运行，已生成候选基线；确认截图无误后执行：eyeguard approve acceptance-20261213-094351-36b4e88bf836068d8d7a83c558e8e3b3 vision-unknown
-报告：<workspace>\.eyeguard\runs\rich\report.html
-摘要：<workspace>\.eyeguard\runs\rich\report.md
-数据：<workspace>\.eyeguard\runs\rich\result.json
+报告：<workspace>/.eyeguard/runs/rich/report.html
+摘要：<workspace>/.eyeguard/runs/rich/report.md
+数据：<workspace>/.eyeguard/runs/rich/result.json

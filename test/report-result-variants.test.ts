@@ -65,7 +65,8 @@ function renderAll(result: RunResult): Hashes[string] {
   return {
     markdown: digest(renderMarkdown(result)),
     html: digest(renderHtml(result)),
-    summary: digest(renderConsoleSummary(result, '<workspace>/.eyeguard/runs/rich')),
+    // 摘要包含 path.join(runDir, ...)，Windows 为反斜杠、Linux 为斜杠；哈希前统一为 POSIX 分隔符。
+    summary: digest(renderConsoleSummary(result, '<workspace>/.eyeguard/runs/rich').replace(/\\/g, '/')),
     review: digest(JSON.stringify(review)),
   };
 }

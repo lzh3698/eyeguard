@@ -525,7 +525,7 @@ D1/D3 优先、而不是重写核心的原因。
       PR/push 跑受影响模块，夜间/手动触发跑全量；`unit` job 先跑 `mutation:check`。
       实测：`--check` 10 个模块一致，`--all --dry-run` 列出 verdict-engine, matrices, evaluate,
       diff-compare, diff-adapter, baseline, spec, report, config, run；
-      全量单测 Windows **789/789**（WSL Ubuntu 本轮未复跑，上一提交 736/736）；
+      全量单测 Windows **789/789**、WSL Ubuntu **786 项（783 通过、3 项平台条件跳过、0 失败）**（修正摘要 golden 路径分隔符跨平台比较）；
       覆盖率 64.38%/79.18%/72.71%（行/分支/函数，171 文件，ratchet 通过）。
       真实 CI：已核对的 GitHub Actions run 49795911838（push master，`aae3766`，当时 4 模块注册表）
       的 `mutation` job 与双平台 `unit` 均 success；10 模块版本 CI 结果与 PR 触发待后续运行回填

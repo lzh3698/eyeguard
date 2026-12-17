@@ -33,15 +33,21 @@ function reviewFor(result: RunResult): unknown {
   });
 }
 
-function compareGolden(name: string, actual: string, label: string): string[] {
+function compareGolden(name: string, actual: string, label: string, posixPaths = false): string[] {
+  const normalize = (text: string): string => {
+    const lf = text.replace(/\r\n/g, '\n');
+    // 摘要里的 runDir 由 path.join 拼接：Windows 生成反斜杠、Linux 生成斜杠；
+    // 统一成 POSIX 分隔符后 golden 才能跨平台逐字节比较。
+    return posixPaths ? lf.replace(/\\/g, '/') : lf;
+  };
   const golden = path.join(goldenDir, name);
+  const normalized = normalize(actual);
   if (update) {
-    writeFileSync(golden, actual, 'utf8');
+    writeFileSync(golden, normalized, 'utf8');
     return [];
   }
   if (!existsSync(golden)) return [`缺少 golden 文件：${golden}`];
-  const expected = readFileSync(golden, 'utf8').replace(/\r\n/g, '\n');
-  const normalized = actual.replace(/\r\n/g, '\n');
+  const expected = normalize(readFileSync(golden, 'utf8'));
   if (expected === normalized) return [];
   return [`${label} 与 ${name} 不一致`];
 }
@@ -51,7 +57,7 @@ test('报告控制台摘要逐字节可复现', () => {
   for (const sample of samples) {
     const result = fixture(sample);
     const actual = renderConsoleSummary(result, `<workspace>/.eyeguard/runs/${sample}`);
-    mismatches.push(...compareGolden(`summary-${sample}.txt`, actual, `summary:${sample}`));
+    mismatches.push(...compareGolden(`summary-${sample}.txt`, actual, `summary:${sample}`, true));
   }
   assert.deepEqual(mismatches, [], `控制台摘要漂移（UPDATE_GOLDEN=1 可确认更新）：${mismatches.join('；')}`);
 });

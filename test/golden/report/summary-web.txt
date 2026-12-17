@@ -9,11 +9,11 @@
 视觉：1 项检查（通过 0 / 失败 0 / 未知 0 / 冲突 0）· 调用 0（缓存 0 / 错误 0）· 成本 未配置单价
 适配器差异：0 项 · 有变化 0 · 新增 0 · 移除 0 · 无参考 0 · 读取失败 0 · 不改判
 适配器差异参考：acceptance-20261213-094347-3a07d14bbc524538b5fb6bdb1048eb90
-适配器差异产物：<workspace>\.eyeguard\runs\web\adapter-diffs.json
+适配器差异产物：<workspace>/.eyeguard/runs/web/adapter-diffs.json
 覆盖率门禁：未配置（仅记录） · 风险预算：未配置上限（仅统计）
 结论原因：
 - [vision-unknown] 存在 1 个无法评估的视觉检查项且 gate.allow_unknown=false
 - [vision-unknown] 首次运行，已生成候选基线；确认截图无误后执行：eyeguard approve acceptance-20261213-094351-36b4e88bf836068d8d7a83c558e8e3b3 vision-unknown
-报告：<workspace>\.eyeguard\runs\web\report.html
-摘要：<workspace>\.eyeguard\runs\web\report.md
-数据：<workspace>\.eyeguard\runs\web\result.json
+报告：<workspace>/.eyeguard/runs/web/report.html
+摘要：<workspace>/.eyeguard/runs/web/report.md
+数据：<workspace>/.eyeguard/runs/web/result.json

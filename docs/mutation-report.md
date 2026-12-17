@@ -116,7 +116,7 @@
 | D-404 CI 增量门禁 | 配置完成，CI 结果待回填 | `scripts/mutation-gate.mjs` + `security.yml`；模块注册表 10 个；`mutation` job 超时 180 分钟（本机 10 模块串行约 95 分钟）；当前 10 模块注册表的真实 CI 结果尚未回填，未自主轮询 GitHub |
 | TS 源文件级变异 | 未做 | 需 Stryker 支持 TypeScript 7，或引入与 TS 7 并存的兼容工具链 |
 | 等价变异豁免清单 | 0 条（未做逐条等价性审计） | 未审计即不豁免；后续逐条审计结论需写入 `docs/mutation-survivor-audit.md` |
-| 跨平台复跑 | 部分完成 | 10 个模块变异分数仅 Windows 实测；WSL Ubuntu 复用同一编译产物重跑全量单测，但未重测变异分数 |
+| 跨平台复跑 | 部分完成 | 10 个模块变异分数仅 Windows 实测；WSL Ubuntu 2026-12-17 复用同一编译产物重跑全量单测 786 项（783 通过、3 项平台条件跳过、0 失败），未重测变异分数 |
 | 存活变异逐条审计 | 清点完成，等价性未审计 | 2,440 存活 + 1,289 无覆盖已按模块/文件清点并记录 0 豁免；逐条等价性审计与补测待后续 |
 
 ## 5. 与覆盖率的关系
@@ -159,7 +159,7 @@ CI 接线（`.github/workflows/security.yml`）：
 - `--check`：10 个模块源码/测试/配置一致，退出码 0；
 - `--all --dry-run`：`verdict-engine, matrices, evaluate, diff-compare, diff-adapter, baseline, spec, report, config, run`；
 - `test/mutation-gate.test.ts` **4/4** 通过（选择规则、共享依赖、全局文件、空清单回退、docs 跳过、注册表 10 模块）；
-- 同一提交全量单测：Windows **789/789**（0 跳过、0 失败）；WSL Ubuntu 本轮未复跑（上一提交 736/736）；
+- 同一提交全量单测：Windows **789/789**（0 跳过、0 失败）；WSL Ubuntu **786 项（783 通过、3 项平台条件跳过、0 失败；本轮修复摘要 golden 的路径分隔符跨平台比较）**；
 - 覆盖率（全 `src` 口径，171 个文件，ratchet 通过）：行 **64.38%** / 分支 **79.18%** / 函数 **72.71%**（上一提交 61.27% / 76.76% / 71.56%）。
 
 真实 CI 回填（不主动轮询）：最近已核对成功的推送运行 GitHub Actions run **49795911838**（`aae3766`）对应
