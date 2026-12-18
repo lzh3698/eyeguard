@@ -1539,7 +1539,7 @@ FAIL  成本熔断原因 — [home] 场景执行失败：动作 1（打开 /）�
 - 选择规则 fail-closed：`package*.json`、`tsconfig*`、`stryker*`、门禁脚本、`security.yml` 变更或变更清单缺失/为空时跑全量；仅 `docs/`、`README*`、`CHANGELOG*` 变更显式跳过并打印原因；源码与测试的相对 import 依赖闭包都参与匹配。
 - `.github/workflows/security.yml` 新增 `mutation` job（ubuntu-latest，180 分钟）：PR/push 用 `git diff base...head` 跑 `--affected`，夜间与手动触发跑 `--all`；任一模块低于 `break: 60` 即失败并终止后续模块。`unit` job 双平台先执行 `npm run mutation:check`。
 - 实测（2026-12-17 扩展后）：`--check` 10 个模块配置一致；`--all --dry-run` 输出 `verdict-engine, matrices, evaluate, diff-compare, diff-adapter, baseline, spec, report, config, run`；`src/util.ts` 命中除 `diff-compare` 外的 9 个模块，`src/diff/adapter.ts` 命中 `diff-adapter, report, run`；本机 10 模块串行约 95 分钟（report 27m58s、config 17m39s、run 约 11m18s、diff-adapter 约 14m06s、其余 6 模块约 25m）。
-- `test/mutation-gate.test.ts` **4/4**；同一提交全量单测 Windows **789/789**（0 跳过、0 失败）、WSL Ubuntu **786 项（783 通过、3 项平台条件跳过、0 失败）**（本轮 WSL 复跑发现摘要 golden 的 `path.join` 分隔符随平台变化，测试改为在比较/哈希前统一 POSIX `/` 并重新生成摘要 golden 与哈希，Windows 与 WSL 均通过）；行 **64.38%** / 分支 **79.18%** / 函数 **72.71%**（171 文件，ratchet 通过）。
+- `test/mutation-gate.test.ts` **4/4**；2026-12-18 全量单测 Windows **792/792**（0 跳过、0 失败）、WSL Ubuntu **789 项（786 通过、3 项平台条件跳过、0 失败）**（本轮 WSL 复跑发现摘要 golden 的 `path.join` 分隔符随平台变化，测试改为在比较/哈希前统一 POSIX `/` 并重新生成摘要 golden 与哈希，Windows 与 WSL 均通过；同日 `diff-compare` 补 3 个用例）；行 **64.38%** / 分支 **79.18%** / 函数 **72.71%**（171 文件，ratchet 通过）。
 - 真实 CI：GitHub Actions run **49795911838**（push master，`aae3766`，当时 4 模块注册表）的 `mutation` job 与双平台 `unit` 均 success；当前 10 模块注册表、`report`/`config`/`run`/`diff-adapter` 以及 PR 事件路径的 CI 结果尚未回填（未主动轮询）。
 - 未验证项：PR 触发结果与 10 模块版本 CI 结果需等后续运行回填。
 
@@ -1549,8 +1549,9 @@ FAIL  成本熔断原因 — [home] 场景执行失败：动作 1（打开 /）�
 - 2026-12-16 扩展：新增 `test/verdict-engine-targeted.test.ts`（7 用例）、`test/matrices-contract.test.ts`（5）、`test/baseline-governance-targeted.test.ts`（8）、`test/spec-targeted.test.ts`（7），补齐 6 模块注册表与配置。
 - 2026-12-17 扩展：新增 `test/run-targeted.test.ts`（16 用例）、`test/config-template.test.ts`、报告扩测（含 48 个场景变体、231 个结果变体、48 条复核规则的哈希快照与 `rich.json` 合成样例）后登记 `run` **76.73%**（593 变异体）、`config` **87.34%**（6,083）、`report` **70.61%**（7,112）。
 - 2026-12-17 新增 `test/diff-adapter-redaction.test.ts`（4）、`test/diff-adapter-json.test.ts`（3）、`test/diff-adapter-compare.test.ts`（5）、`test/diff-adapter-evidence.test.ts`（2）、`test/diff-adapter-history.test.ts`（3）、`test/diff-adapter-report.test.ts`（3）及公共夹具 `test/diff-adapter-helpers.ts`（6 个测试文件、20 个新用例）。`diff-adapter` 从 26.97% 提升至 **86.67%**（1,906 变异体：1,606 杀死、46 超时、229 存活、25 无覆盖、0 错误；covered 87.83%，约 14m06s），登记为第 10 个模块（`stryker.diff-adapter.json`，break 60）。
-- 已登记 10 模块 mutation score（Windows 实测，全部 ≥70%）：`verdict-engine` **90.75%**（735）、`matrices` **100.00%**（183）、`evaluate` **77.06%**（654）、`diff-compare` **90.00%**（80）、`diff-adapter` **86.67%**（1,906）、`baseline` **86.50%**（933）、`spec` **83.85%**（774）、`report` **70.61%**（7,112）、`config` **87.34%**（6,083）、`run` **76.73%**（593）。合计 **19,053 变异体、15,260 杀死、64 超时、2,440 存活、1,289 无覆盖、0 错误，total 80.43%、covered 86.26%**；核心 8 模块组全部 ≥70%。
-- 等价豁免 **0 条**：存活/无覆盖变异按模块与文件清点见 `docs/mutation-survivor-audit.md`；未逐条判定等价性，不把存活体标记为等价，全部保留为待补测试证据。
-- 全量单测 Windows **789/789**、WSL Ubuntu **786 项（783 通过、3 项平台条件跳过、0 失败）**；覆盖率行 **64.38%** / 分支 **79.18%** / 函数 **72.71%**（171 文件，ratchet 通过）；`--check` 10 模块一致。
-- 仍然保留的限制：TS 源级变异未做（TS 7 与 Stryker 10 不兼容）；10 模块版本 CI 结果待回填；存活体逐条等价性审计未做（0 豁免）。
+- 已登记 10 模块 mutation score（Windows 实测，全部 ≥70%）：`verdict-engine` **90.75%**（735）、`matrices` **100.00%**（183）、`evaluate` **77.06%**（654）、`diff-compare` **97.50%**（80）、`diff-adapter` **86.67%**（1,906）、`baseline` **86.50%**（933）、`spec` **83.85%**（774）、`report` **70.61%**（7,112）、`config` **87.34%**（6,083）、`run` **76.73%**（593）。合计 **19,053 变异体、15,266 杀死、64 超时、2,434 存活、1,289 无覆盖、0 错误，total 80.46%、covered 86.30%**；核心 8 模块组全部 ≥70%。
+- 2026-12-18 `diff-compare` 补测 3 个用例（仅宽度/仅高度尺寸不一致、差异图像素颜色、抗锯齿 `includeAA=false`）后由 90.00% 提升到 97.50%；2 个循环边界存活体逐条审计为等价并登记豁免，其余存活体未豁免。
+- 等价豁免 **2 条**：`diff-compare` 的 2 个 `i <= mask.length` 变异逐条登记理由（见 `docs/mutation-survivor-audit.md`）；其余 2,432 存活 + 1,289 无覆盖仍未逐条判定等价性，全部保留为待补测试/待审计证据。
+- 全量单测 Windows **792/792**、WSL Ubuntu **789 项（786 通过、3 项平台条件跳过、0 失败）**；覆盖率行 **64.38%** / 分支 **79.18%** / 函数 **72.71%**（171 文件，ratchet 通过）；`--check` 10 模块一致。
+- 仍然保留的限制：TS 源级变异未做（TS 7 与 Stryker 10 不兼容）；10 模块版本 CI 结果待回填；仅 `diff-compare` 完成 2 条等价豁免的逐条审计，其余存活体审计未完成。
 

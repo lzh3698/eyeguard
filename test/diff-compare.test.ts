@@ -156,6 +156,100 @@ test('图像比较：忽略区域越界裁剪、重叠不重复计数、全忽�
   }
 });
 
+test('图像比较：仅宽度或仅高度不一致也抛出 ImageSizeMismatchError', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'eyeguard-diff-size-one-'));
+  try {
+    const baseline = path.join(dir, 'baseline.png');
+    const current = path.join(dir, 'current.png');
+    const diff = path.join(dir, 'diff.png');
+    writePng(baseline, 4, 4, () => black);
+    for (const [width, height] of [[5, 4], [4, 3]] as const) {
+      writePng(current, width, height, () => black);
+      await assert.rejects(
+        compareImages({
+          baselinePath: baseline,
+          currentPath: current,
+          diffPath: diff,
+          pixelmatchThreshold: 0.1,
+          ignoreRegions: [],
+        }),
+        (error: unknown) => {
+          assert.ok(error instanceof ImageSizeMismatchError);
+          assert.deepEqual(error.baselineSize, [4, 4]);
+          assert.deepEqual(error.currentSize, [width, height]);
+          return true;
+        },
+      );
+    }
+    assert.equal(existsSync(diff), false);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('图像比较：差异图像素颜色固定为 diffColor [220,38,38]', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'eyeguard-diff-color-'));
+  try {
+    const baseline = path.join(dir, 'baseline.png');
+    const current = path.join(dir, 'current.png');
+    const diff = path.join(dir, 'diff.png');
+    writePng(baseline, 4, 4, () => black);
+    writePng(current, 4, 4, (x, y) => (x === 1 && y === 1 ? red : black));
+
+    const stats = await compareImages({
+      baselinePath: baseline,
+      currentPath: current,
+      diffPath: diff,
+      pixelmatchThreshold: 0.1,
+      ignoreRegions: [],
+    });
+    assert.equal(stats.diffPixels, 1);
+    const written = PNG.sync.read(await readFile(diff));
+    const offset = (1 * written.width + 1) * 4;
+    assert.deepEqual(
+      [written.data[offset], written.data[offset + 1], written.data[offset + 2], written.data[offset + 3]],
+      [220, 38, 38, 255],
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('图像比较：抗锯齿像素在 includeAA=false 下不计入差异', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'eyeguard-diff-aa-'));
+  try {
+    const baseline = path.join(dir, 'baseline.png');
+    const current = path.join(dir, 'current.png');
+    const diff = path.join(dir, 'diff.png');
+    // 8x8 对角线上一个黑色像素 + 相邻一条 128 灰阶“抗锯齿”像素，位移后
+    // pixelmatch 仅把灰阶像素识别为 AA：includeAA=false 时 diffPixels 为 0，
+    // includeAA=true 时会变成 15 个差异像素，用于锁定 includeAA 选项。
+    writePng(baseline, 8, 8, (x, y) => {
+      if (x === y + 1) return black;
+      if (x === y) return [128, 128, 128, 255];
+      return [255, 255, 255, 255];
+    });
+    writePng(current, 8, 8, (x, y) => {
+      if (x === y) return black;
+      if (x === y + 1) return [128, 128, 128, 255];
+      return [255, 255, 255, 255];
+    });
+
+    const stats = await compareImages({
+      baselinePath: baseline,
+      currentPath: current,
+      diffPath: diff,
+      pixelmatchThreshold: 0.1,
+      ignoreRegions: [],
+    });
+    assert.equal(stats.diffPixels, 0);
+    assert.equal(stats.totalPixels, 64);
+    assert.equal(stats.ratio, 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('图像比较：尺寸不一致抛出 ImageSizeMismatchError 且不写差异图', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'eyeguard-diff-size-'));
   try {
