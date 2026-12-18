@@ -445,12 +445,12 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
   `run.ts` 76.73%、`config/*` 87.34%、`report/*` 70.61% 与 `diff/adapter.ts` 86.67% 全部登记；
   新增 `test/run-targeted.test.ts`、`test/config-template.test.ts`、报告扩测（含 48 个场景变体、
   231 个结果变体、48 条复核规则的哈希快照与 `rich.json`）以及 `test/diff-adapter-*.test.ts` 6 个
-  测试文件/20 个用例。已登记 10 模块全部 ≥70%，核心 8 模块组全部达标：verdict-engine 90.75%、
+  测试文件/20 个用例。已登记 10 模块全部 ≥70%，核心 8 模块组全部达标：verdict-engine 98.10%、
   matrices 100.00%、evaluate 77.06%、diff-compare 97.50%、diff-adapter 86.67%、baseline 86.50%、
-  spec 83.85%、report 70.61%、config 87.34%、run 76.73%；合计 19,053 变异体、15,266 杀死、
-  64 超时、2,434 存活、1,289 无覆盖、0 错误，80.46%（covered 86.30%）。
-  已逐条审计并登记等价豁免 2 条（`diff-compare` 循环边界），其余存活/无覆盖按模块与文件清点见 `docs/mutation-survivor-audit.md`（其余未逐条判定等价性，未豁免）。全量单测 Windows **792/792**（0 跳过、0 失败）与 WSL Ubuntu **789 项（786 通过、3 项平台条件跳过、0 失败）**（修正摘要 golden 路径分隔符跨平台比较）；
-  行 **64.38%**、分支 **79.18%**、函数 **72.71%**（171 文件，ratchet 通过）。
+  spec 83.85%、report 70.61%、config 87.34%、run 76.73%；合计 19,053 变异体、15,320 杀死、
+  64 超时、2,380 存活、1,289 无覆盖、0 错误，80.74%（covered 86.60%）。
+  已逐条审计并登记等价豁免 14 条（`diff-compare` 2 条、`verdict-engine` 12 条），其余存活/无覆盖按模块与文件清点见 `docs/mutation-survivor-audit.md`（其余未逐条判定等价性，未豁免）。全量单测 Windows **797/797**（0 跳过、0 失败）与 WSL Ubuntu **794 项（791 通过、3 项平台条件跳过、0 失败）**（修正摘要 golden 路径分隔符跨平台比较）；
+  行 **64.38%**、分支 **79.20%**、函数 **72.71%**（171 文件，ratchet 通过）。
 
 ## 8. 能力成熟度分级（2026-12-12，D-008）
 

@@ -136,6 +136,7 @@ test('verdict 精确输出：Critic 缺省文案、0 分与 3 分边界', () => 
       issues: [],
     } as never,
   }));
+  assert.equal(zeroScores.verdict, 'needs_review');
   assert.deepEqual(zeroScores.reasons, [
     '界面评审模型评分分歧 0 分（布局 0 / 美观 0）',
     '界面评审低分（布局 0 / 美观 0，低于 3 分）',
@@ -144,6 +145,7 @@ test('verdict 精确输出：Critic 缺省文案、0 分与 3 分边界', () => 
   const missingScores = evaluateSceneVerdict(input({
     critic: { enabled: true, status: 'ok', conflict: true, issues: [] } as never,
   }));
+  assert.equal(missingScores.verdict, 'needs_review');
   assert.deepEqual(missingScores.reasons, ['界面评审模型评分分歧 ? 分（布局 - / 美观 -）']);
 
   const highScoresConflict = evaluateSceneVerdict(input({
@@ -157,6 +159,7 @@ test('verdict 精确输出：Critic 缺省文案、0 分与 3 分边界', () => 
       issues: [],
     } as never,
   }));
+  assert.equal(highScoresConflict.verdict, 'needs_review');
   assert.deepEqual(highScoresConflict.reasons, ['界面评审模型评分分歧 3 分（布局 4 / 美观 4）']);
 
   const issues = evaluateSceneVerdict(input({
@@ -168,10 +171,12 @@ test('verdict 精确输出：Critic 缺省文案、0 分与 3 分边界', () => 
         { severity: 'medium', description: 'm' },
         { severity: 'low', description: 'l' },
         { severity: 'medium', description: 'm2' },
+        { severity: 'high', description: 'h2' },
       ],
     } as never,
   }));
-  assert.deepEqual(issues.reasons, ['界面评审发现 3 个中高严重度问题：h；m；m2']);
+  assert.equal(issues.verdict, 'needs_review');
+  assert.deepEqual(issues.reasons, ['界面评审发现 4 个中高严重度问题：h；m；m2']);
 
   const exactlyThree = evaluateSceneVerdict(input({
     critic: { enabled: true, status: 'ok', layoutScore: 3, aestheticScore: 4, issues: [] } as never,
@@ -182,6 +187,7 @@ test('verdict 精确输出：Critic 缺省文案、0 分与 3 分边界', () => 
   const belowThree = evaluateSceneVerdict(input({
     critic: { enabled: true, status: 'ok', aestheticScore: 2.9, issues: [] } as never,
   }));
+  assert.equal(belowThree.verdict, 'needs_review');
   assert.deepEqual(belowThree.reasons, ['界面评审低分（布局 - / 美观 2.9，低于 3 分）']);
 });
 
@@ -248,6 +254,271 @@ test('verdict 精确输出：探针/重放/剧本异常样本与部分失败提�
     scriptedCheck: { status: 'error', anomalies } as never,
   }));
   assert.deepEqual(scripted.reasons, ['剧本断言异常 4 项（高严重度 1 项）：a；b；c', '部分剧本期望无法判定：未知原因']);
+});
+
+test('verdict 精确输出：Critic 分支结论与标签区分', () => {
+  const allFailed = evaluateSceneVerdict(input({
+    critic: { enabled: true, status: 'all_failed', issues: [] } as never,
+  }));
+  assert.equal(allFailed.verdict, 'needs_review');
+  const noShot = evaluateSceneVerdict(input({
+    critic: { enabled: true, status: 'no_screenshot', issues: [] } as never,
+  }));
+  assert.equal(noShot.verdict, 'needs_review');
+  const rulesOnly = evaluateSceneVerdict(input({
+    critic: { enabled: true, status: 'rules_only', issues: [] } as never,
+  }));
+  assert.equal(rulesOnly.verdict, 'needs_review');
+
+  const mixedChecks = evaluateSceneVerdict(input({
+    checks: [
+      check({ type: 'deterministic', status: 'fail', description: 'd' }),
+      check({ type: 'protocol', status: 'fail', description: 'p' }),
+    ],
+  }));
+  assert.equal(mixedChecks.verdict, 'blocked');
+  assert.deepEqual(mixedChecks.reasons, ['协议/指标/确定性检查失败 2 项：d（无详情）；p（无详情）']);
+});
+
+test('verdict 精确输出：异常但非 error 状态不追加部分失败提示', () => {
+  const timeline = evaluateSceneVerdict(input({
+    visualTimeline: { status: 'checked', anomalies: [{ severity: 'low', description: 't' }] } as never,
+  }));
+  assert.equal(timeline.verdict, 'needs_review');
+  assert.deepEqual(timeline.reasons, ['视觉时序异常 1 项：t']);
+
+  const probe = evaluateSceneVerdict(input({
+    probeSeries: { status: 'checked', anomalies: [{ severity: 'low', description: 'p' }] } as never,
+  }));
+  assert.equal(probe.verdict, 'needs_review');
+  assert.deepEqual(probe.reasons, ['探针序列异常 1 项：p']);
+
+  const replay = evaluateSceneVerdict(input({
+    replayConsistency: { status: 'checked', anomalies: [{ severity: 'low', description: 'r' }] } as never,
+  }));
+  assert.equal(replay.verdict, 'needs_review');
+  assert.deepEqual(replay.reasons, ['重放一致性异常 1 项：r']);
+
+  const scripted = evaluateSceneVerdict(input({
+    scriptedCheck: { status: 'checked', anomalies: [{ severity: 'low', description: 's' }] } as never,
+  }));
+  assert.equal(scripted.verdict, 'needs_review');
+  assert.deepEqual(scripted.reasons, ['剧本断言异常 1 项：s']);
+});
+
+test('verdict 精确输出：抑制升级候选过滤、缺省详情与多候选分隔', () => {
+  const filtered = evaluateSceneVerdict(input({
+    visualTimeline: {
+      status: 'checked',
+      anomalies: [],
+      suppression: {
+        escalated: 2,
+        candidates: [
+          { col: 1, row: 2, escalate: true },
+          { col: 3, row: 4, escalate: false, detail: '不应出现' },
+        ],
+      },
+    } as never,
+  }));
+  assert.equal(filtered.verdict, 'needs_review');
+  assert.deepEqual(filtered.reasons, [
+    '视觉时序抑制升级：2 项被过滤候选的幅度显著高于周边运动/慢变证据，疑似真实缺陷：(1,2) ',
+  ]);
+
+  const noCandidates = evaluateSceneVerdict(input({
+    visualTimeline: {
+      status: 'checked',
+      anomalies: [],
+      suppression: { escalated: 1 },
+    } as never,
+  }));
+  assert.equal(noCandidates.verdict, 'needs_review');
+  assert.deepEqual(noCandidates.reasons, [
+    '视觉时序抑制升级：1 项被过滤候选的幅度显著高于周边运动/慢变证据，疑似真实缺陷：',
+  ]);
+
+  const twoCandidates = evaluateSceneVerdict(input({
+    visualTimeline: {
+      status: 'checked',
+      anomalies: [],
+      suppression: {
+        escalated: 2,
+        candidates: [
+          { col: 1, row: 1, escalate: true, detail: 'a' },
+          { col: 2, row: 2, escalate: true, detail: 'b' },
+        ],
+      },
+    } as never,
+  }));
+  assert.deepEqual(twoCandidates.reasons, [
+    '视觉时序抑制升级：2 项被过滤候选的幅度显著高于周边运动/慢变证据，疑似真实缺陷：(1,1) a；(2,2) b',
+  ]);
+});
+
+test('verdict 精确输出：可选证据为空/正常与各分支结论', () => {
+  const clean = evaluateSceneVerdict(input({
+    temporal: { status: 'checked', anomalies: [] } as never,
+    visualTimeline: { status: 'ok', anomalies: [], suppression: { escalated: 0, candidates: [] } } as never,
+    probeSeries: { status: 'ok', anomalies: [] } as never,
+    replayConsistency: { status: 'ok', anomalies: [] } as never,
+    scriptedCheck: { status: 'ok', anomalies: [] } as never,
+    traversals: [],
+    critic: { enabled: true, status: 'disabled', issues: [] } as never,
+  }));
+  assert.deepEqual(clean, { verdict: 'pass', reasons: [] });
+
+  const probeEmpty = evaluateSceneVerdict(input({
+    probeSeries: { status: 'error', anomalies: [] } as never,
+  }));
+  assert.equal(probeEmpty.verdict, 'needs_review');
+  assert.deepEqual(probeEmpty.reasons, ['探针序列检查未完成：采样失败']);
+
+  const probeLow = evaluateSceneVerdict(input({
+    probeSeries: { status: 'error', anomalies: [{ severity: 'low', description: 'p' }], reason: 'r' } as never,
+  }));
+  assert.equal(probeLow.verdict, 'needs_review');
+  assert.deepEqual(probeLow.reasons, ['探针序列异常 1 项：p', '部分探针路径不可用：r']);
+
+  const replayEmpty = evaluateSceneVerdict(input({
+    replayConsistency: { status: 'error', anomalies: [] } as never,
+  }));
+  assert.equal(replayEmpty.verdict, 'needs_review');
+  assert.deepEqual(replayEmpty.reasons, ['重放一致性检查未完成：采样失败']);
+
+  const replayLow = evaluateSceneVerdict(input({
+    replayConsistency: { status: 'error', anomalies: [{ severity: 'low', description: 'r' }], reason: 'why' } as never,
+  }));
+  assert.equal(replayLow.verdict, 'needs_review');
+  assert.deepEqual(replayLow.reasons, ['重放一致性异常 1 项：r', '部分重放失败或不可比：why']);
+
+  const scriptedEmpty = evaluateSceneVerdict(input({
+    scriptedCheck: { status: 'error', anomalies: [] } as never,
+  }));
+  assert.equal(scriptedEmpty.verdict, 'needs_review');
+  assert.deepEqual(scriptedEmpty.reasons, ['剧本断言检查未完成：采样失败']);
+
+  const scriptedLow = evaluateSceneVerdict(input({
+    scriptedCheck: { status: 'error', anomalies: [{ severity: 'low', description: 's' }], reason: 'because' } as never,
+  }));
+  assert.equal(scriptedLow.verdict, 'needs_review');
+  assert.deepEqual(scriptedLow.reasons, ['剧本断言异常 1 项：s', '部分剧本期望无法判定：because']);
+
+  const timelineEmpty = evaluateSceneVerdict(input({
+    visualTimeline: { status: 'error', anomalies: [] } as never,
+  }));
+  assert.equal(timelineEmpty.verdict, 'needs_review');
+  assert.deepEqual(timelineEmpty.reasons, ['视觉时序检查未完成：采样失败']);
+
+  const timelineUnknown = evaluateSceneVerdict(input({
+    visualTimeline: { status: 'unknown', anomalies: [] } as never,
+  }));
+  assert.equal(timelineUnknown.verdict, 'needs_review');
+  assert.deepEqual(timelineUnknown.reasons, ['视觉时序采样不足，未形成有效结论：采样不足']);
+
+  const temporalEmpty = evaluateSceneVerdict(input({
+    temporal: { status: 'checked', anomalies: [] } as never,
+  }));
+  assert.deepEqual(temporalEmpty, { verdict: 'pass', reasons: [] });
+
+  const temporalError = evaluateSceneVerdict(input({
+    temporal: { status: 'error', anomalies: [] } as never,
+  }));
+  assert.equal(temporalError.verdict, 'needs_review');
+  assert.deepEqual(temporalError.reasons, ['帧间检查未完成：分析失败']);
+});
+
+test('verdict 精确输出：游历、基线与差异分支结论', () => {
+  const traversalMixedDims = evaluateSceneVerdict(input({
+    traversals: [
+      { dimension: '2d', status: 'checked', findings: [{ severity: 'low', description: 'a' }] },
+      { dimension: '3d', status: 'checked', findings: [{ severity: 'low', description: 'b' }] },
+    ] as never,
+  }));
+  assert.equal(traversalMixedDims.verdict, 'needs_review');
+  assert.deepEqual(traversalMixedDims.reasons, ['2D 游历发现 2 个问题：a；b']);
+
+  const traversalIncompleteWithFindings = evaluateSceneVerdict(input({
+    traversals: [
+      { dimension: '3d', status: 'failed', findings: [{ severity: 'low', description: 'a' }] },
+      { dimension: '3d', status: 'failed', findings: [], reason: 'missing' },
+    ] as never,
+  }));
+  assert.equal(traversalIncompleteWithFindings.verdict, 'needs_review');
+  assert.deepEqual(traversalIncompleteWithFindings.reasons, [
+    '3D 游历发现 1 个问题：a',
+    '3D 游历未完成：missing',
+  ]);
+
+  const candidate = evaluateSceneVerdict(input({ baseline: { status: 'candidate' } as never }));
+  assert.equal(candidate.verdict, 'needs_review');
+  assert.deepEqual(candidate.reasons, ['首次运行已生成候选基线，等待人工批准']);
+
+  const mismatch = evaluateSceneVerdict(input({ baseline: { status: 'mismatch' } as never }));
+  assert.equal(mismatch.verdict, 'needs_review');
+  assert.deepEqual(mismatch.reasons, ['基线信息不一致']);
+
+  const missing = evaluateSceneVerdict(input({ baseline: { status: 'missing' } as never }));
+  assert.equal(missing.verdict, 'needs_review');
+  assert.deepEqual(missing.reasons, ['缺少基线']);
+
+  const drift = evaluateSceneVerdict(input({
+    baseline: { status: 'not_applicable', drift: { status: 'alert', consecutive: 2, ratios: [0.005] } } as never,
+  }));
+  assert.equal(drift.verdict, 'needs_review');
+  assert.deepEqual(drift.reasons, ['基线漂移告警：最近连续 2 次差异接近阈值（0.500%），建议治理基线']);
+
+  const noScreenshot = evaluateSceneVerdict(input({
+    diff: { status: 'no_screenshot', threshold: 0.001 } as never,
+  }));
+  assert.equal(noScreenshot.verdict, 'needs_review');
+  assert.deepEqual(noScreenshot.reasons, ['本场景没有截图，无法进行基线比对']);
+
+  const noBaselineCandidate = evaluateSceneVerdict(input({
+    baseline: { status: 'candidate' } as never,
+    diff: { status: 'no_baseline', threshold: 0.001 } as never,
+  }));
+  assert.equal(noBaselineCandidate.verdict, 'needs_review');
+  assert.deepEqual(noBaselineCandidate.reasons, ['首次运行已生成候选基线，等待人工批准']);
+
+  const noBaseline = evaluateSceneVerdict(input({
+    diff: { status: 'no_baseline', threshold: 0.001 } as never,
+  }));
+  assert.equal(noBaseline.verdict, 'needs_review');
+  assert.deepEqual(noBaseline.reasons, ['没有可用基线，无法比对']);
+
+  const sizeMismatch = evaluateSceneVerdict(input({
+    diff: { status: 'size_mismatch', threshold: 0.001 } as never,
+  }));
+  assert.equal(sizeMismatch.verdict, 'needs_review');
+  assert.deepEqual(sizeMismatch.reasons, ['像素比对失败']);
+
+  const diffError = evaluateSceneVerdict(input({
+    diff: { status: 'error', threshold: 0.001, message: '读图失败' } as never,
+  }));
+  assert.equal(diffError.verdict, 'needs_review');
+  assert.deepEqual(diffError.reasons, ['读图失败']);
+
+  const equalThreshold = evaluateSceneVerdict(input({
+    diff: { status: 'compared', threshold: 0.005, ratio: 0.005 } as never,
+  }));
+  assert.deepEqual(equalThreshold, { verdict: 'pass', reasons: [] });
+
+  const disabledCritic = evaluateSceneVerdict(input({
+    critic: {
+      enabled: true,
+      status: 'disabled',
+      conflict: true,
+      layoutScore: 1,
+      aestheticScore: 1,
+      issues: [{ severity: 'high', description: '不应生效' }],
+    } as never,
+  }));
+  assert.deepEqual(disabledCritic, { verdict: 'pass', reasons: [] });
+
+  const aestheticBoundary = evaluateSceneVerdict(input({
+    critic: { enabled: true, status: 'ok', aestheticScore: 3, issues: [] } as never,
+  }));
+  assert.deepEqual(aestheticBoundary, { verdict: 'pass', reasons: [] });
 });
 
 test('verdict 精确输出：游历样本截断、基线与差异消息', () => {

@@ -60,7 +60,7 @@ test('verdict：确定性 / 协议 / 指标 / 探针失败标签', () => {
     checks: [check({ type: 'deterministic', status: 'fail', detail: 'false' })],
   }));
   assert.equal(deterministic.verdict, 'blocked');
-  assert.match(deterministic.reasons[0]!, /确定性检查失败/);
+  assert.deepEqual(deterministic.reasons, ['确定性检查失败 1 项：示例检查（false）']);
 
   const protocol = evaluateSceneVerdict(input({
     checks: [check({ type: 'protocol', status: 'fail' })],
