@@ -128,3 +128,58 @@ test('integer 可匹配 number，nullable 优先于类型检查', () => {
   assert.equal(schemaError(1.5, { type: 'integer' }, '$'), '$ 类型应为 integer，实际为 number');
   assert.equal(schemaError(null, { type: 'string', nullable: true }, '$'), null);
 });
+
+test('判定表 description 与 23 条规则逐条锁定（W-005 evaluate 存活体审计）', () => {
+  const expected = {
+    'schema-true': 'schema 为 true 时接受任何值',
+    'schema-false': 'schema 为 false 时拒绝任何值',
+    'schema-shape': 'schema 必须是对象、数组形式之外的 JSON Schema 或布尔值',
+    nullable: 'nullable:true 时放行 null',
+    type: '显式 type 必须匹配（integer 可匹配 number）',
+    'object-keywords': '声明对象关键字时值必须是对象',
+    'array-keywords': '声明数组关键字时值必须是数组',
+    'enum-shape': 'enum 必须是数组',
+    'enum-value': '值必须命中 enum 中的某一项（按 JSON 深比较）',
+    minimum: '数值不得小于 minimum',
+    maximum: '数值不得大于 maximum',
+    'min-length': '字符串长度不得小于 minLength',
+    'max-length': '字符串长度不得大于 maxLength',
+    'pattern-valid': 'pattern 必须是合法正则',
+    'pattern-match': '字符串必须匹配 pattern',
+    'min-items': '数组元素数不得少于 minItems',
+    'max-items': '数组元素数不得多于 maxItems',
+    'unique-items': 'uniqueItems:true 时数组元素不得重复',
+    items: '数组元素逐个匹配 items schema',
+    'required-shape': 'required 必须是字符串数组',
+    'required-missing': '对象必须包含 required 中的每个字段',
+    'properties-shape': 'properties 必须是对象',
+    properties: '对象字段逐个匹配 properties schema',
+  };
+  assert.deepEqual(
+    Object.fromEntries(SCHEMA_RULES.map((rule) => [rule.id, rule.description])),
+    expected,
+  );
+});
+
+test('W-005 evaluate 补测：type 数组、数值/长度/元素数边界与非法 type 项', () => {
+  assert.equal(schemaError('x', { type: ['string', 'number'] }, '$'), null);
+  assert.equal(schemaError(1, { type: ['string', 'number'] }, '$'), null);
+  assert.equal(schemaError(1.5, { type: ['string', 'number'] }, '$'), null);
+  assert.equal(schemaError(true, { type: ['string', 'number'] }, '$'), '$ 类型应为 string|number，实际为 boolean');
+  assert.equal(schemaError('x', { type: ['string', 123, null] }, '$'), null);
+  assert.equal(schemaError(true, { type: ['string', 123, null] }, '$'), '$ 类型应为 string，实际为 boolean');
+
+  assert.equal(schemaError(2, { minimum: 2 }, '$'), null);
+  assert.equal(schemaError(3, { maximum: 3 }, '$'), null);
+  assert.equal(schemaError('ab', { minLength: 2 }, '$'), null);
+  assert.equal(schemaError('ab', { maxLength: 2 }, '$'), null);
+  assert.equal(schemaError([1, 2], { minItems: 2 }, '$'), null);
+  assert.equal(schemaError([1, 2], { maxItems: 2 }, '$'), null);
+
+  assert.equal(schemaError(1, { minimum: '2' }, '$'), null);
+  assert.equal(schemaError(1, { maximum: '2' }, '$'), null);
+  assert.equal(schemaError('a', { minLength: '2' }, '$'), null);
+  assert.equal(schemaError('a', { maxLength: '2' }, '$'), null);
+  assert.equal(schemaError([1], { minItems: '2' }, '$'), null);
+  assert.equal(schemaError([1], { maxItems: '2' }, '$'), null);
+});
