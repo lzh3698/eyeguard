@@ -75,6 +75,7 @@ jobs:
           name: soak-state-1
           path: examples/api-demo/.eyeguard
           if-no-files-found: error
+          include-hidden-files: true
           retention-days: 7
 
   hosted-segment-2:
@@ -109,6 +110,7 @@ jobs:
           name: soak-state-2
           path: examples/api-demo/.eyeguard
           if-no-files-found: error
+          include-hidden-files: true
           retention-days: 7
 
   hosted-segment-3:
@@ -143,6 +145,7 @@ jobs:
           name: soak-state-3
           path: examples/api-demo/.eyeguard
           if-no-files-found: error
+          include-hidden-files: true
           retention-days: 7
 
   hosted-segment-4:
@@ -177,6 +180,7 @@ jobs:
           name: soak-state-4
           path: examples/api-demo/.eyeguard
           if-no-files-found: error
+          include-hidden-files: true
           retention-days: 7
 
   hosted-segment-5:
@@ -211,6 +215,7 @@ jobs:
           name: soak-state-5
           path: examples/api-demo/.eyeguard
           if-no-files-found: error
+          include-hidden-files: true
           retention-days: 30
 
   self-hosted-24h:
@@ -241,4 +246,5 @@ jobs:
           name: soak-state-self-hosted
           path: examples/api-demo/.eyeguard
           if-no-files-found: error
+          include-hidden-files: true
           retention-days: 30
