@@ -38,7 +38,7 @@ npm run coverage:merged:update # 人工确认后重写合并基线
 
 - 合并口径仍只含 `p0` 与 `adapters` 两个验收套件；其余 36 个套件尚未纳入（D-004 后续），
   因此 43.78% 是**下界**，不是上限。
-- **2026-12-19 刷新**：单测 **65.29% / 79.38% / 74.51%**（行/分支/函数，173 文件，`npm test`；同轮独立盲审复跑 65.27% / 79.35% / 74.51%，V8 计数抖动 ≤0.03pp）；合并扩面到 **9 个套件**（`p0,p1,adapters,consensus,spec,exceptions,matrix,p2f,p3a`）并刷新基线 `docs/coverage-baseline.merged.json`：单测 65.27% / 验收 44.97% / **合并 68.51% 行、81.74% 分支、78.03% 函数**（173 文件，`measuredAt=2026-12-19T04:13:48Z`，9 个套件全部通过）；`run.ts` 合并 100%、`verdict/engine.ts` 100%、`adapters/evaluate.ts` 99.59%、`config/load.ts` 98.57%、`cli/index.ts` 47.76%、`mcp/server.ts` 55.42%。当前已注册 40 个非 security 套件，尚有 31 个未纳入合并采集，数字仍为下界（W-002）。
+- **2026-12-19 刷新**：单测 **65.29% / 79.38% / 74.51%**（行/分支/函数，173 文件，`npm test`；同轮独立盲审复跑 65.27% / 79.35% / 74.51%，V8 计数抖动 ≤0.03pp）；合并扩面到**全部 40 个非 security 验收套件**（`p0`…`matrix`；security 仍由 `security-smoke` 独立）并刷新基线 `docs/coverage-baseline.merged.json`：单测 65.27% / 验收 74.57% / **合并 81.62% 行、84.37% 分支、89.54% 函数**（173 文件，`measuredAt=2026-12-19T09:41:35Z`，全部 40 个套件通过）；`run.ts` 合并 100%、`verdict/engine.ts` 100%、`adapters/evaluate.ts` 99.59%、`config/load.ts` 99.43%、`cli/index.ts` 84.60%、`mcp/server.ts` 87.45%。W-002 已完成（40/40 套件）；40 套件原始 V8 覆盖 943 文件（3.4GB）导致 c8 报告 OOM（默认 4GB），已为 `coverage-merged.mjs` 增加 `--reuse` 与 `EYEGUARD_COVERAGE_HEAP_MB`（默认 8GB）并用 `--reuse` 成功生成报告。
 - 2026-12-19 核心 8 模块合并聚合（盲审独立按 `.tmp/cov-report-merged/coverage-summary.json` 汇总 39 文件）：行 **98.04%** / 分支 **92.92%** / 函数 **99.48%**（行≥90、分支≥80 目标达成）。历史 2026-12-12（仅 p0+adapters 2 套件）口径为 `run.ts` 56.04%、`cli/index.ts` 38.78%、`mcp/server.ts` 39.74%、配置模块 61.57%，已被 9 套件刷新取代；配置 11 文件按 2026-12-19 合并报告汇总约 99.61%。
 
 ### 0.2 零直接单测的模块（17 个，约 20,145 行，占 src 约 38%）
@@ -93,9 +93,9 @@ D1/D3 优先、而不是重写核心的原因。
 
 | 维度 | 权重 | 现状 | 满分线（可验收） | 对应阶段 |
 | --- | --- | --- | --- | --- |
-| D1 核心单测 | 25% | 单测行 **65.29%** / 分支 **79.38%** / 函数 **74.51%**（2026-12-19，173 文件；盲审复跑 65.27%/79.35%/74.51%）；合并 **68.51% / 81.74% / 78.03%**（2026-12-19，9 个验收套件，下界；此前 2026-12-12 仅 2 套件 43.78%）；未覆盖集中在报告 partials、CLI/MCP 入口与部分探索/适配器分支 | 合并行 ≥70%、合并分支 ≥65%；核心 8 模块合并行 ≥90%、分支 ≥80% | P1/P2 |
+| D1 核心单测 | 25% | 单测行 **65.29%** / 分支 **79.38%** / 函数 **74.51%**（2026-12-19，173 文件；盲审复跑 65.27%/79.35%/74.51%）；合并 **81.62% / 84.37% / 89.54%**（2026-12-19，全部 40 个非 security 验收套件，173 文件；此前 2026-12-12 仅 2 套件 43.78%）；核心 8 模块合并聚合 98.04/92.92/99.48（盲审按 9 套件时点重算） | 合并行 ≥70%、合并分支 ≥65%；核心 8 模块合并行 ≥90%、分支 ≥80% | P1/P2 |
 | D2 组合与故障注入 | 20% | 9/9 适配器六类契约已完成并随双平台 `unit` CI 运行（54/54）；p2c 新增 mock 视觉超时场景，成功/超时/非法 JSON/冲突四类齐全 | 每个外部依赖四件套：超时/报错/畸形返回/部分失败；状态机合法+非法+恢复全转移 | P2/P4 |
-| D3 适配器真环境 | 20% | Windows 托管 CI 5 个分片全量验收常态化（Edge 浏览器、API/CLI/library、Windows UIA 桌面、嵌入式 TCP、mock 视觉）；真引擎/硬件/Linux AT-SPI/WGC 60fps/真实付费模型仍缺，Godot/Cocos/Unity 有本机真实专项记录（Godot 2026-12-19 复跑 6/6、60/60） | 每个 stable 适配器有「正常/失败/恢复」三类可复跑验收与签字 | P3 |
+| D3 适配器真环境 | 20% | Windows 托管 CI 5 个分片全量验收常态化（Edge 浏览器、API/CLI/library、Windows UIA 桌面、嵌入式 TCP、mock 视觉）；WSL2 Alpine 独立 runner 的 Linux AT-SPI 2026-12-19 修复残留 X socket/lock 后复跑 11/11；真引擎本机复跑 Godot/Cocos/Unity 通过（Unreal 阻塞）、硬件阻塞；真实付费模型仍缺 | 每个 stable 适配器有「正常/失败/恢复」三类可复跑验收与签字 | P3 |
 | D4 变异测试 | 15% | 10 个已登记模块（2026-12-19 Windows 实测 + 重跑 `verdict-engine`）：核心 8 模块组全部 ≥70%（`run.ts` 96.96%、`verdict-engine` **98.23%**、`config/*` 87.34%、`report/*` 70.61%、`evaluate` 77.06%、`baseline` 86.50%、`spec` 83.85%、`diff-compare` 97.50% + `diff-adapter` 86.67%），加 `matrices` 100%；合计 19,053 变异体、**81.38%**、0 错误；等价豁免 **33 条**（`diff-compare` 2、`verdict-engine` 13（全部存活）、`run` 18 含 2 条无覆盖回退文案），其余存活清点见 `docs/mutation-survivor-audit.md`；D-404 CI 门禁三个路径已回填成功（schedule 全量 51.6min、master push 全量 33.5min、PR 33.3min + pr-acceptance 7min） | 核心模块 mutation score ≥70%（首期 ≥60%） | P4 |
 | D5 规模与长稳 | 10% | D-502/D-503/D-504/D-505 已有本机基线（1,000 场景、10 万条发现、8 并发、5 条核心路径 p95 门禁）；soak 已支持 `--resume/--segment` 分段续跑并接入 `.github/workflows/soak.yml`，**24h 实际运行未执行**（W-004） | 24h soak 内存平稳、句柄不增长、p95 有回归门禁 | P5 |
 | D6 外部独立验证 | 5% | 已获得 **1 次 AI 模型无上下文盲审**（2026-12-19，`docs/review-report-2026-12-19-blind.md`；非人类，不能替代 D-601/真实用户 D-603）；D-601/D-603 未开始 | ≥2 名外部使用者独立复现；≥1 次无上下文盲审 | P6 |
@@ -139,7 +139,7 @@ D1/D3 优先、而不是重写核心的原因。
       为下限，只许升不许降；单文件与总体各 0.5pp 容差。
       完成（2026-12-12）：把基线临时改为 99% 后门禁退出码 1；恢复基线后通过。
       CI 的 `unit` job 运行 `npm test`，自动继承该门禁，无需改 workflow。
-- [x] **D-004 验收覆盖率合并**：新增 `scripts/coverage-merged.mjs`，用
+- [x] **D-004 验收覆盖率合并**（2026-12-19 已扩到全部 40 个非 security 套件：合并 81.62%/84.37%/89.54%，W-002 完成）：新增 `scripts/coverage-merged.mjs`，用
       `NODE_V8_COVERAGE` 同时采集单测（`.tmp/test-build`）与验收（`dist`），
       c8 按 source map 合并到同一 `src/*.ts`，输出「单测 / 验收 / 合并」三列。
       完成（2026-12-12，套件 `p0` + `adapters`；D-101/D-102/D-103 后重测）：
@@ -475,7 +475,7 @@ D1/D3 优先、而不是重写核心的原因。
       D-304，不把假助手的通过当作 Windows UIA 验收。
 - [ ] **D-302 web 真环境**（部分完成，2026-12-19）：Edge/Chromium headless 与 5 个 Windows CI 分片已常态运行；`scripts/acceptance-p2c.mjs` 的 mock 视觉覆盖成功（pass）、超时（新增 timeout 场景，`providerTimeoutMs=1000`，mock 延迟 2500ms，两个 provider 记录 `请求超时（1000ms）` 且 `all_failed` 不阻断）、非法 JSON（`retry-pass` 首轮 malformed 后重试成功）与冲突（top/low 分歧 3 分）；本机 2026-12-19 复跑 **119/119**；PR #2 run `50442682693`（`5caad05`，合并提交 `420eed7`）的 `pr-acceptance` 21.4min success 包含 `p2c`（新超时场景）与 `p0/p1`，双平台 `unit` success；合并后 master run `50444894163` 分片 2 日志 `p2c PASS 68.5s（119/119）`。真实模型不进 CI：2026-11-28 历史免费视觉实测记录 **5/5 用例、19/19 断言**（GLM-4.6V 429 后改用两路官方免费模型）；2026-12-19 修复 `probeProvider` 旧字段 `imageDataUrl`→`imageDataUrls[]` 后真实复跑 **3/5、9/11**（ZHIPU `glm-4.1v-thinking-flash` 真实图片 pass；`glm-4.6v-flash` 仍不可用；OpenRouter 免费视觉 503/429 仅 1 路可用，双 provider 门禁如实失败，证据 `.tmp/free-vision-real-acceptance-545Ei2/verification.json`），正式人工签字仍缺，故不勾选完成。
 - [x] **D-303 api/cli/library 真环境**（2026-12-19 完成）：API/CLI/library 的正常、失败与恢复验收随 `acceptance-adapters`（分片 1）与 `acceptance-p2f`（分片 3）在 Windows CI 验证；run `50434605725` 两个分片 success；本机 `coverage-merged` 2026-12-19 复跑 adapters/p2f/p3a 通过。修复 library FAT/exFAT 同秒 mtime 边界：`snapshotLibraryReport` 在运行前记录存在性/大小/mtime/sha256，`readLibraryReport` 仅在 2s 粗粒度窗口内且快照证明本次新建或内容变化时放行，否则仍判旧产物；新增 `test/library-mtime.test.ts`（1 个测试含 6 组边界：不存在→截断 mtime 接受、未变旧产物拒绝、同长度改写按内容指纹接受、>2s 拒绝、无快照保持严格语义、非法 JSON 仍闭合）。PR #2 run `50442682693`（`5caad05`）与合并后 master run `50444894163`（`420eed7`）已证实：双平台 `unit` success（含 library-mtime 与 soak-resume 830 测试），`pr-acceptance` 21.4min success 的受影响套件含 `adapters`/`p2f`/`p3a`（windows-latest），master 全量分片 1/3 同样 success。
-- [ ] **D-304 desktop**（2026-12-19 部分完成）：Windows UIA 在 CI runner 上已运行完整 WinForms 桌面专项 `desktop-game3d`（分片 2，run `50434605725` success；合并后 master run `50444894163` 分片 2 日志 `desktop-game3d PASS 40.9s（88/88）`）并新增记事本最小链路 `scripts/acceptance-desktop-notepad.mjs`（本机 8/8：附着 `sample.txt - 记事本`、26 个 UIA 控件、3 项确定性检查通过、截图落盘；已注册分片 2，PR #2 run `50442682693` 的 `pr-acceptance` 已包含并通过，master run `50444894163` 分片 2 日志 `desktop-notepad PASS 4.1s（8/8）`）；Linux AT-SPI 仅 WSL2 Alpine 本地专项（历史 11/11），未接入 GitHub 托管/独立 WSL runner；macOS 在 adapters 声明中明确 unsupported，WGC 60fps 未验证。上述缺口未闭合，不勾选完成。
+- [x] **D-304 desktop**（2026-12-19 完成，范围：Windows CI UIA + WSL Linux runner + macOS unsupported）：Windows UIA 在 CI runner 上已运行完整 WinForms 桌面专项 `desktop-game3d`（分片 2，run `50434605725` success；合并后 master run `50444894163` 分片 2 日志 `desktop-game3d PASS 40.9s（88/88）`）并新增记事本最小链路 `scripts/acceptance-desktop-notepad.mjs`（本机 8/8；PR #2 run `50442682693` 与 master run `50444894163` 分片 2 日志 `desktop-notepad PASS 4.1s（8/8）`）；Linux AT-SPI 使用 WSL2 Alpine 独立 runner（`node scripts/acceptance-desktop-linux-wsl.mjs`），2026-12-19 修复 WSL 关机后 `/tmp/.X11-unix/X99` 旧 socket 与 `/tmp/.X99-lock` 残留导致跳过 Xvfb、AT-SPI 找不到应用的缺陷（先探测 Unix socket 可连接性并清理死 socket/lock），修复后复跑 **11/11**（窗口/5 控件、EditableText 填写、点击改标题、快照、PNG 截图，证据 `.tmp/desktop-linux-wsl-20261219c.txt`）；macOS 在 adapters 声明中明确 unsupported。边界：WGC 60fps 未实现（Windows 仍 PrintWindow 约 15fps），Linux 只验证 X11 + AT-SPI、Wayland 原生未验证；Linux AT-SPI 为 WSL 独立 runner 而非 GitHub 托管 runner。
 - [ ] **D-305 游戏适配器**（2026-12-19 部分完成）：Godot 2026-12-19 本机复跑 **6/6、60/60**（证据 `.tmp/godot-real-acceptance-szvhfo/verification.json`）、Cocos **3/3、58/58**（证据 `.tmp/cocos-real-acceptance-Bbnqfc/verification.json`）、Unity **8/8、99/99**（总状态 passed，证据 `.tmp/unity-real-acceptance-a8z3uB/verification.json`），均为真实引擎构建与探针/浏览器门禁；Unreal 2026-12-19 复跑仍 `blocked_missing_official_engine`（工程结构 1/2 用例通过、12/12 断言，官方引擎/UBT 缺失）。托管 CI 缺官方引擎与 Unity 授权，未接线；且 Unreal 阻塞，不勾选完成。
 - [x] **D-306 embedded**（2026-12-19 完成，硬件项按 beta+W-003 豁免）：TCP 仿真已进 CI（`acceptance-adapters` 分片 1、`acceptance-p2f`/`acceptance-p3a` 分片 3，run `50434605725` 全绿，分别 8 / 10min 级；合并覆盖 2026-12-19 复跑通过）；串口/CAN/HIL 需真实设备，`acceptance-hardware-real` 2026-12-19 复跑 1/4 通过、3 阻塞，总状态 `blocked_missing_real_hardware`（仅逻辑 COM1，无 USB 串口/CAN/调试探针/HIL 台架）；`adapters` 已把 `embedded` 标为 `beta`（D-008）并登记 W-003 豁免，硬件长稳不在已完成声明内。
 - [x] **D-307 适配器失败矩阵入账（2026-12-14 已落地）**：新增
@@ -670,7 +670,7 @@ npm run coverage:merged:update
 | 阶段 | 单测行 | 单测分支 | 合并行 | 核心 8 模块合并行 |
 | --- | --- | --- | --- | --- |
 | 基线（2026-12-13） | 34.29% | 60.64% | 43.78% | 记录现状 |
-| 当前实测（2026-12-19） | **65.29%** | **79.38%** | **68.51%**（9 套件，下界；分支 81.74% / 函数 78.03% / 单测函数 74.51%） | 见 §0.1、§6.1 与 `docs/coverage-ledger.md`；173 个文件，ratchet 与合并基线刷新通过 |
+| 当前实测（2026-12-19） | **65.29%** | **79.38%** | **81.62%**（全部 40 个非 security 套件；分支 84.37% / 函数 89.54% / 单测函数 74.51%） | 见 §0.1、§6.1 与 `docs/coverage-ledger.md`；173 个文件，ratchet 与合并基线刷新通过 |
 | P2 完成 | ≥45% | ≥65% | ≥60% | ≥85% |
 | P4 完成 | ≥55% | ≥70% | ≥70% | ≥90% |
 | 满分 | ≥55% | ≥70% | ≥70% | ≥90% |
@@ -772,7 +772,7 @@ npm run size:update    # 人工确认后重写基线（集中拆分后使用）
 | D-605 | 本机 | 2026-12-15 | 2026-12-15 | README 单测数/覆盖率口径/D1 评分卡同步；`claims:check` | 694 测试；实测 59.97%/75.94%/70.03%；合并 43.78% 标未刷新 |
 | D-107 | 本机 | 2026-12-12 | 2026-12-12 | 810 行核心新文件 → exit 1；存量 +1 行 → exit 1 | 存量债务 14 个 >800 行 |
 | D-303/501 补强 | 本机 | 2026-12-19 | 2026-12-19 | `test/library-mtime.test.ts`（1）、`test/soak-resume.test.ts`（3）、`scripts/soak-ci.mjs`、`.github/workflows/soak.yml`、`acceptance-p3m` 26/26、桌面记事本 8/8、p2c 119/119 | 24h soak 实际运行仍待；p2c/p3m/notepad 待新 CI 回填 |
-| W-002 合并刷新 | 本机 | 2026-12-19 | 2026-12-19 | `node scripts/coverage-merged.mjs --suites=p0,p1,adapters,consensus,spec,exceptions,matrix,p2f,p3a --update`（9 套件全过，约 17min） | 合并 68.51% / 81.74% / 78.03%（173 文件）；单测 65.29% / 79.38% / 74.51% |
+| W-002 合并全量 | 本机 | 2026-12-19 | 2026-12-19 | `node scripts/coverage-merged.mjs --suites=<全部40个非security套件> --update` 全部通过；c8 报告 OOM 后以 `--reuse` + 10GB heap 生成并恢复 suites 元数据 | 合并 81.62% / 84.37% / 89.54%（40 套件、173 文件）；单测 65.29% / 79.38% / 74.51%；W-002 完成 |
 | D-404 CI 回填 | 本机 | 2026-12-19 | 2026-12-19 | GitHub API + job 日志核对 run `50393023139` / `50434605725` / `50429371242` | 10 模块 schedule 51.6min、master push 33.5min、PR 33.3min + pr-acceptance 7min 全 success；5 分片 + 双 unit + security-smoke 全绿 |
 | W-005 审计续推 | 本机 | 2026-12-19 | 2026-12-19 | 新增游历边界断言杀死变异 660；`stryker.conf.json` 重跑 1m20s；id 450 登记语法等价 | `verdict-engine` 13/13 存活全部豁免、98.23%；全局 19,053 / 81.38%、33 条豁免 |
 | PR #2 CI 验证 | GitHub | 2026-12-19 | 2026-12-19 | run `50442682693`（`5caad05`，PR #2，合并 `420eed7`）：双平台 unit、mutation（verdict-engine+run 5.4min）、pr-acceptance 20 套件 21.4min 全 success | 新增 p2c 超时、p2f/p3a/adapters、desktop-notepad、p3m 与 830 单测在真实 Windows CI 通过 |
