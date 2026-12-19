@@ -243,6 +243,7 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
 > - 合并（2026-12-19 全部 **40 个非 security 验收套件**依次运行后，以 `node scripts/coverage-merged.mjs --reuse --update` 复用 176 单测 + 767 验收共 943 个 V8 文件生成，`measuredAt=2026-12-19T09:41:35Z`）：验收单独行 **74.57%** / 分支 74.17% / 82.93%；**合并行 81.62% / 分支 84.37% / 函数 89.54%**（173 文件），基线已刷新为 `docs/coverage-baseline.merged.json`（suites=40）。较 2026-12-12 的 2 套件 43.78% 提升 37.84pp；`security` 专项仍由 `security-smoke` 独立，不混入合并口径；c8 报告因 3.4GB 原始覆盖 OOM 后已为脚本增加 `--reuse` 与 `EYEGUARD_COVERAGE_HEAP_MB`（默认 8GB）并成功生成。
 > - 关键模块合并行（2026-12-19 全 40 套件）：`run.ts` **100%**、`cli/index.ts` **84.60%**、`mcp/server.ts` **87.45%**、`report/html.ts` 与 `report/markdown.ts` 均 100%、`adapters/evaluate.ts` 99.59%、`config/load.ts` **99.43%**、`verdict/engine.ts` 100%、`adapters/library.ts` 83.64%。
 > - 2026-12-19 新增 `test/soak-resume.test.ts`（3 个用例）与 `test/library-mtime.test.ts`（1 个用例），单测总数 826 → 830；合并采集全部 40 个非 security 验收套件本次均通过（含 p2c 超时场景 119/119、p3m 26/26、desktop-notepad 8/8、matrix 72/72）。
+> - 复现：`node scripts/coverage-merged.mjs --suites=<40套件列表> --update --keep`；若仅 c8 报告阶段 OOM，可用 `EYEGUARD_COVERAGE_HEAP_MB=10240 node scripts/coverage-merged.mjs --reuse --update --suites=<40套件列表>`（`--reuse` 复用 `.tmp/v8cov-unit` / `.tmp/v8cov-acceptance`，不重跑构建/单测/验收；未加 `--keep` 时成功结束会清理临时目录）。
 >
 > 以下为 2026-12-12～13 建立基线时的历史记录，保留可追溯性。
 
