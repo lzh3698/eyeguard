@@ -139,3 +139,4 @@
 - 后续批次待办：下一步进入 `baseline`（115 存活 + 11 无覆盖），随后 `spec`（115+10）、`diff-adapter`（229+25）、`config`（723+47）、`report`（939+1151）；未审计前不批量豁免。
 - 下一步（2026-12-19）：`evaluate` 审计完成；随后依次推进 `baseline`、`spec`、`diff-adapter`、`config`、`report` 的逐条判定与补测。
 - WSL Ubuntu 本轮未重跑变异测试，分数仅 Windows 实测；CI 已回填：schedule run `50393023139`（`bccd2de`）全量 10 模块 mutation job success（51.6min），push master run `50434605725`（`649cb01`，命中 `security.yml` 全局触发）全量 10 模块 mutation job success（33.5min），PR run `50429371242`（`9335773`）mutation success（33.3min）+ `pr-acceptance` success（7min）。
+- 维护约定（2026-12-19）：每次补测/豁免后必须同步本文件 §1–§3 与 `docs/mutation-report.md`；未逐条登记的存活/无覆盖体不得计入豁免；D-403 在所有登记模块处理完前保持未勾选。
