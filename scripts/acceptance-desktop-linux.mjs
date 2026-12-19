@@ -9,7 +9,9 @@
  * 不证明 Wayland 原生、macOS AXUIElement 或 Windows WGC；这些仍明确不在本脚本范围。
  */
 import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, unlinkSync } from 'node:fs';
 import { mkdir, readFile, rm, stat } from 'node:fs/promises';
+import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -36,6 +38,23 @@ function record(name, ok, detail = '') {
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function xSocketAlive(displayNumber) {
+  return new Promise((resolve) => {
+    const socket = net.connect({ path: `/tmp/.X11-unix/X${displayNumber}` });
+    let settled = false;
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      resolve(ok);
+    };
+    socket.once('connect', () => finish(true));
+    socket.once('error', () => finish(false));
+    socket.once('timeout', () => finish(false));
+    socket.setTimeout(500);
+  });
 }
 
 async function waitFor(description, callback, timeoutMs = 20000, intervalMs = 250) {
@@ -116,10 +135,20 @@ async function main() {
   let dbusPid = 0;
 
   try {
-    if (spawnSync('sh', ['-lc', `test -S /tmp/.X11-unix/X${displayNumber}`]).status !== 0) {
+    const displaySocket = `/tmp/.X11-unix/X${displayNumber}`;
+    // WSL2 关机后 /tmp/.X11-unix/X99 可能残留旧 socket；仅按文件存在会跳过启动 Xvfb，
+    // 导致演示窗口无法连接显示、AT-SPI 看不到应用。先探测 socket 是否真的可连接，死 socket 清理后重启。
+    if (existsSync(displaySocket) && !(await xSocketAlive(displayNumber))) {
+      try { unlinkSync(displaySocket); } catch { /* 清理失败则下面 Xvfb 会明确报错 */ }
+    }
+    if (!existsSync(displaySocket)) {
+      const lockFile = `/tmp/.X${displayNumber}-lock`;
+      if (existsSync(lockFile)) {
+        try { unlinkSync(lockFile); } catch { /* 清理失败则下面 Xvfb 会明确报错 */ }
+      }
       xvfb = spawnChild('Xvfb', [display, '-screen', '0', '1024x768x24', '-nolisten', 'tcp'], env);
       await waitFor('Xvfb 未就绪', async () => (
-        spawnSync('sh', ['-lc', `test -S /tmp/.X11-unix/X${displayNumber}`]).status === 0
+        existsSync(displaySocket) && await xSocketAlive(displayNumber)
       ), 10000, 200);
     }
 

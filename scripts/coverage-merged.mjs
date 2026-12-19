@@ -56,6 +56,7 @@ function parseArgs(argv) {
     skipBuild: false,
     update: false,
     keep: false,
+    reuse: false,
   };
   for (const arg of argv) {
     if (arg.startsWith('--suites=')) {
@@ -68,8 +69,9 @@ function parseArgs(argv) {
     else if (arg === '--skip-build') options.skipBuild = true;
     else if (arg === '--update') options.update = true;
     else if (arg === '--keep') options.keep = true;
+    else if (arg === '--reuse') options.reuse = true;
     else if (arg === '--help' || arg === '-h') {
-      console.log('用法: node scripts/coverage-merged.mjs [--suites=p0,adapters] [--skip-unit] [--skip-build] [--update] [--keep]');
+      console.log('用法: node scripts/coverage-merged.mjs [--suites=p0,adapters] [--skip-unit] [--skip-build] [--update] [--keep] [--reuse]');
       process.exit(0);
     } else {
       console.error(`[coverage-merged] 未知参数：${arg}`);
@@ -137,6 +139,7 @@ function c8Report(tempDir, reportDir, label) {
   const result = spawnSync(
     process.execPath,
     [
+      `--max-old-space-size=${process.env.EYEGUARD_COVERAGE_HEAP_MB ?? '8192'}`,
       c8bin,
       'report',
       `--temp-directory=${tempDir}`,
@@ -214,49 +217,62 @@ function column(report, file, key) {
 
 function main() {
   const options = parseArgs(process.argv.slice(2));
+  let unitFiles = 0;
+  let accFiles = 0;
 
-  if (!options.skipBuild) {
-    step('构建（dist + .tmp/test-build）');
-    if (runNpm('build') !== 0) process.exit(1);
-    if (runNpm('build:test') !== 0) process.exit(1);
-  }
-
-  resetDir(dirs.unit);
-  resetDir(dirs.acceptance);
-  resetDir(dirs.merged);
-
-  if (!options.skipUnit) {
-    step('采集单测覆盖（node --test）');
-    const status = runNode(
-      ['--test', '--test-reporter=dot', '.tmp/test-build/test/*.test.js'],
-      dirs.unit,
-      { quiet: true },
-    );
-    if (status !== 0) {
-      console.error('[coverage-merged] 单测未通过，停止合并。');
-      process.exit(status);
-    }
-  } else {
-    console.log('[coverage-merged] 跳过单测采集（--skip-unit）');
-  }
-
-  step(`采集验收覆盖（${options.suites.join(', ')}）`);
-  for (const suite of options.suites) {
-    const script = path.join('scripts', `acceptance-${suite}.mjs`);
-    if (!existsSync(path.join(root, script))) {
-      console.error(`[coverage-merged] 找不到 ${script}`);
+  if (options.reuse) {
+    step('复用已有 V8 覆盖文件（--reuse，不重跑构建/单测/验收）');
+    resetDir(dirs.merged);
+    unitFiles = copyCoverage(dirs.unit, dirs.merged);
+    accFiles = copyCoverage(dirs.acceptance, dirs.merged);
+    if (unitFiles + accFiles === 0) {
+      console.error('[coverage-merged] 没有可复用的覆盖文件（.tmp/v8cov-unit 与 .tmp/v8cov-acceptance 为空）。');
       process.exit(2);
     }
-    console.log(`\n--- acceptance-${suite} ---`);
-    const status = runNode([script], dirs.acceptance);
-    if (status !== 0) {
-      console.error(`[coverage-merged] 验收套件 ${suite} 失败（exit ${status}），停止合并。`);
-      process.exit(status);
+  } else {
+    if (!options.skipBuild) {
+      step('构建（dist + .tmp/test-build）');
+      if (runNpm('build') !== 0) process.exit(1);
+      if (runNpm('build:test') !== 0) process.exit(1);
     }
-  }
 
-  const unitFiles = copyCoverage(dirs.unit, dirs.merged);
-  const accFiles = copyCoverage(dirs.acceptance, dirs.merged);
+    resetDir(dirs.unit);
+    resetDir(dirs.acceptance);
+    resetDir(dirs.merged);
+
+    if (!options.skipUnit) {
+      step('采集单测覆盖（node --test）');
+      const status = runNode(
+        ['--test', '--test-reporter=dot', '.tmp/test-build/test/*.test.js'],
+        dirs.unit,
+        { quiet: true },
+      );
+      if (status !== 0) {
+        console.error('[coverage-merged] 单测未通过，停止合并。');
+        process.exit(status);
+      }
+    } else {
+      console.log('[coverage-merged] 跳过单测采集（--skip-unit）');
+    }
+
+    step(`采集验收覆盖（${options.suites.join(', ')}）`);
+    for (const suite of options.suites) {
+      const script = path.join('scripts', `acceptance-${suite}.mjs`);
+      if (!existsSync(path.join(root, script))) {
+        console.error(`[coverage-merged] 找不到 ${script}`);
+        process.exit(2);
+      }
+      console.log(`\n--- acceptance-${suite} ---`);
+      const status = runNode([script], dirs.acceptance);
+      if (status !== 0) {
+        console.error(`[coverage-merged] 验收套件 ${suite} 失败（exit ${status}），停止合并。`);
+        process.exit(status);
+      }
+    }
+
+    unitFiles = copyCoverage(dirs.unit, dirs.merged);
+    accFiles = copyCoverage(dirs.acceptance, dirs.merged);
+  }
   if (unitFiles + accFiles === 0) {
     console.error('[coverage-merged] 没有采集到任何 V8 覆盖文件。');
     process.exit(2);

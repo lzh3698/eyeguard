@@ -239,10 +239,10 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
 
 > **2026-12-19 刷新（最新口径）**
 >
-> - 单测（`npm test`，Windows，Node v24.22.3，173 个 `src` 文件）：行 **65.29%** / 分支 **79.38%** / 函数 **74.51%**，ratchet 通过；`docs/coverage-baseline.json` 保留 50.29% / 68.85% / 60.71% 的保守下限。
-> - 合并（`node scripts/coverage-merged.mjs --suites=p0,p1,adapters,consensus,spec,exceptions,matrix,p2f,p3a --update`，`measuredAt=2026-12-19T04:13:48Z`）：验收单独行 **44.97%** / 分支 64.20% / 函数 51.47%；**合并行 68.51% / 分支 81.74% / 函数 78.03%**（173 文件），基线已刷新为 `docs/coverage-baseline.merged.json`。纳入套件从 2 个扩到 **9/40 个非 security 套件**（`p0,p1,adapters,consensus,spec,exceptions,matrix,p2f,p3a`），较 2026-12-12 的 43.78% 提升 24.73pp，但未纳入的 31 个套件仍未插桩，因此仍是**下界**。
-> - 关键模块合并行（2026-12-19）：`run.ts` **100%**、`cli/index.ts` 47.76%、`mcp/server.ts` 55.42%、`report/html.ts` 与 `report/markdown.ts` 均 100%、`adapters/evaluate.ts` 99.59%、`config/load.ts` 98.57%、`verdict/engine.ts` 100%、`adapters/library.ts` 83.64%。
-> - 2026-12-19 新增 `test/soak-resume.test.ts`（3 个用例）与 `test/library-mtime.test.ts`（1 个用例），单测总数 826 → 830；合并采集的 9 个验收套件本次全部通过（p2c 新增 mock 超时场景未纳入本轮合并采集）。
+> - 单测（`npm test`，Windows，Node v24.22.3，173 个 `src` 文件）：行 **65.29%** / 分支 **79.38%** / 函数 **74.51%**（盲审复跑 65.27%/79.35%/74.51%），ratchet 通过；`docs/coverage-baseline.json` 保留 50.29% / 68.85% / 60.71% 的保守下限。
+> - 合并（2026-12-19 全部 **40 个非 security 验收套件**依次运行后，以 `node scripts/coverage-merged.mjs --reuse --update` 复用 176 单测 + 767 验收共 943 个 V8 文件生成，`measuredAt=2026-12-19T09:41:35Z`）：验收单独行 **74.57%** / 分支 74.17% / 82.93%；**合并行 81.62% / 分支 84.37% / 函数 89.54%**（173 文件），基线已刷新为 `docs/coverage-baseline.merged.json`（suites=40）。较 2026-12-12 的 2 套件 43.78% 提升 37.84pp；`security` 专项仍由 `security-smoke` 独立，不混入合并口径；c8 报告因 3.4GB 原始覆盖 OOM 后已为脚本增加 `--reuse` 与 `EYEGUARD_COVERAGE_HEAP_MB`（默认 8GB）并成功生成。
+> - 关键模块合并行（2026-12-19 全 40 套件）：`run.ts` **100%**、`cli/index.ts` **84.60%**、`mcp/server.ts` **87.45%**、`report/html.ts` 与 `report/markdown.ts` 均 100%、`adapters/evaluate.ts` 99.59%、`config/load.ts` **99.43%**、`verdict/engine.ts` 100%、`adapters/library.ts` 83.64%。
+> - 2026-12-19 新增 `test/soak-resume.test.ts`（3 个用例）与 `test/library-mtime.test.ts`（1 个用例），单测总数 826 → 830；合并采集全部 40 个非 security 验收套件本次均通过（含 p2c 超时场景 119/119、p3m 26/26、desktop-notepad 8/8、matrix 72/72）。
 >
 > 以下为 2026-12-12～13 建立基线时的历史记录，保留可追溯性。
 

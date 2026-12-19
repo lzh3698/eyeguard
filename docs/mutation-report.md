@@ -163,7 +163,7 @@ CI 接线（`.github/workflows/security.yml`）：
 - `--all --dry-run`：`verdict-engine, matrices, evaluate, diff-compare, diff-adapter, baseline, spec, report, config, run`；
 - `test/mutation-gate.test.ts` **4/4** 通过（选择规则、共享依赖、全局文件、空清单回退、docs 跳过、注册表 10 模块）；
 - 同一提交全量单测（2026-12-19 更新）：Windows **830/830**（0 跳过、0 失败）；WSL Ubuntu 历史 **823 项（820 通过、3 项平台条件跳过、0 失败，2026-12-18 版本）**；本机 10 模块全量最新实测为 2026-12-19：19,053 变异体 / 15,443 杀死 / 62 超时 / 2,290 存活 / 1,258 无覆盖 / 0 错误 / 81.38% / covered 87.13%，其中 `verdict-engine` 重跑 98.23%、13 个存活体全部逐条审计为等价并登记豁免；
-- 覆盖率（全 `src` 口径，173 个文件，ratchet 通过）：行 **65.29%** / 分支 **79.38%** / 函数 **74.51%**（2026-12-19 更新；合并 9 套件基线另见 §2 与 `docs/coverage-ledger.md`：68.51% / 81.74% / 78.03%）。
+- 覆盖率（全 `src` 口径，173 个文件，ratchet 通过）：行 **65.29%** / 分支 **79.38%** / 函数 **74.51%**（2026-12-19 更新；合并全部 40 个非 security 验收套件后 81.62% / 84.37% / 89.54%，见 `docs/coverage-ledger.md` §7 与 `docs/coverage-baseline.merged.json`）。
 
 真实 CI 回填（2026-12-19 通过 GitHub API 核对）：
 - run **50393023139**（schedule，`bccd2de`，2026-12-18T21:34Z 启动）：`mutation` job success，52min 级全量 10 模块逐个 PASS（verdict-engine 34.3s、matrices 31.2s、evaluate 26.4s、diff-compare 5.7s、diff-adapter 295.2s、baseline 298.9s、spec 153.6s、report 1387.3s、config 518.3s、run 329.6s）；5 个 `acceptance-shard`、`unit` 双平台、`security-smoke` 均 success；

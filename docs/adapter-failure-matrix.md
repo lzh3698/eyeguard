@@ -62,7 +62,7 @@
 | `embedded` | TCP 仿真/HIL 夹具已跑（p2f/p3a）；串口/CAN/HIL 真实硬件 2026-12-19 复跑 `blocked_missing_real_hardware` | 已接入：TCP 仿真在分片 1（adapters）与分片 3（p2f/p3a），run `50434605725` success | D-306：TCP 已进 CI + beta/W-003 豁免；真实硬件长稳阻塞 |
 | `game2d` | 本机 2D 演示站点已跑 | 已接入：分片 2（desktop-game3d 含 2D 演示站点），run `50434605725` success | 页面探针/演示已常态化；真实引擎桥归 D-305 本地专项 |
 | `game3d` | 本机 3D 演示站点已跑 | 已接入：分片 2（desktop-game3d 含 3D 演示站点），run `50434605725` success | 页面探针/演示已常态化；真实引擎桥归 D-305 本地专项 |
-| `desktop` | 本机 WinForms + Windows UIA 验收 88/88（历史记录）+ 新增记事本最小链路 2026-12-19 本机 8/8（`acceptance-desktop-notepad`） | Windows：已接入分片 2（`desktop-game3d`；`desktop-notepad` 本轮新增，待新 CI 回填）；Linux AT-SPI：仅 WSL2 本地专项，未进托管 CI | D-304 部分完成（Windows UIA 已进 CI；Linux WSL runner/WGC 60fps 未进） |
+| `desktop` | 本机 WinForms + Windows UIA 验收 88/88（历史记录）+ 记事本最小链路 2026-12-19 本机 8/8（`acceptance-desktop-notepad`）；Linux AT-SPI WSL2 Alpine runner 2026-12-19 修复残留 X socket/lock 后复跑 **11/11**（`.tmp/desktop-linux-wsl-20261219c.txt`） | Windows：已接入分片 2（`desktop-game3d` + `desktop-notepad`，PR #2 与 master run `50444894163` success）；Linux AT-SPI：WSL 独立 runner（非 GitHub 托管） | D-304 完成（范围：Windows CI UIA + WSL Linux runner + macOS unsupported；WGC 60fps/Wayland 仍为已知边界） |
 
 ## 3. 未跑项与原因（零静默）
 
