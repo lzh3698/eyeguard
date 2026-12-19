@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import type net from 'node:net';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -19,7 +19,9 @@ async function withApiConfig(
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const port = (server.address() as net.AddressInfo).port;
-  const dir = await mkdtemp(path.join(os.tmpdir(), 'eyeguard-soak-resume-'));
+  const rawDir = await mkdtemp(path.join(os.tmpdir(), 'eyeguard-soak-resume-'));
+  // Windows CI 的 TEMP 可能含 8.3 短路径/联接点，先取真实路径，避免与 runSoak 的 realpath 边界校验口径不一致
+  const dir = await realpath(rawDir);
   const yaml = `project: ${project}
 type: api
 ready_wait_ms: 5000
