@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  SCHEMA_RULES,
   applySchemaRules,
   evaluateAdapterExpr,
   evaluateAdapterValue,
@@ -143,6 +144,51 @@ test('W-005 evaluate 第 3 批：剩余可观测分支与边界补测', () => {
   assert.equal(schemaError('b', { enum: ['a', 'b', 'c'] }, '$'), null);
   assert.equal(schemaError(2, { enum: [1, 2, 3] }, '$'), null);
   assert.equal(schemaError({ a: 1 }, { enum: [{ a: 1 }, { a: 2 }] }, '$'), null);
+});
+
+test('W-005 evaluate 第 4 批：浮点/阈值类型/pattern 守卫与规则级防御分支', () => {
+  // 浮点数与阈值类型错误（minimum/maximum 仅接受 number/integer 值）
+  assert.equal(schemaError(1.5, { minimum: 2 }, '$'), '$ 应 >= 2，实际为 1.5');
+  assert.equal(schemaError(1.5, { maximum: 1 }, '$'), '$ 应 <= 1，实际为 1.5');
+  assert.equal(schemaError(3, { maximum: '2' }, '$'), null);
+  assert.equal(schemaError('10', { maximum: 2 }, '$'), null);
+  assert.equal(schemaError(3, { minimum: '2' }, '$'), null);
+  assert.equal(schemaError('abc', { maxLength: '2' }, '$'), null);
+  assert.equal(schemaError([1, 2, 3], { maxItems: '2' }, '$'), null);
+  assert.equal(schemaError('abc', { minLength: '2' }, '$'), null);
+  assert.equal(schemaError([1], { minItems: '2' }, '$'), null);
+
+  // pattern-valid / pattern-match：非字符串 pattern 或非字符串值必须 skip
+  assert.equal(schemaError(123, { pattern: '[' }, '$'), null);
+  assert.equal(schemaError('abc', { pattern: 123 }, '$'), null);
+  const throwingPattern = { toString() { throw new Error('pattern object'); } };
+  assert.equal(schemaError('abc', { pattern: throwingPattern }, '$'), null);
+  assert.equal(schemaError('abc', { pattern: '^a' }, '$'), null);
+
+  // items 全部通过时 applySchemaRules 必须返回 ruleId=null 而不是 items
+  assert.deepEqual(applySchemaRules(['a'], { items: { type: 'string' } }, '$'), { error: null, ruleId: null });
+  assert.equal(schemaError({}, {}, '$'), null);
+  assert.equal(schemaError({}, { required: undefined }, '$'), null);
+
+  // 直接调用规则表防御性守卫（前置规则在公共路径会先拦截，但规则自身仍须 skip）
+  const rule = (id: string): (typeof SCHEMA_RULES)[number] => {
+    const found = SCHEMA_RULES.find((item) => item.id === id);
+    assert.ok(found, `缺少规则 ${id}`);
+    return found;
+  };
+  const context = (value: unknown, schema: unknown) => ({ value, schema, path: '$' });
+  assert.equal(rule('unique-items').evaluate(context('xx', { uniqueItems: true })), 'skip');
+  assert.equal(rule('unique-items').evaluate(context([1, 1], {})), 'skip');
+  assert.equal(rule('min-items').evaluate(context('x', { minItems: 2 })), 'skip');
+  assert.equal(rule('max-items').evaluate(context('xxx', { maxItems: 2 })), 'skip');
+  assert.equal(rule('items').evaluate(context('x', { items: { type: 'string' } })), 'skip');
+  assert.equal(rule('required-shape').evaluate(context(1, { required: ['a'] })), 'skip');
+  assert.equal(rule('required-shape').evaluate(context(1, { required: 'a' })), 'skip');
+  assert.equal(rule('required-missing').evaluate(context(1, { required: ['a'] })), 'skip');
+  assert.equal(rule('properties-shape').evaluate(context(1, { properties: {} })), 'skip');
+  assert.equal(rule('properties-shape').evaluate(context(1, { properties: 'x' })), 'skip');
+  assert.equal(rule('properties').evaluate(context('abc', { properties: { '0': { type: 'number' } } })), 'skip');
+  assert.equal(rule('properties').evaluate(context({}, { properties: null })), 'skip');
 });
 
 test('W-005 evaluate 第 2 批：规则 skip/边界、编码与沙箱属性', () => {
