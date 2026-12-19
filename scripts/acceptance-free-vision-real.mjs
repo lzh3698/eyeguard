@@ -82,7 +82,13 @@ const visionInput = {
 
 async function probeProvider(config) {
   const started = Date.now();
-  const output = await callVisionProvider({ provider: config, ...visionInput });
+  const output = await callVisionProvider({
+    provider: config,
+    systemPrompt: visionInput.systemPrompt,
+    userPrompt: visionInput.userPrompt,
+    imageDataUrls: [visionInput.imageDataUrl],
+    expectedIds: visionInput.expectedIds,
+  });
   return { config, output, durationMs: Date.now() - started };
 }
 
