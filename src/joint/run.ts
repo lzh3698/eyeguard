@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { chromium, type Browser, type BrowserContext } from 'playwright';
+import type { Browser, BrowserContext } from 'playwright';
 import type {
   CheckConfig,
   CheckResult,
@@ -19,6 +19,7 @@ import { runAdapterScene } from '../adapters/run.js';
 import { evaluateAdapterValue, getPath, p95 } from '../adapters/evaluate.js';
 import { adapterDeclaration } from '../adapters/registry.js';
 import { startProjectServer, type ServerHandle } from '../runner/start-command.js';
+import { defaultLaunchBrowser } from '../pipeline/run-runtime.js';
 import { combineVerdicts } from '../verdict/engine.js';
 import { ensureDir, nowIso, readJson, safeSegment, truncate } from '../util.js';
 
@@ -36,6 +37,8 @@ export interface RunJointOptions {
     context: BrowserContext,
     scene: SceneConfig,
   ) => Promise<SceneResult>;
+  /** 测试注入点：未提供时回落到 chromium.launch。 */
+  launchBrowser?: (config: Config) => Promise<Browser>;
 }
 
 export interface RunJointOutcome {
@@ -618,10 +621,7 @@ export async function runJointScenarios(options: RunJointOptions): Promise<RunJo
       scenario.channels.some((channel) => BROWSER_TYPES.includes(channel.type)));
     if (needsBrowser) {
       options.onProgress?.(`启动浏览器：${config.browser}`);
-      browser = await chromium.launch({
-        channel: config.browser === 'msedge' ? 'msedge' : undefined,
-        headless: config.headless,
-      });
+      browser = await (options.launchBrowser ?? defaultLaunchBrowser)(config);
       const viewport = {
         width: config.viewport.width - (config.viewport.width % 2),
         height: config.viewport.height - (config.viewport.height % 2),

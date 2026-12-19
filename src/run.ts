@@ -234,6 +234,7 @@ export async function runProject(
         runDir,
         scenarioName: options.sceneName,
         onProgress: options.onProgress,
+        launchBrowser: runtime.launchBrowser,
         runBrowserScene: async (channelConfig, context, scene) => {
           const sceneOutcome = await (runtime.runScene ?? runScene)(
             channelConfig,

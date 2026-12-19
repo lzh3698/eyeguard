@@ -464,6 +464,7 @@ test('runProject：联合场景按通道执行并汇总联合判定', async () =
       assert.equal(result.joint?.scenarios.length, 1);
       assert.equal(result.joint?.scenarios[0]?.verdict, 'pass');
       assert.deepEqual(result.scenes.map((scene) => scene.verdict), ['pass', 'pass']);
+      assert.equal(result.environment.browser, 'none');
       const saved = await readResult(runDir);
       assert.ok(saved.joint);
     });
@@ -661,8 +662,10 @@ scenes: []
     assert.equal(result.verdict, 'needs_review');
     assert.equal(result.explore?.status, 'ran');
     assert.equal(result.explore?.recording?.status, 'error');
+    assert.equal(result.explore?.recording?.reason, '探索未产出录屏');
+    assert.deepEqual(result.explore?.recording?.keyframes, []);
     assert.ok(progress.some((message) => message.startsWith('自主探索：可发布')));
-    assert.ok(result.reasons.some((reason) => reason.includes('探索录屏失败')));
+    assert.ok(result.reasons.some((reason) => reason.includes('探索录屏失败：探索未产出录屏')));
   });
 });
 
@@ -711,8 +714,13 @@ scenes:
       - wait_ms: 10
 `, async (file) => {
     const config = await loadConfig(file);
+    let desktopExplorerCalls = 0;
     const { result } = await runProject(config, {
       runtime: {
+        runDesktopExplorer: async () => {
+          desktopExplorerCalls += 1;
+          throw new Error('desktop explorer must not run');
+        },
         runDesktopScene: async (_config, scene) => {
           if (scene.name === 'broken') throw new Error('desktop boom');
           return fakeScene(scene.name, 'pass');
@@ -720,9 +728,12 @@ scenes:
       },
     });
 
+    assert.equal(desktopExplorerCalls, 0);
+    assert.equal(result.explore, undefined);
     assert.equal(result.verdict, 'blocked');
     assert.deepEqual(result.scenes.map((scene) => scene.verdict), ['pass', 'blocked']);
     assert.match(result.scenes[1]?.error ?? '', /desktop boom/);
+    assert.ok(!result.reasons.some((reason) => reason.includes('运行中断')));
   });
 });
 
@@ -740,21 +751,29 @@ scenes: []
 `, async (file) => {
     const config = await loadConfig(file);
     let desktopExplorerCalls = 0;
+    let desktopOptions: Record<string, unknown> | undefined;
     const progress: string[] = [];
     const { result } = await runProject(config, {
       exploreOnly: true,
       onProgress: (message) => progress.push(message),
       runtime: {
-        runDesktopExplorer: async () => {
+        runDesktopExplorer: async (_config, _runDir, options) => {
           desktopExplorerCalls += 1;
+          desktopOptions = options as unknown as Record<string, unknown>;
           return fakeExplore({ adapter: 'desktop' });
         },
       },
     });
 
     assert.equal(desktopExplorerCalls, 1);
+    assert.equal(typeof desktopOptions?.runId, 'string');
+    assert.equal(desktopOptions?.budgetOverride, undefined);
+    assert.deepEqual(desktopOptions?.video, { enabled: false });
+    assert.equal(typeof desktopOptions?.onProgress, 'function');
     assert.equal(result.explore?.adapter, 'desktop');
     assert.equal(result.verdict, 'pass');
+    assert.ok(progress.includes('开始桌面自主探索'));
+    assert.ok(progress.some((message) => message.startsWith('使用 ') && message.endsWith('（连接桌面窗口）')));
     assert.ok(progress.some((message) => message.startsWith('桌面自主探索：可发布')));
   });
 });
@@ -909,7 +928,9 @@ test('runProject：规格检查内部异常降级为 invalid 规格结论', asyn
 
     assert.equal(result.verdict, 'needs_review');
     assert.equal(result.spec?.status, 'invalid');
-    assert.match(result.spec?.reason ?? '', /规格审批检查失败/);
+    assert.equal(result.spec?.enabled, true);
+    assert.equal(result.spec?.reason, '规格审批检查失败：spec.dir 越出配置目录：../outside');
+    assert.deepEqual(result.spec?.changedSections, []);
     assert.ok(result.reasons.some((reason) => reason.startsWith('[规格] 规格审批检查失败')));
   });
 });
