@@ -127,3 +127,63 @@ test('判定表：skip 后由后续规则命中，错误路径不吞掉上下文
   second.self = second;
   assert.equal(schemaError([first, second], { uniqueItems: true }, '$'), '$ 存在重复元素');
 });
+
+test('W-005 evaluate 第 2 批：规则 skip/边界、编码与沙箱属性', () => {
+  // getPath 多位数组索引与空路径片段
+  assert.equal(getPath({ a: Array.from({ length: 12 }, (_, i) => i) }, 'a[10]'), 10);
+  assert.equal(getPath({ a: [1] }, 'a[0].x'), undefined);
+
+  // schema-shape 对 null / 标量 schema 的错误闭合
+  assert.match(schemaError(1, null, '$') ?? '', /schema 必须是对象或布尔值/);
+  assert.match(schemaError(1, 'x', '$') ?? '', /schema 必须是对象或布尔值/);
+  assert.match(schemaError(1, 1, '$') ?? '', /schema 必须是对象或布尔值/);
+
+  // nullable 不放行 null 当 schema 未声明 nullable 或为 false
+  assert.equal(schemaError(null, { type: 'string' }, '$'), '$ 类型应为 string，实际为 null');
+  assert.equal(schemaError(null, { type: 'string', nullable: false }, '$'), '$ 类型应为 string，实际为 null');
+
+  // 各规则对不适用类型/缺省关键字必须 skip（不被误伤）
+  for (const value of ['x', true, null, {}, []]) {
+    assert.equal(schemaError(value, { minimum: 2 }, '$'), null);
+    assert.equal(schemaError(value, { maximum: 2 }, '$'), null);
+  }
+  for (const value of [1, true, null, {}, []]) {
+    assert.equal(schemaError(value, { minLength: 2 }, '$'), null);
+    assert.equal(schemaError(value, { maxLength: 2 }, '$'), null);
+    assert.equal(schemaError(value, { pattern: '^a' }, '$'), null);
+  }
+  // uniqueItems：不同 BigInt/Symbol 不应因 JSON.stringify 失败被误判重复
+  assert.equal(schemaError([BigInt(1), BigInt(2)], { uniqueItems: true }, '$'), null);
+  assert.equal(schemaError([Symbol('a'), Symbol('b')], { uniqueItems: true }, '$'), null);
+  assert.equal(schemaError([BigInt(1), BigInt(1)], { uniqueItems: true }, '$'), '$ 存在重复元素');
+  // required：非字符串项忽略；properties：缺少字段不触发子 schema 失败
+  assert.equal(schemaError({}, { required: [123, null] }, '$'), null);
+  assert.equal(schemaError({}, { properties: { a: { type: 'string' } } }, '$'), null);
+  assert.equal(schemaError({}, { properties: ['x'] }, '$'), null);
+  // properties-shape 拒绝 null，放行数组（typeof object）
+  assert.equal(schemaError({}, { properties: null }, '$'), '$ 的 properties 必须是对象');
+  assert.equal(schemaError({}, { properties: ['x'] }, '$'), null);
+
+  // evaluateAdapterValue：undefined/原始值/共享引用/沙箱属性与代码生成限制
+  assert.deepEqual(evaluateAdapterValue('x === undefined', { x: undefined }), { ok: true, value: true });
+  assert.deepEqual(evaluateAdapterValue('s + ":" + b + ":" + n', { s: 'a', b: true, n: null }), { ok: true, value: 'a:true:null' });
+  const shared = { v: 2 };
+  assert.deepEqual(evaluateAdapterValue('a.v + b.v', { a: shared, b: shared }), { ok: true, value: 4 });
+  assert.deepEqual(
+    evaluateAdapterValue(
+      '(() => { const d = Object.getOwnPropertyDescriptor(globalThis, "x"); return d.writable && d.configurable && d.enumerable; })()',
+      { x: 1 },
+    ),
+    { ok: true, value: true },
+  );
+  const evalBlocked = evaluateAdapterValue('eval("1+1")', {});
+  assert.equal(evalBlocked.ok, false);
+  assert.match(evalBlocked.error ?? '', /Code generation|code generation/i);
+  const timeout = evaluateAdapterValue('(() => { while (true) {} })()', {});
+  assert.equal(timeout.ok, false);
+  assert.match(timeout.error ?? '', /timed out|timeout/i);
+
+  // evaluateAdapterExpr：非字符串 JSON 预览与字符串原文预览
+  assert.match(evaluateAdapterExpr('({a:1})', {}).detail, /\{"a":1\}/);
+  assert.match(evaluateAdapterExpr('"hello"', {}).detail, /返回值：hello$/);
+});
