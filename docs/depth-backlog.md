@@ -475,9 +475,9 @@ D1/D3 优先、而不是重写核心的原因。
       **75.94%** / 函数 **70.03%**；新增契约 9/9（5 个 I/O + 3 个浏览器通道 + 桌面）。
       **未覆盖**：假助手不验证真实 UIA 控件树、权限与 DPI 行为；真实窗口链路仍归
       D-304，不把假助手的通过当作 Windows UIA 验收。
-- [ ] **D-302 web 真环境**（部分完成，2026-12-19）：Edge/Chromium headless 与 5 个 Windows CI 分片已常态运行；`scripts/acceptance-p2c.mjs` 的 mock 视觉覆盖成功（pass）、超时（新增 timeout 场景，`providerTimeoutMs=1000`，mock 延迟 2500ms，两个 provider 记录 `请求超时（1000ms）` 且 `all_failed` 不阻断）、非法 JSON（`retry-pass` 首轮 malformed 后重试成功）与冲突（top/low 分歧 3 分）；本机 2026-12-19 复跑 **119/119**。真实模型不进 CI：2026-11-28 免费视觉实测记录 **5/5 用例、19/19 断言**（GLM-4.6V 429 后改用两路官方免费模型），但正式签字仍缺，故不勾选完成。
-- [ ] **D-303 api/cli/library 真环境**（2026-12-19 补齐）：API/CLI/library 的正常、失败与恢复验收随 `acceptance-adapters`（分片 1）与 `acceptance-p2f`（分片 3）在 Windows CI 验证；run `50434605725` 两个分片 success；本机 `coverage-merged` 2026-12-19 复跑 adapters/p2f/p3a 通过。修复 library FAT/exFAT 同秒 mtime 边界：`snapshotLibraryReport` 在运行前记录存在性/大小/mtime/sha256，`readLibraryReport` 仅在 2s 粗粒度窗口内且快照证明本次新建或内容变化时放行，否则仍判旧产物；新增 `test/library-mtime.test.ts`（4 个用例，覆盖不存在→截断 mtime 接受、未变旧产物拒绝、同长度改写按内容指纹接受、>2s 拒绝、无快照保持严格语义、非法 JSON 仍闭合）。待本轮提交后新 CI run 证实后标记完成。
-- [ ] **D-304 desktop**（2026-12-19 部分完成）：Windows UIA 在 CI runner 上已运行完整 WinForms 桌面专项 `desktop-game3d`（分片 2，run `50434605725` success）并新增记事本最小链路 `scripts/acceptance-desktop-notepad.mjs`（本机 8/8：附着 `sample.txt - 记事本`、26 个 UIA 控件、3 项确定性检查通过、截图落盘；已注册分片 2）；Linux AT-SPI 仅 WSL2 Alpine 本地专项（历史 11/11），未接入 GitHub 托管/独立 WSL runner；macOS 在 adapters 声明中明确 unsupported，WGC 60fps 未验证。上述缺口未闭合，不勾选完成。
+- [ ] **D-302 web 真环境**（部分完成，2026-12-19）：Edge/Chromium headless 与 5 个 Windows CI 分片已常态运行；`scripts/acceptance-p2c.mjs` 的 mock 视觉覆盖成功（pass）、超时（新增 timeout 场景，`providerTimeoutMs=1000`，mock 延迟 2500ms，两个 provider 记录 `请求超时（1000ms）` 且 `all_failed` 不阻断）、非法 JSON（`retry-pass` 首轮 malformed 后重试成功）与冲突（top/low 分歧 3 分）；本机 2026-12-19 复跑 **119/119**；PR #2 run `50442682693`（`5caad05`，合并提交 `420eed7`）的 `pr-acceptance` 21.4min success 包含 `p2c`（新超时场景）与 `p0/p1`，双平台 `unit` success；合并后 master run `50444894163` 分片 2 日志 `p2c PASS 68.5s（119/119）`。真实模型不进 CI：2026-11-28 免费视觉实测记录 **5/5 用例、19/19 断言**（GLM-4.6V 429 后改用两路官方免费模型），但正式人工签字仍缺，故不勾选完成。
+- [x] **D-303 api/cli/library 真环境**（2026-12-19 完成）：API/CLI/library 的正常、失败与恢复验收随 `acceptance-adapters`（分片 1）与 `acceptance-p2f`（分片 3）在 Windows CI 验证；run `50434605725` 两个分片 success；本机 `coverage-merged` 2026-12-19 复跑 adapters/p2f/p3a 通过。修复 library FAT/exFAT 同秒 mtime 边界：`snapshotLibraryReport` 在运行前记录存在性/大小/mtime/sha256，`readLibraryReport` 仅在 2s 粗粒度窗口内且快照证明本次新建或内容变化时放行，否则仍判旧产物；新增 `test/library-mtime.test.ts`（1 个测试含 6 组边界：不存在→截断 mtime 接受、未变旧产物拒绝、同长度改写按内容指纹接受、>2s 拒绝、无快照保持严格语义、非法 JSON 仍闭合）。PR #2 run `50442682693`（`5caad05`）与合并后 master run `50444894163`（`420eed7`）已证实：双平台 `unit` success（含 library-mtime 与 soak-resume 830 测试），`pr-acceptance` 21.4min success 的受影响套件含 `adapters`/`p2f`/`p3a`（windows-latest），master 全量分片 1/3 同样 success。
+- [ ] **D-304 desktop**（2026-12-19 部分完成）：Windows UIA 在 CI runner 上已运行完整 WinForms 桌面专项 `desktop-game3d`（分片 2，run `50434605725` success；合并后 master run `50444894163` 分片 2 日志 `desktop-game3d PASS 40.9s（88/88）`）并新增记事本最小链路 `scripts/acceptance-desktop-notepad.mjs`（本机 8/8：附着 `sample.txt - 记事本`、26 个 UIA 控件、3 项确定性检查通过、截图落盘；已注册分片 2，PR #2 run `50442682693` 的 `pr-acceptance` 已包含并通过，master run `50444894163` 分片 2 日志 `desktop-notepad PASS 4.1s（8/8）`）；Linux AT-SPI 仅 WSL2 Alpine 本地专项（历史 11/11），未接入 GitHub 托管/独立 WSL runner；macOS 在 adapters 声明中明确 unsupported，WGC 60fps 未验证。上述缺口未闭合，不勾选完成。
 - [ ] **D-305 游戏适配器**（2026-12-19 部分完成）：Godot 2026-12-19 本机复跑 **6/6、60/60**（证据 `.tmp/godot-real-acceptance-szvhfo/verification.json`）、Cocos **3/3、58/58**（证据 `.tmp/cocos-real-acceptance-Bbnqfc/verification.json`）、Unity **8/8、99/99**（总状态 passed，证据 `.tmp/unity-real-acceptance-a8z3uB/verification.json`），均为真实引擎构建与探针/浏览器门禁；Unreal 2026-12-19 复跑仍 `blocked_missing_official_engine`（工程结构 1/2 用例通过、12/12 断言，官方引擎/UBT 缺失）。托管 CI 缺官方引擎与 Unity 授权，未接线；且 Unreal 阻塞，不勾选完成。
 - [x] **D-306 embedded**（2026-12-19 完成，硬件项按 beta+W-003 豁免）：TCP 仿真已进 CI（`acceptance-adapters` 分片 1、`acceptance-p2f`/`acceptance-p3a` 分片 3，run `50434605725` 全绿，分别 8 / 10min 级；合并覆盖 2026-12-19 复跑通过）；串口/CAN/HIL 需真实设备，`acceptance-hardware-real` 2026-12-19 复跑 1/4 通过、3 阻塞，总状态 `blocked_missing_real_hardware`（仅逻辑 COM1，无 USB 串口/CAN/调试探针/HIL 台架）；`adapters` 已把 `embedded` 标为 `beta`（D-008）并登记 W-003 豁免，硬件长稳不在已完成声明内。
 - [x] **D-307 适配器失败矩阵入账（2026-12-14 已落地）**：新增
@@ -542,8 +542,15 @@ D1/D3 优先、而不是重写核心的原因。
       `50434605725`（`649cb01`，命中 `security.yml` 全局触发按全量）`mutation` success（33.5min，
       10 个模块逐个 PASS）且双平台 `unit`、`security-smoke`、5 个 `acceptance-shard`
       （8 / 16.9 / 10 / 11.8 / 7.3min）全绿，run conclusion=success；PR run `50429371242`
-      （`9335773`）`mutation` success（33.3min）+ `pr-acceptance` success（7min）；历史 4 模块
-      run `49795911838`（`aae3766`）双平台 `unit` 与 `mutation` success。PR/push/夜间三条路径
+      （`9335773`）`mutation` success（33.3min）+ `pr-acceptance` success（7min）；PR #2 run
+      `50442682693`（`5caad05`，2026-12-19T04:20Z）按受影响模块跑 `verdict-engine`（27.1s）+
+      `run`（285.6s）`mutation` success（5.4min），`pr-acceptance` 20 个受影响套件
+      （含 `p2c`/`p2f`/`p3a`/`desktop-notepad`/`p3m` 等）success（21.4min），双平台 `unit`
+      success（随 pr-acceptance 覆盖全部新增脚本与规则）；合并后 master run `50444894163`
+      （`420eed7`）conclusion=success：`mutation` 受影响 `verdict-engine` 26.0s + `run` 278.4s
+      success（5.3min），5 个 `acceptance-shard`（6.5 / 15.9 / 10.4 / 11.4 / 6.7min）、双平台
+      `unit`、`security-smoke` 全绿（分片 2 日志 p2c 119/119、desktop-notepad 8/8、desktop-game3d 88/88）；
+      历史 4 模块 run `49795911838`（`aae3766`）双平台 `unit` 与 `mutation` success。PR/push/夜间三条路径
       均已跑通并回填，不再写“未轮询”。
 - [x] **D-405 变异报告入账（2026-12-15）**：新增 `docs/mutation-report.md`，记录
       3 模块的分数、存活类型分布、复现命令与限制；本轮**未登记等价变异豁免**
@@ -765,6 +772,8 @@ npm run size:update    # 人工确认后重写基线（集中拆分后使用）
 | W-002 合并刷新 | 本机 | 2026-12-19 | 2026-12-19 | `node scripts/coverage-merged.mjs --suites=p0,p1,adapters,consensus,spec,exceptions,matrix,p2f,p3a --update`（9 套件全过，约 17min） | 合并 68.51% / 81.74% / 78.03%（173 文件）；单测 65.29% / 79.38% / 74.51% |
 | D-404 CI 回填 | 本机 | 2026-12-19 | 2026-12-19 | GitHub API + job 日志核对 run `50393023139` / `50434605725` / `50429371242` | 10 模块 schedule 51.6min、master push 33.5min、PR 33.3min + pr-acceptance 7min 全 success；5 分片 + 双 unit + security-smoke 全绿 |
 | W-005 审计续推 | 本机 | 2026-12-19 | 2026-12-19 | 新增游历边界断言杀死变异 660；`stryker.conf.json` 重跑 1m20s；id 450 登记语法等价 | `verdict-engine` 13/13 存活全部豁免、98.23%；全局 19,053 / 81.38%、33 条豁免 |
+| PR #2 CI 验证 | GitHub | 2026-12-19 | 2026-12-19 | run `50442682693`（`5caad05`，PR #2，合并 `420eed7`）：双平台 unit、mutation（verdict-engine+run 5.4min）、pr-acceptance 20 套件 21.4min 全 success | 新增 p2c 超时、p2f/p3a/adapters、desktop-notepad、p3m 与 830 单测在真实 Windows CI 通过 |
+| master 全量 CI 回填 | GitHub | 2026-12-19 | 2026-12-19 | run `50444894163`（`420eed7`）：双平台 unit、security-smoke、mutation 5.3min、5 个分片 6.5/15.9/10.4/11.4/6.7min 全 success | 分片 2 日志 p2c 119/119、desktop-notepad 8/8、desktop-game3d 88/88 |
 | … |  |  |  |  |  |
 
 > 完成定义（DoD）：任务勾选前必须同时具备 ① 复现命令 ② 真实输出 ③ 产物路径
