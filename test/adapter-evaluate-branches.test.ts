@@ -128,6 +128,23 @@ test('判定表：skip 后由后续规则命中，错误路径不吞掉上下文
   assert.equal(schemaError([first, second], { uniqueItems: true }, '$'), '$ 存在重复元素');
 });
 
+test('W-005 evaluate 第 3 批：剩余可观测分支与边界补测', () => {
+  assert.equal(getPath({ a: [1, 2] }, 'a.length'), undefined);
+  assert.equal(getPath({ a: 'abc' }, 'a.length'), undefined);
+  assert.equal(getPath({ a: 'abc' }, 'a[0]'), undefined);
+
+  assert.equal(p95([100, 1, 2, 3, 4]), 100);
+  assert.equal(p95(Array.from({ length: 20 }, (_, i) => i + 1)), 19);
+
+  assert.equal(schemaError(1, { properties: { a: { type: 'string' } } }, '$'), '$ 应为对象，实际为 integer');
+  for (const schema of [{ maxItems: 1 }, { items: {} }, { uniqueItems: true }]) {
+    assert.equal(schemaError('x', schema, '$'), '$ 应为数组，实际为 string');
+  }
+  assert.equal(schemaError('b', { enum: ['a', 'b', 'c'] }, '$'), null);
+  assert.equal(schemaError(2, { enum: [1, 2, 3] }, '$'), null);
+  assert.equal(schemaError({ a: 1 }, { enum: [{ a: 1 }, { a: 2 }] }, '$'), null);
+});
+
 test('W-005 evaluate 第 2 批：规则 skip/边界、编码与沙箱属性', () => {
   // getPath 多位数组索引与空路径片段
   assert.equal(getPath({ a: Array.from({ length: 12 }, (_, i) => i) }, 'a[10]'), 10);
