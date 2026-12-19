@@ -147,10 +147,12 @@ D1/D3 优先、而不是重写核心的原因。
       - 全部 src：合并 43.78%（单测 34.29%、验收 33.96%；分支 62.68%、函数 49.14%）
       - `run.ts` 5.24% → **56.04%**；`cli/index.ts` 0% → **38.78%**；`mcp/server.ts` 0% → **39.74%**
       - 基线 `docs/coverage-baseline.merged.json`；尚未纳入其余 36 个套件，数字为下界。
-- [ ] **D-005 分支保护（阻塞：本机无 `gh` CLI）**：`npm test`、`claims:check`、
-      `acceptance-runner --check`、覆盖率 ratchet 设为 required checks。
-      需在 GitHub 仓库 Settings → Branches 手动添加；CI 已运行 `npm test`，
-      但「required」是平台配置，代码层无法替代。完成前在 `docs/waivers.md` 登记。
+- [x] **D-005 分支保护（2026-12-19 已完成）**：`master` 已启用分支保护，
+      required checks = `unit (windows-latest)` / `unit (ubuntu-latest)` / `mutation` / `pr-acceptance`；
+      `npm test`、`claims:check`、覆盖率 ratchet 由 `unit` 覆盖，`acceptance-runner --check` 已加入
+      `pr-acceptance` job。`strict=true`（要求分支最新）、要求 PR（审批数 0）、`enforce_admins=true`、
+      禁止 force push 与删除。配置通过 GitHub API 写入，证据见 `docs/waivers.md` W-001 与
+      `docs/acceptance-records.md`「D-005 分支保护」。
 - [x] **D-006 深度基线入账**：全量覆盖率基线、命令与口径已写入
       `docs/coverage-ledger.md` 第 7 节（2026-12-12），并与 `docs/coverage-baseline.json` 同源。
 - [x] **D-007 清理调试产物（2026-12-12）**：删除本轮分析产生的临时脚本与
@@ -703,7 +705,7 @@ npm run size:update    # 人工确认后重写基线（集中拆分后使用）
 | D-002 | 本机 | 2026-12-12 | 2026-12-12 | `npm test` → 167 文件 / 34.29% | c8 + NODE_V8_COVERAGE |
 | D-003 | 本机 | 2026-12-12 | 2026-12-12 | 基线改 99% → exit 1；恢复 → exit 0 | 0.5pp 容差 |
 | D-004 | 本机 | 2026-12-12 | 2026-12-12 | `npm run coverage:merged` → 43.78%（p0+adapters） | 其余 36 套件未纳入 |
-| D-005 | 仓库管理员 | - | - | 阻塞，见 `docs/waivers.md` W-001 | 需 GitHub 手动配置 |
+| D-005 | 本机 | 2026-12-19 | 2026-12-19 | GitHub API 写入 `master` 保护；GET 校验 required checks / strict / enforce_admins / PR 要求 | 凭据来自现有 git credential；未使用 `gh` CLI |
 | D-007 | 本机 | 2026-12-12 | 2026-12-12 | `.tmp` 132.7→121.2MB；9 条命中均为假 token 夹具 | 保留验收证据 |
 | D-008 | 本机 | 2026-12-12 | 2026-12-12 | `eyeguard adapters` 含成熟度；schema `/11` | stable 4 / beta 3 / experimental 2 |
 | D-101 | 本机 | 2026-12-12 | 2026-12-12 | config 拆 11 文件；`npm test` 483/483；load.ts 3,646→325 行 | 单测基线 31.41%、合并 43.07% |

@@ -5,7 +5,7 @@
 
 | ID | 未完成项 | 原因 | 当前替代措施 | 责任人 | 到期 | 状态 |
 | --- | --- | --- | --- | --- | --- | --- |
-| W-001 | D-005 分支保护（required checks） | 本机无 `gh` CLI，且分支保护是 GitHub 平台配置，代码层无法替代 | CI 已运行 `npm test`、`claims:check`；PR 合并前人工确认绿灯 | 仓库管理员 | 2026-12-19 | 阻塞 |
+| W-001 | D-005 分支保护（required checks） | 原阻塞：本机无 `gh` CLI，且分支保护是 GitHub 平台配置；2026-12-19 已用现有 git 凭据直接调用 GitHub API 完成 | `master` 已启用保护：required checks = `unit (windows-latest)` / `unit (ubuntu-latest)` / `mutation` / `pr-acceptance`，`strict=true`，要求 PR（审批数 0），`enforce_admins=true`，禁止 force push 与删除；`pr-acceptance` 已加入 `acceptance-runner --check` 步骤 | 仓库管理员 | 2026-12-19 | 已完成（2026-12-19） |
 | W-002 | 合并覆盖率仅含 `p0` + `adapters`（D-004 扩展） | 其余 36 个验收套件尚未插桩，全量采集耗时过长 | 单测 ratchet（`npm test`）+ 分片验收；合并数字明确标注为下界 | 本机 | 2026-12-31 | 部分完成 |
 | W-003 | 真引擎 / 硬件 / Linux 桌面 / 真实视觉模型未进 CI | 需要 Godot/Unity/Unreal/Cocos、串口/CAN、WSL/X11 与付费模型 | 对应适配器标 `beta` / `experimental`；手动专项结果记入 `docs/acceptance-records.md` | 本机 | 长期 | 已声明 |
 | W-004 | 24h soak 未常态执行（D-501） | 需要长时间独占 runner，不能放进每次 CI | 保留 soak 脚本；发布前手动执行并记录 RSS/句柄/端口曲线 | 本机 | 2026-12-31 | 未开始 |

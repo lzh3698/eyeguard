@@ -99,6 +99,8 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Build
         run: npm run build
+      - name: Validate shard layout
+        run: node scripts/acceptance-runner.mjs --check
       - name: Resolve changed files
         shell: pwsh
         run: |
