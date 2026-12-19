@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { lstat, readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -13,6 +13,16 @@ import { buildSandboxInvocation, prepareSandboxOutputDir, stopSandbox, type Sand
 const MAX_OUTPUT_BYTES = 256 * 1024;
 const PREVIEW_CHARS = 600;
 const MAX_REPORT_BYTES = 4 * 1024 * 1024;
+// FAT/exFAT/SMB 的 mtime 精度可能粗到 2 秒：运行期间新写的报告会被截断到 startedAt 之前。
+// 仅凭「mtime 比 startedAt 早」会误判；这里结合运行前快照区分旧产物与本次新产物。
+const COARSE_MTIME_TOLERANCE_MS = 2000;
+
+export interface LibraryReportPreRun {
+  existed: boolean;
+  mtimeMs?: number;
+  size?: number;
+  sha256?: string;
+}
 
 export interface LibraryRunOutcome {
   record: LibraryRunRecord;
@@ -35,10 +45,30 @@ export function resolveSandboxLibraryReport(
   return { relativePath, containerPath: `/output/${toPosix(relativePath)}` };
 }
 
+export async function snapshotLibraryReport(reportPath: string): Promise<LibraryReportPreRun> {
+  try {
+    const info = await lstat(reportPath);
+    if (!info.isFile()) return { existed: true };
+    const snapshot: LibraryReportPreRun = { existed: true, mtimeMs: info.mtimeMs, size: info.size };
+    if (info.size <= MAX_REPORT_BYTES) {
+      try {
+        snapshot.sha256 = createHash('sha256').update(await readFile(reportPath)).digest('hex');
+      } catch {
+        // 快照哈希失败时退回 mtime/size 指纹；不改变旧产物判定方向
+      }
+    }
+    return snapshot;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { existed: false };
+    return { existed: true };
+  }
+}
+
 export async function readLibraryReport(
   reportPath: string,
   startedAt: number,
   outputRoot?: string,
+  preRun?: LibraryReportPreRun,
 ): Promise<{ report?: unknown; reportError?: string }> {
   try {
     if (outputRoot) {
@@ -50,13 +80,24 @@ export async function readLibraryReport(
     }
     const info = outputRoot ? await lstat(reportPath) : await stat(reportPath);
     if (!info.isFile()) return { reportError: `报告路径不是文件：${reportPath}` };
-    if (info.mtimeMs < startedAt) {
-      return { reportError: `报告文件早于本次运行，可能是旧产物：${reportPath}` };
-    }
     if (info.size > MAX_REPORT_BYTES) {
       return { reportError: `报告文件超过 ${MAX_REPORT_BYTES} 字节上限：${reportPath}` };
     }
     const text = await readFile(reportPath, 'utf8');
+    if (info.mtimeMs < startedAt) {
+      const withinCoarseWindow = startedAt - info.mtimeMs <= COARSE_MTIME_TOLERANCE_MS;
+      let changedSinceSnapshot = false;
+      if (preRun && withinCoarseWindow) {
+        if (!preRun.existed) changedSinceSnapshot = true;
+        else if (preRun.size !== info.size || preRun.mtimeMs !== info.mtimeMs) changedSinceSnapshot = true;
+        else if (preRun.sha256 !== undefined) {
+          changedSinceSnapshot = createHash('sha256').update(text).digest('hex') !== preRun.sha256;
+        }
+      }
+      if (!changedSinceSnapshot) {
+        return { reportError: `报告文件早于本次运行，可能是旧产物：${reportPath}` };
+      }
+    }
     try {
       return { report: JSON.parse(text) as unknown };
     } catch (error) {
@@ -103,6 +144,7 @@ export async function executeLibraryRun(
     `${String(options.index).padStart(2, '0')}-${name}.json`,
   );
   await ensureDir(path.dirname(artifactAbs));
+  const preRunReport = reportPath ? await snapshotLibraryReport(reportPath) : undefined;
   const capturedAt = nowIso();
   const started = Date.now();
 
@@ -175,7 +217,7 @@ export async function executeLibraryRun(
   let report: unknown;
   let reportError: string | undefined;
   if (reportPath) {
-    const parsed = await readLibraryReport(reportPath, started, outputDir);
+    const parsed = await readLibraryReport(reportPath, started, outputDir, preRunReport);
     report = parsed.report;
     reportError = parsed.reportError;
   }

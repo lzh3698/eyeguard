@@ -265,6 +265,14 @@ const server = http.createServer((req, res) => {
       };
       const ids = checkIdsFrom(body);
       let mode = state[channel];
+      if (mode === 'timeout') {
+        setTimeout(() => {
+          if (res.destroyed) return;
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify(completion('pass', ids, isCriticRequest(body), temporal)));
+        }, 2500);
+        return;
+      }
       if (mode === 'error') {
         res.writeHead(500, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ error: { message: 'mock upstream failure' } }));

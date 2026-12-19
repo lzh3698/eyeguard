@@ -68,7 +68,7 @@
 
 | 模块 | 变异体 | 杀死 | 超时 | 存活 | 无覆盖 | 错误 | mutation score（total） | covered | 实测耗时 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| `verdict-engine` | 735 | 721 | 0 | 14 | 0 | 0 | **98.10%** | 98.10% | 2026-12-18 |
+| `verdict-engine` | 735 | 722 | 0 | 13 | 0 | 0 | **98.23%** | 98.23% | 2026-12-19（重跑 1m20s） |
 | `matrices` | 183 | 183 | 0 | 0 | 0 | 0 | **100.00%** | 100.00% | 2026-12-16 |
 | `evaluate` | 654 | 504 | 0 | 138 | 12 | 0 | **77.06%** | 78.50% | 2026-12-16 |
 | `diff-compare` | 80 | 74 | 4 | 2 | 0 | 0 | **97.50%** | 97.50% | 2026-12-18 |
@@ -78,14 +78,14 @@
 | `report` | 7,112 | 5,022 | 0 | 939 | 1,151 | 0 | **70.61%** | 84.25% | 27m58s（2026-12-17） |
 | `config` | 6,083 | 5,313 | 0 | 723 | 47 | 0 | **87.34%** | 88.02% | 17m39s（2026-12-17） |
 | `run` | 593 | 563 | 12 | 16 | 2 | 0 | **96.96%** | 97.29% | 17m24s（2026-12-19） |
-| **合计** | **19,053** | **15,442** | **62** | **2,291** | **1,258** | **0** | **81.37%** | **87.13%** | — |
+| **合计** | **19,053** | **15,443** | **62** | **2,290** | **1,258** | **0** | **81.38%** | **87.13%** | — |
 
 - 10 个已登记模块全部 ≥70%；核心 8 模块组（`run.ts`、`verdict/engine.ts`、`config/*`、`report/*`、`adapters/evaluate.ts`、`baseline/*`、`spec/*`、`diff/*`）全部 ≥70%，其中 `diff/*` 由 `diff-compare` 97.50% 与 `diff-adapter` 86.67% 组成。
 - `covered` 只统计被测试执行到的变异，`total` 把无覆盖变异计入分母；
-  Stryker 的 `# timeout` 计入杀死，因此合计 killing = 15,442 杀死 + 62 超时 = 15,504，15,504 / 19,053 = 81.37%。
+  Stryker 的 `# timeout` 计入杀死，因此合计 killing = 15,443 杀死 + 62 超时 = 15,505，15,505 / 19,053 = 81.38%。
 - `diff-compare` 2026-12-18 新增 3 个用例（仅宽度/仅高度尺寸不一致、差异图像素颜色、抗锯齿 `includeAA=false`）后实测：80 变异体、74 杀死、4 超时、2 存活、0 无覆盖、0 错误，total **97.50%**；剩余 2 个存活体为循环边界 `i <= mask.length`，已逐条审计并登记等价豁免（见 `docs/mutation-survivor-audit.md`）。
 - `diff-adapter` 2026-12-17 新增 6 个测试文件/20 个用例后实测：1,906 变异体、1,606 杀死、46 超时、229 存活、25 无覆盖、0 错误，total 86.67%、covered 87.83%，耗时约 14m06s。
-- `verdict-engine` 2026-12-18 补齐可选证据为空/正常、Critic 分支、抑制候选过滤、遍历/基线/差异分支结论后实测：735 变异体、721 杀死、14 存活、0 无覆盖、0 错误，total **98.10%**；其中 12 个存活体逐条审计为等价并登记，另 2 个保留待补测试/工具复核。
+- `verdict-engine` 2026-12-19 在 2026-12-18 基础上新增“已完成游历无发现不得判未完成”断言（杀死变异 660）后重跑：735 变异体、722 杀死、0 超时、13 存活、0 无覆盖、0 错误，total **98.23%**（1m20s）；13 个存活体逐条审计为等价并登记（含新增 id 450 箭头函数参数括号语法等价），该模块无未审计存活体。
 - `run` 2026-12-19 新增 29 个定向用例并补 joint 浏览器启动注入（`RunJointOptions.launchBrowser`）后实测：593 变异体、563 杀死、12 超时、16 存活、2 无覆盖、0 错误，total **96.96%**、covered **97.29%**，耗时 17m24s；16 个存活体与 2 个无覆盖体逐条审计为等价并登记（见 `docs/mutation-survivor-audit.md`）。
 - `report` 分文件：`metrics.js` 53.54%、`review.js` 84.70%、`summary.js` 77.71%、`triage.js` 76.22%；
   partials：html `common.js` 57.14% / `document.js` 85.80% / `explore.js` 66.09% / `run.js` 57.52% / `scene.js` 62.47%；
@@ -105,9 +105,9 @@
 
 ## 3. 存活变异与豁免
 
-- 已登记 10 模块合计 **2,291 存活 + 1,258 无覆盖**（另有 62 超时已计入杀伤），逐模块/逐文件清点见
+- 已登记 10 模块合计 **2,290 存活 + 1,258 无覆盖**（另有 62 超时已计入杀伤），逐模块/逐文件清点见
   `docs/mutation-survivor-audit.md`。
-- 已完成 **32 条等价豁免**（`diff-compare` 2 条循环边界 + `verdict-engine` 12 条短路/同值/不可达分支 + `run` 18 条，其中存活 16 条、无覆盖回退文案 2 条），均经过单条代码审查并登记理由；其余 2,261 存活 + 1,256 无覆盖仍保留为待补测试或待审计证据，
+- 已完成 **33 条等价豁免**（`diff-compare` 2 条循环边界 + `verdict-engine` 13 条短路/同值/不可达分支/语法等价 + `run` 18 条，其中存活 16 条、无覆盖回退文案 2 条），均经过单条代码审查并登记理由；其余 2,259 存活 + 1,256 无覆盖仍保留为待补测试或待审计证据，
   未把未审计存活体当作「等价」放行。后续如主张新的等价变异，必须先逐条登记理由与审计人。
 - 每个变异的 `mutatorName`、状态、替换文本和编译后行列号见 `.tmp/mutation/*.json`；后续补齐测试或登记豁免时需逐条引用。
 
@@ -115,18 +115,18 @@
 
 | 项 | 状态 | 原因 / 下一步 |
 | --- | --- | --- |
-| D-403 扩展到核心 8 模块 ≥70% | 分数目标达成（2026-12-17）；等价审计进行中 | 核心 8 模块组全部 ≥70% 并登记为 10 个模块：`run.ts` 96.96%、`verdict/engine.ts` 98.10%、`config/*` 87.34%、`report/*` 70.61%、`adapters/evaluate.ts` 77.06%、`baseline/*` 86.50%、`spec/*` 83.85%、`diff/*`（`diff-compare` 97.50% + `diff-adapter` 86.67%）；合计 19,053 变异体 / 81.37%、0 错误。已逐条审计并登记 32 条等价豁免（`diff-compare` 2 条、`verdict-engine` 12 条、`run` 18 条含 2 条无覆盖回退文案），其余 2,261 存活 + 1,256 无覆盖仍未审计，因此 D-403 不宣称完成 |
-| D-404 CI 增量门禁 | 配置完成，CI 结果待回填 | `scripts/mutation-gate.mjs` + `security.yml`；模块注册表 10 个；`mutation` job 超时 180 分钟（本机 10 模块串行约 101 分钟）；当前 10 模块注册表的真实 CI 结果尚未回填，未自主轮询 GitHub |
+| D-403 扩展到核心 8 模块 ≥70% | 分数目标达成（2026-12-17）；等价审计进行中 | 核心 8 模块组全部 ≥70% 并登记为 10 个模块：`run.ts` 96.96%、`verdict/engine.ts` 98.23%、`config/*` 87.34%、`report/*` 70.61%、`adapters/evaluate.ts` 77.06%、`baseline/*` 86.50%、`spec/*` 83.85%、`diff/*`（`diff-compare` 97.50% + `diff-adapter` 86.67%）；合计 19,053 变异体 / 81.38%、0 错误。已逐条审计并登记 33 条等价豁免（`diff-compare` 2 条、`verdict-engine` 13 条全部存活、`run` 18 条含 2 条无覆盖回退文案），其余 2,259 存活 + 1,256 无覆盖仍未审计，因此 D-403 不宣称完成 |
+| D-404 CI 增量门禁 | 已接入且 10 模块全量 CI 成功（2026-12-19 回填） | `scripts/mutation-gate.mjs` + `security.yml`；模块注册表 10 个；`mutation` job 超时 180 分钟。真实 CI：schedule run `50393023139`（`bccd2de`）按 `--all` 全量 10 模块 mutation success（51.6min）；push master run `50434605725`（`649cb01`，命中 `security.yml` 全局触发）全量 10 模块 mutation success（33.5min，10 个模块逐个 PASS）；PR run `50429371242`（`9335773`）mutation success（33.3min）且 `pr-acceptance` success（7min） |
 | TS 源文件级变异 | 未做 | 需 Stryker 支持 TypeScript 7，或引入与 TS 7 并存的兼容工具链 |
-| 等价变异豁免清单 | 32 条 / 其余未审计 | `diff-compare` 2 条、`verdict-engine` 12 条、`run` 18 条已逐条登记；其余存活体未审计不豁免，后续结论需写入 `docs/mutation-survivor-audit.md` |
+| 等价变异豁免清单 | 33 条 / 其余未审计 | `diff-compare` 2 条、`verdict-engine` 13 条、`run` 18 条已逐条登记；其余存活体未审计不豁免，后续结论需写入 `docs/mutation-survivor-audit.md` |
 | 跨平台复跑 | 部分完成 | 10 个模块变异分数仅 Windows 实测；WSL Ubuntu 2026-12-19 复用同一编译产物重跑全量单测 823 项（820 通过、3 项平台条件跳过、0 失败），未重测变异分数 |
-| 存活变异逐条审计 | 已审计 3 个模块 | `diff-compare` 2 个、`verdict-engine` 14 个、`run` 18 个（16 存活 + 2 无覆盖）逐条审计；其余 2,261 存活 + 1,256 无覆盖待后续审计/补测 |
+| 存活变异逐条审计 | 已审计 3 个模块 | `diff-compare` 2 个、`verdict-engine` 13 个存活（全部，id 660 已被新测试杀死）、`run` 18 个（16 存活 + 2 无覆盖）逐条审计；其余 2,259 存活 + 1,256 无覆盖待后续审计/补测 |
 
 ## 5. 与覆盖率的关系
 
 变异分数不能替代覆盖率，也不能被覆盖率替代：
 - 覆盖率说明「代码被执行过」，变异分数说明「断言能否识别行为变化」；
-- 例如 `verdict-engine` 已达 98.10% 但仍有 14 个存活变异（其中 12 个已逐条审计为等价），说明仍存在「执行到但没断言」或不可达/同值分支；
+- 例如 `verdict-engine` 已达 98.23% 但仍有 13 个存活变异（全部已逐条审计为等价），说明仍存在「执行到但没断言」或不可达/同值分支；
 - `report/*` 的 1,151 个无覆盖变异集中在 html/markdown partials 与 explore/run 分支；`diff/adapter.ts` 补测后仍有 25 个无覆盖变异与 229 个存活变异，说明执行覆盖与断言强度都不能由高分替代；
 - 引用时须同时给出模块、命令、日期与 total/covered 口径。
 
@@ -162,9 +162,12 @@ CI 接线（`.github/workflows/security.yml`）：
 - `--check`：10 个模块源码/测试/配置一致，退出码 0；
 - `--all --dry-run`：`verdict-engine, matrices, evaluate, diff-compare, diff-adapter, baseline, spec, report, config, run`；
 - `test/mutation-gate.test.ts` **4/4** 通过（选择规则、共享依赖、全局文件、空清单回退、docs 跳过、注册表 10 模块）；
-- 同一提交全量单测（2026-12-19）：Windows **826/826**（0 跳过、0 失败）；WSL Ubuntu **823 项（820 通过、3 项平台条件跳过、0 失败）**；
-- 覆盖率（全 `src` 口径，171 个文件，ratchet 通过）：行 **64.47%** / 分支 **79.67%** / 函数 **72.78%**（上一提交 61.27% / 76.76% / 71.56%；本次 2026-12-19 实测为 64.47%/79.67%/72.78%）。
+- 同一提交全量单测（2026-12-19 更新）：Windows **830/830**（0 跳过、0 失败）；WSL Ubuntu 历史 **823 项（820 通过、3 项平台条件跳过、0 失败，2026-12-18 版本）**；本机 10 模块全量最新实测为 2026-12-19：19,053 变异体 / 15,443 杀死 / 62 超时 / 2,290 存活 / 1,258 无覆盖 / 0 错误 / 81.38% / covered 87.13%，其中 `verdict-engine` 重跑 98.23%、13 个存活体全部逐条审计为等价并登记豁免；
+- 覆盖率（全 `src` 口径，173 个文件，ratchet 通过）：行 **65.29%** / 分支 **79.38%** / 函数 **74.51%**（2026-12-19 更新；合并 9 套件基线另见 §2 与 `docs/coverage-ledger.md`：68.51% / 81.74% / 78.03%）。
 
-真实 CI 回填（不主动轮询）：最近已核对成功的推送运行 GitHub Actions run **49795911838**（`aae3766`）对应
-4 模块版本的 `mutation` job 与双平台 `unit` job 均 success；当前 10 模块注册表、`report`/`config`/`run`/`diff-adapter` 模块
-以及 PR 事件路径的 CI 运行尚未回填。
+真实 CI 回填（2026-12-19 通过 GitHub API 核对）：
+- run **50393023139**（schedule，`bccd2de`，2026-12-18T21:34Z 启动）：`mutation` job success，52min 级全量 10 模块逐个 PASS（verdict-engine 34.3s、matrices 31.2s、evaluate 26.4s、diff-compare 5.7s、diff-adapter 295.2s、baseline 298.9s、spec 153.6s、report 1387.3s、config 518.3s、run 329.6s）；5 个 `acceptance-shard`、`unit` 双平台、`security-smoke` 均 success；
+- run **50434605725**（push master，`649cb01`，2026-12-19T02:56Z 启动）：由于命中全局触发文件 `.github/workflows/security.yml` 按全量执行，`mutation` job success（33.5min，10 模块逐个 PASS：verdict-engine 21.4s、matrices 18.9s、evaluate 16.0s、diff-compare 3.4s、diff-adapter 161.6s、baseline 263.4s、spec 115.0s、report 852.6s、config 316.5s、run 219.5s）；`unit (ubuntu-latest)` / `unit (windows-latest)`、`security-smoke`、`acceptance-shard (1..5)`（8 / 16.9 / 10 / 11.8 / 7.3min）全部 success；整体 run conclusion=success；
+- run **50429371242**（pull_request，`9335773`）：`mutation` success（33.3min）、`pr-acceptance` success（7min）、双平台 `unit` success；
+- run **49795911838**（push，`aae3766`，当时 4 模块注册表）：`mutation` 与双平台 `unit` success。
+以上证明 D-404 的 PR/push/schedule 三条 CI 路径与 10 模块注册表均真实跑通；不改变本机实测分数只来自 Windows 的口径。

@@ -2,8 +2,8 @@ import type { Verdict } from '../types.js';
 
 export const SOAK_SCHEMA_VERSION = 'eyeguard.soak/1';
 
-export type SoakStatus = 'running' | 'completed' | 'stopped' | 'interrupted' | 'failed';
-export type SoakStopReason = 'max_runs' | 'duration' | 'stop_on_verdict' | 'signal' | 'run_error' | 'internal_error';
+export type SoakStatus = 'running' | 'completed' | 'stopped' | 'interrupted' | 'paused' | 'failed';
+export type SoakStopReason = 'max_runs' | 'duration' | 'stop_on_verdict' | 'signal' | 'segment' | 'run_error' | 'internal_error';
 
 export interface SoakPlan {
   maxRuns: number | null;

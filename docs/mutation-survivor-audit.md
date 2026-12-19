@@ -2,14 +2,14 @@
 
 - 范围：10 个已登记变异模块（`.tmp/mutation/*.json`，Windows `win32-x64`，Node v24.22.3，StrykerJS 10.1.1 tap runner）。
 - 目的：按零静默口径逐模块/逐文件清点存活（`Survived`）与无覆盖（`NoCoverage`）变异，记录等价豁免数。
-- **审计结论**：已逐条审计并登记等价豁免 **32 条**（`verdict-engine` 12 条（存活 12）、`diff-compare` 2 条（存活 2）、`run` 18 条（存活 16、无覆盖 2）；其中存活 30 条、无覆盖 2 条）；其余 **2261 存活 + 1256 无覆盖**仍保留为「待补测试证据」，未做等价性判定。豁免不调整 mutation score、不跳过门禁。
+- **审计结论**：已逐条审计并登记等价豁免 **33 条**（`verdict-engine` 13 条（存活 13）、`diff-compare` 2 条（存活 2）、`run` 18 条（存活 16、无覆盖 2）；其中存活 31 条、无覆盖 2 条）；其余 **2259 存活 + 1256 无覆盖**仍保留为「待补测试证据」，未做等价性判定。豁免不调整 mutation score、不跳过门禁。2026-12-19 重跑 `verdict-engine`：新增 `<` 游历状态边界断言杀死变异 660（722 杀死、13 存活、0 无覆盖、0 错误，98.23%），剩余 13 个存活体全部已逐条审计（12 条原有 + 450 语法等价）。
 - 口径：mutation score = (Killed + Timeout) / total；covered = (Killed + Timeout) / (total − NoCoverage)。
 
 ## 1. 按模块汇总
 
 | 模块 | 变异体 | 杀死 | 超时 | 存活 | 无覆盖 | 错误 | mutation score | covered | 等价豁免 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `verdict-engine` | 735 | 721 | 0 | 14 | 0 | 0 | 98.10% | 98.10% | 12 |
+| `verdict-engine` | 735 | 722 | 0 | 13 | 0 | 0 | 98.23% | 98.23% | 13 |
 | `matrices` | 183 | 183 | 0 | 0 | 0 | 0 | 100.00% | 100.00% | 0 |
 | `evaluate` | 654 | 504 | 0 | 138 | 12 | 0 | 77.06% | 78.50% | 0 |
 | `diff-compare` | 80 | 74 | 4 | 2 | 0 | 0 | 97.50% | 97.50% | 2 |
@@ -19,13 +19,13 @@
 | `report` | 7112 | 5022 | 0 | 939 | 1151 | 0 | 70.61% | 84.25% | 0 |
 | `config` | 6083 | 5313 | 0 | 723 | 47 | 0 | 87.34% | 88.02% | 0 |
 | `run` | 593 | 563 | 12 | 16 | 2 | 0 | 96.96% | 97.29% | 18 |
-| **合计** | **19053** | **15442** | **62** | **2291** | **1258** | **0** | **81.37%** | **87.13%** | **32** |
+| **合计** | **19053** | **15443** | **62** | **2290** | **1258** | **0** | **81.38%** | **87.13%** | **33** |
 
 ## 2. 按文件清点
 
 | 模块 | 编译产物路径 | 变异体 | 存活 | 无覆盖 | 等价豁免 |
 | --- | --- | ---: | ---: | ---: | ---: |
-| `verdict-engine` | `src/verdict/engine.js` | 735 | 14 | 0 | 12 |
+| `verdict-engine` | `src/verdict/engine.js` | 735 | 13 | 0 | 13 |
 | `matrices` | `src/coverage/matrices.js` | 183 | 0 | 0 | 0 |
 | `evaluate` | `src/adapters/evaluate.js` | 654 | 138 | 12 | 0 |
 | `diff-compare` | `src/diff/compare.js` | 80 | 2 | 0 | 2 |
@@ -71,6 +71,7 @@
 | `verdict-engine` | 4 | Survived | `src/verdict/engine.js:4` | EqualityOperator | `rank[a] > rank[b]` | 等价（输出不变） | `worst(a,b)` 只在 rank 相等时改变返回对象；相等 rank 对应同一个 Verdict 字符串，返回 a 或 b 结果相同，最终 verdict 不变。 | 2026-12-18 |
 | `verdict-engine` | 317 | Survived | `src/verdict/engine.js:107` | ConditionalExpression | `true` | 等价（输出不变） | 该条件只在 `layoutScore` 有定义且 <3 时成立；未定义时 `undefined < 3` 为 false，把 `!== undefined` 改为 true 仍为 false，低分分支不进入。 | 2026-12-18 |
 | `verdict-engine` | 324 | Survived | `src/verdict/engine.js:108` | ConditionalExpression | `true` | 等价（输出不变） | 该条件只在 `aestheticScore` 有定义且 <3 时成立；未定义时 `undefined < 3` 为 false，把 `!== undefined` 改为 true 仍为 false，低分分支不进入。 | 2026-12-18 |
+| `verdict-engine` | 450 | Survived | `src/verdict/engine.js:150` | MethodExpression | `.filter((item) => item.escalate)` → `.filter(item => item.escalate)` | 等价（语法等价） | 单参数箭头函数去掉参数括号只改变语法书写，函数体与 `.filter` 运行语义完全相同，输出不变。 | 2026-12-19 |
 | `verdict-engine` | 453 | Survived | `src/verdict/engine.js:150` | OptionalChaining | `input.visualTimeline.suppression.candidates` | 等价（输出不变） | 进入该分支的前提是 `suppression?.escalated > 0`；suppression 为 undefined 时 escalated 为 0，分支不可达，因此可选链与直接访问行为一致。 | 2026-12-18 |
 | `verdict-engine` | 454 | Survived | `src/verdict/engine.js:150` | ArrayDeclaration | `["Stryker was here"]` | 等价（输出不变） | fallback 只在 candidates 为 undefined 时使用；占位字符串随后被 `.filter(item => item.escalate)` 丢弃（字符串没有 escalate 属性），sample 仍为空。 | 2026-12-18 |
 | `verdict-engine` | 614 | Survived | `src/verdict/engine.js:207` | ConditionalExpression | `true` | 等价（输出不变） | traversals 为 undefined 时 `input.traversals && true` 仍为 false；空数组进入分支但 findings/incomplete 均为 0，不产生 reason/verdict 变化；非空数组两条件都为 true。 | 2026-12-18 |
@@ -101,8 +102,8 @@
 | `run` | 472 | NoCoverage | `src/run.js:361` | StringLiteral | ```` | 等价（不可达分支输出不变） | 回退模板 `规格审批状态：${spec.status}` 不可达；仅当 `spec.status !== 'approved'` 进入，而 `compareSpecApproval` 的所有非 approved 返回、异常 catch 均提供非空 `reason`，`spec.reason ?? ...` 不会取右侧回退值。 | 2026-12-19 |
 | `run` | 483 | NoCoverage | `src/run.js:365` | StringLiteral | `""` | 等价（不可达分支输出不变） | 回退文案 `签名例外文件无效` 不可达；`reviewExceptions.status === 'invalid'` 时，`applyReviewExceptions` 的 invalid 返回或异常 catch 均提供非空 `reason`，`reviewExceptions.reason ?? ...` 不会取右侧回退值。 | 2026-12-19 |
 
-- 以上豁免均逐条对照编译后 JS、替换算子与运行时语义：`diff-compare` 为 `Uint8Array` 越界读取；`verdict-engine` 为短路/同一 verdict/不可达分支；`run` 为联合/非联合未用占位、编码默认值、已由前置致命原因拦截的分支、被外层 catch 吞掉的清理异常、以及非批准状态必带 `reason` 时的不可达回退文案。独立人工复核如否定结论应立即撤回豁免并补测。
-- 未豁免的存活/无覆盖仍按模块保留：`verdict-engine` 2 存活 / 0 无覆盖、`evaluate` 138 存活 / 12 无覆盖、`diff-adapter` 229 存活 / 25 无覆盖、`baseline` 115 存活 / 11 无覆盖、`spec` 115 存活 / 10 无覆盖、`report` 939 存活 / 1151 无覆盖、`config` 723 存活 / 47 无覆盖；其中 `verdict-engine` id 450 与 id 660 仍未判定，继续保留为待补测试/工具复核，不计入豁免。
+- 以上豁免均逐条对照编译后 JS、替换算子与运行时语义：`diff-compare` 为 `Uint8Array` 越界读取；`verdict-engine` 为短路/同一 verdict/不可达分支/箭头函数参数括号语法等价；`run` 为联合/非联合未用占位、编码默认值、已由前置致命原因拦截的分支、被外层 catch 吞掉的清理异常、以及非批准状态必带 `reason` 时的不可达回退文案。独立人工复核如否定结论应立即撤回豁免并补测。
+- 未豁免的存活/无覆盖仍按模块保留：`verdict-engine` 0 存活 / 0 无覆盖（13 条存活全部已登记豁免，2026-12-19 重跑 98.23%）、`evaluate` 138 存活 / 12 无覆盖、`diff-adapter` 229 存活 / 25 无覆盖、`baseline` 115 存活 / 11 无覆盖、`spec` 115 存活 / 10 无覆盖、`report` 939 存活 / 1151 无覆盖、`config` 723 存活 / 47 无覆盖；`verdict-engine` id 660 已由新增游历状态边界用例杀死（不再存活）。其余存活体继续保留为待补测试/工具复核，不计入豁免。
 
 ## 4. 复现与限制
 
@@ -121,5 +122,5 @@
 ```
 
 - 每个变异的 `mutatorName`、状态、替换文本与编译后 JS 行列号在 `.tmp/mutation/<module>.json`。
-- 当前已完成逐条等价审计的模块：`verdict-engine` 12 条（存活 12）、`diff-compare` 2 条（存活 2）、`run` 18 条（存活 16、无覆盖 2）；其余存活/无覆盖变异未审计，不得据此主张 D-403 完成。后续如主张某个存活体或不可达分支为等价，必须先在本节逐条登记理由与审计人，不能整批豁免。
-- WSL Ubuntu 本轮未重跑变异测试，分数仅 Windows 实测；当前 CI 的 10 模块全量结果尚未回填（未主动轮询 GitHub）。
+- 当前已完成逐条等价审计的模块：`verdict-engine` **13/13**（存活 13，0 存活未审计）、`diff-compare` 2/2（存活 2）、`run` 18 条（存活 16、无覆盖 2）；其余存活/无覆盖变异未审计，不得据此主张 D-403 完成。后续如主张某个存活体或不可达分支为等价，必须先在本节逐条登记理由与审计人，不能整批豁免。
+- WSL Ubuntu 本轮未重跑变异测试，分数仅 Windows 实测；CI 已回填：schedule run `50393023139`（`bccd2de`）全量 10 模块 mutation job success（51.6min），push master run `50434605725`（`649cb01`，命中 `security.yml` 全局触发）全量 10 模块 mutation job success（33.5min），PR run `50429371242`（`9335773`）mutation success（33.3min）+ `pr-acceptance` success（7min）。

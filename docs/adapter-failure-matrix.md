@@ -52,28 +52,28 @@
 
 ## 2. 真实环境执行状态（与上表分开记账）
 
-| 适配器 | 本地真实链路 | CI 常态化 | 结论 |
+| 适配器 | 本地真实链路 | CI 常态化（2026-12-19 回填） | 结论 |
 | --- | --- | --- | --- |
-| `web` | 本机 Edge/Chromium 验收与示例站点已跑（见 `docs/acceptance-records.md`） | 未接入 | D-302 未完成 |
-| `api` | 本地真实 HTTP 服务与故障注入已跑 | 未接入 | D-303 未完成 |
-| `cli` | 本地真实子进程与文件监听已跑 | 未接入 | D-303 未完成 |
-| `library` | 本地真实测试命令与报告解析已跑 | 未接入 | D-303 未完成 |
-| `perf` | 本地 TCP/HTTP 压测与连接释放已跑 | 未接入 | D-306 未完成 |
-| `embedded` | TCP 仿真已跑；串口/CAN/HIL 未跑 | 未接入 | D-306 未完成（beta 计分） |
-| `game2d` | 本机 2D 演示站点已跑 | 未接入 | D-305 未完成 |
-| `game3d` | 本机 3D 演示站点已跑 | 未接入 | D-305 未完成 |
-| `desktop` | 本机 WinForms + Windows UIA 验收 88/88（历史记录，见 `docs/acceptance-records.md` P1 适配器；`scripts/acceptance-desktop-game3d.mjs` 可复跑） | 未接入 | D-304 未完成 |
+| `web` | 本机 Edge/Chromium 验收与示例站点已跑（见 `docs/acceptance-records.md`）；2026-12-19 p2c 补 mock 超时场景后本机 **119/119** | 已接入：`acceptance-shard` 分片 2（p2c 等）在 windows-latest 运行，run `50434605725` success | 部分完成（D-302：mock 四类 + CI 已齐；真实付费模型正式签字缺） |
+| `api` | 本地真实 HTTP 服务与故障注入已跑 | 已接入：`acceptance-shard` 分片 1（adapters）与分片 3（p2f），run `50434605725` success | D-303 达标待本轮提交后新 CI 回填 |
+| `cli` | 本地真实子进程与文件监听已跑 | 已接入：分片 1（adapters）与分片 3（p2f），run `50434605725` success | D-303 达标待本轮提交后新 CI 回填 |
+| `library` | 本地真实测试命令与报告解析已跑；2026-12-19 修复 FAT/exFAT 同秒 mtime 边界并加单测 | 已接入：分片 1（adapters）与分片 3（p2f），run `50434605725` success；修改后本机合并采集 p2f 通过 | D-303 达标待本轮提交后新 CI 回填 |
+| `perf` | 本地 TCP/HTTP 压测与连接释放已跑 | 已接入：分片 3（p2f 含性能回环压测），run `50434605725` success | 回环压测已常态化；生产级高并发仍属 W-003 |
+| `embedded` | TCP 仿真/HIL 夹具已跑（p2f/p3a）；串口/CAN/HIL 真实硬件 2026-12-19 复跑 `blocked_missing_real_hardware` | 已接入：TCP 仿真在分片 1（adapters）与分片 3（p2f/p3a），run `50434605725` success | D-306：TCP 已进 CI + beta/W-003 豁免；真实硬件长稳阻塞 |
+| `game2d` | 本机 2D 演示站点已跑 | 已接入：分片 2（desktop-game3d 含 2D 演示站点），run `50434605725` success | 页面探针/演示已常态化；真实引擎桥归 D-305 本地专项 |
+| `game3d` | 本机 3D 演示站点已跑 | 已接入：分片 2（desktop-game3d 含 3D 演示站点），run `50434605725` success | 页面探针/演示已常态化；真实引擎桥归 D-305 本地专项 |
+| `desktop` | 本机 WinForms + Windows UIA 验收 88/88（历史记录）+ 新增记事本最小链路 2026-12-19 本机 8/8（`acceptance-desktop-notepad`） | Windows：已接入分片 2（`desktop-game3d`；`desktop-notepad` 本轮新增，待新 CI 回填）；Linux AT-SPI：仅 WSL2 本地专项，未进托管 CI | D-304 部分完成（Windows UIA 已进 CI；Linux WSL runner/WGC 60fps 未进） |
 
 ## 3. 未跑项与原因（零静默）
 
 | 范围 | 状态 | 原因 |
 | --- | --- | --- |
-| 9 个适配器的 CI 重跑 | 未跑 | 仓库只有 `security.yml`；D-005 分支保护仍待人工配置，D-302–D-306 需 CI runner |
-| `game2d`/`game3d` 真实引擎桥（Godot/Unity/Unreal/Cocos） | 未跑 | 无授权引擎构建与工程样例，D-305 保持阻塞 |
-| `embedded` 串口/CAN/HIL | 未跑 | 无真实设备；TCP 仿真结果已在契约矩阵内 |
-| `desktop` Linux AT-SPI | 未跑 | 本机为 Windows，无法执行 Linux 分支；macOS 明确 unsupported |
-| 真实视觉模型 / 真实 VLM 时序评审 | 未跑 | 需要凭据与费用预算，现有验收使用 mock provider |
-| `perf` 真实高并发/跨网络压测 | 未跑 | 需要独立压测环境，当前仅本机回环 |
+| 9 个适配器的 CI 重跑 | **已运行**（2026-12-19 回填） | `security.yml` 的 `acceptance-shard` 5 个 windows-latest 分片全量覆盖 40 个非 security 套件（含 9 适配器），run `50434605725` 全绿；`unit` 双平台运行 9×6 契约矩阵；`security-smoke` 运行安全/容器/真仓历史 |
+| `game2d`/`game3d` 真实引擎桥（Godot/Cocos/Unity/Unreal） | 仅本机专项 | Godot/Cocos/Unity 2026-12-19 本机复跑全部通过（Godot 6/6、60/60；Cocos 3/3、58/58；Unity 8/8、99/99）；Unreal 2026-12-19 复跑 `blocked_missing_official_engine`；托管 CI 缺官方引擎与 Unity 授权，D-305 保持部分完成 |
+| `embedded` 串口/CAN/HIL | 阻塞 | 无真实设备；`acceptance-hardware-real` 2026-12-19 复跑 `blocked_missing_real_hardware`；TCP 仿真结果已在分片 1/3 CI 与契约矩阵内 |
+| `desktop` Linux AT-SPI / WGC 60fps | Windows UIA 已进 CI；Linux/WGC 未进 | Linux 仅 WSL2 Alpine 本地专项（11/11），托管 CI 无 X11/AT-SPI 会话；Windows 仍用 PrintWindow 约 15fps，WGC 60fps 未验证；macOS 明确 unsupported |
+| 真实视觉模型 / 真实 VLM 时序评审 | 不入 CI | 需要凭据与费用；2026-11-28 免费视觉历史实测 5/5、19/19，主链使用 mock 视觉（p2c 已含成功/超时/非法 JSON/冲突） |
+| `perf` 真实高并发/跨网络压测 | 未跑 | 需要独立压测环境，当前仅本机/CI 回环压测 |
 
 本矩阵只登记「跑过什么、在哪跑、没跑什么、为什么」，不放宽任何门禁；
 真实环境结论仍以对应验收套件的通过记录为准。
