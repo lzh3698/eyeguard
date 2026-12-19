@@ -123,5 +123,6 @@
 
 - 每个变异的 `mutatorName`、状态、替换文本与编译后 JS 行列号在 `.tmp/mutation/<module>.json`。
 - 当前已完成逐条等价审计的模块：`verdict-engine` **13/13**（存活 13，0 存活未审计）、`diff-compare` 2/2（存活 2）、`run` 18 条（存活 16、无覆盖 2）；其余存活/无覆盖变异未审计，不得据此主张 D-403 完成。后续如主张某个存活体或不可达分支为等价，必须先在本节逐条登记理由与审计人，不能整批豁免。
+- 第 2 批（2026-12-19）新增 1 个测试后，evaluate 剩余 53 存活 + 1 无覆盖；其中多数为前置规则遮蔽的防御分支或沙箱选项候选，下一步按行号/算子逐条判定等价或继续补测，D-403 仍未勾选。
 - 下一步（2026-12-19）：`evaluate` 剩余 53 存活 + 1 无覆盖继续按行号/算子逐条复核（多数为前置规则遮蔽的防御分支或沙箱不可观测选项候选，能补测的补测、能证明等价的才登记）；随后依次推进 `baseline`（115+11）、`spec`（115+10）、`diff-adapter`（229+25）、`config`（723+47）、`report`（939+1151）。
 - WSL Ubuntu 本轮未重跑变异测试，分数仅 Windows 实测；CI 已回填：schedule run `50393023139`（`bccd2de`）全量 10 模块 mutation job success（51.6min），push master run `50434605725`（`649cb01`，命中 `security.yml` 全局触发）全量 10 模块 mutation job success（33.5min），PR run `50429371242`（`9335773`）mutation success（33.3min）+ `pr-acceptance` success（7min）。
