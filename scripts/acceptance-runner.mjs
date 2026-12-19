@@ -23,6 +23,7 @@ export const SUITES = {
   spec: 'acceptance-spec.mjs',
   exceptions: 'acceptance-exceptions.mjs',
   'desktop-game3d': 'acceptance-desktop-game3d.mjs',
+  'desktop-notepad': 'acceptance-desktop-notepad.mjs',
   p2f: 'acceptance-p2f.mjs',
   p2g: 'acceptance-p2g.mjs',
   p2h: 'acceptance-p2h.mjs',
@@ -57,7 +58,7 @@ export const SUITES = {
 // 每个分片内部严格串行（固定端口、桌面 UIA 与浏览器冷启动不能并发）。
 export const SHARDS = {
   '1': ['p0', 'p1', 'adapters', 'consensus', 'spec', 'exceptions', 'matrix'],
-  '2': ['p2a', 'p2b', 'p2c', 'p2d', 'p2e', 'desktop-game3d'],
+  '2': ['p2a', 'p2b', 'p2c', 'p2d', 'p2e', 'desktop-game3d', 'desktop-notepad'],
   '3': ['p2f', 'p2g', 'p2h', 'p2i', 'p3a', 'p3b', 'p3c'],
   '4': ['p3d', 'p3e', 'p3f', 'p3g', 'p3h', 'p3i', 'p3j', 'p3k'],
   '5': ['p3l', 'p3m', 'game-visual', 'screencast', 'calibration', 'probe-series', 'monitor', 'governance', 'formal', 'video-evidence', 'replay-evidence'],
@@ -66,7 +67,7 @@ export const SHARDS = {
 // 已知受桌面 UIA / 浏览器冷启动 / 资源压力影响的套件：仅重试一次，且必须在日志与
 // step summary 写明“首次失败”；重试仍失败时整体退出码保持非 0，绝不掩盖真实失败。
 const RETRYABLE = new Set([
-  'p2a', 'p2b', 'p2d', 'p2h', 'p2i', 'p3f', 'p3j', 'desktop-game3d',
+  'p2a', 'p2b', 'p2d', 'p2h', 'p2i', 'p3f', 'p3j', 'desktop-game3d', 'desktop-notepad',
   'game-visual', 'screencast', 'calibration',
 ]);
 
@@ -100,8 +101,16 @@ const AFFECTED_RULES = [
     suites: ['spec', 'exceptions', 'p3d'],
   },
   {
-    pattern: /^(?:src\/report\/|src\/history\/|src\/triage\/|src\/trend\/|src\/diff\/|src\/monitor\/|scripts\/acceptance-(?:p3b|p3c|p3d|p3e|p3l|p3m|monitor)\.mjs$)/,
+    pattern: /^(?:src\/report\/|src\/history\/|src\/triage\/|src\/trend\/|src\/diff\/|src\/monitor\/|src\/soak\/|scripts\/acceptance-(?:p3b|p3c|p3d|p3e|p3l|p3m|monitor)\.mjs$)/,
     suites: ['p3b', 'p3c', 'p3d', 'p3e', 'p3l', 'p3m', 'monitor'],
+  },
+  {
+    pattern: /^(?:src\/critic\/|src\/vision\/|scripts\/(?:mock-vision-server|acceptance-p[12]c)\.mjs$)/,
+    suites: ['p1', 'p2c'],
+  },
+  {
+    pattern: /^(?:src\/adapters\/|scripts\/acceptance-(?:adapters|p2f|p3a)\.mjs$)/,
+    suites: ['adapters', 'p2f', 'p3a'],
   },
   {
     pattern: /^(?:src\/governance\/|scripts\/acceptance-governance\.mjs$)/,
@@ -113,7 +122,7 @@ const AFFECTED_RULES = [
   },
   {
     pattern: /^(?:src\/desktop\/|src\/explore\/|src\/game\/|src\/mcp\/|src\/cli\/|examples\/(?:desktop-demo|explorer-site|embedded-demo|perf-demo|library-demo)\/|scripts\/acceptance-(?:desktop-game3d|p2g|p2h|p2i|p3i|p3k|p3a)\.mjs$)/,
-    suites: ['desktop-game3d', 'p2g', 'p2h', 'p2i', 'p3i', 'p3k', 'p3a'],
+    suites: ['desktop-game3d', 'desktop-notepad', 'p2g', 'p2h', 'p2i', 'p3i', 'p3k', 'p3a'],
   },
   {
     pattern: /^(?:bridges\/|src\/adapter\/|examples\/(?:cocos-real|godot-real|unity-real|unreal-real)\/)/,

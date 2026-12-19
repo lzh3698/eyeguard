@@ -255,6 +255,8 @@ async function scenarioCliAndValidation() {
     assert.match(help.output, /--runs/);
     assert.match(help.output, /--duration/);
     assert.match(help.output, /--stop-on/);
+    assert.match(help.output, /--segment/);
+    assert.match(help.output, /--resume/);
     assert.equal(reportHelp.status, 0);
     assert.match(init.output, /eyeguard soak <project>/);
     return `版本 ${version.stdout.trim()}，soak 与 soak-report 可用`;
@@ -500,6 +502,42 @@ async function scenarioControls() {
   });
 }
 
+async function scenarioSegmentedResume() {
+  await withCheck('分段暂停与 --resume 续跑同一 soak', async () => {
+    const config = configFor('p3m-resume', externalBase, [apiScene('stable', '/stable')]);
+    const file = await writeConfig('p3m-resume', config);
+    const before = new Set(await listSoakIds());
+    const first = await runCli([
+      'soak', config.project, '--config', file, '--runs', '3', '--interval', '20ms', '--segment', '1ms',
+    ]);
+    assert.equal(first.status, 0, first.output);
+    const created = (await listSoakIds()).filter((id) => !before.has(id));
+    assert.equal(created.length, 1);
+    const soakId = created[0];
+    const paused = await readJson(path.join(soakDir, soakId, 'soak.json'));
+    assert.equal(paused.status, 'paused');
+    assert.equal(paused.stopReason, 'segment');
+    assert.equal(paused.rounds.length, 1);
+    assert.equal(paused.verdict, 'pass');
+
+    const mismatch = await runCli(['soak', config.project, '--config', file, '--resume', soakId, '--runs', '99']);
+    assert.equal(mismatch.status, 2, mismatch.output);
+    assert.match(mismatch.output, /沿用原计划/);
+
+    const second = await runCli(['soak', config.project, '--config', file, '--resume', soakId, '--runs', '3']);
+    assert.equal(second.status, 0, second.output);
+    const done = await readJson(path.join(soakDir, soakId, 'soak.json'));
+    assert.equal(done.status, 'completed');
+    assert.equal(done.stopReason, 'max_runs');
+    assert.equal(done.summary.totalRounds, 3);
+    assert.deepEqual(done.rounds.map((round) => round.index), [1, 2, 3]);
+    assert.equal(done.soakId, soakId);
+    const after = (await listSoakIds()).filter((id) => !before.has(id));
+    assert.deepEqual(after, [soakId]);
+    return `${soakId} 分段暂停 1 轮后续跑到 3 轮，未新建第二个 soak`;
+  });
+}
+
 async function scenarioLifecycle() {
   await withCheck('冷启动生命周期逐轮回收', async () => {
     const coldScript = path.join(tempDir, 'cold-server.mjs');
@@ -675,6 +713,7 @@ try {
   await scenarioCliAndValidation();
   await scenarioMainSoak();
   await scenarioControls();
+  await scenarioSegmentedResume();
   await scenarioLifecycle();
   await scenarioInterruption();
   await scenarioReportSecurity();

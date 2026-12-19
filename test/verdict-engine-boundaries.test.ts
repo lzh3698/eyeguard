@@ -167,6 +167,13 @@ test('verdict 边界：游历未完成缺省原因、基线与差异缺省消息
   }));
   assert.match(traversal.reasons[0]!, /3D 游历未完成/);
 
+  // 已完成且无发现的游历不得被误判为「未完成」（防 status === 'failed' 变异为恒真）
+  const completedNoFindings = evaluateSceneVerdict(input({
+    traversals: [{ dimension: '3d', status: 'completed', findings: [] }] as never,
+  }));
+  assert.deepEqual(completedNoFindings.reasons, []);
+  assert.equal(completedNoFindings.verdict, 'pass');
+
   const baselineMismatch = evaluateSceneVerdict(input({
     baseline: { status: 'mismatch' } as never,
     diff: { status: 'not_applicable', threshold: 0.001 } as never,

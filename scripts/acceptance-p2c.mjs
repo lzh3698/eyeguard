@@ -54,12 +54,12 @@ async function exists(target) {
   }
 }
 
-function providerBlock() {
+function providerBlock(timeoutMs = 10000) {
   return `    - name: provider-a
       kind: openai-compatible
       model: mock-a
       base_url: ${mockBase}/a
-      timeout_ms: 10000
+      timeout_ms: ${timeoutMs}
       max_tokens: 800
       temperature: 0
       pricing:
@@ -69,7 +69,7 @@ function providerBlock() {
       kind: openai-compatible
       model: mock-b
       base_url: ${mockBase}/b
-      timeout_ms: 10000
+      timeout_ms: ${timeoutMs}
       max_tokens: 800
       temperature: 0
       pricing:
@@ -90,8 +90,9 @@ function configYaml(options = {}) {
     screenshot = true,
     riskBudget = null,
     designRules = {},
-    providers = providerBlock(),
+    providerTimeoutMs = 10000,
   } = options;
+  const providers = options.providers ?? providerBlock(providerTimeoutMs);
   const rules = {
     contrast_min: designRules.contrastMin ?? 4.5,
     min_spacing_px: designRules.minSpacingPx ?? 8,
@@ -464,6 +465,25 @@ async function scenarioAllFailed() {
     sceneOf(run).reasons.join('；'));
 }
 
+async function scenarioTimeout() {
+  await control('timeout', 'timeout');
+  const run = await runScene('timeout', {
+    project: 'p2c-timeout',
+    pagePath: '/',
+    critic: true,
+    providerTimeoutMs: 1000,
+  });
+  if (!recordBasics('timeout', run, { exit: 1, verdict: 'needs_review' })) return;
+  const critic = sceneOf(run).critic;
+  record('timeout 状态降级', critic?.status === 'all_failed', String(critic?.status));
+  record('timeout 保留超时错误', critic?.outputs.length === 2
+    && critic.outputs.every((output) => output.status === 'error' && String(output.error).includes('超时')),
+  JSON.stringify(critic?.outputs.map((output) => `${output.provider}:${output.status}:${output.error}`)));
+  record('timeout 不阻断', sceneOf(run).verdict === 'needs_review');
+  record('timeout 评审原因', sceneOf(run).reasons.some((reason) => reason.includes('界面评审未完成')),
+    sceneOf(run).reasons.join('；'));
+}
+
 async function scenarioRetry() {
   await control('retry-pass', 'retry-pass');
   const run = await runScene('retry', {
@@ -730,6 +750,7 @@ async function main() {
     await scenarioRuleCrash();
     await scenarioPartial();
     await scenarioAllFailed();
+    await scenarioTimeout();
     await scenarioRetry();
     await scenarioNoScreenshot();
     await scenarioCache();

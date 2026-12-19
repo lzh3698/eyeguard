@@ -9,6 +9,7 @@ const STATUS_LABELS: Record<SoakStatus, string> = {
   completed: '已完成',
   stopped: '提前停止',
   interrupted: '已中断',
+  paused: '分段暂停（可续跑）',
   failed: '失败',
 };
 
@@ -17,6 +18,7 @@ const STOP_LABELS: Record<SoakStopReason, string> = {
   duration: '达到时间预算',
   stop_on_verdict: '触发结论停止条件',
   signal: '收到 SIGINT/SIGTERM',
+  segment: '达到本段运行时长，等待 --resume 续跑',
   run_error: '单轮执行异常',
   internal_error: '编排内部异常',
 };

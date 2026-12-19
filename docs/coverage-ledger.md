@@ -237,6 +237,15 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
 
 ## 7. 全量覆盖率基线（2026-12-13，D-002/D-003/D-004）
 
+> **2026-12-19 刷新（最新口径）**
+>
+> - 单测（`npm test`，Windows，Node v24.22.3，173 个 `src` 文件）：行 **65.29%** / 分支 **79.38%** / 函数 **74.51%**，ratchet 通过；`docs/coverage-baseline.json` 保留 50.29% / 68.85% / 60.71% 的保守下限。
+> - 合并（`node scripts/coverage-merged.mjs --suites=p0,p1,adapters,consensus,spec,exceptions,matrix,p2f,p3a --update`，`measuredAt=2026-12-19T04:13:48Z`）：验收单独行 **44.97%** / 分支 64.20% / 函数 51.47%；**合并行 68.51% / 分支 81.74% / 函数 78.03%**（173 文件），基线已刷新为 `docs/coverage-baseline.merged.json`。纳入套件从 2 个扩到 **9/40 个非 security 套件**（`p0,p1,adapters,consensus,spec,exceptions,matrix,p2f,p3a`），较 2026-12-12 的 43.78% 提升 24.73pp，但未纳入的 31 个套件仍未插桩，因此仍是**下界**。
+> - 关键模块合并行（2026-12-19）：`run.ts` **100%**、`cli/index.ts` 47.76%、`mcp/server.ts` 55.42%、`report/html.ts` 与 `report/markdown.ts` 均 100%、`adapters/evaluate.ts` 99.59%、`config/load.ts` 98.57%、`verdict/engine.ts` 100%、`adapters/library.ts` 83.64%。
+> - 2026-12-19 新增 `test/soak-resume.test.ts`（3 个用例）与 `test/library-mtime.test.ts`（1 个用例），单测总数 826 → 830；合并采集的 9 个验收套件本次全部通过（p2c 新增 mock 超时场景未纳入本轮合并采集）。
+>
+> 以下为 2026-12-12～13 建立基线时的历史记录，保留可追溯性。
+
 2026-12-12 起 `npm test` 的覆盖率口径从「13 个文件白名单」改为「全 `src`」（含未加载
 文件，按 0% 计），并用 **`NODE_V8_COVERAGE` + c8** 统一采集；ratchet 只升不降。
 基线记录录制平台（`platform`）：单文件 ratchet 只在同一平台执行，跨平台只校验总体覆盖率，
@@ -445,12 +454,12 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
   `run.ts` 96.96%、`config/*` 87.34%、`report/*` 70.61% 与 `diff/adapter.ts` 86.67% 全部登记；
   新增 `test/run-targeted.test.ts`（16 → 45 用例，新增 29 个）、`test/config-template.test.ts`、报告扩测（含 48 个场景变体、
   231 个结果变体、48 条复核规则的哈希快照与 `rich.json`）以及 `test/diff-adapter-*.test.ts` 6 个
-  测试文件/20 个用例。已登记 10 模块全部 ≥70%，核心 8 模块组全部达标：verdict-engine 98.10%、
+  测试文件/20 个用例。已登记 10 模块全部 ≥70%，核心 8 模块组全部达标（2026-12-19 重跑：verdict-engine **98.23%**，722 杀死/13 存活全部豁免；其余模块分数同下）：verdict-engine 98.23%、
   matrices 100.00%、evaluate 77.06%、diff-compare 97.50%、diff-adapter 86.67%、baseline 86.50%、
-  spec 83.85%、report 70.61%、config 87.34%、run 96.96%；合计 19,053 变异体、15,442 杀死、
-  62 超时、2,291 存活、1,258 无覆盖、0 错误，81.37%（covered 87.13%）。
-  已逐条审计并登记等价豁免 32 条（`diff-compare` 2 条、`verdict-engine` 12 条、`run` 18 条含 2 条无覆盖回退文案），其余 2,261 存活 + 1,256 无覆盖按模块与文件清点见 `docs/mutation-survivor-audit.md`（其余未逐条判定等价性，未豁免）。全量单测 Windows **826/826**（0 跳过、0 失败）与 WSL Ubuntu **823 项（820 通过、3 项平台条件跳过、0 失败）**（修正摘要 golden 路径分隔符跨平台比较）；
-  行 **64.47%**、分支 **79.67%**、函数 **72.78%**（171 文件，ratchet 通过）。
+  spec 83.85%、report 70.61%、config 87.34%、run 96.96%；合计 19,053 变异体、15,443 杀死、
+  62 超时、2,290 存活、1,258 无覆盖、0 错误，81.38%（covered 87.13%）。
+  已逐条审计并登记等价豁免 33 条（`diff-compare` 2 条、`verdict-engine` 13 条、`run` 18 条含 2 条无覆盖回退文案），其余 2,259 存活 + 1,256 无覆盖按模块与文件清点见 `docs/mutation-survivor-audit.md`（其余未逐条判定等价性，未豁免）。全量单测 Windows **830/830**（0 跳过、0 失败）与 WSL Ubuntu **823 项（820 通过、3 项平台条件跳过、0 失败，2026-12-18 版本，未随 2026-12-19 新用例重跑）**（修正摘要 golden 路径分隔符跨平台比较）；
+  行 **65.29%**、分支 **79.38%**、函数 **74.51%**（173 文件，ratchet 通过）。真实 CI（2026-12-19 回填）：schedule run `50393023139`（`bccd2de`）全量 10 模块 mutation success（51.6min）；push master run `50434605725`（`649cb01`）全量 10 模块 mutation success（33.5min）且双平台 unit、5 个验收分片、security-smoke 全绿；PR run `50429371242`（`9335773`）mutation（33.3min）+ `pr-acceptance`（7min）success。
 
 ## 8. 能力成熟度分级（2026-12-12，D-008）
 
