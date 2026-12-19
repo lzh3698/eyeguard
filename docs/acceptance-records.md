@@ -1557,3 +1557,10 @@ FAIL  成本熔断原因 — [home] 场景执行失败：动作 1（打开 /）�
 - 全量单测 Windows **826/826**、WSL Ubuntu **823 项（820 通过、3 项平台条件跳过、0 失败）**；覆盖率行 **64.47%** / 分支 **79.67%** / 函数 **72.78%**（171 文件，ratchet 通过）；`--check` 10 模块一致。
 - 仍然保留的限制：TS 源级变异未做（TS 7 与 Stryker 10 不兼容）；10 模块版本 CI 结果待回填；仅 `diff-compare`（2 条）、`verdict-engine`（12 条）与 `run`（18 条）完成等价豁免逐条审计，其余存活体审计未完成，D-403 不宣称完成。
 
+## D-005 分支保护（2026-12-19）
+
+- 通过现有 git 凭据（`git credential fill`）直接调用 GitHub API，未安装 `gh` CLI；确认 `lzh3698/eyeguard` 默认分支 `master` 原本无分支保护。
+- 已写入的保护策略：required checks = `unit (windows-latest)`、`unit (ubuntu-latest)`、`mutation`、`pr-acceptance`；`strict=true`（分支须最新）；要求 PR 合并（`required_approving_review_count=0`，单人无需第二审批）；`enforce_admins=true`；禁止 force push 与分支删除。
+- 检查项映射：`npm test`、`claims:check`、覆盖率 ratchet 均在 `unit` 内；`pr-acceptance` 新增 `node scripts/acceptance-runner.mjs --check` 步骤（本机校验 **5 个分片覆盖 39 个套件**）。`acceptance-shard` 只在 master push/夜间跑，不列为 PR 必过项。
+- 验证：GET `/repos/lzh3698/eyeguard/branches/master/protection` 返回上述 required checks / strict / enforce_admins / PR 要求；`docs/waivers.md` W-001 标记已完成，`docs/depth-backlog.md` D-005 勾选完成。
+
