@@ -3,8 +3,10 @@ name: soak
 # D-501 长稳浸泡的可选入口（仅手动触发，不进入常规 PR/夜间门禁）：
 # - hosted-smoke：GitHub 托管 runner 跑 p3m soak 专项冒烟（分钟级）；
 # - hosted-segmented：托管 runner 单 job 上限 6 小时，无法在单个托管 job 连续跑满 24h；
-#   这里用 5 个串行 job 各自 ≤350 分钟，通过 artifact 传递 `.eyeguard` 状态并用
-#   `eyeguard soak --resume` 续跑同一个 soakId，直到累计活跃时长达到 `hours`（默认 24h）。
+#   这里用 5 个串行 job 各自 ≤350 分钟，通过 artifact 传递 `.eyeguard/soak` 状态（打包为
+#   单文件 tar.gz，避免每轮 runs 产物产生上万文件导致下载失败）并用 `eyeguard soak --resume`
+#   续跑同一个 soakId，直到累计活跃时长达到 `hours`（默认 24h）。每轮的 runs 产物留在
+#   对应 runner 上，resume 只依赖 soak.json/报告；不把未传输的 runs 产物冒充为可下载归档。
 #   注意：跨 job 的排队/上传下载时间不计入 soak 活跃时长；
 # - self-hosted-24h：在自托管 runner（标签 self-hosted, eyeguard-soak）上单 job 连续跑满 24h；
 #   需要仓库管理员先注册该 runner，否则该 job 会一直排队，不会在托管 runner 上运行。
@@ -68,14 +70,22 @@ jobs:
       - name: Soak segment 1
         shell: pwsh
         run: node scripts/soak-ci.mjs --config examples/api-demo/eyeguard.yaml --duration ${{ inputs.hours }}h --interval 1m --segment ${{ inputs.segment_minutes }}m
+      - name: Pack soak state 1
+        if: always()
+        shell: pwsh
+        run: |
+          if (-not (Test-Path examples/api-demo/.eyeguard/soak)) {
+            Write-Error 'soak state directory missing'
+            exit 1
+          }
+          tar -czf soak-state-1.tar.gz -C examples/api-demo .eyeguard/soak
       - name: Upload soak state 1
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: soak-state-1
-          path: examples/api-demo/.eyeguard
+          path: soak-state-1.tar.gz
           if-no-files-found: error
-          include-hidden-files: true
           retention-days: 7
 
   hosted-segment-2:
@@ -99,18 +109,31 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: soak-state-1
-          path: examples/api-demo/.eyeguard
+          path: .
+      - name: Restore soak state 1
+        shell: pwsh
+        run: |
+          Remove-Item -Recurse -Force examples/api-demo/.eyeguard/soak -ErrorAction SilentlyContinue
+          tar -xzf soak-state-1.tar.gz -C examples/api-demo
       - name: Soak segment 2
         shell: pwsh
         run: node scripts/soak-ci.mjs --config examples/api-demo/eyeguard.yaml --duration ${{ inputs.hours }}h --interval 1m --segment ${{ inputs.segment_minutes }}m
+      - name: Pack soak state 2
+        if: always()
+        shell: pwsh
+        run: |
+          if (-not (Test-Path examples/api-demo/.eyeguard/soak)) {
+            Write-Error 'soak state directory missing'
+            exit 1
+          }
+          tar -czf soak-state-2.tar.gz -C examples/api-demo .eyeguard/soak
       - name: Upload soak state 2
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: soak-state-2
-          path: examples/api-demo/.eyeguard
+          path: soak-state-2.tar.gz
           if-no-files-found: error
-          include-hidden-files: true
           retention-days: 7
 
   hosted-segment-3:
@@ -134,18 +157,31 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: soak-state-2
-          path: examples/api-demo/.eyeguard
+          path: .
+      - name: Restore soak state 2
+        shell: pwsh
+        run: |
+          Remove-Item -Recurse -Force examples/api-demo/.eyeguard/soak -ErrorAction SilentlyContinue
+          tar -xzf soak-state-2.tar.gz -C examples/api-demo
       - name: Soak segment 3
         shell: pwsh
         run: node scripts/soak-ci.mjs --config examples/api-demo/eyeguard.yaml --duration ${{ inputs.hours }}h --interval 1m --segment ${{ inputs.segment_minutes }}m
+      - name: Pack soak state 3
+        if: always()
+        shell: pwsh
+        run: |
+          if (-not (Test-Path examples/api-demo/.eyeguard/soak)) {
+            Write-Error 'soak state directory missing'
+            exit 1
+          }
+          tar -czf soak-state-3.tar.gz -C examples/api-demo .eyeguard/soak
       - name: Upload soak state 3
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: soak-state-3
-          path: examples/api-demo/.eyeguard
+          path: soak-state-3.tar.gz
           if-no-files-found: error
-          include-hidden-files: true
           retention-days: 7
 
   hosted-segment-4:
@@ -169,18 +205,31 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: soak-state-3
-          path: examples/api-demo/.eyeguard
+          path: .
+      - name: Restore soak state 3
+        shell: pwsh
+        run: |
+          Remove-Item -Recurse -Force examples/api-demo/.eyeguard/soak -ErrorAction SilentlyContinue
+          tar -xzf soak-state-3.tar.gz -C examples/api-demo
       - name: Soak segment 4
         shell: pwsh
         run: node scripts/soak-ci.mjs --config examples/api-demo/eyeguard.yaml --duration ${{ inputs.hours }}h --interval 1m --segment ${{ inputs.segment_minutes }}m
+      - name: Pack soak state 4
+        if: always()
+        shell: pwsh
+        run: |
+          if (-not (Test-Path examples/api-demo/.eyeguard/soak)) {
+            Write-Error 'soak state directory missing'
+            exit 1
+          }
+          tar -czf soak-state-4.tar.gz -C examples/api-demo .eyeguard/soak
       - name: Upload soak state 4
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: soak-state-4
-          path: examples/api-demo/.eyeguard
+          path: soak-state-4.tar.gz
           if-no-files-found: error
-          include-hidden-files: true
           retention-days: 7
 
   hosted-segment-5:
@@ -204,18 +253,31 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: soak-state-4
-          path: examples/api-demo/.eyeguard
+          path: .
+      - name: Restore soak state 4
+        shell: pwsh
+        run: |
+          Remove-Item -Recurse -Force examples/api-demo/.eyeguard/soak -ErrorAction SilentlyContinue
+          tar -xzf soak-state-4.tar.gz -C examples/api-demo
       - name: Soak segment 5 (must complete)
         shell: pwsh
         run: node scripts/soak-ci.mjs --config examples/api-demo/eyeguard.yaml --duration ${{ inputs.hours }}h --interval 1m --segment ${{ inputs.segment_minutes }}m --require-completed
+      - name: Pack soak state 5
+        if: always()
+        shell: pwsh
+        run: |
+          if (-not (Test-Path examples/api-demo/.eyeguard/soak)) {
+            Write-Error 'soak state directory missing'
+            exit 1
+          }
+          tar -czf soak-state-5.tar.gz -C examples/api-demo .eyeguard/soak
       - name: Upload soak state 5
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: soak-state-5
-          path: examples/api-demo/.eyeguard
+          path: soak-state-5.tar.gz
           if-no-files-found: error
-          include-hidden-files: true
           retention-days: 30
 
   self-hosted-24h:
@@ -239,12 +301,20 @@ jobs:
       - name: Soak 24h (single job on self-hosted runner)
         shell: pwsh
         run: node scripts/soak-ci.mjs --config examples/api-demo/eyeguard.yaml --duration ${{ inputs.hours }}h --interval 1m --new --require-completed
+      - name: Pack soak state
+        if: always()
+        shell: pwsh
+        run: |
+          if (-not (Test-Path examples/api-demo/.eyeguard/soak)) {
+            Write-Error 'soak state directory missing'
+            exit 1
+          }
+          tar -czf soak-state-self-hosted.tar.gz -C examples/api-demo .eyeguard/soak
       - name: Upload soak state
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: soak-state-self-hosted
-          path: examples/api-demo/.eyeguard
+          path: soak-state-self-hosted.tar.gz
           if-no-files-found: error
-          include-hidden-files: true
           retention-days: 30
