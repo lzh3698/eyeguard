@@ -9,13 +9,15 @@
       ".tmp/test-build/test/diff-adapter-compare.test.js",
       ".tmp/test-build/test/diff-adapter-evidence.test.js",
       ".tmp/test-build/test/diff-adapter-history.test.js",
-      ".tmp/test-build/test/diff-adapter-report.test.js"
+      ".tmp/test-build/test/diff-adapter-report.test.js",
+      ".tmp/test-build/test/diff-adapter-audit.test.js"
     ]
   },
   "mutate": [
     ".tmp/test-build/src/diff/adapter.js"
   ],
   "coverageAnalysis": "off",
+  "disableTypeChecks": false,
   "reporters": [
     "clear-text",
     "json"
@@ -24,7 +26,7 @@
     "fileName": ".tmp/mutation/diff-adapter.json"
   },
   "concurrency": 4,
-  "timeoutMS": 20000,
+  "timeoutMS": 120000,
   "inPlace": true,
   "thresholds": {
     "high": 80,
