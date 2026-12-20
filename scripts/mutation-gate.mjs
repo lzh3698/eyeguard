@@ -61,6 +61,7 @@ export const MODULES = {
       'test/diff-adapter-evidence.test.ts',
       'test/diff-adapter-history.test.ts',
       'test/diff-adapter-report.test.ts',
+      'test/diff-adapter-audit.test.ts',
     ],
   },
   baseline: {
