@@ -76,6 +76,7 @@ export const MODULES = {
       'test/baseline-store.test.ts',
       'test/state-machines.test.ts',
       'test/baseline-governance-targeted.test.ts',
+      'test/baseline-audit.test.ts',
     ],
   },
   spec: {
@@ -86,6 +87,7 @@ export const MODULES = {
       'test/spec-approval-null.test.ts',
       'test/state-machines.test.ts',
       'test/spec-targeted.test.ts',
+      'test/spec-audit.test.ts',
     ],
   },
   report: {

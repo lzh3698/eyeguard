@@ -1,8 +1,8 @@
-# 变异测试存活体审计（2026-12-19）
+# 变异测试存活体审计（2026-12-20）
 
-- 范围：10 个已登记变异模块（`.tmp/mutation/*.json`，Windows `win32-x64`，Node v24.22.3，StrykerJS 10.1.1 tap runner）。
+- 范围：10 个已登记变异模块（`.tmp/mutation/*.json`，Windows `win32-x64`，Node v24.22.3，StrykerJS 10.1.1 tap runner；baseline/spec 于 2026-12-20 重跑）。
 - 目的：按零静默口径逐模块/逐文件清点存活（`Survived`）与无覆盖（`NoCoverage`）变异，记录等价豁免数。
-- **审计结论**：已逐条审计并登记等价豁免 **45 条**（`verdict-engine` 13 条（存活 13）、`diff-compare` 2 条（存活 2）、`run` 18 条（存活 16、无覆盖 2）、`evaluate` 12 条（存活 11、无覆盖 1）；其中存活 42 条、无覆盖 3 条）；其余 **2,121 存活 + 1,244 无覆盖**仍保留为「待补测试证据」，未做等价性判定。豁免不调整 mutation score、不跳过门禁。2026-12-19 重跑 `verdict-engine`：新增 `<` 游历状态边界断言杀死变异 660（722 杀死、13 存活、0 无覆盖、0 错误，98.23%），剩余 13 个存活体全部已逐条审计（12 条原有 + 450 语法等价）。2026-12-19 `evaluate` 四批审计共补测 5 个顶层测试（description/type 数组/边界；getPath/规则 skip/uniqueItems BigInt/沙箱属性与超时；length/20 元素 p95/单关键字/enum 对象深比较；浮点/阈值类型/pattern 守卫与规则级防御分支），641 杀死 + 1 超时、11 存活、1 无覆盖、0 错误，77.06%→**98.17%**；剩余 11 存活 + 1 无覆盖逐条审计为等价并登记 12 条豁免，evaluate 审计完成。
+- **审计结论**：已逐条审计并登记等价豁免 **107 条**（`verdict-engine` 13 条（存活 13）、`diff-compare` 2 条（存活 2）、`run` 18 条（存活 16、无覆盖 2）、`evaluate` 12 条（存活 11、无覆盖 1）、`baseline` 35 条（存活 32、无覆盖 3）、`spec` 27 条（存活 26、无覆盖 1）；其中存活 100 条、无覆盖 7 条）；其余 **1,892 存活 + 1,224 无覆盖**仍保留为「待补测试证据」，未做等价性判定（其中 spec 的 id 172 存活 + id 174 无覆盖共 2 条不可读文件分支明确未豁免）。豁免不调整 mutation score、不跳过门禁。2026-12-19 重跑 `verdict-engine`（98.23%）、`evaluate` 四批审计（641 杀死 + 1 超时、11 存活、1 无覆盖，**98.17%**，12 条豁免完成）；2026-12-20 `baseline` 重跑 10m26s：933 变异体、898 杀死、32 存活、3 无覆盖、0 错误，86.50%→**96.25%**，35 条豁免完成；2026-12-20 `spec` 重跑 11m33s：774 变异体、745 杀死、27 存活、2 无覆盖、0 错误，83.85%→**96.25%**，27 条豁免，另 172/174 未豁免。
 - 口径：mutation score = (Killed + Timeout) / total；covered = (Killed + Timeout) / (total − NoCoverage)。
 
 ## 1. 按模块汇总
@@ -14,12 +14,12 @@
 | `evaluate` | 654 | 641 | 1 | 11 | 1 | 0 | 98.17% | 98.32% | 12 |
 | `diff-compare` | 80 | 74 | 4 | 2 | 0 | 0 | 97.50% | 97.50% | 2 |
 | `diff-adapter` | 1906 | 1606 | 46 | 229 | 25 | 0 | 86.67% | 87.83% | 0 |
-| `baseline` | 933 | 807 | 0 | 115 | 11 | 0 | 86.50% | 87.53% | 0 |
-| `spec` | 774 | 649 | 0 | 115 | 10 | 0 | 83.85% | 84.95% | 0 |
+| `baseline` | 933 | 898 | 0 | 32 | 3 | 0 | 96.25% | 96.56% | 35 |
+| `spec` | 774 | 745 | 0 | 27 | 2 | 0 | 96.25% | 96.50% | 27 |
 | `report` | 7112 | 5022 | 0 | 939 | 1151 | 0 | 70.61% | 84.25% | 0 |
 | `config` | 6083 | 5313 | 0 | 723 | 47 | 0 | 87.34% | 88.02% | 0 |
 | `run` | 593 | 563 | 12 | 16 | 2 | 0 | 96.96% | 97.29% | 18 |
-| **合计** | **19053** | **15580** | **63** | **2163** | **1247** | **0** | **82.10%** | **87.85%** | **45** |
+| **合计** | **19053** | **15767** | **63** | **1992** | **1231** | **0** | **83.08%** | **88.82%** | **107** |
 
 ## 2. 按文件清点
 
@@ -30,13 +30,13 @@
 | `evaluate` | `src/adapters/evaluate.js` | 654 | 11 | 1 | 12 |
 | `diff-compare` | `src/diff/compare.js` | 80 | 2 | 0 | 2 |
 | `diff-adapter` | `src/diff/adapter.js` | 1906 | 229 | 25 | 0 |
-| `baseline` | `src/baseline/governance.js` | 538 | 54 | 7 | 0 |
-| `baseline` | `src/baseline/perf.js` | 214 | 32 | 3 | 0 |
-| `baseline` | `src/baseline/store.js` | 98 | 20 | 1 | 0 |
-| `baseline` | `src/baseline/approve.js` | 24 | 7 | 0 | 0 |
-| `baseline` | `src/baseline/run-store.js` | 59 | 2 | 0 | 0 |
-| `spec` | `src/spec/baselines.js` | 237 | 25 | 2 | 0 |
-| `spec` | `src/spec/engine.js` | 537 | 90 | 8 | 0 |
+| `baseline` | `src/baseline/governance.js` | 538 | 14 | 2 | 16 |
+| `baseline` | `src/baseline/perf.js` | 214 | 9 | 1 | 10 |
+| `baseline` | `src/baseline/store.js` | 98 | 7 | 0 | 7 |
+| `baseline` | `src/baseline/approve.js` | 24 | 1 | 0 | 1 |
+| `baseline` | `src/baseline/run-store.js` | 59 | 1 | 0 | 1 |
+| `spec` | `src/spec/baselines.js` | 237 | 14 | 1 | 13 |
+| `spec` | `src/spec/engine.js` | 537 | 13 | 1 | 14 |
 | `report` | `src/report/metrics.js` | 226 | 95 | 10 | 0 |
 | `report` | `src/report/partials/html/common.js` | 77 | 6 | 27 | 0 |
 | `report` | `src/report/partials/html/document.js` | 669 | 65 | 30 | 0 |
@@ -113,9 +113,71 @@
 | `evaluate` | 615 | Survived | `src/adapters/evaluate.js:404` | BooleanLiteral | `strings: false` → `true` | 等价（双重防护被另一层阻断） | `runOptions.strings` 放开后，`vm.createContext` 侧 `strings:false` 仍阻断 eval/Function 字符串代码生成（现有 `eval("1+1")` 用例与实测均失败闭合），行为不变。 | 2026-12-19 |
 | `evaluate` | 616 | Survived | `src/adapters/evaluate.js:404` | BooleanLiteral | `wasm: false` → `true` | 等价（双重防护被另一层阻断） | `runOptions.wasm` 放开后，`vm.createContext` 侧 `wasm:false` 仍阻断 WebAssembly 编译，行为不变。 | 2026-12-19 |
 | `evaluate` | 617 | Survived | `src/adapters/evaluate.js:405` | ArrayDeclaration | `[]` → `["Stryker was here"]` | 等价（输出不变） | `functions` 仅作为宿主函数表，函数 id 由 `functions.length` 生成并在编码值里引用；初始多一个占位字符串只会让首个真实函数 id 从 1 开始，`decode` 仍按 id 取到同一个函数对象，行为不变。 | 2026-12-19 |
+| `baseline` | 337 | NoCoverage | `src/baseline/governance.js:229` | StringLiteral | '基线截图与候选截图尺寸不一致' → '' | 等价（不可达 fallback） | `analyzeBaselineImpact` 只在 `ImageSizeMismatchError` 分支构造 `diff.message`，其值为非空 `Error.message` 字符串；`??` 右侧回退不会取值，改空串无输出差异。 | 2026-12-20 |
+| `baseline` | 347 | NoCoverage | `src/baseline/governance.js:232` | StringLiteral | '基线比对失败' → '' | 等价（不可达 fallback） | `diff.status === 'error'` 时 `diff.message = truncate(error.message, 500)` 恒为字符串；`??` 右侧回退不可达，改空串无输出差异。 | 2026-12-20 |
+| `baseline` | 39 | Survived | `src/baseline/governance.js:17` | ConditionalExpression | `!(await fileExists(logPath))` → `false` | 等价（输出不变） | 日志不存在时原分支直接返回 `[]`；去掉该判断后 `readFile` 抛 ENOENT 被紧随的 catch 捕获并返回 `[]`，外部结果相同。 | 2026-12-20 |
+| `baseline` | 50 | Survived | `src/baseline/governance.js:28` | ConditionalExpression | `!line.trim()` → `false` | 等价（输出不变） | 跳过空行改为进入 `JSON.parse(line)`：空白行解析抛错，被单行 try/catch 静默跳过，最终 entries 相同。 | 2026-12-20 |
+| `baseline` | 51 | Survived | `src/baseline/governance.js:28` | MethodExpression | `line.trim()` → `line` | 等价（输出不变） | 仅影响空白行判断；含空白的行未通过 `!line` 时会进入 `JSON.parse` 并因非法 JSON 被 catch 跳过，其余正常行两端无空白时行为相同。 | 2026-12-20 |
+| `baseline` | 68 | Survived | `src/baseline/governance.js:45` | ConditionalExpression | `!(await fileExists(historyDir))` → `false` | 等价（输出不变） | history 目录不存在时继续执行 `readdir` 会抛 ENOENT，被紧随的 catch 捕获并返回 0，与原提前返回 0 相同。 | 2026-12-20 |
+| `baseline` | 105 | Survived | `src/baseline/governance.js:75` | ConditionalExpression | `!(await fileExists(runsDir))` → `false` | 等价（输出不变） | runs 目录不存在时继续 `readdir` 抛 ENOENT，被 catch 捕获并返回同一 drift 初始对象，与原提前返回相同。 | 2026-12-20 |
+| `baseline` | 124 | Survived | `src/baseline/governance.js:92` | BlockStatement | catch `{ continue; }` → `{}` | 等价（输出不变） | catch 后 `parsed` 仍为 `undefined`，紧接着 `typeof parsed !== 'object'` 为真触发 `continue`；与原 catch 内 continue 等价。 | 2026-12-20 |
+| `baseline` | 132 | Survived | `src/baseline/governance.js:96` | ConditionalExpression | `typeof parsed !== 'object'` → `false` | 等价（输出不变） | `null` 由前项 `parsed === null` 拦截，数组由 `Array.isArray` 拦截；JSON 标量访问 `.project` 安全返回 `undefined` 不匹配项目名而 continue，结果相同。 | 2026-12-20 |
+| `baseline` | 152 | Survived | `src/baseline/governance.js:105` | ConditionalExpression | `typeof ratio !== 'number'` → `false` | 等价（输出不变） | `ratio` 非 number 时下一行 `ratio >= ... && ratio <= ...` 为 false 仍会 `break`，是否显式提前 break 对结果与扫描停止位置无影响。 | 2026-12-20 |
+| `baseline` | 265 | Survived | `src/baseline/governance.js:200` | ConditionalExpression | `diff.status === 'compared'` → `true` | 等价（内部构造域） | `analyzeBaselineImpact` 内部构造的 diff 只有 `compared` 带 `diffPixels` 字段，其余状态 `diff.diffPixels` 为 undefined（`=== 0` 为 false），去掉 status 判断不改变 action。 | 2026-12-20 |
+| `baseline` | 351 | Survived | `src/baseline/governance.js:234` | ConditionalExpression | `diff.status === 'compared' && typeof diff.ratio === 'number'` → `true` | 等价（内部构造域） | 内部构造的 diff 仅在 `compared` 时带数值 `ratio`，其余状态 `ratio` 为 undefined，`undefined > threshold` 为 false；前两条件冗余。 | 2026-12-20 |
+| `baseline` | 352 | Survived | `src/baseline/governance.js:234` | LogicalOperator | `&&` → `||` | 等价（内部构造域） | 其余 diff 状态无 `ratio`（`typeof` 不为 number），`status === compared` 与 `typeof ratio === number` 在内部构造域等价，`||` 不扩大命中范围。 | 2026-12-20 |
+| `baseline` | 353 | Survived | `src/baseline/governance.js:234` | ConditionalExpression | `diff.status === 'compared'` → `true` | 等价（内部构造域） | `typeof diff.ratio === 'number'` 仅对 compared diff 成立；其他状态无 ratio 数字，后面的 `ratio > threshold` 为 false。 | 2026-12-20 |
+| `baseline` | 356 | Survived | `src/baseline/governance.js:234` | ConditionalExpression | `typeof diff.ratio === 'number'` → `true` | 等价（内部构造域） | status 为 compared 时 ratio 必为数字；其他状态 ratio 为 undefined，`undefined > threshold` 仍为 false，告警集合不变。 | 2026-12-20 |
+| `baseline` | 542 | Survived | `src/baseline/governance.js:405` | ConditionalExpression | `await fileExists(projectDir)` → `true` | 等价（输出不变） | 项目基线目录不存在时 `readdir` 抛 ENOENT 被内层 catch 吞掉，orphans 保持 `[]`，与跳过分支结果相同。 | 2026-12-20 |
+| `baseline` | 658 | NoCoverage | `src/baseline/perf.js:71` | BlockStatement | catch `{ archivedTo = undefined; }` → `{}` | 等价（不可达/无操作） | `archivedTo` 在进入 try 前已声明且值为 undefined；`copyFile` 抛错时尚未赋值，catch 中重新赋 undefined 是 no-op，改 `{}` 无差异。 | 2026-12-20 |
+| `baseline` | 601 | Survived | `src/baseline/perf.js:23` | ConditionalExpression | isMetrics 对象守卫整体 → `false` | 等价（外部行为） | `isMetrics` 未导出，唯一调用方 `readPerfBaseline` 在 try/catch 内：非对象输入要么遍历属性返回 false，要么抛 TypeError 被捕获，两种路径对外均返回 `null`。 | 2026-12-20 |
+| `baseline` | 602 | Survived | `src/baseline/perf.js:23` | LogicalOperator | 守卫组合 `||` → `&&` | 等价（外部行为） | 同 #601：对 null/数组/标量绕过守卫后要么字段检查返回 false，要么访问 null 抛错被 `readPerfBaseline` 捕获，对外均返回 `null`。 | 2026-12-20 |
+| `baseline` | 603 | Survived | `src/baseline/perf.js:23` | ConditionalExpression | `value === null || typeof value !== 'object'` → `false` | 等价（外部行为） | 同 #601：null 进入属性遍历会抛 TypeError 并被捕获；标量属性读取返回 undefined 使 `every` 为 false；对外均 `null`。 | 2026-12-20 |
+| `baseline` | 604 | Survived | `src/baseline/perf.js:23` | LogicalOperator | `value === null || typeof value !== 'object'` → `value === null && typeof value !== 'object'` | 等价（外部行为） | 数组仍被 `Array.isArray` 拒绝；null/标量或在遍历时抛错被捕获，或返回 false，对外均 `null`。 | 2026-12-20 |
+| `baseline` | 605 | Survived | `src/baseline/perf.js:23` | ConditionalExpression | `value === null` → `false` | 等价（外部行为） | null 随后被 `typeof null === 'object'` 放行，遍历属性抛 TypeError 被 `readPerfBaseline` catch 返回 null，与原返回 false→null 相同。 | 2026-12-20 |
+| `baseline` | 607 | Survived | `src/baseline/perf.js:23` | ConditionalExpression | `typeof value !== 'object'` → `false` | 等价（外部行为） | 标量值绕过守卫后读取 `obj[key]` 返回 undefined，`every` 为 false，结果仍为 null；数组仍由 `Array.isArray` 拒绝。 | 2026-12-20 |
+| `baseline` | 622 | Survived | `src/baseline/perf.js:28` | ConditionalExpression | `typeof metric === 'number'` → `true` | 等价（输出不变） | `Number.isFinite(x)` 仅对 number 返回 true，因此 `true && Number.isFinite(x)` 与原 `typeof x === 'number' && Number.isFinite(x)` 等价。 | 2026-12-20 |
+| `baseline` | 630 | Survived | `src/baseline/perf.js:42` | ConditionalExpression | `!(await fileExists(filePath))` → `false` | 等价（输出不变） | 文件不存在时继续 `readJson` 抛 ENOENT，被同函数 catch 捕获并返回 null，与原提前返回 null 相同。 | 2026-12-20 |
+| `baseline` | 672 | Survived | `src/baseline/perf.js:95` | StringLiteral | encoding `'utf8'` → `''` | 等价（输出不变） | `appendFile` 写字符串时默认编码即 utf8；传空串走默认编码，追加内容与换行不变。 | 2026-12-20 |
+| `baseline` | 11 | Survived | `src/baseline/approve.js:14` | StringLiteral | `join('；')` → `join('')` | 等价（内部构造域） | `analyzeBaselineImpact` 的 blocking 仅可能在 blocked&&!force 时 push 一项，最多 1 个元素；单元素 join 使用任何分隔符结果相同。 | 2026-12-20 |
+| `baseline` | 855 | Survived | `src/baseline/run-store.js:18` | ConditionalExpression | `typeof result !== 'object'` → `false` | 等价（输出不变） | null/falsy 由 `!result` 拦截；数组和 JSON 标量继续检查后续字段缺失并抛同一「结构不完整」错误（JSON 标量无附加属性），对外报错一致。 | 2026-12-20 |
+| `baseline` | 885 | Survived | `src/baseline/store.js:25` | ConditionalExpression | meta 对象守卫整体 → `false` | 等价（外部行为） | `readBaselineMeta` 后续逐字段校验，且外层 try/catch：null 访问属性抛错被捕获返回 null；数组/标量因缺少合法字段同样返回 null，最终均为 null。 | 2026-12-20 |
+| `baseline` | 886 | Survived | `src/baseline/store.js:25` | LogicalOperator | `(!meta || typeof meta !== 'object') && Array.isArray(meta)` | 等价（外部行为） | 同 #885：null 遍历抛错被 catch；标量/数组字段检查失败；合法对象仍通过，最终输出不变。 | 2026-12-20 |
+| `baseline` | 887 | Survived | `src/baseline/store.js:25` | ConditionalExpression | `!meta || typeof meta !== 'object'` → `false` | 等价（外部行为） | null 进入字段读取抛错被外层 catch 返回 null；标量字段读取得到 undefined 不满足字符串校验返回 null；对外均 null。 | 2026-12-20 |
+| `baseline` | 888 | Survived | `src/baseline/store.js:25` | LogicalOperator | `!meta || typeof meta !== 'object'` → `!meta && typeof meta !== 'object'` | 等价（外部行为） | null（typeof object）进入读取抛错被捕获；标量/数组字段校验失败；合法对象不受影响，结果不变。 | 2026-12-20 |
+| `baseline` | 890 | Survived | `src/baseline/store.js:25` | ConditionalExpression | `typeof meta !== 'object'` → `false` | 等价（外部行为） | null 仍由 `!meta` 拦截；标量绕过类型检查后字段校验全部失败返回 null；数组同样字段缺失；结果不变。 | 2026-12-20 |
+| `baseline` | 905 | Survived | `src/baseline/store.js:30` | ConditionalExpression | `typeof value === 'number'` → `true` | 等价（输出不变） | `Number.isFinite(value)` 仅对 number 返回 true，故 `true && Number.isFinite(x)` 与原表达式等价。 | 2026-12-20 |
+| `baseline` | 950 | Survived | `src/baseline/store.js:50` | StringLiteral | encoding `'utf8'` → `''` | 等价（输出不变） | `appendFile` 写字符串默认编码为 utf8；空串走默认编码，审批日志内容不变。 | 2026-12-20 |
+| `spec` | 26 | Survived | `src/spec/baselines.js:23` | ConditionalExpression | `typeof value !== 'object'` → `false` | 等价（外部行为） | `isMetrics` 未导出，调用方只有 `perfBindings`：标量绕过守卫后读取属性得到 undefined，`every` 返回 false，状态仍 invalid；null 仍由 `value === null` 拦截，数组仍由 `Array.isArray` 拒绝。 | 2026-12-20 |
+| `spec` | 41 | Survived | `src/spec/baselines.js:28` | ConditionalExpression | `typeof metric === 'number'` → `true` | 等价（输出不变） | `Number.isFinite(x)` 仅对 number 返回 true，`true && Number.isFinite(x)` 与原条件等价。 | 2026-12-20 |
+| `spec` | 49 | Survived | `src/spec/baselines.js:42` | ConditionalExpression | `value && typeof value === 'object'` → `true` | 等价（外部转译） | `readMeta` 未导出，只在 `screenshotBinding` 内使用；返回 null 或 JSON 标量/数组都会在后续 `meta.project`/字段校验处判 invalid_meta，透传字段均为 `?? null`，对外结果相同。 | 2026-12-20 |
+| `spec` | 51 | Survived | `src/spec/baselines.js:42` | LogicalOperator | `value && typeof value === 'object'` → `value || typeof value === 'object'` | 等价（外部转译） | 标量/数组返回后仍被后续字段校验判 invalid_meta；null 仍返回 null；合法对象行为不变。 | 2026-12-20 |
+| `spec` | 52 | Survived | `src/spec/baselines.js:42` | ConditionalExpression | `typeof value === 'object'` → `true` | 等价（外部转译） | 标量/数组透传到 `screenshotBinding` 后字段校验失败判 invalid_meta；null/false/0 仍返回 null；合法对象不变。 | 2026-12-20 |
+| `spec` | 55 | Survived | `src/spec/baselines.js:44` | BlockStatement | catch `{ return null; }` → `{}` | 等价（外部转译） | JSON 解析失败时 catch 去掉 return 后函数返回 undefined；`screenshotBinding` 对 null/undefined 都走 `!meta` 判 invalid_meta，透传字段均为 `?? null`，输出相同。 | 2026-12-20 |
+| `spec` | 128 | Survived | `src/spec/baselines.js:95` | MethodExpression | `.sort((a, b) => a.localeCompare(b))` 移除 | 等价（输出被后续排序归一） | `perfBindings` 产出的条目随后在 `collectBaselineBindings` 末尾按 `scene.localeCompare` 再按 `load.localeCompare` 全量排序；各绑定独立读取无顺序副作用，移除局部 sort 不改变对外 perf 顺序。 | 2026-12-20 |
+| `spec` | 137 | Survived | `src/spec/baselines.js:98` | ArrowFunction | sort 比较器 → `() => undefined` | 等价（输出被后续排序归一） | 同 #128：局部 sort 的比较器只影响中间顺序，最终 `perf.sort((a,b)=> scene||load)` 会归一为按场景+压测名排序，对外输出一致。 | 2026-12-20 |
+| `spec` | 146 | Survived | `src/spec/baselines.js:112` | BlockStatement | catch `{ entry = null; }` → `{}` | 等价（输出不变） | `entry` 在 try 前已初始化为 null；`readJson` 抛错时赋值未发生，catch 中再次赋 null 是 no-op，改 `{}` 无差异。 | 2026-12-20 |
+| `spec` | 196 | Survived | `src/spec/baselines.js:145` | MethodExpression | 移除 `perf.sort(...)` 整句 | 等价（输入构造已排序） | `collectBaselineBindings` 先遍历 `configuredScenes`（已按 localeCompare 排序），每个场景的 `perfBindings` 已按 load localeCompare 排序；输入已按同一键有序，末尾 sort 为幂等操作。 | 2026-12-20 |
+| `spec` | 197 | Survived | `src/spec/baselines.js:145` | ArrowFunction | sort 比较器 → `() => undefined` | 等价（输入构造已排序） | 同 #196：输入数组已按场景+load 排好序；`sort(undefined)` 将对象转成相同字符串并稳定保持原顺序，输出不变。 | 2026-12-20 |
+| `spec` | 198 | Survived | `src/spec/baselines.js:145` | ConditionalExpression | 比较器表达式 → `true` | 等价（输入构造已排序） | 输入已升序；V8 稳定排序中比较器恒正对已升序输入不需要交换元素，测试/排序结果保持原顺序。 | 2026-12-20 |
+| `spec` | 199 | Survived | `src/spec/baselines.js:145` | ConditionalExpression | 比较器表达式 → `false` | 等价（输入构造已排序） | 比较器恒 0 时 Array#sort 稳定保持输入顺序；输入构造时已按场景+load 排序，输出不变。 | 2026-12-20 |
+| `spec` | 255 | Survived | `src/spec/engine.js:11` | MethodExpression | `Object.entries(value).filter(...)` → `Object.entries(value)` | 等价（JSON 输出不变） | `canonical` 只用于 `JSON.stringify`：`JSON.stringify` 本身会忽略对象中值为 undefined 的属性；保留或过滤 undefined 属性得到同一 JSON 文本（数组无此过滤）。 | 2026-12-20 |
+| `spec` | 257 | Survived | `src/spec/engine.js:12` | ConditionalExpression | `item !== undefined` → `true` | 等价（JSON 输出不变） | 同 #255：`canonical` 结果随后交给 `JSON.stringify`，值为 undefined 的对象键均被省略，哈希与签名载荷不变。 | 2026-12-20 |
+| `spec` | 265 | Survived | `src/spec/engine.js:19` | StringLiteral | encoding `'utf8'` → `''` | 等价（输出不变） | Hash.update 对字符串默认编码为 utf8；空串走默认编码，摘要值不变。 | 2026-12-20 |
+| `spec` | 280 | Survived | `src/spec/engine.js:76` | ArrayDeclaration | `scene.templates ?? []` → 占位 `[]` 替换为 `["Stryker was here"]` | 等价（输出不变） | templates 缺失时改为遍历占位字符串；字符串的 `kind` 为 undefined，后续两个 ternary 均落到 null 并 `continue`，不产生契约条目。 | 2026-12-20 |
+| `spec` | 423 | Survived | `src/spec/engine.js:228` | StringLiteral | encoding `'utf8'` → `''` | 等价（输出不变） | `writeFile` 写字符串默认编码 utf8，密钥文件内容不变。 | 2026-12-20 |
+| `spec` | 439 | Survived | `src/spec/engine.js:254` | ConditionalExpression | `approval.baselines !== undefined` → `true` | 等价（JSON 输出不变） | 旧审批无 baselines 时把 `payload.baselines = undefined`；`canonical` 过滤 undefined 且 `JSON.stringify` 忽略 undefined 键，签名载荷与原省略该字段完全一致。 | 2026-12-20 |
+| `spec` | 444 | Survived | `src/spec/engine.js:259` | StringLiteral | encoding `'utf8'` → `''` | 等价（输出不变） | HMAC update 对字符串默认编码 utf8，签名不变。 | 2026-12-20 |
+| `spec` | 460 | Survived | `src/spec/engine.js:266` | ConditionalExpression | `expected.length === supplied.length` → `true` | 等价（前置校验保证同长） | `verifySignature` 先校验签名为 64 位十六进制，`Buffer.from(...,'hex')` 长度恒为 32，与 HMAC-SHA256 hex 的 expected 长度相同；长度检查恒真。 | 2026-12-20 |
+| `spec` | 464 | Survived | `src/spec/engine.js:272` | StringLiteral | encoding `'utf8'` → `''` | 等价（输出不变） | `readFile` 读文本默认编码 utf8，解析到的审批内容不变。 | 2026-12-20 |
+| `spec` | 522 | Survived | `src/spec/engine.js:316` | ConditionalExpression | `typeof section === 'object'` → `true` | 等价（输出不变） | `section === null` 由前项拦截；JSON 标量/数组的 `.name` 与 `.hash` 不是字符串，随后字段检查仍判定结构不完整，结论与原因不变。 | 2026-12-20 |
+| `spec` | 732 | Survived | `src/spec/engine.js:422` | LogicalOperator | `!signing.key || !signing.source` → `!signing.key && !signing.source` | 等价（输出不变） | `signingKey()` 只返回 `{}` 或同时带 `key` 与 `source` 的对象，不存在只缺其一的返回；两种写法对 `{}` 都抛错、对完整对象都放行。 | 2026-12-20 |
+| `spec` | 763 | Survived | `src/spec/engine.js:449` | StringLiteral | encoding `'utf8'` → `''` | 等价（输出不变） | `writeFile` 写字符串默认编码 utf8，审批文件内容不变。 | 2026-12-20 |
+| `spec` | 767 | Survived | `src/spec/engine.js:453` | StringLiteral | encoding `'utf8'` → `''` | 等价（输出不变） | `appendFile` 写字符串默认编码 utf8，审批日志内容不变。 | 2026-12-20 |
+| `spec` | 299 | NoCoverage | `src/spec/engine.js:88` | StringLiteral | `error.code ?? 'error'` 的 `'error'` → `''` | 等价（不可达 fallback） | fallback 只在 `readFile` 抛出的错误没有 `code` 时使用；Node fs/readFile 对合法字符串路径抛出的 ENOENT/EISDIR/EACCES/ENAMETOOLONG/ERR_INVALID_ARG_TYPE 等错误均带 `code`，该分支在公开 API 路径不可达。 | 2026-12-20 |
 
-- 以上豁免均逐条对照编译后 JS、替换算子与运行时语义：`diff-compare` 为 `Uint8Array` 越界读取；`verdict-engine` 为短路/同一 verdict/不可达分支/箭头函数参数括号语法等价；`run` 为联合/非联合未用占位、编码默认值、已由前置致命原因拦截的分支、被外层 catch 吞掉的清理异常、以及非批准状态必带 `reason` 时的不可达回退文案；`evaluate` 为条件右操作数死分支、`Math.min` 上界冗余、仅布尔返回路径参数、对象标签兜底、VM 上下文名不影响 message、双重 `codeGeneration` 单层剥离被另一层阻止、`functions` 占位下标与不可达 `JSON.stringify` catch。独立人工复核如否定结论应立即撤回豁免并补测。
-- 未豁免的存活/无覆盖仍按模块保留：`verdict-engine` 0 存活 / 0 无覆盖（13 条存活全部已登记豁免，2026-12-19 重跑 98.23%）、`evaluate` 0 存活 / 0 无覆盖（2026-12-19 四批补测 98.17%，11 存活 + 1 无覆盖已全部登记豁免）、`diff-adapter` 229 存活 / 25 无覆盖、`baseline` 115 存活 / 11 无覆盖、`spec` 115 存活 / 10 无覆盖、`report` 939 存活 / 1151 无覆盖、`config` 723 存活 / 47 无覆盖；`verdict-engine` id 660 已由新增游历状态边界用例杀死（不再存活）。其余存活体继续保留为待补测试/工具复核，不计入豁免。
+- 以上豁免均逐条对照编译后 JS、替换算子与运行时语义：`diff-compare` 为 `Uint8Array` 越界读取；`verdict-engine` 为短路/同一 verdict/不可达分支/箭头函数参数括号语法等价；`run` 为联合/非联合未用占位、编码默认值、已由前置致命原因拦截的分支、被外层 catch 吞掉的清理异常、以及非批准状态必带 `reason` 时的不可达回退文案；`evaluate` 为条件右操作数死分支、`Math.min` 上界冗余、仅布尔返回路径参数、对象标签兜底、VM 上下文名不影响 message、双重 `codeGeneration` 单层剥离被另一层阻止、`functions` 占位下标与不可达 `JSON.stringify` catch；`baseline` 为缺失入口/catch/空行解析同结果、不可达 fallback、内部构造 diff 字段域冗余、匿名 isMetrics 外部等价、默认 utf8 编码；`spec` 为匿名辅助函数外部等价、输入已排序/最终排序归一、JSON 省略 undefined、默认 utf8 编码、64 位 hex 签名长度与不可达 fs error fallback。独立人工复核如否定结论应立即撤回豁免并补测。
+- 未豁免的存活/无覆盖仍按模块保留：`verdict-engine` 0 存活 / 0 无覆盖（13 条存活全部已登记豁免，2026-12-19 重跑 98.23%）、`evaluate` 0 存活 / 0 无覆盖（2026-12-19 四批补测 98.17%，11 存活 + 1 无覆盖已全部登记豁免）、`baseline` 0 存活 / 0 无覆盖（2026-12-20 重跑 96.25%，32 存活 + 3 无覆盖已全部登记豁免）、`spec` **1 存活 / 1 无覆盖未豁免**（`perfBindings` 不可读文件分支 id 172 存活 / id 174 无覆盖，其余 26 存活 + 1 无覆盖已登记豁免，2026-12-20 重跑 96.25%）、`diff-adapter` 229 存活 / 25 无覆盖、`report` 939 存活 / 1151 无覆盖、`config` 723 存活 / 47 无覆盖；`verdict-engine` id 660 已由新增游历状态边界用例杀死（不再存活）。其余存活体继续保留为待补测试/工具复核，不计入豁免。
 
 ## 4. 复现与限制
 
@@ -134,9 +196,9 @@
 ```
 
 - 每个变异的 `mutatorName`、状态、替换文本与编译后 JS 行列号在 `.tmp/mutation/<module>.json`。
-- 当前已完成逐条等价审计的模块：`verdict-engine` **13/13**（存活 13，0 存活未审计）、`diff-compare` 2/2（存活 2）、`run` 18 条（存活 16、无覆盖 2）、`evaluate` 12 条（存活 11、无覆盖 1）；其余存活/无覆盖变异未审计，不得据此主张 D-403 完成。后续如主张某个存活体或不可达分支为等价，必须先在本节逐条登记理由与审计人，不能整批豁免。
-- 第 4 批（2026-12-19）在现有测试内补浮点/阈值类型/pattern 守卫与直接调用 `SCHEMA_RULES` 的规则级防御分支断言后，evaluate 剩余 11 存活 + 1 无覆盖已逐条审计为等价并登记 12 条豁免（见上表），evaluate 审计完成；D-403 仍因其余模块存活体未审计而不勾选。
-- 后续批次待办：下一步进入 `baseline`（115 存活 + 11 无覆盖），随后 `spec`（115+10）、`diff-adapter`（229+25）、`config`（723+47）、`report`（939+1151）；未审计前不批量豁免。
-- 下一步（2026-12-19）：`evaluate` 审计完成；随后依次推进 `baseline`、`spec`、`diff-adapter`、`config`、`report` 的逐条判定与补测。
+- 当前已完成逐条等价审计的模块：`verdict-engine` **13/13**（存活 13，0 存活未审计）、`diff-compare` 2/2（存活 2）、`run` 18 条（存活 16、无覆盖 2）、`evaluate` 12 条（存活 11、无覆盖 1）、`baseline` 35 条（存活 32、无覆盖 3，全部处理）、`spec` 27 条（存活 26、无覆盖 1；剩余 id 172 存活 / 174 无覆盖未豁免）；其余存活/无覆盖变异未审计，不得据此主张 D-403 完成。后续如主张某个存活体或不可达分支为等价，必须先在本节逐条登记理由与审计人，不能整批豁免。
+- 2026-12-20 `baseline` 补测 `test/baseline-audit.test.ts` 3 个顶层测试后重跑 10m26s：898 杀死、32 存活、3 无覆盖、0 错误，**96.25%**；35 条剩余逐条登记等价/不可达豁免（见上表），baseline 审计完成。
+- 2026-12-20 `spec` 补测 `test/spec-audit.test.ts` 3 个顶层测试后重跑 11m33s：745 杀死、27 存活、2 无覆盖、0 错误，**96.25%**；26 存活 + 1 无覆盖逐条登记等价豁免 27 条；id 172/174 不可读文件分支当前平台无法可复现触发，明确保留未豁免。
+- 后续批次待办：下一步进入 `diff-adapter`（229 存活 + 25 无覆盖），随后 `config`（723+47）、`report`（939+1151），并处理 spec 未豁免 2 条；未审计前不批量豁免，D-403 不勾选。
 - WSL Ubuntu 本轮未重跑变异测试，分数仅 Windows 实测；CI 已回填：schedule run `50393023139`（`bccd2de`）全量 10 模块 mutation job success（51.6min），push master run `50434605725`（`649cb01`，命中 `security.yml` 全局触发）全量 10 模块 mutation job success（33.5min），PR run `50429371242`（`9335773`）mutation success（33.3min）+ `pr-acceptance` success（7min）。
 - 维护约定（2026-12-19）：每次补测/豁免后必须同步本文件 §1–§3 与 `docs/mutation-report.md`；未逐条登记的存活/无覆盖体不得计入豁免；D-403 在所有登记模块处理完前保持未勾选。
