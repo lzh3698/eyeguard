@@ -6,7 +6,8 @@
       ".tmp/test-build/test/spec-engine.test.js",
       ".tmp/test-build/test/spec-approval-null.test.js",
       ".tmp/test-build/test/state-machines.test.js",
-      ".tmp/test-build/test/spec-targeted.test.js"
+      ".tmp/test-build/test/spec-targeted.test.js",
+      ".tmp/test-build/test/spec-audit.test.js"
     ]
   },
   "mutate": [
