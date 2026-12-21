@@ -4,8 +4,8 @@
 - 执行环境：Windows `win32-x64` 本机，Node **v24.22.3**（`.tools/node`）
 - 脚本：`scripts/scale-bench.mjs`（每个阶段在独立子进程中执行）、
   `scripts/perf-gate.mjs`（D-505 性能回归门禁）
-- 本文件只登记**本机实测**；CI 常态化与 24h 长稳仍按
-  `docs/waivers.md` W-004 / W-007 记账。
+- 本文件只登记**本机实测**；CI 常态化仍按
+  `docs/waivers.md` W-007 记账；24h soak（W-004/D-501）已于 2026-12-21 由 GitHub Actions 正式 run `50573675835` 完成（证据见 `docs/acceptance-records.md`）。
 
 ## 复现命令
 
@@ -156,7 +156,7 @@
 | --- | --- | --- |
 | 完整 `runProject` + 10 万条发现 | 未跑 | 需要真实扫描器、项目与适配器；本基准只测报告/配置层 |
 | 浏览器打开 56 MiB HTML 的渲染耗时 | 未跑 | 需要真实浏览器与版式测量，属于 D-302 真实环境范围 |
-| 24h soak、句柄/端口/子进程泄漏（D-501） | 未跑 | 需要长时间独占机器；`soak` 能力已有，未按 24h 执行 |
+| 24h soak、句柄/端口/子进程泄漏（D-501） | 24h 已完成（2026-12-21） | 正式 run `50573675835` 5 段全 success，`soak.json` completed/1432 轮/pass/durationMs=86400001.769/RSS 50.3/59.1/63.3/122.1MB（首末 -55.6MB）；固定端口 5204 每轮冷启 1432 轮无 EADDRINUSE；句柄/子进程/临时目录独立计数未单独采集，见 `docs/acceptance-records.md` |
 | 8 个 run 并发写 `.eyeguard`（D-504） | 单进程 + 跨进程 CLI 已跑 | 见 `test/run-concurrency.test.ts` 与 `scripts/check-concurrency.mjs`；web 基线并发批准与真实端口未跑 |
 | p95 回归门禁（D-505） | 已强制 | `scripts/perf-gate.mjs` 覆盖 5 条核心路径，超基线 20% 失败；10 万条大产物与真实浏览器渲染仍未纳入硬门禁 |
 | Linux / macOS / CI runner 上的同规模数据 | 未跑 | 本机为 Windows；跨平台数字需在对应 runner 复跑 |

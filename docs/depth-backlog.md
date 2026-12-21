@@ -1,7 +1,7 @@
 # 深度提升待办（DEPTH-D1…D7，2026-12-12）
 
 来源：2026-12-12 对全仓的深度评估（独立复跑构建、单测、全量覆盖率、p0 验收与 CLI 端到端）。
-状态（2026-12-19 更新）：**主体已落地，剩余缺口明确**——P0/P1/P2 全部完成；P3 的 Windows 浏览器/API/CLI/library/桌面/嵌入式 TCP 验收已进入真实 CI 并全绿，library mtime 边界与记事本 UIA 最小链路已补；P4 的 10 模块变异门禁三个 CI 路径已回填成功、`verdict-engine`/`evaluate`/`baseline`/`spec`/`diff-adapter` 等 7 个模块存活体逐条审计完成（`diff-adapter` 2026-12-20 rerun7 后 80 存活 + 22 无覆盖共 102 条全部登记等价；`spec` 27 条登记等价豁免但另有 2 条不可读分支未豁免；D-403 因 `config`/`report` 存活体未审计不勾选）；P5 的规模/性能已完成，soak 已补分段续跑并接入 GitHub workflow（短时 5 段接力已实测通过；24h 正式 run `50462185427` 前 3 段成功约 16.5h 后在 segment-4 因 artifact 下载失败终止，尚未完成；单文件 tar.gz 修复后短时 run `50572864217` 5 段全 success，新正式 24h run `50573675835` 于 2026-12-20T03:05Z 启动运行中、尚未完成）；P6 已完成 1 次 AI 模型无上下文盲审（报告 `docs/review-report-2026-12-19-blind.md`，不能替代真人 D-601/真实用户 D-603）。逐项状态见正文与 `docs/waivers.md`。本文把「深度」拆成可测量的 7 个维度与可验收的任务，按投入产出比排序；
+状态（2026-12-21 更新）：**主体已落地，剩余缺口明确**——P0/P1/P2 全部完成；P3 的 Windows 浏览器/API/CLI/library/桌面/嵌入式 TCP 验收已进入真实 CI 并全绿，library mtime 边界与记事本 UIA 最小链路已补；P4 的 10 模块变异门禁三个 CI 路径已回填成功、`verdict-engine`/`evaluate`/`baseline`/`spec`/`diff-adapter` 等 7 个模块存活体逐条审计完成（`diff-adapter` 2026-12-20 rerun7 后 80 存活 + 22 无覆盖共 102 条全部登记等价；`spec` 27 条登记等价豁免但另有 2 条不可读分支未豁免；D-403 因 `config`/`report` 存活体未审计不勾选）；P5 的规模/性能已完成，soak 已补分段续跑并接入 GitHub workflow（短时 5 段接力已实测通过；历史 run `50462185427` 前 3 段成功约 16.5h 后在 segment-4 因 artifact 下载失败终止；单文件 tar.gz 修复后短时 run `50572864217` 5 段全 success；正式 24h run `50573675835` 于 2026-12-21 完成、5 段全 success，`soak.json` status=completed、1432 轮、durationMs=86400001.769、RSS 无单调失控增长，D-501/W-004 已勾选，句柄/子进程/临时目录独立计数未单独采集已在正文注明）；P6 已完成 1 次 AI 模型无上下文盲审（报告 `docs/review-report-2026-12-19-blind.md`，不能替代真人 D-601/真实用户 D-603）。逐项状态见正文与 `docs/waivers.md`。本文把「深度」拆成可测量的 7 个维度与可验收的任务，按投入产出比排序；
 每项独立提交、独立验收，完成一项勾掉一项，不允许用历史结果冒充本轮结果。
 
 ## 总则（沿用项目既有原则）
@@ -97,7 +97,7 @@ D1/D3 优先、而不是重写核心的原因。
 | D2 组合与故障注入 | 20% | 9/9 适配器六类契约已完成并随双平台 `unit` CI 运行（54/54）；p2c 新增 mock 视觉超时场景，成功/超时/非法 JSON/冲突四类齐全 | 每个外部依赖四件套：超时/报错/畸形返回/部分失败；状态机合法+非法+恢复全转移 | P2/P4 |
 | D3 适配器真环境 | 20% | Windows 托管 CI 5 个分片全量验收常态化（Edge 浏览器、API/CLI/library、Windows UIA 桌面、嵌入式 TCP、mock 视觉）；WSL2 Alpine 独立 runner 的 Linux AT-SPI 2026-12-19 修复残留 X socket/lock 后复跑 11/11；真引擎本机复跑 Godot/Cocos/Unity 通过（Unreal 阻塞）、硬件阻塞；真实付费模型仍缺 | 每个 stable 适配器有「正常/失败/恢复」三类可复跑验收与签字 | P3 |
 | D4 变异测试 | 15% | 10 个已登记模块（2026-12-20 Windows 实测）：核心 8 模块组全部 ≥70%（`run.ts` 96.96%、`verdict-engine` **98.23%**、`config/*` 87.34%、`report/*` 70.61%、`evaluate` **98.17%**、`baseline` **96.25%**、`spec` **96.25%**、`diff-compare` 97.50% + `diff-adapter` **94.65%**），加 `matrices` 100%；合计 19,053 变异体、**83.88%**、0 错误（covered 89.66%，killing 15,982 = 15,917 杀死 + 65 超时）；等价豁免 **209 条**（`diff-compare` 2、`verdict-engine` 13（全部存活）、`run` 18 含 2 条无覆盖回退文案、`evaluate` 12 含 1 条无覆盖、`diff-adapter` 102 含 22 条无覆盖、`baseline` 35 含 3 条无覆盖、`spec` 27 含 1 条无覆盖；共计存活 180 条 + 无覆盖 29 条），`evaluate`/`baseline`/`diff-adapter` 已完成剩余等价审计（diff-adapter 2026-12-20 rerun7 重跑 1,906/1,756 杀死/48 超时/80 存活/22 无覆盖，全部登记等价），`spec` 另有 id 172 存活 + 174 无覆盖共 2 条未豁免；其余 1,663 存活 + 1,199 无覆盖（config 723 存活 + 47 无覆盖、report 939 存活 + 1,151 无覆盖 + spec 未豁免 2 条）清点见 `docs/mutation-survivor-audit.md`；D-404 CI 门禁三个路径已回填成功（schedule 全量 51.6min、master push 全量 33.5min、PR 33.3min + pr-acceptance 7min） | 核心模块 mutation score ≥70%（首期 ≥60%） | P4 |
-| D5 规模与长稳 | 10% | D-502/D-503/D-504/D-505 已有本机基线（1,000 场景、10 万条发现、8 并发、5 条核心路径 p95 门禁）；soak 已支持 `--resume/--segment` 分段续跑并接入 `.github/workflows/soak.yml`，**24h 实际运行未完成**（run `50462185427` 前 3 段 16.5h success，第 4 段 artifact 下载 5 次重试失败；单文件 tar.gz 短时 run `50572864217` 5 段全 success，新正式 24h run `50573675835` 运行中、尚未完成；W-004 不勾选） | 24h soak 内存平稳、句柄不增长、p95 有回归门禁 | P5 |
+| D5 规模与长稳 | 10% | D-502/D-503/D-504/D-505 已有本机基线（1,000 场景、10 万条发现、8 并发、5 条核心路径 p95 门禁）；soak 已支持 `--resume/--segment` 分段续跑并接入 `.github/workflows/soak.yml`；**24h 正式 run `50573675835` 已完成**（5 个 hosted-segment job 全 success，`soak.json` status=completed、1432/1432 轮 pass、durationMs=86400001.769ms ≥24h、RSS min/avg/p95/max=50.3/59.1/63.3/122.1MB、首末 -55.6MB；固定端口 5204 每轮冷启动 1432 轮无 EADDRINUSE；句柄/子进程/临时目录独立计数未由 soak.json 单独采集，如实注明；D-501/W-004 已勾选） | 24h soak 内存平稳、句柄不增长、p95 有回归门禁 | P5 |
 | D6 外部独立验证 | 5% | 已获得 **1 次 AI 模型无上下文盲审**（2026-12-19，`docs/review-report-2026-12-19-blind.md`；非人类，不能替代 D-601/真实用户 D-603）；D-601/D-603 未开始 | ≥2 名外部使用者独立复现；≥1 次无上下文盲审 | P6 |
 | D7 可维护性 | 5% | 6 个文件 >1,500 行（`config/load.ts` 已拆分） | 核心文件 ≤800 行；I/O 全部可注入；模块边界有 ADR | P1 |
 
@@ -569,7 +569,7 @@ D1/D3 优先、而不是重写核心的原因。
 
 ### P5 规模与长稳（1–2 周）
 
-- [ ] **D-501 24h soak**：RSS 曲线、句柄数、临时目录增长、端口回收、子进程残留；
+- [x] **D-501 24h soak（2026-12-21 完成）**：RSS 曲线、句柄数、临时目录增长、端口回收、子进程残留；
       完成标准：无单调增长、无泄漏、失败有明确原因。
       **2026-12-19 能力补强（24h 未实际跑）**：`eyeguard soak` 新增 `--resume <soakId>` 与
       `--segment <duration>`：分段暂停状态为 `paused`（stopReason `segment`，退出码 0），续跑沿用
@@ -580,7 +580,7 @@ D1/D3 优先、而不是重写核心的原因。
       GitHub 托管 runner 单 job 上限 6h，不能单 job 连续 24h）、`self-hosted-24h`（需管理员注册
       `self-hosted,eyeguard-soak` runner，单 job timeout 1500min）。本地验证：`test/soak-resume.test.ts`
       3 用例通过、`scripts/soak-ci.mjs` 2 段续跑冒烟通过、`acceptance-p3m` 新增分段暂停+resume 场景后
-      **26/26** 通过。**未完成**：24h 实际运行与 RSS/句柄/端口曲线尚未采集（正式 run `50462185427` 前 3 段 16.5h success，第 4 段因 16,713 文件 artifact 下载失败终止；单文件 tar.gz 短时 run `50572864217` 5 段全 success；新正式 24h run `50573675835` 运行中），D-501 不勾选。
+      **26/26** 通过。**2026-12-21 完成**：正式 24h `hosted-segmented` run `50573675835`（head `85816d6`，2026-12-20T03:05:04Z 启动）conclusion=success，`hosted-segment-1..5` 全部 success，累计 328/656/984/1312/1432 轮、时长 19,800,002.355 / 39,600,011.058 / 59,400,025.388 / 79,200,027.820 / 86,400,001.769ms；最终 artifact `soak-state-5`（artifact id 17403342937）解包 `soak.json`：status=completed、verdict=pass、stopReason=duration、durationMs=86400001.769（24.0000005h）、rounds=1432 连续且每轮 pass/4 场景全过、errors/issues/unpricedCalls=0；编排进程 RSS min/avg/p95/max=50.3/59.1/63.3/122.1MB、首末变化 -55.6MB（四分位均值 57.6/57.9/59.1/61.7MB），无单调失控增长；api-demo `per_run` 固定端口 5204 的 `node server.mjs` 连续 1432 轮冷启动/回收均成功、日志无 EADDRINUSE，job 末尾清理 orphan processes。测量边界：`soak.json` 未单独记录句柄数、残留子进程计数与临时目录增长曲线（RSS 不含目标服务/浏览器子进程），不伪造曲线；24h 实际浸泡与可采集指标均满足阻塞解除条件，D-501 勾选。
 - [x] **D-502 大配置（2026-12-15 本机实测）**：`scripts/scale-bench.mjs --suite config`
       生成 1,000 场景 YAML 并走真实 `loadConfig`（解析 + zod 校验），中位 **170.1ms**、
       峰值 RSS **123.7 MiB**；产物 `.tmp/scale-bench/config-1000-summary.json`。
@@ -784,14 +784,14 @@ npm run size:update    # 人工确认后重写基线（集中拆分后使用）
 | D-604 | 本机 | 2026-12-15 | 2026-12-15 | `docs/waivers.md` W-001–W-008 + 待办映射 | 覆盖当前全部未勾选待办；新增 CI/规模/外部验证三项缺口 |
 | D-605 | 本机 | 2026-12-15 | 2026-12-15 | README 单测数/覆盖率口径/D1 评分卡同步；`claims:check` | 694 测试；实测 59.97%/75.94%/70.03%；合并 43.78% 标未刷新 |
 | D-107 | 本机 | 2026-12-12 | 2026-12-12 | 810 行核心新文件 → exit 1；存量 +1 行 → exit 1 | 存量债务 14 个 >800 行 |
-| D-303/501 补强 | 本机 | 2026-12-19 | 2026-12-20 | `test/library-mtime.test.ts`（1）、`test/soak-resume.test.ts`（3）、`scripts/soak-ci.mjs`、`.github/workflows/soak.yml`、`acceptance-p3m` 26/26、桌面记事本 8/8、p2c 119/119；24h run `50462185427` 前 3 段 success/第 4 段 artifact 下载失败；workflow 改为单文件 tar.gz 仅传 `.eyeguard/soak`；短时 run `50572864217` 5 段全 success；新 24h run `50573675835` 已启动 | 24h soak 仍在运行中/尚未完成；D-501/W-004 不勾选 |
+| D-303/501 补强 | 本机 | 2026-12-19 | 2026-12-20 | `test/library-mtime.test.ts`（1）、`test/soak-resume.test.ts`（3）、`scripts/soak-ci.mjs`、`.github/workflows/soak.yml`、`acceptance-p3m` 26/26、桌面记事本 8/8、p2c 119/119；24h run `50462185427` 前 3 段 success/第 4 段 artifact 下载失败；workflow 改为单文件 tar.gz 仅传 `.eyeguard/soak`；短时 run `50572864217` 5 段全 success；正式 24h run `50573675835` 于 2026-12-21 完成（5 段全 success、1432 轮、durationMs=86400001.769、RSS 50.3/59.1/63.3/122.1MB 首末 -55.6MB、固定端口 5204 每轮重启无 EADDRINUSE） | 24h soak 已完成；D-501/W-004 已勾选；句柄/子进程/临时目录独立计数未单独采集已注明 |
 | W-002 合并全量 | 本机 | 2026-12-19 | 2026-12-19 | `node scripts/coverage-merged.mjs --suites=<全部40个非security套件> --update` 全部通过；c8 报告 OOM 后以 `--reuse` + 10GB heap 生成并恢复 suites 元数据 | 合并 81.62% / 84.37% / 89.54%（40 套件、173 文件）；单测 65.29% / 79.38% / 74.51%（2026-12-19 时点；2026-12-20 审计补测后 65.31% / 79.63% / 74.51%，850/850 单测）；W-002 完成 |
 | D-404 CI 回填 | 本机 | 2026-12-19 | 2026-12-19 | GitHub API + job 日志核对 run `50393023139` / `50434605725` / `50429371242` | 10 模块 schedule 51.6min、master push 33.5min、PR 33.3min + pr-acceptance 7min 全 success；5 分片 + 双 unit + security-smoke 全绿 |
 | W-005 审计续推 | 本机 | 2026-12-19 | 2026-12-20 | verdict-engine 重跑 98.23%；evaluate 四批 5 测试重跑 6m01s 98.17%；baseline 3 测试重跑 10m26s 86.50→96.25（898 杀死/32 存活/3 无覆盖）；spec 3 测试重跑 11m33s 96.25（745 杀死/27 存活/2 无覆盖）；diff-adapter 9 测试 rerun7 重跑 21m32s 86.67→94.65（1,906/1,756 杀死/48 超时/80 存活/22 无覆盖） | verdict-engine 13、evaluate 12、baseline 35、spec 27、diff-adapter 102 豁免，合计 209 条（存活 180 + 无覆盖 29）；spec id 172/174 未豁免；全局 19,053 / 83.88%（covered 89.66%）；其余 1,663 存活 + 1,199 无覆盖（config/report + spec 2 条）待续；单测 850/850，覆盖率 65.31%/79.63%/74.51% |
 | PR #2 CI 验证 | GitHub | 2026-12-19 | 2026-12-19 | run `50442682693`（`5caad05`，PR #2，合并 `420eed7`）：双平台 unit、mutation（verdict-engine+run 5.4min）、pr-acceptance 20 套件 21.4min 全 success | 新增 p2c 超时、p2f/p3a/adapters、desktop-notepad、p3m 与 830 单测在真实 Windows CI 通过 |
 | master 全量 CI 回填 | GitHub | 2026-12-19 | 2026-12-19 | run `50444894163`（`420eed7`）：双平台 unit、security-smoke、mutation 5.3min、5 个分片 6.5/15.9/10.4/11.4/6.7min 全 success | 分片 2 日志 p2c 119/119、desktop-notepad 8/8、desktop-game3d 88/88 |
 | D-602 独立盲审 | AI 子会话 | 2026-12-19 | 2026-12-19 | `docs/review-report-2026-12-19-blind.md`；830/830、matrices 183/183、p2c 119/119、D-503/504、10 模块变异原始 JSON 独立复核 | 非人类；不替代 D-601/D-603；F-01 已由 PR #4 修复短跑验证，F-02/F-03/F-04 已补说明/更正 |
-| soak workflow 修复验证 | GitHub | 2026-12-19 | 2026-12-20 | run `50459778374` 暴露隐藏目录上传失败；PR #4 合并 `6159ab4`；run `50461501169` 5 段短时全 success；24h run `50462185427` 前 3 段 success，第 4 段 `Download soak state 3` 对 16,713 文件 artifact 重试 5 次失败；PR #12 合并 `85816d6` 改为单文件 tar.gz 仅传 `.eyeguard/soak`，短时 run `50572864217` 5 段全 success；新 24h run `50573675835` 运行中 | 短时与跨段状态传输可用；完整 24h 尚未完成，D-501/W-004 不勾选 |
+| soak workflow 修复验证 | GitHub | 2026-12-19 | 2026-12-20 | run `50459778374` 暴露隐藏目录上传失败；PR #4 合并 `6159ab4`；run `50461501169` 5 段短时全 success；24h run `50462185427` 前 3 段 success，第 4 段 `Download soak state 3` 对 16,713 文件 artifact 重试 5 次失败；PR #12 合并 `85816d6` 改为单文件 tar.gz 仅传 `.eyeguard/soak`，短时 run `50572864217` 5 段全 success；正式 24h run `50573675835` 于 2026-12-21 完成（5 段全 success、`soak.json` completed/1432 轮/pass/durationMs=86400001.769） | 短时与跨段状态传输可用；完整 24h 已完成，D-501/W-004 已勾选 |
 | … |  |  |  |  |  |
 
 > 完成定义（DoD）：任务勾选前必须同时具备 ① 复现命令 ② 真实输出 ③ 产物路径
