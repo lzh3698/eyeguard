@@ -9,7 +9,8 @@
       ".tmp/test-build/test/config-load.test.js",
       ".tmp/test-build/test/config-security.test.js",
       ".tmp/test-build/test/config-submodules.test.js",
-      ".tmp/test-build/test/config-template.test.js"
+      ".tmp/test-build/test/config-template.test.js",
+      ".tmp/test-build/test/config-audit.test.js"
     ]
   },
   "mutate": [
@@ -26,6 +27,7 @@
     ".tmp/test-build/src/config/web.js"
   ],
   "coverageAnalysis": "off",
+  "disableTypeChecks": false,
   "reporters": [
     "clear-text",
     "json"
@@ -34,7 +36,7 @@
     "fileName": ".tmp/mutation/config.json"
   },
   "concurrency": 4,
-  "timeoutMS": 30000,
+  "timeoutMS": 120000,
   "inPlace": true,
   "thresholds": {
     "high": 80,
