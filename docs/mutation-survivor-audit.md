@@ -1,8 +1,8 @@
-# 变异测试存活体审计（2026-12-20）
+# 变异测试存活体审计（2026-12-21）
 
-- 范围：10 个已登记变异模块（`.tmp/mutation/*.json`，Windows `win32-x64`，Node v24.22.3，StrykerJS 10.1.1 tap runner；baseline/spec/diff-adapter 于 2026-12-20 重跑）。
+- 范围：10 个已登记变异模块（`.tmp/mutation/*.json`，Windows `win32-x64`，Node v24.22.3，StrykerJS 10.1.1 tap runner；baseline/spec/diff-adapter 于 2026-12-20、config 于 2026-12-21 重跑）。
 - 目的：按零静默口径逐模块/逐文件清点存活（`Survived`）与无覆盖（`NoCoverage`）变异，记录等价豁免数。
-- **审计结论**：已逐条审计并登记等价豁免 **209 条**（`verdict-engine` 13 条（存活 13）、`diff-compare` 2 条（存活 2）、`run` 18 条（存活 16、无覆盖 2）、`evaluate` 12 条（存活 11、无覆盖 1）、`diff-adapter` 102 条（存活 80、无覆盖 22）、`baseline` 35 条（存活 32、无覆盖 3）、`spec` 27 条（存活 26、无覆盖 1）；合计存活 180 条、无覆盖 29 条）；其余 **1,663 存活 + 1,199 无覆盖**仍保留为「待补测试证据」，未做等价性判定（其中 `spec` 的 id 172 存活 + id 174 无覆盖共 2 条不可读文件分支明确未豁免；`config` 723 存活 + 47 无覆盖、`report` 939 存活 + 1,151 无覆盖尚未审计；`diff-adapter` rerun7 的 80 存活 + 22 无覆盖已全部逐条登记等价，无未豁免存活）。豁免不调整 mutation score、不跳过门禁。2026-12-19 重跑 `verdict-engine`（98.23%）、`evaluate` 四批审计（641 杀死 + 1 超时、11 存活、1 无覆盖，**98.17%**，12 条豁免完成）；2026-12-20 `baseline` 重跑 10m26s：933 变异体、898 杀死、32 存活、3 无覆盖、0 错误，86.50%→**96.25%**，35 条豁免完成；2026-12-20 `spec` 重跑 11m33s：774 变异体、745 杀死、27 存活、2 无覆盖、0 错误，83.85%→**96.25%**，27 条豁免，另 172/174 未豁免；2026-12-20 `diff-adapter` 新增 `test/diff-adapter-audit.test.ts` 9 批顶层测试后重跑 21m32s：1,906 变异体、1,756 杀死、48 超时、80 存活、22 无覆盖、0 错误，86.67%→**94.65%**（covered 87.83%→**95.75%**），102 条等价豁免完成。
+- **审计结论**：已逐条审计并登记等价豁免 **294 条**（`verdict-engine` 13 条（存活 13）、`diff-compare` 2 条（存活 2）、`run` 18 条（存活 16、无覆盖 2）、`evaluate` 12 条（存活 11、无覆盖 1）、`diff-adapter` 102 条（存活 80、无覆盖 22）、`baseline` 35 条（存活 32、无覆盖 3）、`spec` 27 条（存活 26、无覆盖 1）、`config` 85 条（存活 76、无覆盖 9）；合计存活 256 条、无覆盖 38 条）；其余 **940 存活 + 1,152 无覆盖**仍保留为「待补测试证据」，未做等价性判定（其中 `spec` 的 id 172 存活 + id 174 无覆盖共 2 条不可读文件分支明确未豁免；`report` 939 存活 + 1,151 无覆盖尚未审计；`config` 2026-12-21 逐条审计后 0 未豁免，`diff-adapter` 0 未豁免）。豁免不调整 mutation score、不跳过门禁。2026-12-19 重跑 `verdict-engine`（98.23%）、`evaluate` 四批审计（641 杀死 + 1 超时、11 存活、1 无覆盖，**98.17%**，12 条豁免完成）；2026-12-20 `baseline` 重跑 10m26s：933 变异体、898 杀死、32 存活、3 无覆盖、0 错误，86.50%→**96.25%**，35 条豁免完成；2026-12-20 `spec` 重跑 11m33s：774 变异体、745 杀死、27 存活、2 无覆盖、0 错误，83.85%→**96.25%**，27 条豁免，另 172/174 未豁免；2026-12-20 `diff-adapter` 新增 `test/diff-adapter-audit.test.ts` 9 批顶层测试后重跑 21m32s：1,906 变异体、1,756 杀死、48 超时、80 存活、22 无覆盖、0 错误，86.67%→**94.65%**（covered 87.83%→**95.75%**），102 条等价豁免完成；2026-12-21 `config` 新增 `test/config-audit.test.ts` 11 批 16 个顶层测试后重跑 32m28s：6,083 变异体、5,998 杀死、0 超时、76 存活、9 无覆盖、0 错误，87.34%→**98.60%**（covered 88.02%→**98.75%**），85 条等价豁免完成、无未豁免存活。
 - 口径：mutation score = (Killed + Timeout) / total；covered = (Killed + Timeout) / (total − NoCoverage)。
 
 ## 1. 按模块汇总
@@ -17,9 +17,9 @@
 | `baseline` | 933 | 898 | 0 | 32 | 3 | 0 | 96.25% | 96.56% | 35 |
 | `spec` | 774 | 745 | 0 | 27 | 2 | 0 | 96.25% | 96.50% | 27 |
 | `report` | 7112 | 5022 | 0 | 939 | 1151 | 0 | 70.61% | 84.25% | 0 |
-| `config` | 6083 | 5313 | 0 | 723 | 47 | 0 | 87.34% | 88.02% | 0 |
+| `config` | 6083 | 5998 | 0 | 76 | 9 | 0 | 98.60% | 98.75% | 85 |
 | `run` | 593 | 563 | 12 | 16 | 2 | 0 | 96.96% | 97.29% | 18 |
-| **合计** | **19053** | **15917** | **65** | **1843** | **1228** | **0** | **83.88%** | **89.66%** | **209** |
+| **合计** | **19053** | **16602** | **65** | **1196** | **1190** | **0** | **87.48%** | **93.30%** | **294** |
 
 ## 2. 按文件清点
 
@@ -51,17 +51,17 @@
 | `report` | `src/report/review.js` | 660 | 86 | 15 | 0 |
 | `report` | `src/report/summary.js` | 839 | 125 | 62 | 0 |
 | `report` | `src/report/triage.js` | 143 | 33 | 1 | 0 |
-| `config` | `src/config/actions.js` | 1270 | 144 | 3 | 0 |
-| `config` | `src/config/adapters.js` | 913 | 74 | 2 | 0 |
-| `config` | `src/config/joint.js` | 798 | 134 | 5 | 0 |
-| `config` | `src/config/load.js` | 593 | 149 | 32 | 0 |
-| `config` | `src/config/primitives.js` | 147 | 13 | 5 | 0 |
-| `config` | `src/config/scenes.js` | 371 | 14 | 0 | 0 |
-| `config` | `src/config/security.js` | 1057 | 119 | 0 | 0 |
-| `config` | `src/config/template.js` | 25 | 7 | 0 | 0 |
-| `config` | `src/config/vision-provider.js` | 72 | 7 | 0 | 0 |
-| `config` | `src/config/vision.js` | 395 | 14 | 0 | 0 |
-| `config` | `src/config/web.js` | 442 | 48 | 0 | 0 |
+| `config` | `src/config/actions.js` | 1270 | 10 | 2 | 12 |
+| `config` | `src/config/adapters.js` | 913 | 9 | 2 | 11 |
+| `config` | `src/config/joint.js` | 798 | 10 | 1 | 11 |
+| `config` | `src/config/load.js` | 593 | 20 | 4 | 24 |
+| `config` | `src/config/primitives.js` | 147 | 2 | 0 | 2 |
+| `config` | `src/config/scenes.js` | 371 | 1 | 0 | 1 |
+| `config` | `src/config/security.js` | 1057 | 21 | 0 | 21 |
+| `config` | `src/config/template.js` | 25 | 0 | 0 | 0 |
+| `config` | `src/config/vision-provider.js` | 72 | 1 | 0 | 1 |
+| `config` | `src/config/vision.js` | 395 | 1 | 0 | 1 |
+| `config` | `src/config/web.js` | 442 | 1 | 0 | 1 |
 | `run` | `src/run.js` | 593 | 16 | 2 | 18 |
 
 ## 3. 等价豁免逐条登记
@@ -277,9 +277,94 @@
 | `diff-adapter` | 1695 | Survived | `src/diff/adapter.js:778` | ConditionalExpression | `false` | 等价（输入契约） | 同 #1692：`current.type` 按契约是字符串，上一运行 `result.type` 缺失/非字符串会在 `result.type !== current.type` 被拒绝，前置 typeof 检查冗余。 | 2026-12-20 |
 | `diff-adapter` | 1719 | Survived | `src/diff/adapter.js:789` | BlockStatement | `{}` | 等价（隐式 undefined） | `loadCandidate` 的 catch 块 `{ return undefined; }` 改 `{}`：catch 后即函数末尾，async 函数自然完成时返回值同样是 undefined，与显式 return 相同。 | 2026-12-20 |
 | `diff-adapter` | 1741 | Survived | `src/diff/adapter.js:798` | EqualityOperator | `index <= ordered.length` | 等价（越界被 catch） | 快速路径循环 `index <= ordered.length` 多出一次 `index===length`：`entry` 为 undefined，`loadCandidate` 内访问 `entry.name` 抛 TypeError 被其自身 try/catch 捕获并返回 undefined；外层 `if(!candidate) continue` 后循环结束，结果不变。 | 2026-12-20 |
+| `config` | 18 | Survived | `src/config/actions.js:6` | Regex | `/^([A-Za-z]+)\s(.+)$/` | 等价（空白归一） | 方法名后的 `\s+` 改为 `\s` 只少吞空白；`asString(match[2])` 会 trim 两侧空白，得到的 URL 相同（换行等空白也一致）。 | 2026-12-21 |
+| `config` | 166 | Survived | `src/config/actions.js:88` | StringLiteral | `""` | 等价（默认编码） | `Buffer.byteLength(str, '')` 在 Node 中等价于默认 `utf8`，字节数不变。 | 2026-12-21 |
+| `config` | 200 | Survived | `src/config/actions.js:110` | ConditionalExpression | `false` | 等价（不可达分支） | `parseEmbeddedFrameAction` 只返回 `kind: 'frame'` 或抛错，条件恒 false，替换为 false 无差异。 | 2026-12-21 |
+| `config` | 204 | NoCoverage | `src/config/actions.js:111` | StringLiteral | `` `` `` | 等价（不可达分支） | `parseEmbeddedProbe` 调用的 `parseEmbeddedFrameAction` 只返回 `kind: frame` 或抛错，`parsed.kind !== 'frame'` 恒为 false，该错误分支不可达（同 #200）。 | 2026-12-21 |
+| `config` | 259 | Survived | `src/config/actions.js:140` | ConditionalExpression | `false` | 等价（不可达分支） | `asString` 已 trim 并拒绝空串，`version` 恒为非空无首尾空白，条件 `version.trim() === ''` 恒 false，替换 false 无差异。 | 2026-12-21 |
+| `config` | 261 | Survived | `src/config/actions.js:140` | MethodExpression | `version` | 等价（冗余 trim） | `asString` 已 trim，`version.trim()` 与 `version` 相同，去掉 `.trim()` 不改变比较结果。 | 2026-12-21 |
+| `config` | 262 | Survived | `src/config/actions.js:140` | StringLiteral | `"Stryker was here!"` | 等价（不可达分支） | 条件左侧 `version.trim() === ''` 恒 false，右侧比较串改成任意字符串仍为 false。 | 2026-12-21 |
+| `config` | 264 | NoCoverage | `src/config/actions.js:141` | StringLiteral | `` `` `` | 等价（不可达分支） | `asString` 已 trim 并拒绝空串/纯空白，`version.trim() === ''` 恒为 false，该抛错分支不可达（同 #259/#261/#262）。 | 2026-12-21 |
+| `config` | 362 | Survived | `src/config/actions.js:201` | ConditionalExpression | `false` | 等价（String 幂等） | 条件改 false 后对字符串值也执行 `String(fill.value ?? '')`；`String(s) === s`，对字符串输入输出不变。 | 2026-12-21 |
+| `config` | 364 | Survived | `src/config/actions.js:201` | StringLiteral | `""` | 等价（类型字符串） | `typeof fill.value === 'string'` 的比较串改为空串仅使条件恒 false，随后 `String(fill.value ?? '')` 对字符串输入仍返回原值。 | 2026-12-21 |
+| `config` | 1078 | Survived | `src/config/actions.js:577` | ConditionalExpression | `true` | 等价（不可变 Set） | `initial` 不存在时替换 true 只多向 declared Set 加入 `undefined`；后续只检查 terminal 字符串是否存在，结果不变。 | 2026-12-21 |
+| `config` | 1136 | Survived | `src/config/actions.js:624` | ConditionalExpression | `true` | 等价（同值写回） | `json` 仅按 `json !== undefined` 决定是否输出；是否在 `obj.json === undefined` 时把 undefined 写回变量不改变返回值。 | 2026-12-21 |
+| `config` | 1501 | Survived | `src/config/adapters.js:94` | StringLiteral | `""` | 等价（默认编码） | `Buffer.byteLength(str, '')` 等价于默认 `utf8`。 | 2026-12-21 |
+| `config` | 1547 | Survived | `src/config/adapters.js:112` | StringLiteral | `""` | 等价（默认编码） | `Buffer.byteLength(str, '')` 等价于默认 `utf8`。 | 2026-12-21 |
+| `config` | 1558 | Survived | `src/config/adapters.js:116` | StringLiteral | `""` | 等价（默认编码） | `Buffer.byteLength(str, '')` 等价于默认 `utf8`。 | 2026-12-21 |
+| `config` | 1563 | Survived | `src/config/adapters.js:119` | ConditionalExpression | `false` | 等价（undefined 透传） | 条件改 false 后始终走 `optionalString(mqttObj.username, ...)`；值为 undefined/null 时该函数同样返回 undefined，其他值结果相同。 | 2026-12-21 |
+| `config` | 1567 | Survived | `src/config/adapters.js:122` | ConditionalExpression | `false` | 等价（undefined 透传） | 同 #1563：`optionalString(undefined/null)` 返回 undefined，password 结果不变。 | 2026-12-21 |
+| `config` | 1824 | Survived | `src/config/adapters.js:259` | MethodExpression | `asString(value.bridge_command, 'embedded.serial.bridge_command')` | 等价（冗余 trim） | `asString` 返回值已 trim，再次 `.trim()` 不改变结果。 | 2026-12-21 |
+| `config` | 1827 | Survived | `src/config/adapters.js:260` | ConditionalExpression | `false` | 等价（不可达分支） | `asString` 已 trim 并拒绝空串，`bridgeCommand === ''` 恒 false，替换 false 等价。 | 2026-12-21 |
+| `config` | 1830 | NoCoverage | `src/config/adapters.js:260` | BlockStatement | `{}` | 等价（不可达分支） | `asString` 已拒绝空串/纯空白并 trim，`bridgeCommand === ''` 恒 false，catch 分支不可达。 | 2026-12-21 |
+| `config` | 1832 | NoCoverage | `src/config/adapters.js:261` | StringLiteral | `""` | 等价（不可达分支） | `bridgeCommand === ''` 恒 false，该错误的文案不可达。 | 2026-12-21 |
+| `config` | 2017 | Survived | `src/config/adapters.js:352` | ConditionalExpression | `true` | 等价（空正则合法） | `windowTitle` 为空时执行 `new RegExp(undefined)` 得到合法空正则且不抛错；非空时与原逻辑一致，返回字段不变。 | 2026-12-21 |
+| `config` | 2207 | Survived | `src/config/adapters.js:461` | EqualityOperator | `j <= nodes.length` | 等价（越界比较无副作用） | 循环到 `j === nodes.length` 时 `nodes[j]` 为 undefined，与前一个字符串节点严格不等，不会触发重复错误；其余迭代一致。 | 2026-12-21 |
+| `config` | 2574 | Survived | `src/config/joint.js:137` | StringLiteral | `""` | 等价（异常被吞） | `new Error('protocol')` 立即被同函数 catch 捕获并转换为固定 ConfigError，内部 message 不可观测。 | 2026-12-21 |
+| `config` | 2699 | Survived | `src/config/joint.js:209` | ConditionalExpression | `false` | 等价（冗余继承） | `obj.api` 缺省时前面已从 `base.raw.api` 解析出同一 `api.baseUrl`；显式 `obj.api` 时原条件为 false 本就返回 undefined，替换后无差异。 | 2026-12-21 |
+| `config` | 2705 | NoCoverage | `src/config/joint.js:210` | StringLiteral | `"Stryker was here!"` | 等价（不可达 fallback） | `base.baseUrl` 在 Config 中恒为字符串（含空串），从不为 null/undefined，`?? ''` 回退不可达。 | 2026-12-21 |
+| `config` | 2746 | Survived | `src/config/joint.js:230` | ConditionalExpression | `true` | 等价（适配器白名单） | `validateAdapterScenes` 只允许 perf 适配器使用 `load` 动作；非 perf 类型循环遇 load 不可能，遇其他动作在下一行 continue，均无差异。 | 2026-12-21 |
+| `config` | 2754 | Survived | `src/config/joint.js:233` | ConditionalExpression | `false` | 等价（无字段访问） | 仅 perf 类型进入；perf 允许的 load/wait 动作中 wait 无 message/expectReply/method 字段，不触发后续检查。 | 2026-12-21 |
+| `config` | 2865 | Survived | `src/config/joint.js:261` | ConditionalExpression | `true` | 等价（适配器白名单） | 仅 library 适配器允许 `library_run` 动作（其他类型已由 validateAdapterScenes 拒绝），强制 true 后其余类型循环不命中。 | 2026-12-21 |
+| `config` | 2889 | Survived | `src/config/joint.js:270` | ConditionalExpression | `true` | 等价（适配器白名单） | 仅 embedded 适配器允许 `frame` 动作（其他类型已拒绝），强制 true 后其余类型循环不命中 frame。 | 2026-12-21 |
+| `config` | 2910 | Survived | `src/config/joint.js:278` | ConditionalExpression | `true` | 等价（适配器白名单） | 仅 embedded 适配器允许 `hil_power`/`hil_firmware` 动作（其他类型已拒绝），强制 true 后循环不命中。 | 2026-12-21 |
+| `config` | 2938 | Survived | `src/config/joint.js:287` | ConditionalExpression | `true` | 等价（适配器白名单） | 仅 api 适配器允许 `request` 动作（其他类型已拒绝），强制 true 后其余类型循环不命中 request。 | 2026-12-21 |
+| `config` | 2958 | Survived | `src/config/joint.js:296` | CallExpression | `;` | 等价（重复校验） | 前一行 `validateAdapterScenes(type, scenes)` 内部已调用 `validateTemplateScenes(type, scenes)`，删除重复调用不改变校验结果。 | 2026-12-21 |
+| `config` | 2989 | Survived | `src/config/joint.js:346` | ConditionalExpression | `true` | 等价（捕获组恒非空） | `TEMPLATE_PATTERN` 匹配成功时第 1 捕获组必为已匹配的非空标识符，`match[1]` 恒真，替换 true 无差异。 | 2026-12-21 |
+| `config` | 3229 | Survived | `src/config/load.js:74` | StringLiteral | `""` | 等价（异常被吞） | `new Error('protocol')` 立即被同函数 catch 捕获并转换为固定 ConfigError，内部 message 不可观测。 | 2026-12-21 |
+| `config` | 3269 | NoCoverage | `src/config/load.js:95` | StringLiteral | `""` | 等价（不可达 fallback） | 进入该分支的非浏览器类型仅 cli/desktop/library/embedded，`hints` 均覆盖；api/perf 与其他类型走别的分支，fallback 不可达。 | 2026-12-21 |
+| `config` | 3335 | Survived | `src/config/load.js:123` | ConditionalExpression | `true` | 等价（短路守卫） | `raw.vision !== undefined` 强制 true 后右侧 `isObject(raw.vision)` 对 undefined/null/原始值仍为 false；对象输入原本两侧都 true，整体判定不变。 | 2026-12-21 |
+| `config` | 3348 | Survived | `src/config/load.js:126` | ConditionalExpression | `true` | 等价（短路守卫） | 同 #3335：`isObject(raw.critic)` 在 undefined/null/原始值上恒 false，左条件改 true 不改变结果。 | 2026-12-21 |
+| `config` | 3361 | Survived | `src/config/load.js:129` | ConditionalExpression | `true` | 等价（短路守卫） | 同 #3335：`isObject(raw.record)` 在 undefined/null/原始值上恒 false，左条件改 true 不改变结果。 | 2026-12-21 |
+| `config` | 3377 | Survived | `src/config/load.js:132` | ArrayDeclaration | `["Stryker was here"]` | 等价（占位不在白名单） | 非浏览器且非 desktop 的 allowed 原为 `[]`；替换为占位数组后占位串仍不匹配 vision/critic/record.video，blocked 结果相同。 | 2026-12-21 |
+| `config` | 3490 | Survived | `src/config/load.js:178` | ConditionalExpression | `true` | 等价（无其它 mode=vlm 动作） | 动作中仅 traverse 解析后带可选 mode 且可为 vlm（timeline mode 只允许 raf/step/screencast）；左条件改 true 后仍需 mode==='vlm'，结果不变。 | 2026-12-21 |
+| `config` | 3527 | Survived | `src/config/load.js:190` | ConditionalExpression | `true` | 等价（适配器白名单） | load 动作仅 perf 适配器允许（validateAdapterScenes 已校验）；其他类型循环遇非 load 动作 continue，不触发检查。 | 2026-12-21 |
+| `config` | 3535 | Survived | `src/config/load.js:193` | ConditionalExpression | `false` | 等价（无字段访问） | 只有 perf 类型进入该循环；perf 的 load/wait 动作中 wait 无 message/expectReply/method 字段，后续检查不命中。 | 2026-12-21 |
+| `config` | 3646 | Survived | `src/config/load.js:221` | ConditionalExpression | `true` | 等价（适配器白名单） | library_run 动作仅 library 适配器允许（其他类型已拒绝），强制 true 后其他类型循环不命中。 | 2026-12-21 |
+| `config` | 3670 | Survived | `src/config/load.js:230` | ConditionalExpression | `true` | 等价（适配器白名单） | frame 动作仅 embedded 适配器允许（其他类型已拒绝），强制 true 后其他类型不命中 frame。 | 2026-12-21 |
+| `config` | 3691 | Survived | `src/config/load.js:238` | ConditionalExpression | `true` | 等价（适配器白名单） | hil_power/hil_firmware 仅 embedded 适配器允许（其他类型已拒绝），强制 true 后循环不命中。 | 2026-12-21 |
+| `config` | 3721 | Survived | `src/config/load.js:248` | ConditionalExpression | `true` | 等价（适配器白名单） | request 动作仅 api 适配器允许（其他类型已拒绝），强制 true 后其他类型循环不命中 request。 | 2026-12-21 |
+| `config` | 3768 | Survived | `src/config/load.js:270` | ConditionalExpression | `true` | 等价（不可观测分支） | valid joint 的 scenario 恒为对象且 channels 为数组，两条件均 true；非法结构会在随后 parseJoint 抛错且配置不返回，强制 true 无差异。 | 2026-12-21 |
+| `config` | 3770 | Survived | `src/config/load.js:270` | LogicalOperator | `isObject(scenario) \|\| Array.isArray(scenario.channels)` | 等价（不可观测分支） | 合法 joint 的 scenario 同时满足 isObject 与 Array.isArray(channels)，&& 与 \|\| 同为 true；畸形结构随后会被 parseJoint 拒绝。 | 2026-12-21 |
+| `config` | 3772 | Survived | `src/config/load.js:271` | ConditionalExpression | `true` | 等价（不可观测分支） | 合法 joint 的 channel 恒为对象且 scenes 为数组；非法结构随后被 parseJoint 拒绝且配置不返回，强制 true 无差异。 | 2026-12-21 |
+| `config` | 3774 | Survived | `src/config/load.js:271` | LogicalOperator | `isObject(channel) \|\| Array.isArray(channel.scenes)` | 等价（不可观测分支） | 合法 joint 的 channel 同时满足 isObject 与 Array.isArray(scenes)，&& 与 \|\| 同为 true；畸形结构随后被 parseJoint 拒绝。 | 2026-12-21 |
+| `config` | 3775 | Survived | `src/config/load.js:272` | MethodExpression | `channel.scenes.map(scene => isObject(scene) && typeof scene.name === 'string' ? scene.name : '')` | 等价（合法名均非空） | 合法场景名由 validateSceneName 保证非空字符串（不含 ./..），map 结果均被 filter(Boolean) 保留；畸形场景随后被 parseJoint 拒绝。 | 2026-12-21 |
+| `config` | 3777 | Survived | `src/config/load.js:272` | ConditionalExpression | `true` | 等价（不可观测分支） | 合法 scene 为对象且 name 为字符串，条件恒 true；不合法结构随后被 parseJoint 拒绝，且结果不返回。 | 2026-12-21 |
+| `config` | 3779 | Survived | `src/config/load.js:272` | LogicalOperator | `isObject(scene) \|\| typeof scene.name === 'string'` | 等价（不可观测分支） | 合法 scene 同时满足 isObject 与 typeof name==='string'，&& 与 \|\| 同为 true；畸形结构随后被 parseJoint 拒绝。 | 2026-12-21 |
+| `config` | 3780 | Survived | `src/config/load.js:272` | ConditionalExpression | `true` | 等价（不可观测分支） | 合法 scene.name 均为字符串，条件恒 true；非法结构随后被 parseJoint 拒绝且配置不返回。 | 2026-12-21 |
+| `config` | 3783 | NoCoverage | `src/config/load.js:272` | StringLiteral | `"Stryker was here!"` | 等价（不可观测分支） | `releaseSceneNames` 只用于 release gate 的 requiredScenes；joint 结构畸形时随后 parseJoint 会抛错且配置不返回，该回退文案/名值不可观测。 | 2026-12-21 |
+| `config` | 3784 | NoCoverage | `src/config/load.js:273` | ArrayDeclaration | `["Stryker was here"]` | 等价（不可观测分支） | 同 #3783：畸形 scenario 的 channels 回退 `[]` 只影响最终会因 parseJoint 抛错而不返回的配置；合法配置不进入该分支。 | 2026-12-21 |
+| `config` | 3785 | NoCoverage | `src/config/load.js:274` | ArrayDeclaration | `["Stryker was here"]` | 等价（不可观测分支） | 同 #3783：畸形 channel 的 scenes 回退 `[]` 只在随后 parseJoint 抛错的输入上执行，合法配置不进入。 | 2026-12-21 |
+| `config` | 3860 | Survived | `src/config/primitives.js:42` | ConditionalExpression | `false` | 等价（Number.isFinite 守卫） | `Number.isFinite(x)` 对任何非 number（含 Symbol/BigInt/对象）都返回 false，`typeof x !== 'number' \|\| !Number.isFinite(x)` 与 `!Number.isFinite(x)` 对所有输入等价。 | 2026-12-21 |
+| `config` | 3952 | Survived | `src/config/primitives.js:96` | StringLiteral | `""` | 等价（异常被吞） | `new Error('protocol')` 立即被同函数 catch 捕获并转换为固定 ConfigError，内部 message 不可观测。 | 2026-12-21 |
+| `config` | 4075 | Survived | `src/config/scenes.js:68` | ConditionalExpression | `true` | 等价（非状态机无 source） | 非 state_machine 模板不设置 source，进入该分支后 api 的 `source === 'stdout'` 检查不命中；cli 非 state_machine 已在前一行抛错，行为不变。 | 2026-12-21 |
+| `config` | 4570 | Survived | `src/config/security.js:138` | StringLiteral | `""` | 等价（默认参数非 release） | `parseSecuritySandbox` 只在 `profile === 'release'` 时切换默认值；`''` 与 `'standard'` 同为非 release，默认值一致。 | 2026-12-21 |
+| `config` | 4941 | Survived | `src/config/security.js:295` | ConditionalExpression | `false` | 等价（前缀校验覆盖） | `/output` 被 `!startsWith('/output/')` 拒绝，`/output/` 被后续空 segment 拒绝，更短路径同样被 startsWith 拒绝；删除长度分支不改变结果。 | 2026-12-21 |
+| `config` | 4942 | Survived | `src/config/security.js:295` | EqualityOperator | `reportPath.length < '/output/'.length` | 等价（覆盖边界） | `<=` 改 `<` 只影响长度恰为 8 的 `/output/`：其 normalize 不变但 slice(8)='' 生成空 segment 被后续检查拒绝，结果同为拒绝。 | 2026-12-21 |
+| `config` | 4944 | Survived | `src/config/security.js:295` | StringLiteral | `""` | 等价（冗余条件） | `/output/` 改为空串后 `length <= 0` 对非空 reportPath 恒 false；非 `/output/` 前缀由 startsWith 拒绝，`/output/` 由空 segment 拒绝。 | 2026-12-21 |
+| `config` | 4949 | Survived | `src/config/security.js:295` | ConditionalExpression | `false` | 等价（segment 校验覆盖） | reportPath 以 `/output/` 开头且不含反斜杠时，normalize 变化只来自空、`.`、`..` 段，这些都会被紧接的 segment 校验拒绝；其余路径 normalize 不变。 | 2026-12-21 |
+| `config` | 4952 | Survived | `src/config/security.js:296` | OptionalChaining | `reportSegments.some` | 等价（数组恒存在） | 进入 `some` 求值时 reportPath 必为真值字符串，`reportPath?.slice(8).split('/')` 恒为数组，可选链与直接调用等价。 | 2026-12-21 |
+| `config` | 4966 | Survived | `src/config/security.js:296` | ConditionalExpression | `false` | 等价（被 normalize 先拒绝） | 含 `.` 段的路径在更前面的 `normalize(reportPath) !== reportPath` 已抛错（短路先于 some），该分支变动不影响结果。 | 2026-12-21 |
+| `config` | 4968 | Survived | `src/config/security.js:296` | StringLiteral | `""` | 等价（被 normalize 先拒绝） | 同 #4966：`.` 比较串改为空串后，含 `.` 段的路径仍会先被 normalize 检查拒绝。 | 2026-12-21 |
+| `config` | 4969 | Survived | `src/config/security.js:296` | ConditionalExpression | `false` | 等价（被 normalize 先拒绝） | 含 `..` 段的路径会先被 normalize 检查拒绝，`segment === '..'` 改 false 不改变最终抛错。 | 2026-12-21 |
+| `config` | 4971 | Survived | `src/config/security.js:296` | StringLiteral | `""` | 等价（被 normalize 先拒绝） | 同 #4969：`..` 比较串改为空串后，含 `..` 段的路径仍先被 normalize 检查拒绝。 | 2026-12-21 |
+| `config` | 5050 | Survived | `src/config/security.js:334` | StringLiteral | `""` | 等价（不可达表项） | WHATWG URL 对 IPv6 主机返回带方括号的 hostname `[::1]`，裸 `::1` 不会出现；删除该表项不影响本机地址判定。 | 2026-12-21 |
+| `config` | 5080 | Survived | `src/config/security.js:350` | ConditionalExpression | `false` | 等价（返回前覆盖） | release 返回对象时强制 `enabled: true`，standard 默认本就 false；局部 enabled 仅被返回覆盖或与默认相同，无观测差异。 | 2026-12-21 |
+| `config` | 5082 | Survived | `src/config/security.js:350` | StringLiteral | `""` | 等价（返回前覆盖） | `profile === 'release'` 的比较串改为空串后，仅局部默认值变化；release 返回强制 true，standard 默认 false，结果不变。 | 2026-12-21 |
+| `config` | 5087 | Survived | `src/config/security.js:351` | ConditionalExpression | `false` | 等价（返回前覆盖） | release 返回对象时强制 `mode: 'enforce'`，standard 默认 audit；局部 mode 默认变化被返回覆盖，且两值均通过前置校验。 | 2026-12-21 |
+| `config` | 5089 | Survived | `src/config/security.js:351` | StringLiteral | `""` | 等价（返回前覆盖） | 同 #5087：比较串改空串只影响局部默认 mode，最终返回值对 release 强制 enforce、standard 为 audit。 | 2026-12-21 |
+| `config` | 5128 | Survived | `src/config/security.js:360` | ConditionalExpression | `false` | 等价（后续补齐同序） | release 随后按 `RELEASE_REQUIRED_SCANNERS` 补齐 container/iac/external，初值用 STANDARD 或 RELEASE 都会得到同一有序数组；standard 两值均为 STANDARD。 | 2026-12-21 |
+| `config` | 5130 | Survived | `src/config/security.js:360` | StringLiteral | `""` | 等价（后续补齐同序） | 同 #5128：`release` 字符串比较失败只使初值退回 STANDARD，随后补齐得到相同有序数组。 | 2026-12-21 |
+| `config` | 5178 | Survived | `src/config/security.js:386` | ConditionalExpression | `false` | 等价（后续补齐同序） | release 随后按预设置信列表逐项补齐并校验，初始 `[]` 与预设数组最终 externalScanners 顺序/内容一致；standard 均为 `[]`。 | 2026-12-21 |
+| `config` | 5180 | Survived | `src/config/security.js:386` | StringLiteral | `""` | 等价（后续补齐同序） | 同 #5178：比较串改空串只影响初值，release 循环补齐预设后结果一致。 | 2026-12-21 |
+| `config` | 5201 | Survived | `src/config/security.js:402` | StringLiteral | `` `` `` | 等价（label 不可观测） | release 预设常量均通过 parseExternalScanner 校验，label 只影响不会触发的错误文案，解析结果与 label 无关。 | 2026-12-21 |
+| `config` | 5218 | Survived | `src/config/security.js:409` | MethodExpression | `preset.name.toUpperCase()` | 等价（集合大小写不影响） | `externalNames` 仅用于后续预设名称重复检测；4 个预设名称两两不同，改为大写后不会与后续名称相等，返回值也不含该集合。 | 2026-12-21 |
+| `config` | 5529 | Survived | `src/config/vision-provider.js:22` | StringLiteral | `""` | 等价（异常被吞） | `new Error('protocol')` 立即被同函数 catch 捕获并转换为固定 ConfigError，内部 message 不可观测。 | 2026-12-21 |
+| `config` | 5867 | Survived | `src/config/vision.js:183` | MethodExpression | `text.slice(5)` | 等价（输入已 trim） | `parseExplorer` 先对 invariant 文本 `asString` trim；冒号后不会有纯尾随空白，`text.slice(5).trim() === ''` 与 `text.slice(5) === ''` 同真同假。 | 2026-12-21 |
+| `config` | 6413 | Survived | `src/config/web.js:232` | StringLiteral | `""` | 等价（异常被吞） | `new Error('protocol')` 立即被同函数 catch 捕获并转换为固定 ConfigError，内部 message 不可观测。 | 2026-12-21 |
 
-- 以上豁免均逐条对照编译后 JS、替换算子与运行时语义：`diff-compare` 为 `Uint8Array` 越界读取；`verdict-engine` 为短路/同一 verdict/不可达分支/箭头函数参数括号语法等价；`run` 为联合/非联合未用占位、编码默认值、已由前置致命原因拦截的分支、被外层 catch 吞掉的清理异常、以及非批准状态必带 `reason` 时的不可达回退文案；`evaluate` 为条件右操作数死分支、`Math.min` 上界冗余、仅布尔返回路径参数、对象标签兜底、VM 上下文名不影响 message、双重 `codeGeneration` 单层剥离被另一层阻止、`functions` 占位下标与不可达 `JSON.stringify` catch；`baseline` 为缺失入口/catch/空行解析同结果、不可达 fallback、内部构造 diff 字段域冗余、匿名 isMetrics 外部等价、默认 utf8 编码；`spec` 为匿名辅助函数外部等价、输入已排序/最终排序归一、JSON 省略 undefined、默认 utf8 编码、64 位 hex 签名长度与不可达 fs error fallback；`diff-adapter` 为越界多一次迭代/切片截断、无锚点正则与无 `g` 匹配恒非空、不可达 `??` fallback 与 catch、敏感路径冗余、LCS 短路越界与 `Uint16Array` 越界归零、截断标志幂等、分支同实现、已脱敏常量、空相对路径/输入契约冗余、AST 优先级保持的 `&&`→`||`（#1104）。独立人工复核如否定结论应立即撤回豁免并补测。
-- 未豁免的存活/无覆盖仍按模块保留：`verdict-engine` 0 存活 / 0 无覆盖（13 条存活全部已登记豁免，2026-12-19 重跑 98.23%）、`diff-compare` 0 存活 / 0 无覆盖（2 条存活已登记豁免，2026-12-18 97.50%）、`run` 0 存活 / 0 无覆盖（16 存活 + 2 无覆盖已登记豁免，2026-12-19 96.96%）、`evaluate` 0 存活 / 0 无覆盖（2026-12-19 四批补测 98.17%，11 存活 + 1 无覆盖已全部登记豁免）、`diff-adapter` **0 存活 / 0 无覆盖未豁免**（80 存活 + 22 无覆盖全部登记等价豁免，2026-12-20 rerun7 94.65%）、`baseline` 0 存活 / 0 无覆盖（2026-12-20 重跑 96.25%，32 存活 + 3 无覆盖已全部登记豁免）、`spec` **1 存活 / 1 无覆盖未豁免**（`perfBindings` 不可读文件分支 id 172 存活 / id 174 无覆盖，其余 26 存活 + 1 无覆盖已登记豁免，2026-12-20 重跑 96.25%）、`report` 939 存活 / 1151 无覆盖、`config` 723 存活 / 47 无覆盖；`verdict-engine` id 660 已由新增游历状态边界用例杀死（不再存活）。未审计的 `report`/`config` 与 spec 未豁免 2 条继续保留为待补测试/工具复核，不计入豁免。
+- 以上豁免均逐条对照编译后 JS、替换算子与运行时语义：`diff-compare` 为 `Uint8Array` 越界读取；`verdict-engine` 为短路/同一 verdict/不可达分支/箭头函数参数括号语法等价；`run` 为联合/非联合未用占位、编码默认值、已由前置致命原因拦截的分支、被外层 catch 吞掉的清理异常、以及非批准状态必带 `reason` 时的不可达回退文案；`evaluate` 为条件右操作数死分支、`Math.min` 上界冗余、仅布尔返回路径参数、对象标签兜底、VM 上下文名不影响 message、双重 `codeGeneration` 单层剥离被另一层阻止、`functions` 占位下标与不可达 `JSON.stringify` catch；`baseline` 为缺失入口/catch/空行解析同结果、不可达 fallback、内部构造 diff 字段域冗余、匿名 isMetrics 外部等价、默认 utf8 编码；`spec` 为匿名辅助函数外部等价、输入已排序/最终排序归一、JSON 省略 undefined、默认 utf8 编码、64 位 hex 签名长度与不可达 fs error fallback；`diff-adapter` 为越界多一次迭代/切片截断、无锚点正则与无 `g` 匹配恒非空、不可达 `??` fallback 与 catch、敏感路径冗余、LCS 短路越界与 `Uint16Array` 越界归零、截断标志幂等、分支同实现、已脱敏常量、空相对路径/输入契约冗余、AST 优先级保持的 `&&`→`||`（#1104）；`config` 为不可达死代码/重复校验、默认 utf8 编码、`String(string)` 幂等、空白 trim/归一冗余、短路守卫与 `Number.isFinite` 等价、未使用 Set 元素、适配器白名单下非命中循环、被后续补齐/返回覆盖的局部默认值、release 路径冗余检查（前缀/segment/normalize 覆盖）、`protocol` 内部 message 被 catch 吞掉、以及 joint 畸形结构在 parseJoint 前被拒绝的不可观测分支。独立人工复核如否定结论应立即撤回豁免并补测。
+- 未豁免的存活/无覆盖仍按模块保留：`verdict-engine` 0 存活 / 0 无覆盖（13 条存活全部已登记豁免，2026-12-19 重跑 98.23%）、`diff-compare` 0 存活 / 0 无覆盖（2 条存活已登记豁免，2026-12-18 97.50%）、`run` 0 存活 / 0 无覆盖（16 存活 + 2 无覆盖已登记豁免，2026-12-19 96.96%）、`evaluate` 0 存活 / 0 无覆盖（2026-12-19 四批补测 98.17%，11 存活 + 1 无覆盖已全部登记豁免）、`diff-adapter` **0 存活 / 0 无覆盖未豁免**（80 存活 + 22 无覆盖全部登记等价豁免，2026-12-20 rerun7 94.65%）、`config` **0 存活 / 0 无覆盖未豁免**（2026-12-21 rerun10：76 存活 + 9 无覆盖全部登记等价豁免，98.60%）、`baseline` 0 存活 / 0 无覆盖（2026-12-20 重跑 96.25%，32 存活 + 3 无覆盖已全部登记豁免）、`spec` **1 存活 / 1 无覆盖未豁免**（`perfBindings` 不可读文件分支 id 172 存活 / id 174 无覆盖，其余 26 存活 + 1 无覆盖已登记豁免，2026-12-20 重跑 96.25%）、`report` 939 存活 / 1151 无覆盖；`verdict-engine` id 660 已由新增游历状态边界用例杀死（不再存活）。未审计的 `report` 与 spec 未豁免 2 条继续保留为待补测试/工具复核，不计入豁免。
 
 ## 4. 复现与限制
 
@@ -298,10 +383,11 @@
 ```
 
 - 每个变异的 `mutatorName`、状态、替换文本与编译后 JS 行列号在 `.tmp/mutation/<module>.json`。
-- 当前已完成逐条等价审计的模块：`verdict-engine` **13/13**（存活 13，0 存活未审计）、`diff-compare` 2/2（存活 2）、`run` 18 条（存活 16、无覆盖 2）、`evaluate` 12 条（存活 11、无覆盖 1）、`diff-adapter` **102/102**（存活 80、无覆盖 22，全部存活/无覆盖体均已登记）、`baseline` 35 条（存活 32、无覆盖 3，全部处理）、`spec` 27 条（存活 26、无覆盖 1；剩余 id 172 存活 / 174 无覆盖未豁免）；`matrices` 100% 无剩余。`config`/`report` 的存活/无覆盖变异未审计，不得据此主张 D-403 完成。后续如主张某个存活体或不可达分支为等价，必须先在本节逐条登记理由与审计人，不能整批豁免。
+- 当前已完成逐条等价审计的模块：`verdict-engine` **13/13**（存活 13，0 存活未审计）、`diff-compare` 2/2（存活 2）、`run` 18 条（存活 16、无覆盖 2）、`evaluate` 12 条（存活 11、无覆盖 1）、`diff-adapter` **102/102**（存活 80、无覆盖 22，全部存活/无覆盖体均已登记）、`config` **85/85**（存活 76、无覆盖 9，全部处理）、`baseline` 35 条（存活 32、无覆盖 3，全部处理）、`spec` 27 条（存活 26、无覆盖 1；剩余 id 172 存活 / 174 无覆盖未豁免）；`matrices` 100% 无剩余。`report` 的存活/无覆盖变异未审计，不得据此主张 D-403 完成。后续如主张某个存活体或不可达分支为等价，必须先在本节逐条登记理由与审计人，不能整批豁免。
 - 2026-12-20 `baseline` 补测 `test/baseline-audit.test.ts` 3 个顶层测试后重跑 10m26s：898 杀死、32 存活、3 无覆盖、0 错误，**96.25%**；35 条剩余逐条登记等价/不可达豁免（见上表），baseline 审计完成。
 - 2026-12-20 `spec` 补测 `test/spec-audit.test.ts` 3 个顶层测试后重跑 11m33s：745 杀死、27 存活、2 无覆盖、0 错误，**96.25%**；26 存活 + 1 无覆盖逐条登记等价豁免 27 条；id 172/174 不可读文件分支当前平台无法可复现触发，明确保留未豁免。
 - 2026-12-20 `diff-adapter` 补测 `test/diff-adapter-audit.test.ts`（9 个顶层测试，分 9 批：敏感键矩阵与赋值/块/流/序列解析边界、动态敏感键路径/节点上限/标头/截断、历史选择与时间戳/文件混杂、块标量/续行/引号/脱敏/预览、预览脱敏/正文/截断/LCS、历史场景结构校验、脱敏标量回退/越界路径/历史平局、U+2028 行分隔符目录名不得误入规范时间戳快速路径、场景证据列表逐项 every 校验）后，运行 `node node_modules/@stryker-mutator/core/bin/stryker.js run stryker.diff-adapter.json`（`coverageAnalysis: "off"`、`disableTypeChecks: false`、`timeoutMS: 120000`、`concurrency: 4`、`inPlace: true`）耗时 21m32s：1,906 变异体、1,756 杀死、48 超时、80 存活、22 无覆盖、0 错误，total **94.65%**、covered **95.75%**（原 86.67%/87.83%）；102 条存活/无覆盖逐条登记等价豁免（80 存活 + 22 无覆盖），无未豁免存活。`timeoutMS` 说明：`coverageAnalysis: "off"` 时 tap-runner 对每个变异运行配置中全部 8 个测试文件（单跑合计约 18.5s，redaction 单文件约 13.2s），4 worker 并发下 20s 上限会把慢变异误记为 Timeout；放宽到 120s 后本次 48 条 Timeout 为确认的超时。`disableTypeChecks: false` 用于避免预处理扫描全项目（本次 106,808 个文件）导致 OOM。`#1104` 以 Stryker 实际插桩 AST（`(i < left.length || j < right.length) && left[i] === right[j]`）判定为等价，而非以报告 replacement 文本裸替换判定。
-- 后续批次待办：下一步进入 `config`（723 存活 + 47 无覆盖），随后 `report`（939 存活 + 1,151 无覆盖），并处理 `spec` 未豁免 2 条；未审计前不批量豁免，D-403 不勾选。
+- 2026-12-21 `config` 补测 `test/config-audit.test.ts`（11 批共 16 个顶层测试：标量原语与平台目录键、场景/模板/适配器校验、视觉/评审/混沌/探索/因果、release 模板、loadConfig 分支、动作解析、Web/适配器配置段、安全与门禁、边界值与继承/required/载荷/路径收敛等）后，运行 `node node_modules/@stryker-mutator/core/bin/stryker.js run stryker.config.json`（`coverageAnalysis: "off"`、`disableTypeChecks: false`、`timeoutMS: 120000`、`concurrency: 4`、`inPlace: true`）耗时 32m28s：6,083 变异体、5,998 杀死、0 超时、76 存活、9 无覆盖、0 错误，total **98.60%**、covered **98.75%**（原 87.34%/88.02%）；85 条存活/无覆盖逐条登记等价豁免（76 存活 + 9 无覆盖），无未豁免存活。`disableTypeChecks: false` 与 `timeoutMS: 120000` 用于避免预处理扫描全项目 OOM 与并发下 30s 误判超时；历史 rerun1 曾因未禁用 type checks 扫描 107,340 文件 OOM，rerun2 13m29s 基线 87.34%，逐批补测后 rerun10 收敛到 98.60%。
+- 后续批次待办：下一步进入 `report`（939 存活 + 1,151 无覆盖），并处理 `spec` 未豁免 2 条；未审计前不批量豁免，D-403 不勾选。
 - WSL Ubuntu 本轮未重跑变异测试，分数仅 Windows 实测；CI 已回填：schedule run `50393023139`（`bccd2de`）全量 10 模块 mutation job success（51.6min），push master run `50434605725`（`649cb01`，命中 `security.yml` 全局触发）全量 10 模块 mutation job success（33.5min），PR run `50429371242`（`9335773`）mutation success（33.3min）+ `pr-acceptance` success（7min）。
 - 维护约定（2026-12-20）：每次补测/豁免后必须同步本文件 §1–§3 与 `docs/mutation-report.md`；未逐条登记的存活/无覆盖体不得计入豁免；D-403 在所有登记模块处理完前保持未勾选。
