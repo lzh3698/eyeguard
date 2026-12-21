@@ -143,6 +143,7 @@ export const MODULES = {
       'test/config-security.test.ts',
       'test/config-submodules.test.ts',
       'test/config-template.test.ts',
+      'test/config-audit.test.ts',
     ],
   },
   run: {
