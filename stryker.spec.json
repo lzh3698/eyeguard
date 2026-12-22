@@ -15,6 +15,7 @@
     ".tmp/test-build/src/spec/engine.js"
   ],
   "coverageAnalysis": "off",
+  "disableTypeChecks": false,
   "reporters": [
     "clear-text",
     "json"
@@ -23,7 +24,7 @@
     "fileName": ".tmp/mutation/spec.json"
   },
   "concurrency": 4,
-  "timeoutMS": 30000,
+  "timeoutMS": 120000,
   "inPlace": true,
   "thresholds": {
     "high": 80,

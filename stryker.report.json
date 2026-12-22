@@ -8,7 +8,8 @@
       ".tmp/test-build/test/report-targeted.test.js",
       ".tmp/test-build/test/report-variants.test.js",
       ".tmp/test-build/test/report-result-variants.test.js",
-      ".tmp/test-build/test/report-review-rules.test.js"
+      ".tmp/test-build/test/report-review-rules.test.js",
+      ".tmp/test-build/test/report-audit.test.js"
     ]
   },
   "mutate": [
@@ -30,6 +31,7 @@
     ".tmp/test-build/src/report/partials/markdown/scene.js"
   ],
   "coverageAnalysis": "off",
+  "disableTypeChecks": false,
   "reporters": [
     "clear-text",
     "json"
@@ -38,7 +40,7 @@
     "fileName": ".tmp/mutation/report.json"
   },
   "concurrency": 4,
-  "timeoutMS": 30000,
+  "timeoutMS": 120000,
   "inPlace": true,
   "thresholds": {
     "high": 80,

@@ -118,6 +118,7 @@ export const MODULES = {
       'test/report-variants.test.ts',
       'test/report-result-variants.test.ts',
       'test/report-review-rules.test.ts',
+      'test/report-audit.test.ts',
     ],
   },
   config: {
