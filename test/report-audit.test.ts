@@ -272,7 +272,8 @@ const rootDir = fileURLToPath(new URL('../../../', import.meta.url));
 const auditHashFile = path.join(rootDir, 'test/fixtures/report/report-audit-hashes.json');
 const auditSnapshots: Record<string, string> = {};
 function snap(key: string, value: string): void {
-  auditSnapshots[key] = createHash('sha256').update(value, 'utf8').digest('hex');
+  // 摘要输出含 path.join(runDir, artifact)（Windows 反斜杠、Linux 正斜杠），统一分隔符后哈希，保证跨平台快照一致
+  auditSnapshots[key] = createHash('sha256').update(value.replace(/\\/g, '/'), 'utf8').digest('hex');
 }
 function snapMetrics(key: string, value: unknown): void {
   const normalized = JSON.parse(JSON.stringify(value)) as { generatedAt?: string };
