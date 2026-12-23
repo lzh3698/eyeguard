@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
+import fs from 'node:fs';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { PNG } from 'pngjs';
@@ -536,6 +538,37 @@ test('W-005 baseline 第 3 批：审批日志/历史版本/漂移扫描与影响
     await writeOrderRun('a', 0.01);
     await writeOrderRun('C', 0.0008);
     assert.equal((await evaluateSceneDrift(orderConfig, 's')).consecutive, 0);
+
+    // 确定性排序：注入 readdir 顺序（a 在 C 前），不依赖各平台文件系统的枚举顺序。
+    // 正确实现 sort().reverse() → ['a','C']，先遇到非近阈值的 a 即停止（consecutive=0）；
+    // 若去掉 .sort() 仅剩 reverse() → ['C','a']，会先收集近阈值的 C 再被 a 打断（consecutive=1）。
+    const deterministicDir = path.join(dir, 'order-deterministic');
+    const deterministicConfig = impactConfig(deterministicDir);
+    for (const [name, ratio] of [['a', 0.01], ['C', 0.0008]] as const) {
+      const runDir = path.join(deterministicDir, '.eyeguard', 'runs', name);
+      await mkdir(runDir, { recursive: true });
+      await writeFile(path.join(runDir, 'result.json'), JSON.stringify({
+        project: 'p', scenes: [{ name: 's', diff: { status: 'compared', ratio } }],
+      }), 'utf8');
+    }
+    const deterministicRunsDir = path.resolve(deterministicDir, '.eyeguard', 'runs');
+    const originalReaddir = fs.promises.readdir;
+    try {
+      (fs.promises as unknown as { readdir: unknown }).readdir = async (target: unknown, options: unknown) => {
+        if (path.resolve(String(target)) === deterministicRunsDir) {
+          return [
+            { name: 'a', isDirectory: () => true },
+            { name: 'C', isDirectory: () => true },
+          ];
+        }
+        return (originalReaddir as (t: unknown, o: unknown) => Promise<unknown>)(target, options);
+      };
+      syncBuiltinESMExports();
+      assert.equal((await evaluateSceneDrift(deterministicConfig, 's')).consecutive, 0);
+    } finally {
+      (fs.promises as unknown as { readdir: unknown }).readdir = originalReaddir;
+      syncBuiltinESMExports();
+    }
 
     // 上限与文件过滤：>60 个目录只看 60 个，且 runs 目录中的普通文件不得挤占扫描名额
     const manyDir = path.join(dir, 'many');

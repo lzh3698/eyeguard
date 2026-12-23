@@ -1,6 +1,6 @@
 {
   "schema": "eyeguard.coverage-merged/1",
-  "measuredAt": "2026-12-19T09:41:35.134Z",
+  "measuredAt": "2026-12-23T11:00:24.840Z",
   "node": "v24.22.3",
   "suites": [
     "p0",
@@ -45,22 +45,22 @@
     "matrix"
   ],
   "unit": {
-    "line": 65.27,
-    "branch": 79.35,
-    "function": 74.51,
-    "statements": 65.27
+    "line": 66.04,
+    "branch": 83.37,
+    "function": 74.71,
+    "statements": 66.04
   },
   "acceptance": {
     "line": 74.57,
-    "branch": 74.17,
+    "branch": 74.16,
     "function": 82.93,
     "statements": 74.57
   },
   "merged": {
-    "line": 81.62,
-    "branch": 84.37,
+    "line": 81.69,
+    "branch": 86.25,
     "function": 89.54,
-    "statements": 81.62
+    "statements": 81.69
   },
   "files": {
     "src/adapters/api.ts": {
@@ -107,7 +107,7 @@
     },
     "src/adapters/evaluate.ts": {
       "line": 99.59,
-      "branch": 98.83,
+      "branch": 99.61,
       "function": 100,
       "statements": 99.59
     },
@@ -184,14 +184,14 @@
       "statements": 100
     },
     "src/baseline/governance.ts": {
-      "line": 98.52,
-      "branch": 96.66,
+      "line": 99.63,
+      "branch": 98.64,
       "function": 100,
-      "statements": 98.52
+      "statements": 99.63
     },
     "src/baseline/perf.ts": {
       "line": 99.23,
-      "branch": 96.59,
+      "branch": 98.9,
       "function": 100,
       "statements": 99.23
     },
@@ -203,7 +203,7 @@
     },
     "src/baseline/store.ts": {
       "line": 100,
-      "branch": 97.61,
+      "branch": 100,
       "function": 100,
       "statements": 100
     },
@@ -215,7 +215,7 @@
     },
     "src/causal/evidence.ts": {
       "line": 57.92,
-      "branch": 59.78,
+      "branch": 60.86,
       "function": 75,
       "statements": 57.92
     },
@@ -251,7 +251,7 @@
     },
     "src/config/actions.ts": {
       "line": 100,
-      "branch": 99.24,
+      "branch": 99.62,
       "function": 100,
       "statements": 100
     },
@@ -262,22 +262,22 @@
       "statements": 99.61
     },
     "src/config/joint.ts": {
-      "line": 99.01,
-      "branch": 97.03,
+      "line": 100,
+      "branch": 99.68,
       "function": 100,
-      "statements": 99.01
+      "statements": 100
     },
     "src/config/load.ts": {
-      "line": 99.43,
-      "branch": 96.55,
+      "line": 100,
+      "branch": 98.33,
       "function": 100,
-      "statements": 99.43
+      "statements": 100
     },
     "src/config/primitives.ts": {
-      "line": 97.11,
-      "branch": 98.43,
+      "line": 100,
+      "branch": 100,
       "function": 100,
-      "statements": 97.11
+      "statements": 100
     },
     "src/config/scenes.ts": {
       "line": 100,
@@ -287,7 +287,7 @@
     },
     "src/config/security.ts": {
       "line": 100,
-      "branch": 99.71,
+      "branch": 100,
       "function": 100,
       "statements": 100
     },
@@ -395,7 +395,7 @@
     },
     "src/diff/adapter.ts": {
       "line": 99.81,
-      "branch": 94.46,
+      "branch": 95.09,
       "function": 100,
       "statements": 99.81
     },
@@ -725,85 +725,85 @@
     },
     "src/report/metrics.ts": {
       "line": 100,
-      "branch": 82.19,
+      "branch": 98.78,
       "function": 100,
       "statements": 100
     },
     "src/report/partials/html/common.ts": {
       "line": 100,
-      "branch": 88.88,
+      "branch": 100,
       "function": 100,
       "statements": 100
     },
     "src/report/partials/html/document.ts": {
       "line": 100,
-      "branch": 96.15,
+      "branch": 97.69,
       "function": 100,
       "statements": 100
     },
     "src/report/partials/html/explore.ts": {
       "line": 100,
-      "branch": 82.71,
+      "branch": 96.98,
       "function": 100,
       "statements": 100
     },
     "src/report/partials/html/run.ts": {
       "line": 100,
-      "branch": 93.2,
+      "branch": 100,
       "function": 100,
       "statements": 100
     },
     "src/report/partials/html/scene.ts": {
-      "line": 99.28,
-      "branch": 82.17,
+      "line": 100,
+      "branch": 99.47,
       "function": 100,
-      "statements": 99.28
+      "statements": 100
     },
     "src/report/partials/markdown/common.ts": {
-      "line": 97.4,
-      "branch": 77.77,
+      "line": 100,
+      "branch": 100,
       "function": 100,
-      "statements": 97.4
+      "statements": 100
     },
     "src/report/partials/markdown/document.ts": {
       "line": 100,
-      "branch": 90.71,
+      "branch": 93.71,
       "function": 100,
       "statements": 100
     },
     "src/report/partials/markdown/explore.ts": {
       "line": 100,
-      "branch": 84.35,
+      "branch": 96.42,
       "function": 100,
       "statements": 100
     },
     "src/report/partials/markdown/run.ts": {
       "line": 100,
-      "branch": 91.95,
+      "branch": 100,
       "function": 100,
       "statements": 100
     },
     "src/report/partials/markdown/scene.ts": {
-      "line": 99.2,
-      "branch": 80.52,
+      "line": 100,
+      "branch": 98.92,
       "function": 100,
-      "statements": 99.2
+      "statements": 100
     },
     "src/report/review.ts": {
       "line": 100,
-      "branch": 97.36,
+      "branch": 100,
       "function": 100,
       "statements": 100
     },
     "src/report/summary.ts": {
       "line": 100,
-      "branch": 89.28,
+      "branch": 93.3,
       "function": 100,
       "statements": 100
     },
     "src/report/triage.ts": {
       "line": 100,
-      "branch": 98.3,
+      "branch": 100,
       "function": 100,
       "statements": 100
     },
@@ -923,13 +923,13 @@
     },
     "src/soak/report.ts": {
       "line": 97.74,
-      "branch": 72.13,
+      "branch": 70,
       "function": 100,
       "statements": 97.74
     },
     "src/soak/run.ts": {
       "line": 90.6,
-      "branch": 87.27,
+      "branch": 87.19,
       "function": 100,
       "statements": 90.6
     },
@@ -941,15 +941,15 @@
     },
     "src/spec/baselines.ts": {
       "line": 100,
-      "branch": 98.03,
+      "branch": 100,
       "function": 100,
       "statements": 100
     },
     "src/spec/engine.ts": {
-      "line": 97.05,
-      "branch": 97.11,
+      "line": 100,
+      "branch": 99.53,
       "function": 100,
-      "statements": 97.05
+      "statements": 100
     },
     "src/strategy/strategy.ts": {
       "line": 92.57,
@@ -1101,6 +1101,5 @@
       "function": 100,
       "statements": 94.48
     }
-  },
-  "note": "2026-12-19 all-40 non-security acceptance suites; report generated with --reuse (8-10GB heap) after all suites passed; suite list restored from run command after cleanup"
+  }
 }

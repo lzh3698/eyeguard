@@ -1145,6 +1145,18 @@ test('配置子模块 joint：scenario 结构、检查项与重复场景', async
         /规范化后都指向目录/,
       );
     }
+
+    // 跨平台目录折叠：safeSegment 在所有平台都会把 : 与 ? 变成 -，与文件系统大小写语义无关
+    expectConfigError(
+      () => parse({
+        enabled: true,
+        scenarios: [scenario({ channels: [
+          apiChannel,
+          { ...webChannel, scenes: [{ name: 'a:b', actions: [] }, { name: 'a?b', actions: [] }] },
+        ] })],
+      }),
+      /规范化后都指向目录/,
+    );
   });
 });
 
