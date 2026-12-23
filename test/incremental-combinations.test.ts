@@ -441,17 +441,23 @@ test('C-I-08 非 HTTP 启动命令 × 就绪窗口/立即退出 → 等待就绪
 
     await t.test('C-I-08-late-listen', async () => {
       const started = Date.now();
+      // 给真实子进程启动留足余量（Windows 并发单测负载下 node 冷启动可能超过 1s）；
+      // 就绪窗口仍显著长于 250ms 轮询，失败时先 stop 释放子进程，避免孤儿子进程占住临时目录。
       const handle = await startProjectServer(
-        config(`"${process.execPath}" "${serverPath}" "${portFile}"`, 1200),
+        config(`"${process.execPath}" "${serverPath}" "${portFile}"`, 4000),
         path.join(dir, 'run'),
       );
-      assert.ok(handle);
-      const elapsed = Date.now() - started;
-      // 旧实现固定等 250ms 就返回；修复后必须覆盖 ready_wait_ms 就绪窗口。
-      assert.ok(elapsed >= 900, `elapsed=${elapsed}ms`);
-      const port = Number((await readFile(portFile, 'utf8')).trim());
-      assert.ok(await tcpOpen(port), '启动命令应在就绪窗口内开始监听');
-      await handle.stop();
+      let port = 0;
+      try {
+        assert.ok(handle);
+        const elapsed = Date.now() - started;
+        // 旧实现固定等 250ms 就返回；修复后必须覆盖 ready_wait_ms 就绪窗口。
+        assert.ok(elapsed >= 3500, `elapsed=${elapsed}ms`);
+        port = Number((await readFile(portFile, 'utf8')).trim());
+        assert.ok(await tcpOpen(port), '启动命令应在就绪窗口内开始监听');
+      } finally {
+        await handle?.stop();
+      }
       await delay(200);
       assert.equal(await tcpOpen(port), false, 'stop 后端口应释放');
     });

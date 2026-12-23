@@ -104,13 +104,33 @@ jobs:
       - name: Resolve changed files
         shell: pwsh
         run: |
+          # 基线提交可能因强制推送或删除后重建分支而不可达；此时不得让步骤异常中断，
+          # 改为写入全局触发文件 package.json，按全量受影响套件 fail-closed 执行。
+          $ErrorActionPreference = 'Continue'
           New-Item -ItemType Directory -Force .tmp | Out-Null
+          $listPath = '.tmp/changed-files.txt'
           $base = "${{ github.event.pull_request.base.sha }}"
           if ([string]::IsNullOrWhiteSpace($base)) { $base = "${{ github.event.before }}" }
-          if ($base -and $base -notmatch '^0+$') {
-            git diff --name-only "$base...${{ github.sha }}" | Out-File -Encoding utf8 .tmp/changed-files.txt
-          } else {
-            '' | Out-File -Encoding utf8 .tmp/changed-files.txt
+          $resolved = $false
+          $isZeroBase = (-not $base) -or ($base -match '^0+$')
+          if (-not $isZeroBase) {
+            git cat-file -e "$base^{commit}" 2>&1 | Out-Null
+            if ($LASTEXITCODE -eq 0) {
+              $changed = git diff --name-only "$base...${{ github.sha }}" 2>&1
+              if ($LASTEXITCODE -eq 0) {
+                $changed | Out-File -Encoding utf8 $listPath
+                $resolved = $true
+              }
+            }
+          }
+          if (-not $resolved) {
+            if ($isZeroBase) {
+              # 新建分支/无基线：保持原有核心冒烟口径。
+              '' | Out-File -Encoding utf8 $listPath
+            } else {
+              # 基线不可达或 diff 失败：按全局变化跑全量受影响套件，fail-closed。
+              'package.json' | Out-File -Encoding utf8 $listPath
+            }
           }
       - name: Affected acceptance
         run: node scripts/acceptance-runner.mjs --affected .tmp/changed-files.txt
