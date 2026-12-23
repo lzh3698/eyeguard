@@ -60,6 +60,13 @@ test('C-I-14 场景名 × 文件系统折叠 → 产物目录冲突被拒绝', a
     });
   });
 
+  await t.test('C-I-14-safe-segment-fold', async () => {
+    // safeSegment 在所有平台都会把 : 与 ? 替换成 -；两个不同场景名规范化后同目录，必须跨平台拒绝
+    await withConfig(twoScenes('a:b', 'a?b'), async (file) => {
+      await assert.rejects(() => loadConfig(file), /规范化后都指向目录/);
+    });
+  });
+
   await t.test('C-I-14-distinct-allowed', async () => {
     await withConfig(twoScenes('home', 'cart'), async (file) => {
       const config = await loadConfig(file);
