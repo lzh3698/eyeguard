@@ -1,8 +1,8 @@
-# 变异测试存活体审计（2026-12-21）
+# 变异测试存活体审计（2026-12-22）
 
-- 范围：10 个已登记变异模块（`.tmp/mutation/*.json`，Windows `win32-x64`，Node v24.22.3，StrykerJS 10.1.1 tap runner；baseline/spec/diff-adapter 于 2026-12-20、config 于 2026-12-21 重跑）。
+- 范围：10 个已登记变异模块（`.tmp/mutation/*.json`，Windows `win32-x64`，Node v24.22.3，StrykerJS 10.1.1 tap runner；baseline/spec/diff-adapter 于 2026-12-20、config 于 2026-12-21、spec/report 于 2026-12-22 重跑）。
 - 目的：按零静默口径逐模块/逐文件清点存活（`Survived`）与无覆盖（`NoCoverage`）变异，记录等价豁免数。
-- **审计结论**：已逐条审计并登记等价豁免 **294 条**（`verdict-engine` 13 条（存活 13）、`diff-compare` 2 条（存活 2）、`run` 18 条（存活 16、无覆盖 2）、`evaluate` 12 条（存活 11、无覆盖 1）、`diff-adapter` 102 条（存活 80、无覆盖 22）、`baseline` 35 条（存活 32、无覆盖 3）、`spec` 27 条（存活 26、无覆盖 1）、`config` 85 条（存活 76、无覆盖 9）；合计存活 256 条、无覆盖 38 条）；其余 **940 存活 + 1,152 无覆盖**仍保留为「待补测试证据」，未做等价性判定（其中 `spec` 的 id 172 存活 + id 174 无覆盖共 2 条不可读文件分支明确未豁免；`report` 939 存活 + 1,151 无覆盖尚未审计；`config` 2026-12-21 逐条审计后 0 未豁免，`diff-adapter` 0 未豁免）。豁免不调整 mutation score、不跳过门禁。2026-12-19 重跑 `verdict-engine`（98.23%）、`evaluate` 四批审计（641 杀死 + 1 超时、11 存活、1 无覆盖，**98.17%**，12 条豁免完成）；2026-12-20 `baseline` 重跑 10m26s：933 变异体、898 杀死、32 存活、3 无覆盖、0 错误，86.50%→**96.25%**，35 条豁免完成；2026-12-20 `spec` 重跑 11m33s：774 变异体、745 杀死、27 存活、2 无覆盖、0 错误，83.85%→**96.25%**，27 条豁免，另 172/174 未豁免；2026-12-20 `diff-adapter` 新增 `test/diff-adapter-audit.test.ts` 9 批顶层测试后重跑 21m32s：1,906 变异体、1,756 杀死、48 超时、80 存活、22 无覆盖、0 错误，86.67%→**94.65%**（covered 87.83%→**95.75%**），102 条等价豁免完成；2026-12-21 `config` 新增 `test/config-audit.test.ts` 11 批 16 个顶层测试后重跑 32m28s：6,083 变异体、5,998 杀死、0 超时、76 存活、9 无覆盖、0 错误，87.34%→**98.60%**（covered 88.02%→**98.75%**），85 条等价豁免完成、无未豁免存活。
+- **审计结论**：已逐条审计并登记等价豁免 **362 条**（`verdict-engine` 13 条（存活 13）、`diff-compare` 2 条（存活 2）、`run` 18 条（存活 16、无覆盖 2）、`evaluate` 12 条（存活 11、无覆盖 1）、`diff-adapter` 102 条（存活 80、无覆盖 22）、`baseline` 35 条（存活 32、无覆盖 3）、`spec` 27 条（存活 26、无覆盖 1）、`config` 85 条（存活 76、无覆盖 9）、`report` 68 条（存活 66、无覆盖 2）；合计存活 322 条、无覆盖 40 条），**未豁免 0 存活 / 0 无覆盖**，10 个登记模块的存活/无覆盖体已全部逐条审计，D-403 审计闭环。豁免不调整 mutation score、不跳过门禁。2026-12-19 重跑 `verdict-engine`（98.23%）、`evaluate` 四批审计（641 杀死 + 1 超时、11 存活、1 无覆盖，**98.17%**，12 条豁免完成）；2026-12-20 `baseline` 重跑 10m26s：933 变异体、898 杀死、32 存活、3 无覆盖、0 错误，86.50%→**96.25%**，35 条豁免完成；2026-12-20 `spec` 首轮审计重跑 11m33s：774 变异体、745 杀死、27 存活、2 无覆盖、0 错误，83.85%→**96.25%**，27 条豁免；2026-12-22 `spec` 注入式补测重跑 5m18s：774 变异体、747 杀死、0 超时、26 存活、1 无覆盖、0 错误，**96.51%**（covered 96.64%），此前未豁免的 `unreadable` 分支 2 条被杀死，剩余 26 存活 + 1 无覆盖全部对应既有 27 条等价豁免；2026-12-20 `diff-adapter` 新增 `test/diff-adapter-audit.test.ts` 9 批顶层测试后重跑 21m32s：1,906 变异体、1,756 杀死、48 超时、80 存活、22 无覆盖、0 错误，86.67%→**94.65%**（covered 87.83%→**95.75%**），102 条等价豁免完成；2026-12-21 `config` 新增 `test/config-audit.test.ts` 11 批 16 个顶层测试后重跑 32m28s：6,083 变异体、5,998 杀死、0 超时、76 存活、9 无覆盖、0 错误，87.34%→**98.60%**（covered 88.02%→**98.75%**），85 条等价豁免完成；2026-12-22 `report` 新增 `test/report-audit.test.ts` 21 个顶层测试后重跑 rerun9 36m51s：7,112 变异体、7,044 杀死、0 超时、66 存活、2 无覆盖、0 错误，70.61%→**99.04%**（covered 84.25%→**99.07%**），68 条等价豁免完成；全局合计 **19,053 变异体 / 18,626 杀死 / 65 超时 / 322 存活 / 40 无覆盖 / 0 错误 / 98.10% / covered 98.31%**，等价豁免 362 条、未豁免 0。
 - 口径：mutation score = (Killed + Timeout) / total；covered = (Killed + Timeout) / (total − NoCoverage)。
 
 ## 1. 按模块汇总
@@ -15,11 +15,11 @@
 | `diff-compare` | 80 | 74 | 4 | 2 | 0 | 0 | 97.50% | 97.50% | 2 |
 | `diff-adapter` | 1906 | 1756 | 48 | 80 | 22 | 0 | 94.65% | 95.75% | 102 |
 | `baseline` | 933 | 898 | 0 | 32 | 3 | 0 | 96.25% | 96.56% | 35 |
-| `spec` | 774 | 745 | 0 | 27 | 2 | 0 | 96.25% | 96.50% | 27 |
-| `report` | 7112 | 5022 | 0 | 939 | 1151 | 0 | 70.61% | 84.25% | 0 |
+| `spec` | 774 | 747 | 0 | 26 | 1 | 0 | 96.51% | 96.64% | 27 |
+| `report` | 7112 | 7044 | 0 | 66 | 2 | 0 | 99.04% | 99.07% | 68 |
 | `config` | 6083 | 5998 | 0 | 76 | 9 | 0 | 98.60% | 98.75% | 85 |
 | `run` | 593 | 563 | 12 | 16 | 2 | 0 | 96.96% | 97.29% | 18 |
-| **合计** | **19053** | **16602** | **65** | **1196** | **1190** | **0** | **87.48%** | **93.30%** | **294** |
+| **合计** | **19053** | **18626** | **65** | **322** | **40** | **0** | **98.10%** | **98.31%** | **362** |
 
 ## 2. 按文件清点
 
@@ -37,20 +37,20 @@
 | `baseline` | `src/baseline/run-store.js` | 59 | 1 | 0 | 1 |
 | `spec` | `src/spec/baselines.js` | 237 | 14 | 1 | 13 |
 | `spec` | `src/spec/engine.js` | 537 | 13 | 1 | 14 |
-| `report` | `src/report/metrics.js` | 226 | 95 | 10 | 0 |
-| `report` | `src/report/partials/html/common.js` | 77 | 6 | 27 | 0 |
-| `report` | `src/report/partials/html/document.js` | 669 | 65 | 30 | 0 |
-| `report` | `src/report/partials/html/explore.js` | 522 | 60 | 117 | 0 |
-| `report` | `src/report/partials/html/run.js` | 499 | 80 | 132 | 0 |
-| `report` | `src/report/partials/html/scene.js` | 922 | 102 | 244 | 0 |
-| `report` | `src/report/partials/markdown/common.js` | 106 | 15 | 42 | 0 |
-| `report` | `src/report/partials/markdown/document.js` | 628 | 63 | 34 | 0 |
-| `report` | `src/report/partials/markdown/explore.js` | 549 | 67 | 107 | 0 |
-| `report` | `src/report/partials/markdown/run.js` | 434 | 55 | 98 | 0 |
-| `report` | `src/report/partials/markdown/scene.js` | 838 | 87 | 232 | 0 |
-| `report` | `src/report/review.js` | 660 | 86 | 15 | 0 |
-| `report` | `src/report/summary.js` | 839 | 125 | 62 | 0 |
-| `report` | `src/report/triage.js` | 143 | 33 | 1 | 0 |
+| `report` | `src/report/metrics.js` | 226 | 7 | 0 | 7 |
+| `report` | `src/report/partials/html/common.js` | 77 | 0 | 0 | 0 |
+| `report` | `src/report/partials/html/document.js` | 669 | 0 | 1 | 1 |
+| `report` | `src/report/partials/html/explore.js` | 522 | 6 | 0 | 6 |
+| `report` | `src/report/partials/html/run.js` | 499 | 0 | 0 | 0 |
+| `report` | `src/report/partials/html/scene.js` | 922 | 2 | 1 | 3 |
+| `report` | `src/report/partials/markdown/common.js` | 106 | 0 | 0 | 0 |
+| `report` | `src/report/partials/markdown/document.js` | 628 | 9 | 0 | 9 |
+| `report` | `src/report/partials/markdown/explore.js` | 549 | 0 | 0 | 0 |
+| `report` | `src/report/partials/markdown/run.js` | 434 | 0 | 0 | 0 |
+| `report` | `src/report/partials/markdown/scene.js` | 838 | 7 | 0 | 7 |
+| `report` | `src/report/review.js` | 660 | 12 | 0 | 12 |
+| `report` | `src/report/summary.js` | 839 | 17 | 0 | 17 |
+| `report` | `src/report/triage.js` | 143 | 6 | 0 | 6 |
 | `config` | `src/config/actions.js` | 1270 | 10 | 2 | 12 |
 | `config` | `src/config/adapters.js` | 913 | 9 | 2 | 11 |
 | `config` | `src/config/joint.js` | 798 | 10 | 1 | 11 |
@@ -363,8 +363,76 @@
 | `config` | 5867 | Survived | `src/config/vision.js:183` | MethodExpression | `text.slice(5)` | 等价（输入已 trim） | `parseExplorer` 先对 invariant 文本 `asString` trim；冒号后不会有纯尾随空白，`text.slice(5).trim() === ''` 与 `text.slice(5) === ''` 同真同假。 | 2026-12-21 |
 | `config` | 6413 | Survived | `src/config/web.js:232` | StringLiteral | `""` | 等价（异常被吞） | `new Error('protocol')` 立即被同函数 catch 捕获并转换为固定 ConfigError，内部 message 不可观测。 | 2026-12-21 |
 
-- 以上豁免均逐条对照编译后 JS、替换算子与运行时语义：`diff-compare` 为 `Uint8Array` 越界读取；`verdict-engine` 为短路/同一 verdict/不可达分支/箭头函数参数括号语法等价；`run` 为联合/非联合未用占位、编码默认值、已由前置致命原因拦截的分支、被外层 catch 吞掉的清理异常、以及非批准状态必带 `reason` 时的不可达回退文案；`evaluate` 为条件右操作数死分支、`Math.min` 上界冗余、仅布尔返回路径参数、对象标签兜底、VM 上下文名不影响 message、双重 `codeGeneration` 单层剥离被另一层阻止、`functions` 占位下标与不可达 `JSON.stringify` catch；`baseline` 为缺失入口/catch/空行解析同结果、不可达 fallback、内部构造 diff 字段域冗余、匿名 isMetrics 外部等价、默认 utf8 编码；`spec` 为匿名辅助函数外部等价、输入已排序/最终排序归一、JSON 省略 undefined、默认 utf8 编码、64 位 hex 签名长度与不可达 fs error fallback；`diff-adapter` 为越界多一次迭代/切片截断、无锚点正则与无 `g` 匹配恒非空、不可达 `??` fallback 与 catch、敏感路径冗余、LCS 短路越界与 `Uint16Array` 越界归零、截断标志幂等、分支同实现、已脱敏常量、空相对路径/输入契约冗余、AST 优先级保持的 `&&`→`||`（#1104）；`config` 为不可达死代码/重复校验、默认 utf8 编码、`String(string)` 幂等、空白 trim/归一冗余、短路守卫与 `Number.isFinite` 等价、未使用 Set 元素、适配器白名单下非命中循环、被后续补齐/返回覆盖的局部默认值、release 路径冗余检查（前缀/segment/normalize 覆盖）、`protocol` 内部 message 被 catch 吞掉、以及 joint 畸形结构在 parseJoint 前被拒绝的不可观测分支。独立人工复核如否定结论应立即撤回豁免并补测。
-- 未豁免的存活/无覆盖仍按模块保留：`verdict-engine` 0 存活 / 0 无覆盖（13 条存活全部已登记豁免，2026-12-19 重跑 98.23%）、`diff-compare` 0 存活 / 0 无覆盖（2 条存活已登记豁免，2026-12-18 97.50%）、`run` 0 存活 / 0 无覆盖（16 存活 + 2 无覆盖已登记豁免，2026-12-19 96.96%）、`evaluate` 0 存活 / 0 无覆盖（2026-12-19 四批补测 98.17%，11 存活 + 1 无覆盖已全部登记豁免）、`diff-adapter` **0 存活 / 0 无覆盖未豁免**（80 存活 + 22 无覆盖全部登记等价豁免，2026-12-20 rerun7 94.65%）、`config` **0 存活 / 0 无覆盖未豁免**（2026-12-21 rerun10：76 存活 + 9 无覆盖全部登记等价豁免，98.60%）、`baseline` 0 存活 / 0 无覆盖（2026-12-20 重跑 96.25%，32 存活 + 3 无覆盖已全部登记豁免）、`spec` **1 存活 / 1 无覆盖未豁免**（`perfBindings` 不可读文件分支 id 172 存活 / id 174 无覆盖，其余 26 存活 + 1 无覆盖已登记豁免，2026-12-20 重跑 96.25%）、`report` 939 存活 / 1151 无覆盖；`verdict-engine` id 660 已由新增游历状态边界用例杀死（不再存活）。未审计的 `report` 与 spec 未豁免 2 条继续保留为待补测试/工具复核，不计入豁免。
+| `report` | 5 | Survived | `src/report/metrics.js:9` | ConditionalExpression | `true` | 等价（类型守卫冗余） | `Number.isFinite(value)` 只对 number 原始值返回 true；`typeof limit === 'number'` 与它合取后再判断，去掉该 typeof 检查不会改变任何输入下的结果。 | 2026-12-22 |
+| `report` | 38 | Survived | `src/report/metrics.js:52` | ConditionalExpression | `false` | 等价（异常路径已兜底） | `if (!entry.isDirectory())` 改为 false 后，对文件条目仍会尝试读取 `entry/result.json` 并因 ENOTDIR 抛出异常，由外层 `try/catch` 吞掉并继续，与显式跳过目录外条目的结果一致。 | 2026-12-22 |
+| `report` | 144 | Survived | `src/report/metrics.js:154` | ConditionalExpression | `true` | 等价（枚举分支穷尽） | `TRIAGE_OUTCOMES` 仅含六个合法值，前五个分支已覆盖其余五种结局；此处改为 `else if (true)` 时，剩余合法条目必然是 `audit_missed_defect`，结果相同。 | 2026-12-22 |
+| `report` | 218 | Survived | `src/report/metrics.js:223` | OptionalChaining | `series[0].createdAt` | 等价（非空保证） | 此前 `if (selected.length === 0) return` 已保证 `selected` 非空，每条 selected 都会 push 一个 series 项，因此 `series` 必非空，`series[0]?.createdAt` 与 `series[0].createdAt` 等价。 | 2026-12-22 |
+| `report` | 219 | Survived | `src/report/metrics.js:224` | OptionalChaining | `series.at(-1).createdAt` | 等价（非空保证） | 同上，`selected`/`series` 必非空，`series.at(-1)?.createdAt` 的可选链与直接属性访问等价。 | 2026-12-22 |
+| `report` | 226 | Survived | `src/report/metrics.js:228` | ConditionalExpression | `true` | 等价（非空保证） | `selected` 非空使 `series.length`/`runs` 恒大于 0；`reviewsPerThousandRuns` 的三元条件恒真，替换为 `true` 或 `>= 0` 均不改变结果。 | 2026-12-22 |
+| `report` | 228 | Survived | `src/report/metrics.js:228` | EqualityOperator | `runs >= 0` | 等价（非空保证） | `selected` 非空使 `runs > 0` 恒成立，`runs >= 0` 与 `runs > 0` 对该不变量等价。 | 2026-12-22 |
+| `report` | 436 | NoCoverage | `src/report/partials/html/document.js:79` | StringLiteral | `"Stryker was here!"` | 等价（过滤后非空） | `renderReview` 在 map 前已通过 `.filter(cluster => cluster.suggestion)` 过滤，因此进入该 map 的 `cluster.suggestion` 必为真值，`?? ''` 的回退分支不可达；替换为空串回退也不改变输出。 | 2026-12-22 |
+| `report` | 1290 | Survived | `src/report/partials/html/explore.js:203` | ConditionalExpression | `true` | 等价（分支同值） | HTML 策略状态 class 的嵌套三元中 `disabled` 与兜底分支都返回 `'warn'`；`strategy.status === 'disabled'` 的该子条件改真/假不改变 class 结果。 | 2026-12-22 |
+| `report` | 1291 | Survived | `src/report/partials/html/explore.js:203` | ConditionalExpression | `false` | 等价（分支同值） | 同上，`disabled` 与兜底分支同返回 `'warn'`，条件替换为 false 仍输出 `'warn'`。 | 2026-12-22 |
+| `report` | 1292 | Survived | `src/report/partials/html/explore.js:203` | EqualityOperator | `strategy.status !== 'disabled'` | 等价（分支同值） | 同上，将 `===` 改为 `!==` 只会改变在同值 `'warn'` 分支间的选择，输出不变。 | 2026-12-22 |
+| `report` | 1293 | Survived | `src/report/partials/html/explore.js:203` | StringLiteral | `""` | 等价（分支同值） | 同上，将字符串字面量 `'disabled'` 改空串只改变同值 `'warn'` 分支的选择，class 输出不变。 | 2026-12-22 |
+| `report` | 1502 | Survived | `src/report/partials/html/explore.js:354` | ConditionalExpression | `true` | 等价（空数组结果仍为空） | `rejectedRows` 在 `causal.rejected` 为空时原为 `''`；条件改为 true 时对空数组执行 `map(...).join('')` 仍得 `''`（假值），外层 `${rejectedRows ? ... : ''}` 仍不渲染被拒绝区块。 | 2026-12-22 |
+| `report` | 1504 | Survived | `src/report/partials/html/explore.js:354` | EqualityOperator | `causal.rejected.length >= 0` | 等价（空数组结果仍为空） | 同上，`length >= 0` 对空数组为 true 时 `map(...).join('')` 仍为 `''`，外层条件不渲染区块，输出相同。 | 2026-12-22 |
+| `report` | 2308 | Survived | `src/report/partials/html/scene.js:218` | StringLiteral | `"Stryker was here!"` | 等价（字符串永不为 nullish） | `hilRows` 在 `hil` 存在时为 `.map(...).join('')` 得到的字符串，永远不是 null/undefined；`hil` 不存在时该值仅在 `hil ? ... : ...` 的假分支外不使用，`?? ''` 的回退不影响任何输出。 | 2026-12-22 |
+| `report` | 2421 | Survived | `src/report/partials/html/scene.js:295` | StringLiteral | `""` | 等价（提前返回后不可达） | `renderCritic` 在 `critic.status === 'disabled'` 时已提前返回固定文案，`statusLabel` 映射中的 `disabled: '未启用'` 不会被读取；替换为空串不影响输出。 | 2026-12-22 |
+| `report` | 2712 | NoCoverage | `src/report/partials/html/scene.js:438` | ArrayDeclaration | `["Stryker was here"]` | 等价（条件保证非空数组） | 在该模板表达式中，`provider.issues` 只有在条件 `(provider.issues ?? []).length > 0` 为真时才会进入 `.map` 分支，因此 `provider.issues` 必为非空数组，`?? []` 的数组回退不可能被求值；NoCoverage 仅为该不可达回退。 | 2026-12-22 |
+| `report` | 3511 | Survived | `src/report/partials/markdown/document.js:177` | MethodExpression | `result.scenes` | 等价（下游空值合并兜底） | `replayScenes` 过滤掉不含 `replayConsistency` 的场景；去掉过滤后，所有下游读取都使用 `scene.replayConsistency?.xxx ?? 0`，非 replay 场景贡献 0，与过滤后结果相同。 | 2026-12-22 |
+| `report` | 3516 | Survived | `src/report/partials/markdown/document.js:178` | OptionalChaining | `scene.replayConsistency.runs` | 等价（过滤后必有值） | `replayScenes` 已由 `scene => scene.replayConsistency` 过滤，循环内 `scene.replayConsistency` 必为非空对象；`runs` 可选链与直接访问等价。 | 2026-12-22 |
+| `report` | 3520 | Survived | `src/report/partials/markdown/document.js:179` | OptionalChaining | `scene.replayConsistency.comparisons` | 等价（过滤后必有值） | 同上，过滤保证 `replayConsistency` 存在，`comparisons` 可选链等价。 | 2026-12-22 |
+| `report` | 3527 | Survived | `src/report/partials/markdown/document.js:181` | OptionalChaining | `scene.replayConsistency.anomalies` | 等价（过滤后必有值） | 同上，过滤保证 `replayConsistency` 存在，`anomalies` 可选链等价。 | 2026-12-22 |
+| `report` | 3540 | Survived | `src/report/partials/markdown/document.js:185` | MethodExpression | `result.scenes` | 等价（下游空值合并兜底） | `scriptedScenes` 过滤掉不含 `scriptedCheck` 的场景；去掉过滤后，下游计数均以 `scene.scriptedCheck?.xxx ?? 0` 读取，非 scripted 场景贡献 0。 | 2026-12-22 |
+| `report` | 3545 | Survived | `src/report/partials/markdown/document.js:186` | OptionalChaining | `scene.scriptedCheck.expectations` | 等价（过滤后必有值） | `scriptedScenes` 由 `scene => scene.scriptedCheck` 过滤，循环内 `scriptedCheck` 必存在；`expectations` 可选链等价。 | 2026-12-22 |
+| `report` | 3549 | Survived | `src/report/partials/markdown/document.js:187` | OptionalChaining | `scene.scriptedCheck.failed` | 等价（过滤后必有值） | 同上，过滤保证 `scriptedCheck` 存在，`failed` 可选链等价。 | 2026-12-22 |
+| `report` | 3553 | Survived | `src/report/partials/markdown/document.js:188` | OptionalChaining | `scene.scriptedCheck.errored` | 等价（过滤后必有值） | 同上，过滤保证 `scriptedCheck` 存在，`errored` 可选链等价。 | 2026-12-22 |
+| `report` | 3558 | Survived | `src/report/partials/markdown/document.js:190` | OptionalChaining | `scene.scriptedCheck.anomalies` | 等价（过滤后必有值） | 同上，过滤保证 `scriptedCheck` 存在，`anomalies` 可选链等价。 | 2026-12-22 |
+| `report` | 5111 | Survived | `src/report/partials/markdown/scene.js:19` | OptionalChaining | `scene.desktop.attempts` | 等价（调用前已判空） | `mdRenderDesktop` 先 `if (!scene.desktop) return`，`mdRenderCapture` 的桌面分支也仅在 `scene.desktop` 为真时调用 `desktopRetryLine`；调用点已保证 `scene.desktop` 存在，可选链与直接访问等价。 | 2026-12-22 |
+| `report` | 5182 | Survived | `src/report/partials/markdown/scene.js:52` | ConditionalExpression | `true` | 等价（空数组 push 无效果） | `if (items.length > 0)` 改 true 时，`items` 为空则 `parts.push(...items.slice(0, 6))` 展开空数组，不添加任何内容，输出不变。 | 2026-12-22 |
+| `report` | 5184 | Survived | `src/report/partials/markdown/scene.js:52` | EqualityOperator | `items.length >= 0` | 等价（空数组 push 无效果） | 同上，`items.length >= 0` 对空数组为 true 时展开空数组无输出变化。 | 2026-12-22 |
+| `report` | 5188 | Survived | `src/report/partials/markdown/scene.js:54` | ConditionalExpression | `true` | 等价（空数组 push 无效果） | `warnings.length > 0` 改 true 时，空数组 `scene.capture.warnings.map(...)` 展开后 push 零项，输出与原条件 false 时相同。 | 2026-12-22 |
+| `report` | 5190 | Survived | `src/report/partials/markdown/scene.js:54` | EqualityOperator | `scene.capture.warnings.length >= 0` | 等价（空数组 push 无效果） | 同上，`warnings.length >= 0` 对空数组为 true 时 push 零项。 | 2026-12-22 |
+| `report` | 5480 | Survived | `src/report/partials/markdown/scene.js:184` | OptionalChaining | `load.baseline.artifact` | 等价（过滤后必有值） | `baselineLoads` 由 `scene.perfLoads.filter(load => load.baseline)` 得到，循环内 `load.baseline` 必为真值；`baseline?.artifact` 与直接访问等价。 | 2026-12-22 |
+| `report` | 5687 | Survived | `src/report/partials/markdown/scene.js:293` | StringLiteral | `""` | 等价（提前返回后不可达） | `mdRenderCritic` 在 `critic.status === 'disabled'` 时提前返回固定文案 `'（界面评审未启用）'`，`statusLabel` 中的 `disabled` 值从不参与输出；替换为空串等价。 | 2026-12-22 |
+| `report` | 6353 | Survived | `src/report/review.js:256` | OptionalChaining | `context.scene.diff` | 等价（前置守卫与类型不变量） | 该规则先求值 `Boolean(context.scene) && ...`，无场景时短路；场景存在时 SceneResult 必带 `diff` 对象。左侧 `context.scene?.diff.status` 的可选链在守卫与不变量下等价于直接访问。 | 2026-12-22 |
+| `report` | 6357 | Survived | `src/report/review.js:256` | OptionalChaining | `context.scene.diff` | 等价（前置守卫与类型不变量） | 同一 `diff-error` 规则中第二处 `context.scene?.diff.status` 也位于 `Boolean(context.scene)` 守卫后，且 `diff` 恒存在，可选链等价。 | 2026-12-22 |
+| `report` | 6362 | Survived | `src/report/review.js:257` | OptionalChaining | `context.scene.diff` | 等价（前置守卫与类型不变量） | `reason === (context.scene?.diff.message ?? '')` 同样在 `Boolean(context.scene)` 守卫后求值，场景存在时 `diff` 必为对象，可选链与直接访问等价。 | 2026-12-22 |
+| `report` | 6378 | Survived | `src/report/review.js:266` | OptionalChaining | `context.scene.baseline` | 等价（前置守卫与类型不变量） | `baseline-candidate` 规则以 `Boolean(context.scene) &&` 开头，无场景时短路；有场景时 SceneResult 的 `baseline` 必存在，可选链等价于直接访问。 | 2026-12-22 |
+| `report` | 6395 | Survived | `src/report/review.js:276` | OptionalChaining | `context.scene.baseline` | 等价（前置守卫与类型不变量） | `baseline-mismatch` 规则同样由 `Boolean(context.scene)` 守卫，且 `baseline` 恒存在；可选链等价。 | 2026-12-22 |
+| `report` | 6412 | Survived | `src/report/review.js:286` | OptionalChaining | `context.scene.baseline` | 等价（前置守卫与类型不变量） | `baseline-missing` 规则同样由 `Boolean(context.scene)` 守卫，且 `baseline` 恒存在；可选链等价。 | 2026-12-22 |
+| `report` | 6594 | Survived | `src/report/review.js:433` | ArrayDeclaration | `["Stryker was here"]` | 等价（属性读取失败被过滤） | `requests` 缺省时回退数组改为 `['Stryker was here']` 后，字符串的 `.artifact` 为 undefined，`pushEvidence` 会跳过 falsy 值，证据结果仍为空，等价。 | 2026-12-22 |
+| `report` | 6598 | Survived | `src/report/review.js:434` | ArrayDeclaration | `["Stryker was here"]` | 等价（属性读取失败被过滤） | `executions` 缺省时同理，数组元素为字符串时 `.artifact` 为 undefined，`pushEvidence` 跳过，证据结果相同。 | 2026-12-22 |
+| `report` | 6603 | Survived | `src/report/review.js:435` | ArrayDeclaration | `["Stryker was here"]` | 等价（属性读取失败被过滤） | `scene.videoEvidence?.clips` 缺省时同理，字符串 `.video` 为 undefined，`pushEvidence` 跳过，证据结果相同。 | 2026-12-22 |
+| `report` | 6612 | Survived | `src/report/review.js:443` | ConditionalExpression | `true` | 等价（下游去重） | `jointEvidence` 的返回数组只作为 unit.evidence 传入 `pushEvidence(cluster.evidence, unit.evidence)`，后者按 `target.includes(item)` 去重；即使此处允许重复 anchor，cluster.evidence 最终仍无重复，输出不变。 | 2026-12-22 |
+| `report` | 6624 | Survived | `src/report/review.js:453` | ArrayDeclaration | `["Stryker was here"]` | 等价（属性读取失败被过滤） | `explore.videoEvidence?.clips` 缺省时同理，字符串元素的 `.video` 为 undefined，`pushEvidence` 跳过，证据结果相同。 | 2026-12-22 |
+| `report` | 6712 | Survived | `src/report/review.js:534` | BooleanLiteral | `true` | 等价（对象字段被覆盖） | 新建 cluster 的 `repeated: false` 字段随后在 `sorted = [...clusters.values()].map(cluster => ({ ...cluster, repeated: cluster.units.length > 1 }))` 中无条件覆盖，初始值不影响返回值。 | 2026-12-22 |
+| `report` | 7064 | Survived | `src/report/summary.js:138` | StringLiteral | `"Stryker was here!"` | 等价（分支不被读取） | `updateText` 的 `: ''` 仅在 `strategyUpdate` 未定义时取值；而该值只在 `${strategyUpdate?.path ? ... updateText ... : ''}` 条件为真时插入输出，`strategyUpdate` 未定义时该条件为假，回退字符串不会被输出。 | 2026-12-22 |
+| `report` | 7248 | Survived | `src/report/summary.js:216` | ArrayDeclaration | `["Stryker was here"]` | 等价（类型属性不存在被过滤） | `scene.probes ?? ['Stryker was here']` 的字符串元素没有 `status` 属性，随后 `.filter(probe => probe.status === 'sampled' && probe.engine)` 会将其过滤；结果与空数组合并相同。 | 2026-12-22 |
+| `report` | 7266 | Survived | `src/report/summary.js:219` | OptionalChaining | `probe.engine.bridge` | 等价（过滤后必有值） | `engineProbes` 来自 `.filter(probe => probe.status === 'sampled' && probe.engine)`，其中 `probe.engine` 必为真值；`probe.engine?.bridge` 可选链与直接访问等价。 | 2026-12-22 |
+| `report` | 7271 | Survived | `src/report/summary.js:220` | OptionalChaining | `probe.engine.warnings` | 等价（过滤后必有值） | 同上，`engineProbes` 中 `probe.engine` 必为真值，`probe.engine?.warnings` 可选链与直接访问等价。 | 2026-12-22 |
+| `report` | 7467 | Survived | `src/report/summary.js:291` | MethodExpression | `result.scenes` | 等价（下游空值合并兜底） | `replayScenes` 过滤含 `replayConsistency` 的场景；去掉过滤后，下游对 `scene.replayConsistency?.comparisons/runs/anomalies` 全部使用可选链并用 `?? 0` 兜底，非 replay 场景贡献 0，结果相同。 | 2026-12-22 |
+| `report` | 7472 | Survived | `src/report/summary.js:292` | OptionalChaining | `scene.replayConsistency.comparisons` | 等价（过滤后必有值） | `replayScenes` 由 `scene => scene.replayConsistency` 过滤，循环内 `replayConsistency` 必存在；`comparisons` 可选链等价。 | 2026-12-22 |
+| `report` | 7479 | Survived | `src/report/summary.js:294` | OptionalChaining | `scene.replayConsistency.anomalies` | 等价（过滤后必有值） | 同上，`anomalies` 可选链等价。 | 2026-12-22 |
+| `report` | 7488 | Survived | `src/report/summary.js:295` | OptionalChaining | `scene.replayConsistency.runs` | 等价（过滤后必有值） | 同上，`runs` 可选链等价。 | 2026-12-22 |
+| `report` | 7507 | Survived | `src/report/summary.js:305` | OptionalChaining | `scene.scriptedCheck.expectations` | 等价（下游空值合并兜底） | `scriptedScenes` 过滤含 `scriptedCheck` 的场景；去掉过滤后，下游对 `scene.scriptedCheck?.expectations/failed/errored/anomalies` 全部使用可选链并 `?? 0`，非 scripted 场景贡献 0，结果不变。 | 2026-12-22 |
+| `report` | 7511 | Survived | `src/report/summary.js:306` | OptionalChaining | `scene.scriptedCheck.failed` | 等价（过滤后必有值） | `scriptedScenes` 由 `scene => scene.scriptedCheck` 过滤，循环内 `scriptedCheck` 必存在；`failed` 可选链等价。 | 2026-12-22 |
+| `report` | 7515 | Survived | `src/report/summary.js:307` | OptionalChaining | `scene.scriptedCheck.errored` | 等价（过滤后必有值） | 同上，`errored` 可选链等价。 | 2026-12-22 |
+| `report` | 7520 | Survived | `src/report/summary.js:309` | OptionalChaining | `scene.scriptedCheck.anomalies` | 等价（过滤后必有值） | 同上，`anomalies` 可选链等价。 | 2026-12-22 |
+| `report` | 7557 | Survived | `src/report/summary.js:319` | OptionalChaining | `scene.probeSeries.anomalies` | 等价（过滤后必有值） | `seriesScenes` 由 `scene => scene.probeSeries` 过滤，循环内 `probeSeries` 必存在；`anomalies` 可选链等价。 | 2026-12-22 |
+| `report` | 7562 | Survived | `src/report/summary.js:321` | OptionalChaining | `scene.probeSeries.anomalies` | 等价（过滤后必有值） | 同上，`probeSeries.anomalies` 可选链等价。 | 2026-12-22 |
+| `report` | 7579 | Survived | `src/report/summary.js:326` | OptionalChaining | `scene.probeSeries.samples` | 等价（过滤后必有值） | 同上，`probeSeries.samples` 可选链等价。 | 2026-12-22 |
+| `report` | 7605 | Survived | `src/report/summary.js:336` | OptionalChaining | `scene.baseline.drift.status` | 等价（过滤后必有值） | `driftScenes` 已由 `scene.baseline.drift && ...` 过滤，数组内每个场景的 `baseline.drift` 必为真值；`drift?.status` 可选链等价。 | 2026-12-22 |
+| `report` | 7618 | Survived | `src/report/summary.js:337` | OptionalChaining | `scene.baseline.drift.consecutive` | 等价（过滤后必有值） | 同上，`driftScenes` 内场景 `baseline.drift` 必存在；`drift?.consecutive` 可选链等价。 | 2026-12-22 |
+| `report` | 7700 | Survived | `src/report/triage.js:21` | ConditionalExpression | `true` | 等价（严格比较排除非字符串） | `TRIAGE_OUTCOMES.includes(value)` 使用严格相等比较，非字符串值不可能等于数组中的字符串；因此 `typeof value === 'string'` 的守卫不会改变结果。 | 2026-12-22 |
+| `report` | 7708 | Survived | `src/report/triage.js:24` | ConditionalExpression | `false` | 等价（属性访问安全） | `typeof value !== 'object'` 改 false 后，对字符串/数字/布尔等原始值读取 `.outcome` 得到 undefined（不抛错），后续 `isOutcome` 仍返回 false；null 已由前面的 `!value` 拦截，数组和对象行为不变。 | 2026-12-22 |
+| `report` | 7739 | Survived | `src/report/triage.js:33` | ConditionalExpression | `false` | 等价（缺失文件异常等价） | 去掉 `fileExists` 预检查后，文件不存在时 `readFile` 抛异常并被 `catch` 捕获返回 undefined，与提前 `return undefined` 结果一致。 | 2026-12-22 |
+| `report` | 7741 | Survived | `src/report/triage.js:36` | StringLiteral | `""` | 等价（Node Buffer 与 UTF-8 解析一致） | `readFile(file, '')` 在 Node 中等价于未指定编码并返回 Buffer，`JSON.parse(Buffer)` 会通过 Buffer 的 UTF-8 文本转换解析，与 `'utf8'` 结果一致。 | 2026-12-22 |
+| `report` | 7747 | Survived | `src/report/triage.js:37` | OptionalChaining | `parsed.schema` | 等价（异常被捕获） | `parsed?.schema` 改直接访问时，`parsed` 为 null/undefined 会抛 TypeError，但整个 try 块由 `catch { return undefined }` 捕获，最终仍是 undefined；合法对象时两者读取同一字段。 | 2026-12-22 |
+| `report` | 7751 | Survived | `src/report/triage.js:41` | BlockStatement | `{}` | 等价（隐式 undefined 返回） | `catch` 块去掉 `return undefined` 后函数直接走到末尾，隐式返回值仍是 undefined，与显式返回等价。 | 2026-12-22 |
+- 以上豁免均逐条对照编译后 JS、替换算子与运行时语义（2026-12-22 新增 `report` 68 条：过滤后不可达回退、下游去重/空值合并、异常兜底、分支同值、属性不存在被过滤、非空保证下的可选链等）：`diff-compare` 为 `Uint8Array` 越界读取；`verdict-engine` 为短路/同一 verdict/不可达分支/箭头函数参数括号语法等价；`run` 为联合/非联合未用占位、编码默认值、已由前置致命原因拦截的分支、被外层 catch 吞掉的清理异常、以及非批准状态必带 `reason` 时的不可达回退文案；`evaluate` 为条件右操作数死分支、`Math.min` 上界冗余、仅布尔返回路径参数、对象标签兜底、VM 上下文名不影响 message、双重 `codeGeneration` 单层剥离被另一层阻止、`functions` 占位下标与不可达 `JSON.stringify` catch；`baseline` 为缺失入口/catch/空行解析同结果、不可达 fallback、内部构造 diff 字段域冗余、匿名 isMetrics 外部等价、默认 utf8 编码；`spec` 为匿名辅助函数外部等价、输入已排序/最终排序归一、JSON 省略 undefined、默认 utf8 编码、64 位 hex 签名长度与不可达 fs error fallback；`diff-adapter` 为越界多一次迭代/切片截断、无锚点正则与无 `g` 匹配恒非空、不可达 `??` fallback 与 catch、敏感路径冗余、LCS 短路越界与 `Uint16Array` 越界归零、截断标志幂等、分支同实现、已脱敏常量、空相对路径/输入契约冗余、AST 优先级保持的 `&&`→`||`（#1104）；`config` 为不可达死代码/重复校验、默认 utf8 编码、`String(string)` 幂等、空白 trim/归一冗余、短路守卫与 `Number.isFinite` 等价、未使用 Set 元素、适配器白名单下非命中循环、被后续补齐/返回覆盖的局部默认值、release 路径冗余检查（前缀/segment/normalize 覆盖）、`protocol` 内部 message 被 catch 吞掉、以及 joint 畸形结构在 parseJoint 前被拒绝的不可观测分支。独立人工复核如否定结论应立即撤回豁免并补测。`report` 的 68 条逐条登记见上表末尾；`spec` 的 2 条不可读分支已由 2026-12-22 注入式测试杀死，不再保留未豁免项。
+- 未豁免的存活/无覆盖：**全部模块 0 存活 / 0 无覆盖**。各模块均已逐条登记等价/不可达豁免：`verdict-engine` 13、`diff-compare` 2、`run` 18、`evaluate` 12、`diff-adapter` 102、`config` 85、`baseline` 35、`spec` 27（26 存活 + 1 无覆盖，2026-12-22 重跑 96.51%）、`report` 68（66 存活 + 2 无覆盖，2026-12-22 rerun9 99.04%）；合计 362 条（322 存活 + 40 无覆盖）。
 
 ## 4. 复现与限制
 
@@ -383,11 +451,11 @@
 ```
 
 - 每个变异的 `mutatorName`、状态、替换文本与编译后 JS 行列号在 `.tmp/mutation/<module>.json`。
-- 当前已完成逐条等价审计的模块：`verdict-engine` **13/13**（存活 13，0 存活未审计）、`diff-compare` 2/2（存活 2）、`run` 18 条（存活 16、无覆盖 2）、`evaluate` 12 条（存活 11、无覆盖 1）、`diff-adapter` **102/102**（存活 80、无覆盖 22，全部存活/无覆盖体均已登记）、`config` **85/85**（存活 76、无覆盖 9，全部处理）、`baseline` 35 条（存活 32、无覆盖 3，全部处理）、`spec` 27 条（存活 26、无覆盖 1；剩余 id 172 存活 / 174 无覆盖未豁免）；`matrices` 100% 无剩余。`report` 的存活/无覆盖变异未审计，不得据此主张 D-403 完成。后续如主张某个存活体或不可达分支为等价，必须先在本节逐条登记理由与审计人，不能整批豁免。
+- 当前已完成逐条等价审计的模块：`verdict-engine` **13/13**（存活 13，0 存活未审计）、`diff-compare` 2/2（存活 2）、`run` 18 条（存活 16、无覆盖 2）、`evaluate` 12 条（存活 11、无覆盖 1）、`diff-adapter` **102/102**（存活 80、无覆盖 22，全部存活/无覆盖体均已登记）、`config` **85/85**（存活 76、无覆盖 9，全部处理）、`baseline` 35 条（存活 32、无覆盖 3，全部处理）、`spec` 27 条（存活 26、无覆盖 1，原 id 172/174 已于 2026-12-22 注入式补测杀死）、`report` 68 条（存活 66、无覆盖 2）；`matrices` 100% 无剩余。`report` 68 条、`spec` 27 条均已在 §3 逐条登记，D-403 已闭环；后续新增存活/无覆盖仍必须先逐条登记理由，不得整批豁免。
 - 2026-12-20 `baseline` 补测 `test/baseline-audit.test.ts` 3 个顶层测试后重跑 10m26s：898 杀死、32 存活、3 无覆盖、0 错误，**96.25%**；35 条剩余逐条登记等价/不可达豁免（见上表），baseline 审计完成。
-- 2026-12-20 `spec` 补测 `test/spec-audit.test.ts` 3 个顶层测试后重跑 11m33s：745 杀死、27 存活、2 无覆盖、0 错误，**96.25%**；26 存活 + 1 无覆盖逐条登记等价豁免 27 条；id 172/174 不可读文件分支当前平台无法可复现触发，明确保留未豁免。
+- 2026-12-20 `spec` 补测 `test/spec-audit.test.ts` 3 个顶层测试后重跑 11m33s：745 杀死、27 存活、2 无覆盖、0 错误，**96.25%**；26 存活 + 1 无覆盖逐条登记等价豁免 27 条；id 172/174 不可读文件分支在当前平台无法直接触发；2026-12-22 用 `syncBuiltinESMExports()` 注入 `createReadStream` 失败但保留 `readFile` 成功，稳定覆盖 `unreadable` 状态并杀死这两条，未豁免归零（见 §1）。
 - 2026-12-20 `diff-adapter` 补测 `test/diff-adapter-audit.test.ts`（9 个顶层测试，分 9 批：敏感键矩阵与赋值/块/流/序列解析边界、动态敏感键路径/节点上限/标头/截断、历史选择与时间戳/文件混杂、块标量/续行/引号/脱敏/预览、预览脱敏/正文/截断/LCS、历史场景结构校验、脱敏标量回退/越界路径/历史平局、U+2028 行分隔符目录名不得误入规范时间戳快速路径、场景证据列表逐项 every 校验）后，运行 `node node_modules/@stryker-mutator/core/bin/stryker.js run stryker.diff-adapter.json`（`coverageAnalysis: "off"`、`disableTypeChecks: false`、`timeoutMS: 120000`、`concurrency: 4`、`inPlace: true`）耗时 21m32s：1,906 变异体、1,756 杀死、48 超时、80 存活、22 无覆盖、0 错误，total **94.65%**、covered **95.75%**（原 86.67%/87.83%）；102 条存活/无覆盖逐条登记等价豁免（80 存活 + 22 无覆盖），无未豁免存活。`timeoutMS` 说明：`coverageAnalysis: "off"` 时 tap-runner 对每个变异运行配置中全部 8 个测试文件（单跑合计约 18.5s，redaction 单文件约 13.2s），4 worker 并发下 20s 上限会把慢变异误记为 Timeout；放宽到 120s 后本次 48 条 Timeout 为确认的超时。`disableTypeChecks: false` 用于避免预处理扫描全项目（本次 106,808 个文件）导致 OOM。`#1104` 以 Stryker 实际插桩 AST（`(i < left.length || j < right.length) && left[i] === right[j]`）判定为等价，而非以报告 replacement 文本裸替换判定。
 - 2026-12-21 `config` 补测 `test/config-audit.test.ts`（11 批共 16 个顶层测试：标量原语与平台目录键、场景/模板/适配器校验、视觉/评审/混沌/探索/因果、release 模板、loadConfig 分支、动作解析、Web/适配器配置段、安全与门禁、边界值与继承/required/载荷/路径收敛等）后，运行 `node node_modules/@stryker-mutator/core/bin/stryker.js run stryker.config.json`（`coverageAnalysis: "off"`、`disableTypeChecks: false`、`timeoutMS: 120000`、`concurrency: 4`、`inPlace: true`）耗时 32m28s：6,083 变异体、5,998 杀死、0 超时、76 存活、9 无覆盖、0 错误，total **98.60%**、covered **98.75%**（原 87.34%/88.02%）；85 条存活/无覆盖逐条登记等价豁免（76 存活 + 9 无覆盖），无未豁免存活。`disableTypeChecks: false` 与 `timeoutMS: 120000` 用于避免预处理扫描全项目 OOM 与并发下 30s 误判超时；历史 rerun1 曾因未禁用 type checks 扫描 107,340 文件 OOM，rerun2 13m29s 基线 87.34%，逐批补测后 rerun10 收敛到 98.60%。
-- 后续批次待办：下一步进入 `report`（939 存活 + 1,151 无覆盖），并处理 `spec` 未豁免 2 条；未审计前不批量豁免，D-403 不勾选。
+- 后续维护：新增变异或重跑后若出现存活/无覆盖，必须补测或逐条登记等价理由；当前 10 个登记模块已无未豁免项，D-403 可勾选。
 - WSL Ubuntu 本轮未重跑变异测试，分数仅 Windows 实测；CI 已回填：schedule run `50393023139`（`bccd2de`）全量 10 模块 mutation job success（51.6min），push master run `50434605725`（`649cb01`，命中 `security.yml` 全局触发）全量 10 模块 mutation job success（33.5min），PR run `50429371242`（`9335773`）mutation success（33.3min）+ `pr-acceptance` success（7min）。
-- 维护约定（2026-12-20）：每次补测/豁免后必须同步本文件 §1–§3 与 `docs/mutation-report.md`；未逐条登记的存活/无覆盖体不得计入豁免；D-403 在所有登记模块处理完前保持未勾选。
+- 维护约定（2026-12-22）：每次补测/豁免后必须同步本文件 §1–§3 与 `docs/mutation-report.md`；未逐条登记的存活/无覆盖体不得计入豁免；当前 D-403 已闭环，后续回归若新增未豁免项应重新转为未完成。

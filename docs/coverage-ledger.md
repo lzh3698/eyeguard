@@ -237,12 +237,12 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
 
 ## 7. 全量覆盖率基线（2026-12-13，D-002/D-003/D-004）
 
-> **2026-12-19 刷新（2026-12-21 单测更新）**
+> **2026-12-19 刷新（2026-12-22 单测更新）**
 >
-> - 单测（`npm test`，Windows，Node v24.22.3，173 个 `src` 文件）：2026-12-21 实测行 **65.35%** / 分支 **79.95%** / 函数 **74.51%**（2026-12-20 为 65.31%/79.63%/74.51%，2026-12-19 刷新时为 65.29%/79.38%/74.51%，盲审复跑 65.27%/79.35%/74.51%），ratchet 通过；`docs/coverage-baseline.json` 保留 50.29% / 68.85% / 60.71% 的保守下限。
+> - 单测（`npm test`，Windows，Node v24.22.3，173 个 `src` 文件）：2026-12-22 实测行 **66.03%** / 分支 **83.35%** / 函数 **74.71%**（2026-12-21 为 65.35%/79.95%/74.51%，2026-12-20 为 65.31%/79.63%/74.51%，2026-12-19 刷新时为 65.29%/79.38%/74.51%，盲审复跑 65.27%/79.35%/74.51%），ratchet 通过；`docs/coverage-baseline.json` 保留 50.29% / 68.85% / 60.71% 的保守下限。
 > - 合并（2026-12-19 全部 **40 个非 security 验收套件**依次运行后，以 `node scripts/coverage-merged.mjs --reuse --update` 复用 176 单测 + 767 验收共 943 个 V8 文件生成，`measuredAt=2026-12-19T09:41:35Z`）：验收单独行 **74.57%** / 分支 74.17% / 82.93%；**合并行 81.62% / 分支 84.37% / 函数 89.54%**（173 文件），基线已刷新为 `docs/coverage-baseline.merged.json`（suites=40）。较 2026-12-12 的 2 套件 43.78% 提升 37.84pp；`security` 专项仍由 `security-smoke` 独立，不混入合并口径；c8 报告因 3.4GB 原始覆盖 OOM 后已为脚本增加 `--reuse` 与 `EYEGUARD_COVERAGE_HEAP_MB`（默认 8GB）并成功生成。
 > - 关键模块合并行（2026-12-19 全 40 套件）：`run.ts` **100%**、`cli/index.ts` **84.60%**、`mcp/server.ts` **87.45%**、`report/html.ts` 与 `report/markdown.ts` 均 100%、`adapters/evaluate.ts` 99.59%、`config/load.ts` **99.43%**、`verdict/engine.ts` 100%、`adapters/library.ts` 83.64%。
-> - 2026-12-19 新增 `test/soak-resume.test.ts`（3 个用例）与 `test/library-mtime.test.ts`（1 个用例），单测总数 826 → 830；2026-12-20 W-005 审计新增 evaluate 5 + baseline 3 + spec 3 + diff-adapter 9 共 20 个顶层用例，单测总数 830 → 850；2026-12-21 config 审计新增 16 个顶层用例（`test/config-audit.test.ts` 11 批），单测总数 850 → **866**（`node --test --test-reporter=spec ".tmp/test-build/test/*.test.js"` 实测 866/866，0 失败/0 跳过）；合并采集全部 40 个非 security 验收套件均通过（含 p2c 超时场景 119/119、p3m 26/26、desktop-notepad 8/8、matrix 72/72）。
+> - 2026-12-19 新增 `test/soak-resume.test.ts`（3 个用例）与 `test/library-mtime.test.ts`（1 个用例），单测总数 826 → 830；2026-12-20 W-005 审计新增 evaluate 5 + baseline 3 + spec 3 + diff-adapter 9 共 20 个顶层用例，单测总数 830 → 850；2026-12-21 config 审计新增 16 个顶层用例（`test/config-audit.test.ts` 11 批），单测总数 850 → 866；2026-12-22 spec 注入式补测新增 1 个顶层用例、report 审计新增 21 个顶层用例（`test/report-audit.test.ts`），单测总数 866 → **888**（`node --test --test-reporter=spec ".tmp/test-build/test/*.test.js"` 实测 888/888，0 失败/0 跳过）；合并采集全部 40 个非 security 验收套件均通过（含 p2c 超时场景 119/119、p3m 26/26、desktop-notepad 8/8、matrix 72/72）。
 > - 复现：`node scripts/coverage-merged.mjs --suites=<40套件列表> --update --keep`；若仅 c8 报告阶段 OOM，可用 `EYEGUARD_COVERAGE_HEAP_MB=10240 node scripts/coverage-merged.mjs --reuse --update --suites=<40套件列表>`（`--reuse` 复用 `.tmp/v8cov-unit` / `.tmp/v8cov-acceptance`，不重跑构建/单测/验收；未加 `--keep` 时成功结束会清理临时目录）。
 >
 > 以下为 2026-12-12～13 建立基线时的历史记录，保留可追溯性。
@@ -451,16 +451,16 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
 - D-404（2026-12-16 接入，2026-12-17 扩到 10 模块）新增 `scripts/mutation-gate.mjs` 与
   `test/mutation-gate.test.ts`（4 个用例）：按源码/测试相对 import 依赖闭包选择变异模块，
   全局文件与空清单回退全量，文档变更显式跳过；`security.yml` 增加 `mutation` job（PR 增量、
-  夜间全量，180 分钟超时）与双平台 `mutation:check`。D-403（2026-12-17 分数目标达成）：
-  `run.ts` 96.96%、`config/*` **98.60%**、`report/*` 70.61% 与 `diff/adapter.ts` **94.65%**（2026-12-20 rerun7；2026-12-17 分数目标达成时为 86.67%）全部登记；`config/*` 2026-12-21 rerun10 补测 11 批 16 个顶层测试后 5,998 杀死/76 存活/9 无覆盖、85 条全部登记等价；
+  夜间全量，180 分钟超时）与双平台 `mutation:check`。D-403（2026-12-17 分数目标达成，2026-12-22 审计闭环）：
+  `run.ts` 96.96%、`config/*` **98.60%**、`report/*` **99.04%** 与 `diff/adapter.ts` **94.65%**（2026-12-20 rerun7；2026-12-17 分数目标达成时为 86.67%）全部登记；`config/*` 2026-12-21 rerun10 补测 11 批 16 个顶层测试后 5,998 杀死/76 存活/9 无覆盖、85 条全部登记等价；`report/*` 2026-12-22 新增 `test/report-audit.test.ts` 21 个顶层测试后 rerun9（36m51s）7,044 杀死/0 超时/66 存活/2 无覆盖、68 条全部登记等价；
   新增 `test/run-targeted.test.ts`（16 → 45 用例，新增 29 个）、`test/config-template.test.ts`、报告扩测（含 48 个场景变体、
   231 个结果变体、48 条复核规则的哈希快照与 `rich.json`）以及 `test/diff-adapter-*.test.ts` 6 个
-  测试文件/20 个用例与 `test/config-audit.test.ts`。已登记 10 模块全部 ≥70%，核心 8 模块组全部达标（2026-12-21 更新：verdict-engine **98.23%**，722 杀死/13 存活全部豁免；diff-adapter **94.65%**，1,756 杀死/48 超时/80 存活/22 无覆盖并全部登记等价；config **98.60%**，5,998 杀死/76 存活/9 无覆盖并全部登记等价）：verdict-engine 98.23%、
+  测试文件/20 个用例与 `test/config-audit.test.ts`。已登记 10 模块全部 ≥70%，核心 8 模块组全部达标（2026-12-22 更新：verdict-engine **98.23%**，722 杀死/13 存活全部豁免；diff-adapter **94.65%**，1,756 杀死/48 超时/80 存活/22 无覆盖并全部登记等价；config **98.60%**，5,998 杀死/76 存活/9 无覆盖并全部登记等价；report **99.04%**，7,044 杀死/66 存活/2 无覆盖并全部登记等价）：verdict-engine 98.23%、
   matrices 100.00%、evaluate **98.17%**、diff-compare 97.50%、diff-adapter **94.65%**、baseline **96.25%**、
-  spec **96.25%**、report 70.61%、config **98.60%**、run 96.96%；合计 19,053 变异体、16,602 杀死、
-  65 超时、1,196 存活、1,190 无覆盖、0 错误，87.48%（covered 93.30%）。
-  已逐条审计并登记等价豁免 294 条（`diff-compare` 2 条、`verdict-engine` 13 条、`run` 18 条含 2 条无覆盖回退文案、`evaluate` 12 条含 1 条无覆盖、`diff-adapter` 102 条含 22 条无覆盖、`config` 85 条含 9 条无覆盖、`baseline` 35 条含 3 条无覆盖、`spec` 27 条含 1 条无覆盖；合计存活 256 条、无覆盖 38 条），其余 940 存活 + 1,152 无覆盖（evaluate/baseline/diff-adapter/config 已全部登记等价，report 939 存活 + 1,151 无覆盖未审计，spec id 172 存活 + 174 无覆盖未豁免）按模块与文件清点见 `docs/mutation-survivor-audit.md`（其余未逐条判定等价性，未豁免）。全量单测 Windows **866/866**（2026-12-21 实测，0 跳过、0 失败）与 WSL Ubuntu **823 项（820 通过、3 项平台条件跳过、0 失败，2026-12-18 版本，未随 2026-12-19/20/21 新用例重跑）**（修正摘要 golden 路径分隔符跨平台比较）；
-  行 **65.35%**、分支 **79.95%**、函数 **74.51%**（173 文件，2026-12-21 实测，ratchet 通过）。真实 CI（2026-12-19/20 回填）：schedule run `50393023139`（`bccd2de`）全量 10 模块 mutation success（51.6min）；push master run `50434605725`（`649cb01`）全量 10 模块 mutation success（33.5min）且双平台 unit、5 个验收分片、security-smoke 全绿；PR run `50429371242`（`9335773`）mutation（33.3min）+ `pr-acceptance`（7min）success；PR #14 run `50615224816`（`b862201`）全量 mutation success（约 34.0min）+ `pr-acceptance` success（约 7.0min）+ 双平台 unit success，合并 `808cfbe`；PR #16（`f6a8911`）PR run `50796771056`（attempt 2）mutation 全量 success（36m10s）+ pr-acceptance 重跑 success（7m07s）+ 双平台 unit success，push run `50796761403`（attempt 2）mutation（53m36s）+ pr-acceptance 重跑 success（7m03s）+ 双平台 unit success，合并 `16a499f650c8f6f0d79ccdca1bc5d05fb31aaa7d`。
+  spec **96.51%**、report **99.04%**、config **98.60%**、run 96.96%；合计 19,053 变异体、18,626 杀死、
+  65 超时、322 存活、40 无覆盖、0 错误，98.10%（covered 98.31%）。
+  已逐条审计并登记等价豁免 362 条（`diff-compare` 2 条、`verdict-engine` 13 条、`run` 18 条含 2 条无覆盖回退文案、`evaluate` 12 条含 1 条无覆盖、`diff-adapter` 102 条含 22 条无覆盖、`config` 85 条含 9 条无覆盖、`baseline` 35 条含 3 条无覆盖、`spec` 27 条含 1 条无覆盖、`report` 68 条含 2 条无覆盖；合计存活 322 条、无覆盖 40 条），**未豁免 0**，按模块与文件清点见 `docs/mutation-survivor-audit.md`。全量单测 Windows **888/888**（2026-12-22 实测，0 跳过、0 失败）与 WSL Ubuntu **823 项（820 通过、3 项平台条件跳过、0 失败，2026-12-18 版本，未随 2026-12-19/20/21/22 新用例重跑）**（修正摘要 golden 路径分隔符跨平台比较）；
+  行 **66.03%**、分支 **83.35%**、函数 **74.71%**（173 文件，2026-12-22 实测，ratchet 通过）。真实 CI（2026-12-19/20 回填）：schedule run `50393023139`（`bccd2de`）全量 10 模块 mutation success（51.6min）；push master run `50434605725`（`649cb01`）全量 10 模块 mutation success（33.5min）且双平台 unit、5 个验收分片、security-smoke 全绿；PR run `50429371242`（`9335773`）mutation（33.3min）+ `pr-acceptance`（7min）success；PR #14 run `50615224816`（`b862201`）全量 mutation success（约 34.0min）+ `pr-acceptance` success（约 7.0min）+ 双平台 unit success，合并 `808cfbe`；PR #16（`f6a8911`）PR run `50796771056`（attempt 2）mutation 全量 success（36m10s）+ pr-acceptance 重跑 success（7m07s）+ 双平台 unit success，push run `50796761403`（attempt 2）mutation（53m36s）+ pr-acceptance 重跑 success（7m03s）+ 双平台 unit success，合并 `16a499f650c8f6f0d79ccdca1bc5d05fb31aaa7d`。
 
 ## 8. 能力成熟度分级（2026-12-12，D-008）
 

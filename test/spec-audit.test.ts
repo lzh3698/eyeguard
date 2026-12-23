@@ -3,9 +3,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, createHmac } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import fs from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
+import { PassThrough } from 'node:stream';
 
 import { loadConfig } from '../src/config/load.js';
 import { perfBaselineDir } from '../src/baseline/perf.js';
@@ -234,6 +237,37 @@ test('W-005 spec 第 1 批：基线绑定校验、排序与不可读/畸形边�
     const multi = (await collectBaselineBindings(multiConfig)).perf;
     assert.deepEqual(multi.map((item) => `${item.scene}/${item.load}`), ['s1/z', 's2/a']);
     assert.ok(multi.every((item) => item.status === 'present'));
+  });
+});
+
+test('W-005 spec 第 4 批：perf 基线摘要不可读但 JSON 可解析时保持 unreadable', async () => {
+  await withDir(async (dir) => {
+    const config = bindingsConfig(dir, { type: 'perf' });
+    const perfDir = perfBaselineDir(config, 'a');
+    await mkdir(perfDir, { recursive: true });
+    const target = path.join(perfDir, 'unreadable.json');
+    await writeFile(target, JSON.stringify(entry('unreadable')), 'utf8');
+    const original = fs.createReadStream;
+    fs.createReadStream = function patched(filePath, ...args) {
+      if (String(filePath) === target) {
+        const stream = new PassThrough();
+        process.nextTick(() => stream.destroy(Object.assign(new Error('EACCES'), { code: 'EACCES' })));
+        return stream;
+      }
+      return original.call(this, filePath, ...args);
+    };
+    syncBuiltinESMExports();
+    try {
+      const bindings = (await collectBaselineBindings(config)).perf;
+      assert.equal(bindings.length, 1);
+      assert.equal(bindings[0]?.load, 'unreadable');
+      assert.equal(bindings[0]?.status, 'unreadable');
+      assert.equal(bindings[0]?.sha256, null);
+      assert.equal(bindings[0]?.approvedBy, 'bob');
+    } finally {
+      fs.createReadStream = original;
+      syncBuiltinESMExports();
+    }
   });
 });
 
