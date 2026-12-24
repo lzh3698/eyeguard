@@ -756,6 +756,71 @@ scenes:
   });
 });
 
+test('review_coverage 需求来源导入：Markdown PRD/验收标准与 SQL schema 确定性解析', async () => {
+  await withTempYaml(`project: review-coverage-import-docs
+type: api
+api:
+  base_url: http://127.0.0.1:1
+review_coverage:
+  enabled: true
+  template: false
+  sources:
+    - format: prd
+      path: docs/PRD.md
+    - format: schema
+      path: schema.sql
+scenes:
+  - name: health
+    actions: []
+    checks: []
+`, async (dir, file) => {
+    const { mkdir } = await import('node:fs/promises');
+    await mkdir(path.join(dir, 'docs'), { recursive: true });
+    await writeFile(path.join(dir, 'docs', 'PRD.md'), `# 需求说明
+## REQ-001 登录能力
+- [ ] REQ-EXPORT: 支持导出数据
+- [ ] 无编号验收项 @manual
+- [x] AC-1: 已勾选验收项
+`, 'utf8');
+    await writeFile(path.join(dir, 'schema.sql'), `-- @manual
+CREATE TABLE users (
+  id INTEGER PRIMARY KEY
+);
+CREATE TABLE IF NOT EXISTS \`orders\` (id INTEGER);
+`, 'utf8');
+    const config = await loadConfig(file);
+    const requirements = config.reviewCoverage?.requirements ?? [];
+    assert.deepEqual(requirements.map((item) => item.id), [
+      'REQ-001',
+      'REQ-EXPORT',
+      'MD-PRD-L4',
+      'AC-1',
+      'DB-TABLE-USERS',
+      'DB-TABLE-ORDERS',
+    ]);
+    assert.equal(requirements[0]!.description, '登录能力');
+    assert.equal(requirements[0]!.source, 'docs/PRD.md#L2');
+    assert.equal(requirements[0]!.notApplicable, false);
+    assert.equal(requirements[1]!.source, 'docs/PRD.md#L3');
+    assert.equal(requirements[2]!.source, 'docs/PRD.md#L4');
+    assert.equal(requirements[2]!.notApplicable, true);
+    assert.match(requirements[2]!.notApplicableReason ?? '', /@manual/);
+    assert.equal(requirements[2]!.description, '无编号验收项');
+    assert.equal(requirements[3]!.source, 'docs/PRD.md#L5');
+    assert.equal(requirements[4]!.category, 'data');
+    assert.equal(requirements[4]!.source, 'schema.sql#L2');
+    assert.equal(requirements[4]!.notApplicable, true);
+    assert.equal(requirements[5]!.description, '数据表 orders 结构与约束');
+    assert.equal(requirements[5]!.notApplicable, false);
+
+    const { parseMarkdownRequirements, parseSqlSchemaRequirements } = await import('../src/review-coverage/importers.js');
+    const dup = parseMarkdownRequirements('- [ ] REQ-1: 第一条\n- [ ] REQ-1: 第二条\n', 'dup.md');
+    assert.deepEqual(dup.map((item) => item.id), ['REQ-1', 'REQ-1-2']);
+    assert.throws(() => parseMarkdownRequirements('# 无条目\n', 'empty.md'), /未找到需求条目/);
+    assert.throws(() => parseSqlSchemaRequirements('SELECT 1;\n', 'empty.sql'), /未找到 CREATE TABLE/);
+  });
+});
+
 test('review_coverage 端到端：配置加载默认 disabled 不产生 reviewCoverage 字段', async () => {
   await withTempYaml(`project: no-review-coverage
 type: api
