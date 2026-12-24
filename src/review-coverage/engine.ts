@@ -64,12 +64,14 @@ export function evaluateReviewCoverage(
         id: requirement.id,
         description: requirement.description,
         category: requirement.category,
+        ...(requirement.source ? { source: requirement.source } : {}),
         status: 'not_applicable',
         scenes: [...requirement.scenes],
         checkTypes: [...requirement.checkTypes],
         checks: [...requirement.checks],
         matchedScenes: [],
         matchedCheckIds: [],
+        evidence: [],
         reason: requirement.notApplicableReason,
       });
       continue;
@@ -124,12 +126,20 @@ export function evaluateReviewCoverage(
       id: requirement.id,
       description: requirement.description,
       category: requirement.category,
+      ...(requirement.source ? { source: requirement.source } : {}),
       status,
       scenes: [...requirement.scenes],
       checkTypes: [...requirement.checkTypes],
       checks: [...requirement.checks],
       matchedScenes,
       matchedCheckIds: executed.map(checkId),
+      evidence: executed.map((item) => ({
+        scene: item.scene,
+        id: item.check.id,
+        type: item.check.type,
+        description: item.check.description,
+        status: item.check.status,
+      })),
       ...(reasons.length > 0 ? { reason: reasons.join('；') } : {}),
     });
   }

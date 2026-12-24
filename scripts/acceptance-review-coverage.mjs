@@ -192,6 +192,7 @@ async function main() {
     - id: REQ-HEALTH-CUSTOM
       description: 健康检查返回 200
       category: functional
+      source: "PRD#HEALTH"
       scenes: [health]
       check_types: [protocol]
       checks: ["健康检查 200"]`,
@@ -205,7 +206,9 @@ async function main() {
         && overrideResult.result.reviewCoverage?.total === 4
         && overrideResult.result.reviewCoverage?.covered === 2
         && overrideResult.result.reviewCoverage?.notApplicable === 2
-        && overrideResult.result.reviewCoverage?.coverageRate === 100,
+        && overrideResult.result.reviewCoverage?.coverageRate === 100
+        && overrideResult.result.reviewCoverage?.items.find((item) => item.id === 'REQ-HEALTH-CUSTOM')?.source === 'PRD#HEALTH'
+        && overrideResult.result.reviewCoverage?.items.find((item) => item.id === 'REQ-HEALTH-CUSTOM')?.evidence?.[0]?.description === '健康检查 200',
       `exit=${overrideRun.status}, verdict=${overrideResult.result.verdict}, items=${overrideResult.result.reviewCoverage?.items?.map((item) => `${item.id}:${item.status}`).join(',')}`,
     );
 

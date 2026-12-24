@@ -136,13 +136,14 @@ export function renderReviewCoverage(result: RunResult): string {
   lines.push(`- 能力边界：${markdownCell(coverage.boundary)}`);
   lines.push('');
   if (coverage.items.length > 0) {
-    lines.push('| 审查项 | 分类 | 状态 | 绑定场景 | 检查类型 | 匹配证据 | 说明 |');
+    lines.push('| 审查项 | 分类 / 来源 | 状态 | 绑定场景 | 检查类型 | 匹配证据（场景/检查/状态） | 说明 |');
     lines.push('| --- | --- | --- | --- | --- | --- | --- |');
     for (const item of coverage.items) {
-      const evidence = item.matchedCheckIds.length === 0
+      const evidence = item.evidence.length === 0
         ? '-'
-        : `${markdownCell(item.matchedCheckIds.slice(0, 5).join('、'))}${item.matchedCheckIds.length > 5 ? ` 等 ${item.matchedCheckIds.length} 项` : ''}`;
-      lines.push(`| ${markdownCell(item.id)} / ${markdownCell(item.description)} | ${markdownCell(item.category)} | ${labels[item.status] ?? item.status} | ${markdownCell(item.scenes.join('、') || '-')} | ${markdownCell(item.checkTypes.join('、') || '-')} | ${evidence} | ${markdownCell(item.reason ?? '-')} |`);
+        : `${markdownCell(item.evidence.slice(0, 5).map((entry) => `${entry.scene}/${entry.id}(${entry.status})`).join('、'))}${item.evidence.length > 5 ? ` 等 ${item.evidence.length} 项` : ''}`;
+      const source = item.source ? ` / ${markdownCell(item.source)}` : '';
+      lines.push(`| ${markdownCell(item.id)} / ${markdownCell(item.description)} | ${markdownCell(item.category)}${source} | ${labels[item.status] ?? item.status} | ${markdownCell(item.scenes.join('、') || '-')} | ${markdownCell(item.checkTypes.join('、') || '-')} | ${evidence} | ${markdownCell(item.reason ?? '-')} |`);
     }
     lines.push('');
   }
