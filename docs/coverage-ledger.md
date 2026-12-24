@@ -237,7 +237,14 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
 
 ## 7. 全量覆盖率基线（2026-12-13，D-002/D-003/D-004）
 
-> **2026-12-23 单测与合并刷新**
+> **2026-12-24 单测与合并刷新（当前）**
+>
+> - 单测（`npm test`，Windows，Node v24.22.3，177 个 `src` 文件）：2026-12-24 实测行 **66.29%** / 分支 **83.52%** / 74.90%（合并基线单测列为 66.27% / 83.50% / 74.90%，差异属 V8 计数抖动 ≤0.03pp），ratchet 通过。
+> - 合并（2026-12-24 全部 **41 个非 security 验收套件**，含新增 `review-coverage`；`--update --keep` + `--reuse`，`measuredAt=2026-12-24T07:31:57.172Z`，日志 `.tmp/coverage-merged-41-20261224.log` / `.tmp/coverage-merged-41-reuse.log`）：验收单独行 **74.68%** / 分支 74.24% / 82.97%；单测列 66.27% / 83.50% / 74.90%；**合并行 81.78% / 分支 86.35% / 函数 89.58%**（177 文件），基线已刷新为 `docs/coverage-baseline.merged.json`（suites=41）。较 2026-12-23（40 套件）行 +0.09pp / 分支 +0.10pp / 函数 +0.04pp；`security` 专项仍由 `security-smoke` 独立，不混入合并口径。
+> - 关键模块合并行（2026-12-24）：`run.ts` **100%**、`cli/index.ts` **84.60%**、`mcp/server.ts` **87.45%**、`report/html.ts` 与 `report/markdown.ts` 均 100%、`adapters/evaluate.ts` 99.59%、`config/load.ts` **100%**、`verdict/engine.ts` 100%。
+> - 复现（2026-12-24，41 套件）：`EYEGUARD_COVERAGE_HEAP_MB=10240 node scripts/coverage-merged.mjs --suites=<全部 41 个非 security 套件，含 review-coverage> --update --keep`；若只需重建 c8 报告可加 `--reuse`（复用 `.tmp/v8cov-unit` / `.tmp/v8cov-acceptance`，不重跑构建/单测/验收）。
+>
+> **2026-12-23 单测与合并刷新（历史）**
 >
 > - 单测（`npm test`，Windows，Node v24.22.3，173 个 `src` 文件）：2026-12-23 实测行 **66.03%** / 分支 **83.35%** / 74.71%（合并基线单测列为 66.04% / 83.37% / 74.71%，差异属 V8 计数抖动 ≤0.03pp；2026-12-21 为 65.35%/79.95%/74.51%，2026-12-20 为 65.31%/79.63%/74.51%，2026-12-19 刷新时为 65.29%/79.38%/74.51%，盲审复跑 65.27%/79.35%/74.51%），ratchet 通过；`docs/coverage-baseline.json` 保留 50.29% / 68.85% / 60.71% 的保守下限。
 > - 合并（2026-12-23 全部 **40 个非 security 验收套件**依次运行后，以 `node scripts/coverage-merged.mjs --suites=<40套件> --update --keep` + `EYEGUARD_COVERAGE_HEAP_MB=10240` 生成，`measuredAt=2026-12-23T11:00:24.840Z`，日志 `.tmp/coverage-merged-20261223-rerun.log`）：验收单独行 **74.57%** / 分支 74.16% / 82.93%；单测列 66.04% / 83.37% / 74.71%；**合并行 81.69% / 分支 86.25% / 函数 89.54%**（173 文件），基线已刷新为 `docs/coverage-baseline.merged.json`（suites=40）。较 2026-12-12 的 2 套件 43.78% 提升 37.91pp；2026-12-19 历史值（单测 65.27% / 验收 74.57%、分支 74.17% / 合并 81.62%、84.37%、89.54%）已被本轮刷新取代；`security` 专项仍由 `security-smoke` 独立，不混入合并口径；c8 报告在默认 4GB 堆 OOM 后已为脚本增加 `--reuse` 与 `EYEGUARD_COVERAGE_HEAP_MB`（默认 8GB）。
