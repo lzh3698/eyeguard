@@ -13,7 +13,7 @@ export interface ReviewCoverageRequirementConfig {
   notApplicableReason?: string;
 }
 
-export type ReviewCoverageSourceFormat = 'gherkin' | 'openapi';
+export type ReviewCoverageSourceFormat = 'gherkin' | 'openapi' | 'protobuf' | 'state_machine';
 
 export interface ReviewCoverageSourceConfig {
   format: ReviewCoverageSourceFormat;

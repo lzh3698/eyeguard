@@ -192,10 +192,8 @@ export async function buildSpecSections(
       provider: config.causal.provider ? providers([config.causal.provider])[0] : undefined,
     }],
     ['security', securityPolicy(config.security)],
-    ['review_exceptions', {
-      enabled: config.reviewExceptions.enabled,
-      autoClose: config.reviewExceptions.autoClose,
-    }],
+    ['review_exceptions', { enabled: config.reviewExceptions.enabled, autoClose: config.reviewExceptions.autoClose }],
+    ['review_coverage', config.reviewCoverage ?? { enabled: false, onGap: 'blocked', template: false, sources: [], requirements: [] }],
     ['contracts', await contractSpecFiles(config)],
     ...baselineBindingSections(baselineBindings),
   ];

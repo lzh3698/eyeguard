@@ -714,7 +714,7 @@ test('spec 引擎：buildSpecSections/snapshot 覆盖各配置段与契约文件
       'project', 'scenes', 'joint', 'consensus', 'gate', 'baseline', 'diff', 'capture',
       'record', 'temporal', 'engine', 'game', 'api', 'cli', 'library', 'perf', 'embedded',
       'desktop', 'vision', 'critic', 'explorer', 'causal', 'security', 'review_exceptions',
-      'contracts', 'screenshot_baselines', 'perf_baselines',
+      'review_coverage', 'contracts', 'screenshot_baselines', 'perf_baselines',
     ]);
     assert.ok(sections.every((section) => /^[a-f0-9]{64}$/.test(section.hash)));
     const snapshot = await buildSpecSnapshot(config);

@@ -82,11 +82,18 @@ function parseSource(value: unknown, index: number): ReviewCoverageSourceConfig 
   const label = `review_coverage.sources[${index}]`;
   const obj = asObject(value, label);
   const formatRaw = asString(obj.format, `${label}.format`).toLowerCase();
-  const format: ReviewCoverageSourceFormat = formatRaw === 'swagger'
-    ? 'openapi'
-    : formatRaw as ReviewCoverageSourceFormat;
-  if (format !== 'gherkin' && format !== 'openapi') {
-    throw new ConfigError(`${label}.format 只支持 gherkin / openapi（swagger 视同 openapi）`);
+  const formatAlias: Record<string, ReviewCoverageSourceFormat> = {
+    gherkin: 'gherkin',
+    openapi: 'openapi',
+    swagger: 'openapi',
+    protobuf: 'protobuf',
+    proto: 'protobuf',
+    state_machine: 'state_machine',
+    'state-machine': 'state_machine',
+  };
+  const format = formatAlias[formatRaw];
+  if (!format) {
+    throw new ConfigError(`${label}.format 只支持 gherkin / openapi(swagger) / protobuf(proto) / state_machine`);
   }
   const sourcePath = asString(obj.path, `${label}.path`);
   if (path.isAbsolute(sourcePath) || sourcePath.split(/[\\/]/).includes('..')) {
