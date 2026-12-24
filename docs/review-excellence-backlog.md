@@ -1,6 +1,6 @@
 # 审查能力极致化待办（2026-12-24 提出，未开工）
 
-> 本文件仅记录规划待办。**2026-12-24 进度：E-001 已实现配置段、内置 9 类项目模板、矩阵判定、完备性门禁、产物、报告与独立验收套件（保持未勾选，待 41 套件全量合并覆盖率刷新及与后续项打通）；E-002 已起步支持需求 `source` 与检查证据明细追溯（保持未勾选）；其余条目未开工。** 在负责人明确指定开工范围前，不修改产品代码、不调整门禁口径、不把规划项写入已完成声明或发布声明。
+> 本文件仅记录规划待办。**2026-12-24 进度：E-001 已完成（配置段、内置 9 类项目模板、矩阵判定、完备性门禁、产物、报告、独立验收套件与 41 套件全量合并覆盖率刷新）；E-002 已起步支持需求 `source` 与检查证据明细追溯（保持未勾选）；其余条目未开工。** 在负责人明确指定开工范围前，不修改产品代码、不调整门禁口径、不把规划项写入已完成声明或发布声明。
 >
 > 目标口径：**在明确声明的审查范围内，对可验证项做到零常规人工审查、零静默通过、可复现可审计；范围外或证据不足一律自动 `needs_review` / `blocked` 并给出最小人工清单。**
 >
@@ -33,11 +33,12 @@
 
 ## 1. P0 审查完备性与需求追溯
 
-- [ ] **E-001 审查范围矩阵（Review Coverage）**
+- [x] **E-001 审查范围矩阵（Review Coverage）**（2026-12-24 完成）
   - 内容：按项目类型定义完整审查清单（功能、接口契约、状态机、边界条件、权限、异常恢复、兼容性、性能、安全、部署配置、数据迁移、可观测性等）；每项标记“已覆盖 / 不适用（附理由） / 未覆盖”。
   - 验收：范围内每个检查点都能被机器枚举；未声明或未适用的检查点自动进入 `needs_review`，没有任何检查项时不能输出 pass；报告展示矩阵与缺口。
   - **2026-12-24 起步（保持未勾选）**：新增 `review_coverage` 配置段（`enabled` / `template` / `on_gap: blocked|needs_review` / `requirements`）、`src/config/review-coverage.ts`、`src/review-coverage/engine.ts` 与 `src/review-coverage/types.ts`；支持按场景/检查类型/检查项 id 或 description 绑定执行证据，未执行/uncompiled/not_run/not_applicable/manual 与未评估 unknown 不算证据，未声明选择器、空 requirements、缺场景/场景失败/缺检查项均按缺口失败闭合并按 `on_gap` 影响整体三态；启用时产出 `review-coverage.json` 并在 Markdown/HTML 报告展示审查覆盖矩阵；默认关闭不改变既有判定。新增 `test/review-coverage.test.ts` **13/13**（配置解析、内置模板覆盖/追加/关闭、非法配置失败闭合、引擎分支、API 端到端通过/阻断与报告产物）；本机 `npm test` 全量通过（行 66.20% / 分支 83.42% / 函数 74.81%，覆盖率 ratchet 通过）。
-  - **2026-12-24 内置模板与验收接入**：新增 `src/review-coverage/templates.ts`（9 类项目类型内置审查清单，`template` 默认 true，同 id 覆盖/额外追加/可关闭）；新增 `scripts/acceptance-review-coverage.mjs` **6/6** 并注册到 `acceptance` 链、`acceptance:review-coverage`、验收运行器分片 1 与 `AFFECTED_RULES`（当前 5 分片 / 41 个非 security 套件）。**待补**：41 套件全量合并覆盖率基线刷新、与 E-002/E-003/E-004 打通后再勾选。
+  - **2026-12-24 内置模板与验收接入**：新增 `src/review-coverage/templates.ts`（9 类项目类型内置审查清单，`template` 默认 true，同 id 覆盖/额外追加/可关闭）；新增 `scripts/acceptance-review-coverage.mjs` **6/6** 并注册到 `acceptance` 链、`acceptance:review-coverage`、验收运行器分片 1 与 `AFFECTED_RULES`（当前 5 分片 / 41 个非 security 套件）。
+  - **2026-12-24 合并覆盖率刷新（完成依据）**：`coverage-merged.mjs --suites=<全部 41 个非 security 套件，含 review-coverage> --update --keep` + `--reuse`（`EYEGUARD_COVERAGE_HEAP_MB=10240`）通过并刷新 `docs/coverage-baseline.merged.json`（`measuredAt=2026-12-24T07:31:57.172Z`、suites=41、files=177）：单测列 66.27% / 83.50% / 74.90%，验收单独行 74.68% / 74.24% / 82.97%，**合并 81.78% / 86.35% / 89.58%**；日志 `.tmp/coverage-merged-41-20261224.log` / `.tmp/coverage-merged-41-reuse.log`。E-001 验收项（模板、矩阵、缺口失败闭合、报告、独立验收、分片/合并覆盖）已闭环；E-002/E-003/E-004 作为后续独立条目继续推进。
 
 - [ ] **E-002 需求追溯（Requirement Traceability）**
   - 内容：从 PRD / 验收标准 / OpenAPI / Swagger / Protobuf / 数据库 schema / 状态机 / Gherkin 中提取需求与断言，或生成明确的“不可自动化 → 人工项”；支持规格一次性审批。

@@ -1,6 +1,6 @@
 {
   "schema": "eyeguard.coverage-merged/1",
-  "measuredAt": "2026-12-23T11:00:24.840Z",
+  "measuredAt": "2026-12-24T07:31:57.172Z",
   "node": "v24.22.3",
   "suites": [
     "p0",
@@ -42,25 +42,26 @@
     "formal",
     "video-evidence",
     "replay-evidence",
+    "review-coverage",
     "matrix"
   ],
   "unit": {
-    "line": 66.04,
-    "branch": 83.37,
-    "function": 74.71,
-    "statements": 66.04
+    "line": 66.27,
+    "branch": 83.5,
+    "function": 74.9,
+    "statements": 66.27
   },
   "acceptance": {
-    "line": 74.57,
-    "branch": 74.16,
-    "function": 82.93,
-    "statements": 74.57
+    "line": 74.68,
+    "branch": 74.24,
+    "function": 82.97,
+    "statements": 74.68
   },
   "merged": {
-    "line": 81.69,
-    "branch": 86.25,
-    "function": 89.54,
-    "statements": 81.69
+    "line": 81.78,
+    "branch": 86.35,
+    "function": 89.58,
+    "statements": 81.78
   },
   "files": {
     "src/adapters/api.ts": {
@@ -274,6 +275,12 @@
       "statements": 100
     },
     "src/config/primitives.ts": {
+      "line": 100,
+      "branch": 100,
+      "function": 100,
+      "statements": 100
+    },
+    "src/config/review-coverage.ts": {
       "line": 100,
       "branch": 100,
       "function": 100,
@@ -599,7 +606,7 @@
     },
     "src/pipeline/artifacts.ts": {
       "line": 100,
-      "branch": 92.85,
+      "branch": 92.96,
       "function": 100,
       "statements": 100
     },
@@ -617,7 +624,7 @@
     },
     "src/pipeline/persist.ts": {
       "line": 100,
-      "branch": 94.11,
+      "branch": 94.44,
       "function": 100,
       "statements": 100
     },
@@ -749,7 +756,7 @@
     },
     "src/report/partials/html/run.ts": {
       "line": 100,
-      "branch": 100,
+      "branch": 98.04,
       "function": 100,
       "statements": 100
     },
@@ -767,7 +774,7 @@
     },
     "src/report/partials/markdown/document.ts": {
       "line": 100,
-      "branch": 93.71,
+      "branch": 93.75,
       "function": 100,
       "statements": 100
     },
@@ -779,7 +786,7 @@
     },
     "src/report/partials/markdown/run.ts": {
       "line": 100,
-      "branch": 100,
+      "branch": 98.55,
       "function": 100,
       "statements": 100
     },
@@ -807,6 +814,24 @@
       "function": 100,
       "statements": 100
     },
+    "src/review-coverage/engine.ts": {
+      "line": 100,
+      "branch": 97.7,
+      "function": 100,
+      "statements": 100
+    },
+    "src/review-coverage/templates.ts": {
+      "line": 100,
+      "branch": 92.85,
+      "function": 100,
+      "statements": 100
+    },
+    "src/review-coverage/types.ts": {
+      "line": 0,
+      "branch": 0,
+      "function": 0,
+      "statements": 0
+    },
     "src/review-exceptions/engine.ts": {
       "line": 86.7,
       "branch": 75.51,
@@ -827,7 +852,7 @@
     },
     "src/run.ts": {
       "line": 100,
-      "branch": 96.01,
+      "branch": 95.74,
       "function": 100,
       "statements": 100
     },
@@ -881,7 +906,7 @@
     },
     "src/security/redact.ts": {
       "line": 92.66,
-      "branch": 89.18,
+      "branch": 89.04,
       "function": 100,
       "statements": 92.66
     },
@@ -923,13 +948,13 @@
     },
     "src/soak/report.ts": {
       "line": 97.74,
-      "branch": 70,
+      "branch": 72.13,
       "function": 100,
       "statements": 97.74
     },
     "src/soak/run.ts": {
       "line": 90.6,
-      "branch": 87.19,
+      "branch": 87.27,
       "function": 100,
       "statements": 90.6
     },
@@ -1025,7 +1050,7 @@
     },
     "src/temporal/timeline.ts": {
       "line": 44.76,
-      "branch": 94.44,
+      "branch": 94.11,
       "function": 75,
       "statements": 44.76
     },
