@@ -11,6 +11,7 @@ import { parseReviewCoverage } from '../src/config/review-coverage.js';
 import { listReviewCoverageTemplates } from '../src/review-coverage/templates.js';
 import type { ReviewCoverageConfig } from '../src/review-coverage/types.js';
 import { runProject } from '../src/run.js';
+import { buildSpecSections } from '../src/spec/engine.js';
 import type { CheckResult, SceneResult } from '../src/types.js';
 
 function check(overrides: Partial<CheckResult> = {}): CheckResult {
@@ -645,6 +646,113 @@ scenes:
     checks: []
 `, async (_dir, file) => {
     await assert.rejects(() => loadConfig(file), /sources 文件不可读：missing\.feature/);
+  });
+});
+
+test('review_coverage 需求来源导入：Protobuf rpc 与状态机转换确定性解析', async () => {
+  await withTempYaml(`project: review-coverage-import-more
+type: api
+api:
+  base_url: http://127.0.0.1:1
+review_coverage:
+  enabled: true
+  template: false
+  sources:
+    - format: proto
+      path: service.proto
+    - format: state-machine
+      path: state-machine.yaml
+scenes:
+  - name: health
+    actions: []
+    checks: []
+`, async (dir, file) => {
+    await writeFile(path.join(dir, 'service.proto'), `syntax = "proto3";
+service UserService {
+  rpc GetUser (GetUserRequest) returns (User);
+  // @manual
+  rpc DeleteUser (DeleteRequest) returns (DeleteResponse) {
+    option (eyeguard.manual) = true;
+  }
+}
+`, 'utf8');
+    await writeFile(path.join(dir, 'state-machine.yaml'), `initial: draft
+terminal: [done]
+transitions:
+  - from: draft
+    to: submitted
+    event: submit
+  - [submitted, done]
+  - from: done
+    to: done
+    manual: true
+`, 'utf8');
+    const config = await loadConfig(file);
+    const requirements = config.reviewCoverage?.requirements ?? [];
+    assert.deepEqual(requirements.map((item) => item.id), [
+      'PROTO-USERSERVICE-GETUSER',
+      'PROTO-USERSERVICE-DELETEUSER',
+      'STATE-DRAFT-TO-SUBMITTED',
+      'STATE-SUBMITTED-TO-DONE',
+      'STATE-DONE-TO-DONE',
+    ]);
+    assert.equal(requirements[0]!.category, 'contract');
+    assert.equal(requirements[0]!.source, 'service.proto#L3');
+    assert.equal(requirements[0]!.description, 'UserService.GetUser: GetUserRequest -> User');
+    assert.equal(requirements[0]!.notApplicable, false);
+    assert.equal(requirements[1]!.notApplicable, true);
+    assert.match(requirements[1]!.notApplicableReason ?? '', /eyeguard\.manual/);
+    assert.equal(requirements[1]!.source, 'service.proto#L5');
+    assert.equal(requirements[2]!.category, 'state_machine');
+    assert.equal(requirements[2]!.source, 'state-machine.yaml#transitions[0]');
+    assert.equal(requirements[2]!.description, '状态机转换 draft -> submitted（submit）');
+    assert.equal(requirements[2]!.notApplicable, false);
+    assert.equal(requirements[3]!.description, '状态机转换 submitted -> done');
+    assert.equal(requirements[4]!.notApplicable, true);
+    assert.match(requirements[4]!.notApplicableReason ?? '', /manual/);
+
+    const { parseProtoRequirements, parseStateMachineRequirements } = await import('../src/review-coverage/importers.js');
+    assert.throws(() => parseProtoRequirements('syntax = "proto3";\n', 'empty.proto'), /未找到 service rpc/);
+    assert.throws(() => parseStateMachineRequirements('initial: a\n', 'empty.yaml'), /缺少非空 transitions/);
+    assert.throws(() => parseStateMachineRequirements('transitions:\n  - from: a\n', 'bad.yaml'), /缺少 from\/to/);
+    assert.throws(() => parseStateMachineRequirements('transitions:\n  - [a, 1]\n', 'bad.yaml'), /必须是 \[from, to\]/);
+    assert.throws(() => parseStateMachineRequirements('initial: [bad]\ntransitions:\n  - [a, b]\n', 'bad.yaml'), /initial 必须是非空字符串/);
+  });
+});
+
+test('review_coverage 纳入规格审批 section：需求变化会改变哈希', async () => {
+  await withTempYaml(`project: review-coverage-spec
+type: api
+api:
+  base_url: http://127.0.0.1:1
+review_coverage:
+  enabled: true
+  template: false
+  requirements:
+    - id: REQ-SPEC
+      description: 规格审批覆盖审查项
+      category: functional
+      source: PRD#SPEC
+      scenes: [health]
+      check_types: [protocol]
+      checks: ["健康检查 200"]
+scenes:
+  - name: health
+    actions: []
+    checks: []
+`, async (_dir, file) => {
+    const config = await loadConfig(file);
+    const sections = await buildSpecSections(config);
+    const section = sections.find((item) => item.name === 'review_coverage');
+    assert.ok(section);
+    assert.match(section.hash, /^[a-f0-9]{64}$/);
+    const changed = structuredClone(config);
+    changed.reviewCoverage!.requirements[0]!.description = '变更后的审查项';
+    const changedSections = await buildSpecSections(changed);
+    assert.notEqual(
+      changedSections.find((item) => item.name === 'review_coverage')!.hash,
+      section.hash,
+    );
   });
 });
 

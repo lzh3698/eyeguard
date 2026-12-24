@@ -191,6 +191,137 @@ export function parseOpenApiRequirements(
   return requirements;
 }
 
+export function parseProtoRequirements(
+  text: string,
+  relativePath: string,
+  seen: Set<string> = new Set(),
+): ReviewCoverageRequirementConfig[] {
+  const source = relativePath.replace(/\\/g, '/');
+  const baseName = path.basename(source).replace(/\.[^.]+$/, '');
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
+  const requirements: ReviewCoverageRequirementConfig[] = [];
+  let service = '';
+  let pendingManual = false;
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const raw = lines[index]!;
+    const comment = raw.match(/\/\/.*$/)?.[0] ?? '';
+    if (/@manual\b|@human\b/i.test(comment)) pendingManual = true;
+    const line = raw.replace(/\/\/.*$/, '').trim();
+    if (!line) continue;
+    const serviceMatch = line.match(/\bservice\s+([A-Za-z_]\w*)/);
+    if (serviceMatch) {
+      service = serviceMatch[1]!;
+      continue;
+    }
+    const rpcMatch = line.match(/\brpc\s+([A-Za-z_]\w*)\s*\(\s*([^)]*)\)\s*returns\s*\(\s*([^)]*)\)/);
+    if (!rpcMatch) continue;
+    const method = rpcMatch[1]!;
+    const requestType = rpcMatch[2]!.trim();
+    const responseType = rpcMatch[3]!.trim();
+    let block = line;
+    if (!/;\s*$/.test(line)) {
+      let depth = (line.match(/\{/g)?.length ?? 0) - (line.match(/\}/g)?.length ?? 0);
+      for (let next = index + 1; next < lines.length && next <= index + 30 && (depth > 0 || !block.includes(';')); next += 1) {
+        const follow = lines[next]!;
+        block += `\n${follow}`;
+        depth += (follow.match(/\{/g)?.length ?? 0) - (follow.match(/\}/g)?.length ?? 0);
+        if (depth <= 0 && (follow.includes(';') || follow.includes('}'))) break;
+      }
+    }
+    const manual = pendingManual
+      || /@manual\b|@human\b/i.test(comment)
+      || /\boption\s*\(\s*eyeguard\.manual\s*\)\s*=\s*true\s*;/.test(block);
+    pendingManual = false;
+    const owner = service || baseName;
+    requirements.push({
+      id: uniqueId(`PROTO-${slug(owner)}-${slug(method)}`, seen),
+      description: singleLine(`${owner}.${method}: ${requestType} -> ${responseType}`),
+      category: 'contract',
+      source: `${source}#L${index + 1}`,
+      scenes: [],
+      checkTypes: [],
+      checks: [],
+      notApplicable: manual,
+      ...(manual
+        ? { notApplicableReason: 'Protobuf rpc 带 @manual/@human 注释或 option (eyeguard.manual)=true，标记为人工验证项' }
+        : {}),
+    });
+  }
+  if (requirements.length === 0) {
+    throw new ConfigError(`review_coverage Protobuf 源未找到 service rpc：${source}`);
+  }
+  return requirements;
+}
+
+export function parseStateMachineRequirements(
+  text: string,
+  relativePath: string,
+  seen: Set<string> = new Set(),
+): ReviewCoverageRequirementConfig[] {
+  const source = relativePath.replace(/\\/g, '/');
+  let doc: unknown;
+  try {
+    doc = parseYaml(text);
+  } catch (error) {
+    throw new ConfigError(`review_coverage 状态机源解析失败：${source}（${(error as Error).message}）`);
+  }
+  if (typeof doc !== 'object' || doc === null || Array.isArray(doc)) {
+    throw new ConfigError(`review_coverage 状态机源根节点必须是对象：${source}`);
+  }
+  const record = doc as Record<string, unknown>;
+  if (record.initial !== undefined && (typeof record.initial !== 'string' || !record.initial.trim())) {
+    throw new ConfigError(`review_coverage 状态机源 initial 必须是非空字符串：${source}`);
+  }
+  if (record.terminal !== undefined && (!Array.isArray(record.terminal) || record.terminal.some((item) => typeof item !== 'string' || !item.trim()))) {
+    throw new ConfigError(`review_coverage 状态机源 terminal 必须是字符串数组：${source}`);
+  }
+  const transitions = record.transitions;
+  if (!Array.isArray(transitions) || transitions.length === 0) {
+    throw new ConfigError(`review_coverage 状态机源缺少非空 transitions：${source}`);
+  }
+  return transitions.map((value, index) => {
+    let from = '';
+    let to = '';
+    let event = '';
+    let manual = false;
+    if (Array.isArray(value)) {
+      if (typeof value[0] !== 'string' || typeof value[1] !== 'string' || !value[0].trim() || !value[1].trim()) {
+        throw new ConfigError(`review_coverage 状态机源 transitions[${index}] 必须是 [from, to] 字符串对：${source}`);
+      }
+      from = value[0].trim();
+      to = value[1].trim();
+    } else if (typeof value === 'object' && value !== null) {
+      const item = value as Record<string, unknown>;
+      if (typeof item.from !== 'string' || typeof item.to !== 'string' || !item.from.trim() || !item.to.trim()) {
+        throw new ConfigError(`review_coverage 状态机源 transitions[${index}] 缺少 from/to 字符串：${source}`);
+      }
+      from = item.from.trim();
+      to = item.to.trim();
+      if (item.event !== undefined) {
+        if (typeof item.event !== 'string') {
+          throw new ConfigError(`review_coverage 状态机源 transitions[${index}].event 必须是字符串：${source}`);
+        }
+        event = item.event.trim();
+      }
+      manual = item.manual === true || item.not_applicable === true;
+    } else {
+      throw new ConfigError(`review_coverage 状态机源 transitions[${index}] 必须是对象或字符串对：${source}`);
+    }
+    return {
+      id: uniqueId(`STATE-${slug(from)}-TO-${slug(to)}`, seen),
+      description: singleLine(`状态机转换 ${from} -> ${to}${event ? `（${event}）` : ''}`),
+      category: 'state_machine',
+      source: `${source}#transitions[${index}]`,
+      scenes: [],
+      checkTypes: [],
+      checks: [],
+      notApplicable: manual,
+      ...(manual ? { notApplicableReason: '状态机转换标记 manual/not_applicable，标记为人工验证项' } : {}),
+    };
+  });
+}
+
 export async function loadReviewCoverageSources(
   config: ReviewCoverageConfig,
   configDir: string,
@@ -214,7 +345,11 @@ export async function loadReviewCoverageSources(
     }
     const parsed = source.format === 'gherkin'
       ? parseGherkinRequirements(text, source.path, importedSeen)
-      : parseOpenApiRequirements(text, source.path, importedSeen);
+      : source.format === 'openapi'
+        ? parseOpenApiRequirements(text, source.path, importedSeen)
+        : source.format === 'protobuf'
+          ? parseProtoRequirements(text, source.path, importedSeen)
+          : parseStateMachineRequirements(text, source.path, importedSeen);
     for (const requirement of parsed) {
       if (existingIds.has(requirement.id)) continue;
       existingIds.add(requirement.id);
