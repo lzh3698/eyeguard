@@ -51,13 +51,14 @@ export const SUITES = {
   security: 'acceptance-security.mjs',
   'video-evidence': 'acceptance-video-evidence.mjs',
   'replay-evidence': 'acceptance-replay-evidence.mjs',
+  'review-coverage': 'acceptance-review-coverage.mjs',
   matrix: 'acceptance-matrix.mjs',
 };
 
 // 分片只放兼容 Windows runner 的套件；security 由 security-smoke 执行。
 // 每个分片内部严格串行（固定端口、桌面 UIA 与浏览器冷启动不能并发）。
 export const SHARDS = {
-  '1': ['p0', 'p1', 'adapters', 'consensus', 'spec', 'exceptions', 'matrix'],
+  '1': ['p0', 'p1', 'adapters', 'consensus', 'spec', 'exceptions', 'review-coverage', 'matrix'],
   '2': ['p2a', 'p2b', 'p2c', 'p2d', 'p2e', 'desktop-game3d', 'desktop-notepad'],
   '3': ['p2f', 'p2g', 'p2h', 'p2i', 'p3a', 'p3b', 'p3c'],
   '4': ['p3d', 'p3e', 'p3f', 'p3g', 'p3h', 'p3i', 'p3j', 'p3k'],
@@ -115,6 +116,10 @@ const AFFECTED_RULES = [
   {
     pattern: /^(?:src\/governance\/|scripts\/acceptance-governance\.mjs$)/,
     suites: ['governance'],
+  },
+  {
+    pattern: /^(?:src\/review-coverage\/|src\/config\/review-coverage\.ts$|scripts\/acceptance-review-coverage\.mjs$)/,
+    suites: ['review-coverage'],
   },
   {
     pattern: /^(?:src\/formal\/|formal\/|scripts\/(?:acceptance-formal|setup-tla)\.mjs$)/,

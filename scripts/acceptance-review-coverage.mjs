@@ -1,0 +1,265 @@
+import { spawn, spawnSync } from 'node:child_process';
+import { access, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const cli = path.join(root, 'dist', 'cli', 'index.js');
+const tempDir = path.join(root, '.tmp', 'acceptance-review-coverage');
+const runsDir = path.join(tempDir, '.eyeguard', 'runs');
+const serverPath = path.join(tempDir, 'server.mjs');
+const portFile = path.join(tempDir, 'port.txt');
+
+const checks = [];
+let failed = 0;
+
+function record(name, ok, detail = '') {
+  checks.push({ name, ok, detail });
+  if (!ok) failed += 1;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`);
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function runCli(args, timeout = 120000) {
+  return spawnSync(process.execPath, [cli, ...args], {
+    cwd: root,
+    encoding: 'utf8',
+    timeout,
+    windowsHide: true,
+  });
+}
+
+function output(proc) {
+  return `${proc.stdout ?? ''}\n${proc.stderr ?? ''}`;
+}
+
+async function exists(target) {
+  try {
+    await access(target);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function readJson(target) {
+  return JSON.parse(await readFile(target, 'utf8'));
+}
+
+async function newestRun() {
+  const { readdir, stat } = await import('node:fs/promises');
+  for (let round = 0; round < 50; round += 1) {
+    if (!(await exists(runsDir))) {
+      await sleep(100);
+      continue;
+    }
+    const entries = await readdir(runsDir, { withFileTypes: true });
+    const candidates = [];
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name === 'baselines') continue;
+      const runDir = path.join(runsDir, entry.name);
+      const resultPath = path.join(runDir, 'result.json');
+      if (!(await exists(resultPath))) continue;
+      const info = await stat(resultPath);
+      candidates.push({ runDir, mtimeMs: info.mtimeMs });
+    }
+    if (candidates.length > 0) {
+      candidates.sort((a, b) => b.mtimeMs - a.mtimeMs);
+      const { runDir } = candidates[0];
+      return { runDir, result: await readJson(path.join(runDir, 'result.json')) };
+    }
+    await sleep(100);
+  }
+  throw new Error('未找到新的运行目录');
+}
+
+function configYaml(port, options) {
+  return `project: review-coverage-acceptance
+type: api
+api:
+  base_url: http://127.0.0.1:${port}
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+review_coverage:
+  enabled: ${options.enabled ?? true}
+  on_gap: ${options.onGap ?? 'blocked'}
+  template: ${options.template ?? true}
+  requirements:
+${options.requirements ?? '    []'}
+scenes:
+  - name: health
+    actions:
+      - request:
+          name: health
+          url: /health
+    checks:
+      - type: protocol
+        expr: "request('health').status === 200"
+        description: "健康检查 200"
+${options.extraChecks ?? ''}`;
+}
+
+async function main() {
+  await rm(tempDir, { recursive: true, force: true });
+  await mkdir(tempDir, { recursive: true });
+  await writeFile(serverPath, [
+    "import { createServer } from 'node:http';",
+    "import { writeFileSync } from 'node:fs';",
+    'const server = createServer((request, response) => {',
+    '  if (request.url === "/health") {',
+    '    response.writeHead(200, { "content-type": "application/json" });',
+    '    response.end(JSON.stringify({ ok: true }));',
+    '    return;',
+    '  }',
+    '  response.writeHead(404); response.end();',
+    '});',
+    'server.listen(0, "127.0.0.1", () => writeFileSync(process.argv[2], String(server.address().port)));',
+  ].join('\n'), 'utf8');
+  const server = spawn(process.execPath, [serverPath, portFile], { stdio: 'ignore', windowsHide: true });
+  try {
+    for (let i = 0; i < 100; i += 1) {
+      if (await exists(portFile)) break;
+      await sleep(100);
+    }
+    const port = (await readFile(portFile, 'utf8')).trim();
+    if (!port) throw new Error('临时 API 服务未写出端口');
+
+    const templateChecks = `      - type: deterministic
+        expr: "body.ok === true"
+        description: "响应体 ok 为 true"
+      - type: metric
+        expr: "latencyMs < 1000"
+        description: "健康检查延迟低于 1 秒"
+`;
+    const templateConfig = path.join(tempDir, 'template.yaml');
+    await writeFile(templateConfig, configYaml(port, { extraChecks: templateChecks }), 'utf8');
+    const templateRun = runCli(['run', 'review-coverage-acceptance', '--config', templateConfig]);
+    const templateResult = await newestRun();
+    record(
+      '内置 API 模板：协议/行为/性能均匹配时通过',
+      templateRun.status === 0
+        && templateResult.result.verdict === 'pass'
+        && templateResult.result.reviewCoverage?.covered === 3
+        && templateResult.result.reviewCoverage?.uncovered === 0
+        && templateResult.result.reviewCoverage?.items.map((item) => item.id).join(',') === 'TPL-API-CONTRACT,TPL-API-BEHAVIOR,TPL-API-PERFORMANCE'
+        && templateResult.result.reviewCoverage?.notes.some((note) => note.includes('已叠加内置审查清单模板：api')),
+      `exit=${templateRun.status}, verdict=${templateResult.result.verdict}, covered=${templateResult.result.reviewCoverage?.covered}`,
+    );
+    const templateJsonPath = path.join(templateResult.runDir, 'review-coverage.json');
+    const templateJson = (await exists(templateJsonPath)) ? await readJson(templateJsonPath) : {};
+    const templateMd = await readFile(path.join(templateResult.runDir, 'report.md'), 'utf8');
+    const templateHtml = await readFile(path.join(templateResult.runDir, 'report.html'), 'utf8');
+    record(
+      '审查覆盖产物 review-coverage.json 与 Markdown/HTML 报告可审计',
+      templateJson.schema === 'eyeguard.review-coverage/1'
+        && templateJson.covered === 3
+        && templateMd.includes('## 审查覆盖矩阵')
+        && templateMd.includes('TPL-API-CONTRACT')
+        && templateHtml.includes('审查覆盖矩阵')
+        && templateHtml.includes('TPL-API-CONTRACT'),
+    );
+
+    const gapConfig = path.join(tempDir, 'gap.yaml');
+    await writeFile(gapConfig, configYaml(port, {}), 'utf8');
+    const gapRun = runCli(['run', 'review-coverage-acceptance', '--config', gapConfig]);
+    const gapResult = await newestRun();
+    record(
+      '内置 API 模板：缺失行为/性能证据时阻断并列出缺口',
+      gapRun.status === 2
+        && gapResult.result.verdict === 'blocked'
+        && gapResult.result.reviewCoverage?.passed === false
+        && gapResult.result.reviewCoverage?.uncovered === 2
+        && gapResult.result.reviewCoverage?.missing.join(',') === 'TPL-API-BEHAVIOR,TPL-API-PERFORMANCE'
+        && gapResult.result.reasons.some((reason) => reason.includes('审查覆盖矩阵未通过')),
+      `exit=${gapRun.status}, verdict=${gapResult.result.verdict}, missing=${gapResult.result.reviewCoverage?.missing?.join(',')}`,
+    );
+
+    const overrideConfig = path.join(tempDir, 'override.yaml');
+    await writeFile(overrideConfig, configYaml(port, {
+      requirements: `    - id: TPL-API-BEHAVIOR
+      description: 本项目行为检查不适用
+      not_applicable: true
+      not_applicable_reason: "仅提供健康检查接口，无业务行为可验证"
+    - id: TPL-API-PERFORMANCE
+      description: 本项目性能检查不适用
+      not_applicable: true
+      not_applicable_reason: "无性能 SLA"
+    - id: REQ-HEALTH-CUSTOM
+      description: 健康检查返回 200
+      category: functional
+      scenes: [health]
+      check_types: [protocol]
+      checks: ["健康检查 200"]`,
+    }), 'utf8');
+    const overrideRun = runCli(['run', 'review-coverage-acceptance', '--config', overrideConfig]);
+    const overrideResult = await newestRun();
+    record(
+      '内置模板可按 id 覆盖为不适用并追加自定义审查项',
+      overrideRun.status === 0
+        && overrideResult.result.verdict === 'pass'
+        && overrideResult.result.reviewCoverage?.total === 4
+        && overrideResult.result.reviewCoverage?.covered === 2
+        && overrideResult.result.reviewCoverage?.notApplicable === 2
+        && overrideResult.result.reviewCoverage?.coverageRate === 100,
+      `exit=${overrideRun.status}, verdict=${overrideResult.result.verdict}, items=${overrideResult.result.reviewCoverage?.items?.map((item) => `${item.id}:${item.status}`).join(',')}`,
+    );
+
+    const invalidConfig = path.join(tempDir, 'invalid.yaml');
+    await writeFile(invalidConfig, `project: review-coverage-invalid
+type: api
+api:
+  base_url: http://127.0.0.1:${port}
+review_coverage:
+  enabled: true
+  requirements:
+    - id: REQ-BAD
+      description: 标记不适用却不写理由
+      not_applicable: true
+scenes:
+  - name: health
+    actions: []
+    checks: []
+`, 'utf8');
+    const invalidRun = runCli(['run', 'review-coverage-invalid', '--config', invalidConfig]);
+    record(
+      '非法 review_coverage 配置失败闭合',
+      invalidRun.status !== 0 && output(invalidRun).includes('not_applicable_reason'),
+      `exit=${invalidRun.status}`,
+    );
+
+    const disabledConfig = path.join(tempDir, 'disabled.yaml');
+    await writeFile(disabledConfig, configYaml(port, {
+      enabled: false,
+      extraChecks: templateChecks,
+    }), 'utf8');
+    const disabledRun = runCli(['run', 'review-coverage-acceptance', '--config', disabledConfig]);
+    const disabledResult = await newestRun();
+    record(
+      '默认未启用 review_coverage 不影响既有通过路径',
+      disabledRun.status === 0
+        && disabledResult.result.verdict === 'pass'
+        && disabledResult.result.reviewCoverage === undefined
+        && !(await exists(path.join(disabledResult.runDir, 'review-coverage.json'))),
+      `exit=${disabledRun.status}, verdict=${disabledResult.result.verdict}`,
+    );
+  } finally {
+    server.kill();
+  }
+
+  console.log('');
+  console.log(`验收结果：${checks.length - failed}/${checks.length} 通过`);
+  if (failed > 0) {
+    console.log(`失败项：${checks.filter((check) => !check.ok).map((check) => check.name).join('；')}`);
+    process.exitCode = 1;
+  }
+}
+
+main().catch((error) => {
+  console.error(`验收脚本异常：${error.stack ?? error.message}`);
+  process.exitCode = 1;
+});

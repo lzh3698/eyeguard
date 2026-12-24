@@ -1,5 +1,5 @@
 // E-001 审查范围矩阵类型（独立模块避免继续膨胀 src/types.ts）。
-import type { CheckType } from '../types.js';
+import type { CheckType, ProjectType } from '../types.js';
 
 export interface ReviewCoverageRequirementConfig {
   id: string;
@@ -15,6 +15,8 @@ export interface ReviewCoverageRequirementConfig {
 export interface ReviewCoverageConfig {
   enabled: boolean;
   onGap: 'needs_review' | 'blocked';
+  template: boolean;
+  templateType?: ProjectType;
   requirements: ReviewCoverageRequirementConfig[];
 }
 
