@@ -98,6 +98,9 @@ export interface ChangeImpactReport {
   requiredCheckTypes: CheckType[];
   requiredChecks: string[];
   requirementsWithoutPaths: string[];
+  configChanged: boolean;
+  contracts: Array<{ path: string; kind: 'contract' | 'grpc_contract'; scenes: string[] }>;
+  baselines: Array<{ scene: string; files: string[] }>;
   notes: string[];
   boundary: string;
 }

@@ -51,7 +51,8 @@
 - [ ] **E-003 变更影响审查（Change Impact）**
   - 内容：结合 Git diff、依赖图、运行配置与适配器映射，推导本次变更必须重跑的检查、必须复核的契约、受影响的场景和基线。
   - 验收：漏跑必须检查项时阻断或 `needs_review`；不再依赖人工记忆“这次改了应该跑什么”；输出影响清单与未覆盖原因。
-  - **2026-12-24 起步（保持未勾选）**：`review_coverage.requirements[]` 新增可选 `paths` glob（相对配置目录，支持 `**` / `*` / `?`）；新增 `src/review-coverage/change-impact.ts`（schema `eyeguard.change-impact/1`）与 CLI `eyeguard impact`（支持 `--base/--head` 三点 diff、`--working-tree`、`--files` 清单、`--json`），按 `paths` 把变更文件映射到审查项、命中文件、必须重跑场景/检查类型/检查项；未映射文件与命中但未绑定检查项的需求按 `on_gap` 失败闭合，命中人工项输出 `needs_review` 与人工理由；未声明 `paths` 的需求在 `requirementsWithoutPaths` 与 notes 中披露；CLI 退出码 0 通过 / 1 需复核 / 2 阻断或配置错误。`test/change-impact.test.ts` 5/5、`acceptance-review-coverage` 扩到 **9/9**（impact 命中通过、未映射阻断；本步验收新增 2 条）。**待补**：依赖图闭包（代码 import 受影响场景）、契约与基线影响推导、与历史运行/漏跑检测联动后勾选。
+  - **2026-12-24 起步（保持未勾选）**：`review_coverage.requirements[]` 新增可选 `paths` glob（相对配置目录，支持 `**` / `*` / `?`）；新增 `src/review-coverage/change-impact.ts`（schema `eyeguard.change-impact/1`）与 CLI `eyeguard impact`（支持 `--base/--head` 三点 diff、`--working-tree`、`--files` 清单、`--json`），按 `paths` 把变更文件映射到审查项、命中文件、必须重跑场景/检查类型/检查项；未映射文件与命中但未绑定检查项的需求按 `on_gap` 失败闭合，命中人工项输出 `needs_review` 与人工理由；未声明 `paths` 的需求在 `requirementsWithoutPaths` 与 notes 中披露；CLI 退出码 0 通过 / 1 需复核 / 2 阻断或配置错误。`test/change-impact.test.ts` 5/5、`acceptance-review-coverage` 扩到 **9/9**（新增 impact 命中通过/未映射阻断）。
+  - **2026-12-24 项目级契约/基线/配置影响**：新增 `evaluateProjectChangeImpact(config, changedFiles)` 并接入 `eyeguard impact`：配置文件变更 → 重跑全部标准/联合场景；场景与联合通道模板的 `contract.spec` / `grpc_contract.proto` 变更 → 输出 `contracts[]`（path/kind/scenes）并加入必须重跑场景；`baseline.dir` 下文件变更 → 输出 `baselines[]`（scene/files，未知场景标 `unknown`）；三类变更映射的文件不再误报为未映射，并至少升级为 `needs_review`；`test/change-impact.test.ts` **7/7**，`acceptance-review-coverage` 扩到 **10/10**（新增契约文件变更端到端）。**待补**：相对 import 依赖图闭包、漏跑检测与历史运行联动后勾选。
 
 - [ ] **E-004 审查完备性门禁**
   - 内容：把 E-001～E-003 汇总为统一门禁：需求无检查项、检查未编译、证据缺失、适用性未说明均不得 pass。

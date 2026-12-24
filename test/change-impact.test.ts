@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { parseReviewCoverage } from '../src/config/review-coverage.js';
-import { CHANGE_IMPACT_BOUNDARY, evaluateChangeImpact, globToRegExp } from '../src/review-coverage/change-impact.js';
+import { CHANGE_IMPACT_BOUNDARY, evaluateChangeImpact, evaluateProjectChangeImpact, globToRegExp } from '../src/review-coverage/change-impact.js';
+import type { Config } from '../src/types.js';
 import type { ReviewCoverageConfig, ReviewCoverageRequirementConfig } from '../src/review-coverage/types.js';
 
 function requirement(overrides: Partial<ReviewCoverageRequirementConfig> = {}): ReviewCoverageRequirementConfig {
@@ -136,4 +137,101 @@ test('change_impact：未映射文件按 on_gap 失败闭合，未绑定需求�
   assert.equal(noPaths.verdictImpact, 'blocked');
   assert.deepEqual(noPaths.requirementsWithoutPaths, ['REQ-NO-PATH']);
   assert.match(noPaths.notes.join('；'), /未声明 paths/);
+});
+
+function projectConfig(overrides: Record<string, unknown> = {}): Config {
+  return {
+    project: 'impact-project',
+    configDir: '/tmp/impact',
+    configPath: '/tmp/impact/eyguard.yaml',
+    baseline: { dir: '.eyeguard/baselines' },
+    scenes: [
+      {
+        name: 'home',
+        actions: [],
+        checks: [],
+        templates: [{ kind: 'contract', spec: 'contracts/api.yaml' }],
+      },
+      {
+        name: 'checkout',
+        actions: [],
+        checks: [],
+        templates: [{ kind: 'grpc_contract', proto: 'proto/order.proto' }],
+      },
+    ],
+    joint: {
+      enabled: true,
+      scenarios: [{
+        name: 'sc',
+        checks: [],
+        channels: [{
+          name: 'api',
+          type: 'api',
+          scenes: [{ name: 'js', actions: [], checks: [], templates: [{ kind: 'contract', spec: 'contracts/joint.yaml' }] }],
+          extracts: [],
+          config: {},
+        }],
+      }],
+    },
+    reviewCoverage: config({ requirements: [requirement({ paths: ['src/api/**'] })] }),
+    ...overrides,
+  } as unknown as Config;
+}
+
+test('change_impact 项目级：契约/配置文件变更映射到场景并触发复核，不误报未映射', () => {
+  const project = projectConfig();
+  const contract = evaluateProjectChangeImpact(project, ['contracts/api.yaml']);
+  assert.equal(contract.passed, false);
+  assert.equal(contract.verdictImpact, 'needs_review');
+  assert.deepEqual(contract.contracts, [{ path: 'contracts/api.yaml', kind: 'contract', scenes: ['home'] }]);
+  assert.deepEqual(contract.requiredScenes, ['home']);
+  assert.deepEqual(contract.uncoveredFiles, []);
+  assert.match(contract.notes.join('；'), /契约文件变更/);
+
+  const grpc = evaluateProjectChangeImpact(project, ['proto/order.proto']);
+  assert.deepEqual(grpc.contracts, [{ path: 'proto/order.proto', kind: 'grpc_contract', scenes: ['checkout'] }]);
+  assert.deepEqual(grpc.requiredScenes, ['checkout']);
+
+  const joint = evaluateProjectChangeImpact(project, ['contracts/joint.yaml']);
+  assert.deepEqual(joint.contracts, [{ path: 'contracts/joint.yaml', kind: 'contract', scenes: ['sc/api/js'] }]);
+  assert.deepEqual(joint.requiredScenes, ['sc/api/js']);
+
+  const configChanged = evaluateProjectChangeImpact(project, ['eyguard.yaml']);
+  assert.equal(configChanged.configChanged, true);
+  assert.equal(configChanged.verdictImpact, 'needs_review');
+  assert.deepEqual(configChanged.uncoveredFiles, []);
+  assert.deepEqual(configChanged.requiredScenes, ['home', 'checkout', 'sc/api/js']);
+  assert.match(configChanged.notes.join('；'), /配置文件变更/);
+});
+
+test('change_impact 项目级：基线目录文件变更映射场景；未识别场景仍保留复核提示', () => {
+  const project = projectConfig();
+  const baseline = evaluateProjectChangeImpact(project, [
+    '.eyeguard/baselines/impact-project/home/current.png',
+  ]);
+  assert.equal(baseline.verdictImpact, 'needs_review');
+  assert.deepEqual(baseline.baselines, [{
+    scene: 'home',
+    files: ['.eyeguard/baselines/impact-project/home/current.png'],
+  }]);
+  assert.deepEqual(baseline.requiredScenes, ['home']);
+  assert.deepEqual(baseline.uncoveredFiles, []);
+  assert.match(baseline.notes.join('；'), /基线文件变更/);
+
+  const unknown = evaluateProjectChangeImpact(project, [
+    '.eyeguard/baselines/impact-project/unknown-scene/diff.png',
+  ]);
+  assert.deepEqual(unknown.baselines, [{
+    scene: 'unknown',
+    files: ['.eyeguard/baselines/impact-project/unknown-scene/diff.png'],
+  }]);
+  assert.equal(unknown.verdictImpact, 'needs_review');
+  assert.deepEqual(unknown.uncoveredFiles, []);
+
+  const disabled = evaluateProjectChangeImpact(projectConfig({
+    reviewCoverage: parseReviewCoverage(undefined),
+  }), ['contracts/api.yaml']);
+  assert.equal(disabled.enabled, false);
+  assert.deepEqual(disabled.contracts, [{ path: 'contracts/api.yaml', kind: 'contract', scenes: ['home'] }]);
+  assert.match(disabled.notes.join('；'), /契约文件变更/);
 });
