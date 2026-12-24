@@ -242,6 +242,7 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
 > - 单测（`npm test`，Windows，Node v24.22.3，177 个 `src` 文件）：2026-12-24 实测行 **66.29%** / 分支 **83.52%** / 74.90%（合并基线单测列为 66.27% / 83.50% / 74.90%，差异属 V8 计数抖动 ≤0.03pp），ratchet 通过。
 > - 合并（2026-12-24 全部 **41 个非 security 验收套件**，含新增 `review-coverage`；`--update --keep` + `--reuse`，`measuredAt=2026-12-24T07:31:57.172Z`，日志 `.tmp/coverage-merged-41-20261224.log` / `.tmp/coverage-merged-41-reuse.log`）：验收单独行 **74.68%** / 分支 74.24% / 82.97%；单测列 66.27% / 83.50% / 74.90%；**合并行 81.78% / 分支 86.35% / 函数 89.58%**（177 文件），基线已刷新为 `docs/coverage-baseline.merged.json`（suites=41）。较 2026-12-23（40 套件）行 +0.09pp / 分支 +0.10pp / 函数 +0.04pp；`security` 专项仍由 `security-smoke` 独立，不混入合并口径。
 > - 关键模块合并行（2026-12-24）：`run.ts` **100%**、`cli/index.ts` **84.60%**、`mcp/server.ts` **87.45%**、`report/html.ts` 与 `report/markdown.ts` 均 100%、`adapters/evaluate.ts` 99.59%、`config/load.ts` **100%**、`verdict/engine.ts` 100%。
+> - 复现（2026-12-24，41 套件）：`EYEGUARD_COVERAGE_HEAP_MB=10240 node scripts/coverage-merged.mjs --suites=<全部 41 个非 security 套件，含 review-coverage> --update --keep`；若只需重建 c8 报告可加 `--reuse`（复用 `.tmp/v8cov-unit` / `.tmp/v8cov-acceptance`，不重跑构建/单测/验收）。
 >
 > **2026-12-23 单测与合并刷新（历史）**
 >
