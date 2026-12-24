@@ -42,6 +42,7 @@ function config(overrides: Partial<ReviewCoverageConfig> = {}): ReviewCoverageCo
     enabled: true,
     onGap: 'blocked',
     template: false,
+    sources: [],
     requirements: [
       {
         id: 'REQ-HOME',
@@ -63,6 +64,7 @@ test('review_coverage 配置解析：默认关闭且保持旧口径', () => {
     onGap: 'blocked',
     template: true,
     templateType: 'web',
+    sources: [],
     requirements: [],
   });
 });
@@ -106,6 +108,7 @@ test('review_coverage 配置解析：完整字段、未启用也做结构校验�
 
 test('review_coverage 配置解析：非法配置失败闭合', () => {
   assert.throws(() => parseReviewCoverage('bad' as unknown), /review_coverage 必须是对象/);
+  assert.throws(() => parseReviewCoverage({ sources: [{ format: 'gherkin' }] }), /path 必须是非空字符串/);
   assert.throws(() => parseReviewCoverage({ enabled: 'yes' }), /enabled 必须是 true 或 false/);
   assert.throws(() => parseReviewCoverage({ on_gap: 'ignore' }), /on_gap 只支持 blocked \/ needs_review/);
   assert.throws(() => parseReviewCoverage({ requirements: {} }), /requirements 必须是数组/);
@@ -529,6 +532,122 @@ test('review_coverage 端到端：覆盖项通过时落盘 review-coverage.json 
   }
 });
 
+test('review_coverage 需求来源导入：Gherkin @manual 与 OpenAPI 操作生成可覆盖的待映射/人工项', async () => {
+  await withTempYaml(`project: review-coverage-import
+type: api
+api:
+  base_url: http://127.0.0.1:1
+review_coverage:
+  enabled: true
+  template: false
+  sources:
+    - format: gherkin
+      path: features/login.feature
+    - format: swagger
+      path: openapi.yaml
+  requirements:
+    - id: GHERKIN-登录-登录成功
+      description: 覆盖导入的登录场景
+      category: functional
+      source: PRD#LOGIN
+      scenes: [health]
+      check_types: [protocol]
+      checks: ["健康检查 200"]
+scenes:
+  - name: health
+    actions: []
+    checks: []
+`, async (dir, file) => {
+    const { mkdir } = await import('node:fs/promises');
+    await mkdir(path.join(dir, 'features'), { recursive: true });
+    await writeFile(path.join(dir, 'features', 'login.feature'), `@manual
+Feature: 登录
+  Scenario: 登录成功
+    Given 已打开登录页
+    When 输入正确账号
+    Then 进入首页
+  @manual
+  Scenario: 品牌文案人工确认
+    Given 已打开首页
+`, 'utf8');
+    await writeFile(path.join(dir, 'openapi.yaml'), `openapi: 3.1.0
+paths:
+  /health:
+    get:
+      summary: 健康检查
+      responses:
+        '200': { description: ok }
+  /admin:
+    post:
+      summary: 后台手工操作
+      tags: [manual]
+      responses:
+        '200': { description: ok }
+`, 'utf8');
+    const config = await loadConfig(file);
+    const requirements = config.reviewCoverage?.requirements ?? [];
+    assert.deepEqual(requirements.map((item) => item.id), [
+      'GHERKIN-登录-登录成功',
+      'GHERKIN-登录-品牌文案人工确认',
+      'OPENAPI-GET-HEALTH',
+      'OPENAPI-POST-ADMIN',
+    ]);
+    assert.equal(requirements[0]!.description, '覆盖导入的登录场景');
+    assert.equal(requirements[0]!.source, 'PRD#LOGIN');
+    assert.deepEqual(requirements[0]!.checkTypes, ['protocol']);
+    assert.equal(requirements[1]!.notApplicable, true);
+    assert.match(requirements[1]!.notApplicableReason ?? '', /@manual/);
+    assert.equal(requirements[1]!.source, 'features/login.feature#L8');
+    assert.equal(requirements[2]!.notApplicable, false);
+    assert.equal(requirements[2]!.source, 'openapi.yaml#GET /health');
+    assert.equal(requirements[2]!.description, '健康检查');
+    assert.equal(requirements[3]!.notApplicable, true);
+    assert.match(requirements[3]!.notApplicableReason ?? '', /manual/);
+    assert.equal(requirements[3]!.source, 'openapi.yaml#POST /admin');
+  });
+});
+
+test('review_coverage 需求来源导入：非法 format/路径/文件内容失败闭合', async () => {
+  assert.throws(
+    () => parseReviewCoverage({ sources: [{ format: 'pdf', path: 'a.pdf' }] }),
+    /format 只支持 gherkin \/ openapi/,
+  );
+  assert.throws(
+    () => parseReviewCoverage({ sources: [{ format: 'gherkin', path: '/abs/a.feature' }] }),
+    /必须是配置目录内的相对路径/,
+  );
+  assert.throws(
+    () => parseReviewCoverage({ sources: [{ format: 'gherkin', path: '../a.feature' }] }),
+    /必须是配置目录内的相对路径/,
+  );
+  assert.throws(
+    () => parseReviewCoverage({ sources: {} }),
+    /sources 必须是数组/,
+  );
+  const { parseGherkinRequirements, parseOpenApiRequirements } = await import('../src/review-coverage/importers.js');
+  assert.throws(() => parseGherkinRequirements('Feature: 空\n', 'empty.feature'), /未找到 Scenario/);
+  assert.throws(() => parseOpenApiRequirements('foo: bar\n', 'bad.yaml'), /缺少 openapi\/swagger\/paths/);
+  assert.throws(() => parseOpenApiRequirements('openapi: 3.0.0\npaths: {}\n', 'empty.yaml'), /未找到可用 path/);
+  assert.throws(() => parseOpenApiRequirements('openapi: [bad', 'bad.yaml'), /OpenAPI 源解析失败/);
+
+  await withTempYaml(`project: review-coverage-import-error
+type: api
+api:
+  base_url: http://127.0.0.1:1
+review_coverage:
+  enabled: true
+  sources:
+    - format: gherkin
+      path: missing.feature
+scenes:
+  - name: health
+    actions: []
+    checks: []
+`, async (_dir, file) => {
+    await assert.rejects(() => loadConfig(file), /sources 文件不可读：missing\.feature/);
+  });
+});
+
 test('review_coverage 端到端：配置加载默认 disabled 不产生 reviewCoverage 字段', async () => {
   await withTempYaml(`project: no-review-coverage
 type: api
@@ -547,6 +666,7 @@ scenes:
       onGap: 'blocked',
       template: true,
       templateType: 'api',
+      sources: [],
       requirements: [],
     });
   });

@@ -212,6 +212,48 @@ async function main() {
       `exit=${overrideRun.status}, verdict=${overrideResult.result.verdict}, items=${overrideResult.result.reviewCoverage?.items?.map((item) => `${item.id}:${item.status}`).join(',')}`,
     );
 
+    await writeFile(path.join(tempDir, 'login.feature'), `@manual
+Feature: 登录
+  Scenario: 品牌文案人工确认
+    Given 已打开首页
+`, 'utf8');
+    const importConfig = path.join(tempDir, 'import.yaml');
+    await writeFile(importConfig, `project: review-coverage-import-acceptance
+type: api
+api:
+  base_url: http://127.0.0.1:${port}
+review_coverage:
+  enabled: true
+  template: false
+  sources:
+    - format: gherkin
+      path: login.feature
+  requirements: []
+scenes:
+  - name: health
+    actions:
+      - request:
+          name: health
+          url: /health
+    checks:
+      - type: protocol
+        expr: "request('health').status === 200"
+        description: "健康检查 200"
+`, 'utf8');
+    const importRun = runCli(['run', 'review-coverage-import-acceptance', '--config', importConfig]);
+    const importResult = await newestRun();
+    record(
+      '需求来源导入：Gherkin @manual 场景生成人工项并可按来源追溯',
+      importRun.status === 0
+        && importResult.result.verdict === 'pass'
+        && importResult.result.reviewCoverage?.total === 1
+        && importResult.result.reviewCoverage?.notApplicable === 1
+        && importResult.result.reviewCoverage?.items?.[0]?.id === 'GHERKIN-登录-品牌文案人工确认'
+        && importResult.result.reviewCoverage?.items?.[0]?.source === 'login.feature#L3'
+        && importResult.result.reviewCoverage?.items?.[0]?.status === 'not_applicable',
+      `exit=${importRun.status}, verdict=${importResult.result.verdict}, items=${importResult.result.reviewCoverage?.items?.map((item) => `${item.id}:${item.status}:${item.source ?? '-'}`).join(',')}`,
+    );
+
     const invalidConfig = path.join(tempDir, 'invalid.yaml');
     await writeFile(invalidConfig, `project: review-coverage-invalid
 type: api
