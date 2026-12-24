@@ -38,6 +38,9 @@ function parseRequirement(value: unknown, index: number): ReviewCoverageRequirem
   const description = asString(descriptionRaw, `${label}.description`);
   const category = optionalString(obj.category, `${label}.category`) ?? 'general';
   const source = optionalString(obj.source, `${label}.source`);
+  const paths = obj.paths === undefined
+    ? undefined
+    : uniqueStrings(asStringArray(obj.paths, `${label}.paths`));
   const scenes = uniqueStrings(
     obj.scenes === undefined ? [] : asStringArray(obj.scenes, `${label}.scenes`),
   );
@@ -70,6 +73,7 @@ function parseRequirement(value: unknown, index: number): ReviewCoverageRequirem
     description,
     category,
     ...(source ? { source } : {}),
+    ...(paths ? { paths } : {}),
     scenes,
     checkTypes,
     checks,

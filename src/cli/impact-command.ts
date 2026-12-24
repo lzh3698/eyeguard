@@ -1,0 +1,90 @@
+// E-003 变更影响 CLI：git diff 或 --files 清单 → review_coverage.paths 映射 → 必须重跑的审查项/场景/检查项。
+import type { Command } from 'commander';
+import { execFileSync } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { ConfigError, loadConfig } from '../config/load.js';
+import { evaluateChangeImpact } from '../review-coverage/change-impact.js';
+
+interface ImpactOptions {
+  config: string;
+  base?: string;
+  head?: string;
+  workingTree?: boolean;
+  files?: string;
+  json?: boolean;
+}
+
+async function collectChangedFiles(options: ImpactOptions, configDir: string): Promise<string[]> {
+  if (options.files) {
+    const file = path.resolve(options.files);
+    const text = await readFile(file, 'utf8');
+    return text.replace(/^\uFEFF/, '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  }
+  if (!options.base) {
+    throw new ConfigError('impact 需要 --base <ref>（Git 基线）或 --files <file>（变更文件清单）');
+  }
+  const range = options.workingTree ? [options.base] : [`${options.base}...${options.head ?? 'HEAD'}`];
+  try {
+    const output = execFileSync('git', ['diff', '--name-only', '--relative', ...range], {
+      cwd: configDir,
+      encoding: 'utf8',
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    return output.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  } catch (error) {
+    const detail = (error as { stderr?: string }).stderr?.trim()
+      || (error as Error).message;
+    throw new ConfigError(`Git 变更收集失败：${detail}`);
+  }
+}
+
+export function registerImpactCommand(program: Command): void {
+  program
+    .command('impact')
+    .description('基于 Git 变更与 review_coverage.paths 推导必须重跑的审查项、场景与检查项')
+    .option('-c, --config <path>', '配置文件路径', 'eyguard.yaml')
+    .option('--base <ref>', 'Git 基线 ref（默认使用 base...head 三点 diff）')
+    .option('--head <ref>', 'Git 目标 ref（默认 HEAD）', 'HEAD')
+    .option('--working-tree', '比较工作区/暂存区与 base（git diff base）')
+    .option('--files <file>', '从换行分隔文件读取变更文件清单（替代 git diff，相对路径按配置目录匹配）')
+    .option('--json', '输出 JSON 报告')
+    .action(async (options: ImpactOptions) => {
+      try {
+        const config = await loadConfig(options.config);
+        if (!config.reviewCoverage?.enabled) {
+          throw new ConfigError('review_coverage.enabled 必须为 true 才能执行 impact');
+        }
+        const changedFiles = await collectChangedFiles(options, config.configDir);
+        const report = evaluateChangeImpact(config.reviewCoverage, changedFiles);
+        if (options.json) {
+          console.log(JSON.stringify(report, null, 2));
+        } else {
+          const count = (status: string): number => report.items.filter((item) => item.status === status).length;
+          console.log(`变更影响：${report.passed ? '通过' : '未通过'} · 变更文件 ${report.changedFiles.length} 个 · 结论影响 ${report.verdictImpact}`);
+          console.log(`影响项：${report.items.length}（可自动重跑 ${count('impacted')} / 人工 ${count('human')} / 未绑定 ${count('unbound')}）`);
+          for (const item of report.items) {
+            const label = { impacted: '可自动重跑', human: '人工复核', unbound: '未绑定检查项' }[item.status];
+            const bindings = [
+              item.scenes.length > 0 ? `场景 ${item.scenes.join('、')}` : '',
+              item.checkTypes.length > 0 ? `检查类型 ${item.checkTypes.join('、')}` : '',
+              item.checks.length > 0 ? `检查项 ${item.checks.join('、')}` : '',
+            ].filter(Boolean).join(' / ') || '-';
+            console.log(`- [${label}] ${item.requirementId} ${item.description}（命中文件：${item.matchedFiles.join('、')}）→ ${bindings}${item.reason ? `；${item.reason}` : ''}`);
+          }
+          if (report.requiredScenes.length > 0) console.log(`必须重跑场景：${report.requiredScenes.join('、')}`);
+          if (report.requiredCheckTypes.length > 0) console.log(`必须重跑检查类型：${report.requiredCheckTypes.join('、')}`);
+          if (report.requiredChecks.length > 0) console.log(`必须重跑检查项：${report.requiredChecks.join('、')}`);
+          if (report.uncoveredFiles.length > 0) console.log(`未映射文件：${report.uncoveredFiles.join('、')}`);
+          for (const note of report.notes) console.log(`说明：${note}`);
+          console.log(`边界：${report.boundary}`);
+        }
+        process.exitCode = report.passed ? 0 : report.verdictImpact === 'blocked' ? 2 : 1;
+      } catch (error) {
+        if (error instanceof ConfigError) console.error(`配置错误：${error.message}`);
+        else console.error(`错误：${(error as Error).message}`);
+        process.exitCode = 2;
+      }
+    });
+}

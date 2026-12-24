@@ -254,6 +254,56 @@ scenes:
       `exit=${importRun.status}, verdict=${importResult.result.verdict}, items=${importResult.result.reviewCoverage?.items?.map((item) => `${item.id}:${item.status}:${item.source ?? '-'}`).join(',')}`,
     );
 
+    const impactConfig = path.join(tempDir, 'impact.yaml');
+    await writeFile(impactConfig, `project: review-coverage-impact
+type: api
+api:
+  base_url: http://127.0.0.1:${port}
+review_coverage:
+  enabled: true
+  template: false
+  requirements:
+    - id: REQ-API
+      description: API 用户接口
+      category: functional
+      paths: ["src/api/**"]
+      scenes: [health]
+      check_types: [protocol]
+      checks: ["健康检查 200"]
+scenes:
+  - name: health
+    actions: []
+    checks: []
+`, 'utf8');
+    const changedMatched = path.join(tempDir, 'changed-matched.txt');
+    await writeFile(changedMatched, 'src/api/users.ts\n', 'utf8');
+    const impactOkRun = runCli(['impact', '--config', impactConfig, '--files', changedMatched, '--json']);
+    let impactOk = {};
+    try { impactOk = JSON.parse(impactOkRun.stdout); } catch { impactOk = {}; }
+    record(
+      '变更影响：命中 paths 推导必须重跑场景/检查项并退出 0',
+      impactOkRun.status === 0
+        && impactOk.schema === 'eyeguard.change-impact/1'
+        && impactOk.passed === true
+        && impactOk.items?.[0]?.status === 'impacted'
+        && impactOk.requiredScenes?.join(',') === 'health'
+        && impactOk.requiredCheckTypes?.join(',') === 'protocol',
+      `exit=${impactOkRun.status}, verdict=${impactOk.verdictImpact}, scenes=${impactOk.requiredScenes?.join(',')}`,
+    );
+    const changedUnmapped = path.join(tempDir, 'changed-unmapped.txt');
+    await writeFile(changedUnmapped, 'README.md\n', 'utf8');
+    const impactBadRun = runCli(['impact', '--config', impactConfig, '--files', changedUnmapped, '--json']);
+    let impactBad = {};
+    try { impactBad = JSON.parse(impactBadRun.stdout); } catch { impactBad = {}; }
+    record(
+      '变更影响：未映射文件按缺口阻断并退出 2',
+      impactBadRun.status === 2
+        && impactBad.passed === false
+        && impactBad.verdictImpact === 'blocked'
+        && impactBad.uncoveredFiles?.join(',') === 'README.md',
+      `exit=${impactBadRun.status}, verdict=${impactBad.verdictImpact}, uncovered=${impactBad.uncoveredFiles?.join(',')}`,
+    );
+
     const invalidConfig = path.join(tempDir, 'invalid.yaml');
     await writeFile(invalidConfig, `project: review-coverage-invalid
 type: api

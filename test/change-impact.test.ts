@@ -1,0 +1,139 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { parseReviewCoverage } from '../src/config/review-coverage.js';
+import { CHANGE_IMPACT_BOUNDARY, evaluateChangeImpact, globToRegExp } from '../src/review-coverage/change-impact.js';
+import type { ReviewCoverageConfig, ReviewCoverageRequirementConfig } from '../src/review-coverage/types.js';
+
+function requirement(overrides: Partial<ReviewCoverageRequirementConfig> = {}): ReviewCoverageRequirementConfig {
+  return {
+    id: 'REQ-API',
+    description: 'API 用户接口',
+    category: 'functional',
+    paths: ['src/api/**'],
+    scenes: ['health'],
+    checkTypes: ['protocol'],
+    checks: ['健康检查 200'],
+    notApplicable: false,
+    ...overrides,
+  };
+}
+
+function config(overrides: Partial<ReviewCoverageConfig> = {}): ReviewCoverageConfig {
+  return {
+    enabled: true,
+    onGap: 'blocked',
+    template: false,
+    sources: [],
+    requirements: [requirement()],
+    ...overrides,
+  };
+}
+
+test('change_impact glob：支持 **、*、? 且不跨目录误匹配', () => {
+  const nested = globToRegExp('src/**/*.ts');
+  assert.equal(nested.test('src/a.ts'), true);
+  assert.equal(nested.test('src/a/b/c.ts'), true);
+  assert.equal(nested.test('src/a.js'), false);
+  const single = globToRegExp('docs/*.md');
+  assert.equal(single.test('docs/a.md'), true);
+  assert.equal(single.test('docs/sub/a.md'), false);
+  const question = globToRegExp('a?.txt');
+  assert.equal(question.test('ab.txt'), true);
+  assert.equal(question.test('a/.txt'), false);
+  const special = globToRegExp('src/a+b(1).ts');
+  assert.equal(special.test('src/a+b(1).ts'), true);
+  assert.equal(special.test('src/aab1.ts'), false);
+});
+
+test('review_coverage paths 配置解析：去重并拒绝非数组', () => {
+  const parsed = parseReviewCoverage({
+    template: false,
+    requirements: [{
+      id: 'REQ-PATH',
+      description: '路径绑定',
+      paths: ['src/api/**', 'src/api/**', 'src/web/*.ts'],
+    }],
+  }, 'api');
+  assert.deepEqual(parsed.requirements[0]!.paths, ['src/api/**', 'src/web/*.ts']);
+  assert.throws(
+    () => parseReviewCoverage({ template: false, requirements: [{ id: 'R', description: 'd', paths: 'src/**' }] }),
+    /paths 必须是字符串数组/,
+  );
+  assert.throws(
+    () => parseReviewCoverage({ template: false, requirements: [{ id: 'R', description: 'd', paths: [''] }] }),
+    /paths\[0\] 必须是非空字符串/,
+  );
+});
+
+test('change_impact：未启用与空变更清单', () => {
+  const disabled = evaluateChangeImpact(parseReviewCoverage(undefined), ['src/api/a.ts']);
+  assert.equal(disabled.enabled, false);
+  assert.equal(disabled.passed, false);
+  assert.equal(disabled.verdictImpact, 'none');
+  assert.match(disabled.notes.join('；'), /未启用/);
+  assert.equal(disabled.boundary, CHANGE_IMPACT_BOUNDARY);
+
+  const empty = evaluateChangeImpact(config(), []);
+  assert.equal(empty.enabled, true);
+  assert.equal(empty.passed, true);
+  assert.equal(empty.verdictImpact, 'none');
+  assert.equal(empty.items.length, 0);
+  assert.match(empty.notes.join('；'), /未提供变更文件/);
+});
+
+test('change_impact：命中 paths 推导必须重跑场景/类型/检查项并去重', () => {
+  const report = evaluateChangeImpact(config({
+    requirements: [
+      requirement({ paths: ['src/api/**'] }),
+      requirement({ id: 'REQ-WEB', description: 'Web 页面', paths: ['src/api/**', 'src/web/**'], scenes: ['home'], checkTypes: ['deterministic'], checks: ['页面存在主标题'] }),
+    ],
+  }), ['src\\api\\users.ts', './src/web/home.ts', 'src/api/users.ts', '  ']);
+  assert.equal(report.passed, true);
+  assert.equal(report.verdictImpact, 'none');
+  assert.deepEqual(report.changedFiles, ['src/api/users.ts', 'src/web/home.ts']);
+  assert.deepEqual(report.items.map((item) => [item.requirementId, item.status, item.matchedFiles]), [
+    ['REQ-API', 'impacted', ['src/api/users.ts']],
+    ['REQ-WEB', 'impacted', ['src/api/users.ts', 'src/web/home.ts']],
+  ]);
+  assert.deepEqual(report.requiredScenes, ['health', 'home']);
+  assert.deepEqual(report.requiredCheckTypes, ['protocol', 'deterministic']);
+  assert.deepEqual(report.requiredChecks, ['健康检查 200', '页面存在主标题']);
+  assert.deepEqual(report.uncoveredFiles, []);
+});
+
+test('change_impact：未映射文件按 on_gap 失败闭合，未绑定需求与人工项分别处理', () => {
+  const uncovered = evaluateChangeImpact(config(), ['README.md']);
+  assert.equal(uncovered.passed, false);
+  assert.equal(uncovered.verdictImpact, 'blocked');
+  assert.deepEqual(uncovered.uncoveredFiles, ['README.md']);
+  assert.match(uncovered.notes.join('；'), /未映射到任何审查需求/);
+
+  const needsReview = evaluateChangeImpact(config({ onGap: 'needs_review' }), ['README.md']);
+  assert.equal(needsReview.passed, false);
+  assert.equal(needsReview.verdictImpact, 'needs_review');
+
+  const human = evaluateChangeImpact(config({
+    requirements: [requirement({ notApplicable: true, notApplicableReason: '纯审美人工确认', scenes: [], checkTypes: [], checks: [] })],
+  }), ['src/api/a.ts']);
+  assert.equal(human.passed, false);
+  assert.equal(human.verdictImpact, 'needs_review');
+  assert.equal(human.items[0]!.status, 'human');
+  assert.equal(human.items[0]!.reason, '纯审美人工确认');
+
+  const unbound = evaluateChangeImpact(config({
+    requirements: [requirement({ scenes: [], checkTypes: [], checks: [] })],
+  }), ['src/api/a.ts']);
+  assert.equal(unbound.passed, false);
+  assert.equal(unbound.verdictImpact, 'blocked');
+  assert.equal(unbound.items[0]!.status, 'unbound');
+  assert.match(unbound.items[0]!.reason ?? '', /未绑定场景\/检查类型\/检查项/);
+
+  const noPaths = evaluateChangeImpact(config({
+    requirements: [requirement({ id: 'REQ-NO-PATH', paths: [] })],
+  }), ['src/api/a.ts']);
+  assert.equal(noPaths.passed, false);
+  assert.equal(noPaths.verdictImpact, 'blocked');
+  assert.deepEqual(noPaths.requirementsWithoutPaths, ['REQ-NO-PATH']);
+  assert.match(noPaths.notes.join('；'), /未声明 paths/);
+});
