@@ -289,6 +289,7 @@ review_coverage:
   #   - id: REQ-HOME
   #     description: 首页导航与主按钮可用
   #     category: functional
+  #     source: docs/PRD.md#首页          # 可选：需求来源（PRD/OpenAPI/验收标准等）
   #     scenes: [home]
   #     check_types: [deterministic]
   #     checks: ["页面存在主标题"]

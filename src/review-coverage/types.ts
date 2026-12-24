@@ -1,10 +1,11 @@
 // E-001 审查范围矩阵类型（独立模块避免继续膨胀 src/types.ts）。
-import type { CheckType, ProjectType } from '../types.js';
+import type { CheckStatus, CheckType, ProjectType } from '../types.js';
 
 export interface ReviewCoverageRequirementConfig {
   id: string;
   description: string;
   category: string;
+  source?: string;
   scenes: string[];
   checkTypes: CheckType[];
   checks: string[];
@@ -22,16 +23,26 @@ export interface ReviewCoverageConfig {
 
 export type ReviewCoverageStatus = 'covered' | 'not_applicable' | 'uncovered';
 
+export interface ReviewCoverageEvidenceItem {
+  scene: string;
+  id: string;
+  type: CheckType;
+  description: string;
+  status: CheckStatus;
+}
+
 export interface ReviewCoverageItemResult {
   id: string;
   description: string;
   category: string;
+  source?: string;
   status: ReviewCoverageStatus;
   scenes: string[];
   checkTypes: CheckType[];
   checks: string[];
   matchedScenes: string[];
   matchedCheckIds: string[];
+  evidence: ReviewCoverageEvidenceItem[];
   reason?: string;
 }
 

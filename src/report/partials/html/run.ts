@@ -135,12 +135,12 @@ export function renderReviewCoverage(result: RunResult): string {
   };
   const rows = coverage.items.map((item) => {
     const chip = item.status === 'covered' ? 'ok' : item.status === 'uncovered' ? 'bad' : 'note';
-    const evidence = item.matchedCheckIds.length === 0
+    const evidence = item.evidence.length === 0
       ? '-'
-      : `${escapeHtml(item.matchedCheckIds.slice(0, 5).join('、'))}${item.matchedCheckIds.length > 5 ? ` 等 ${item.matchedCheckIds.length} 项` : ''}`;
+      : `${escapeHtml(item.evidence.slice(0, 5).map((entry) => `${entry.scene}/${entry.id}(${entry.status})`).join('、'))}${item.evidence.length > 5 ? ` 等 ${item.evidence.length} 项` : ''}`;
     return `<tr>
       <td><code>${escapeHtml(item.id)}</code> ${escapeHtml(item.description)}</td>
-      <td>${escapeHtml(item.category)}</td>
+      <td>${escapeHtml(item.category)}${item.source ? ` / ${escapeHtml(item.source)}` : ''}</td>
       <td><span class="chip ${chip}">${escapeHtml(labels[item.status] ?? item.status)}</span></td>
       <td>${escapeHtml(item.scenes.join('、') || '-')}</td>
       <td>${escapeHtml(item.checkTypes.join('、') || '-')}</td>

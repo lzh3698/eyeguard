@@ -72,7 +72,10 @@ function cloneRequirement(requirement: ReviewCoverageRequirementConfig): ReviewC
 }
 
 export function reviewCoverageTemplateForType(type: ProjectType): ReviewCoverageRequirementConfig[] {
-  return (TEMPLATES[type] ?? []).map(cloneRequirement);
+  return (TEMPLATES[type] ?? []).map((requirement) => ({
+    ...cloneRequirement(requirement),
+    source: `builtin:${type}`,
+  }));
 }
 
 export function listReviewCoverageTemplates(): Record<ProjectType, ReviewCoverageRequirementConfig[]> {

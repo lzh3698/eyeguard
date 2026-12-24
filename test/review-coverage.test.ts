@@ -76,6 +76,7 @@ test('review_coverage 配置解析：完整字段、未启用也做结构校验�
       id: 'REQ-1',
       title: '首页主标题',
       category: 'functional',
+      source: 'PRD#HOME',
       scenes: ['home', 'home'],
       check_types: ['deterministic', 'deterministic'],
       checks: ['页面存在主标题', '页面存在主标题'],
@@ -93,6 +94,7 @@ test('review_coverage 配置解析：完整字段、未启用也做结构校验�
     id: 'REQ-1',
     description: '首页主标题',
     category: 'functional',
+    source: 'PRD#HOME',
     scenes: ['home'],
     checkTypes: ['deterministic'],
     checks: ['页面存在主标题'],
@@ -143,6 +145,7 @@ test('review_coverage 内置模板：按项目类型加载、同 id 覆盖、额
     'TPL-API-PERFORMANCE',
   ]);
   assert.deepEqual(api.requirements[0]!.checkTypes, ['protocol']);
+  assert.equal(api.requirements[0]!.source, 'builtin:api');
 
   const overridden = parseReviewCoverage({
     enabled: true,
@@ -208,6 +211,32 @@ test('review_coverage 引擎：已声明场景/类型/检查项均绑定执行�
   assert.deepEqual(report.items[0]!.matchedCheckIds, ['home/c1']);
   assert.equal(report.items[0]!.status, 'covered');
   assert.equal(report.verdictImpact, 'none');
+});
+
+test('review_coverage 需求追溯：source 与执行证据明细可追溯', () => {
+  const report = evaluateReviewCoverage(config({
+    template: false,
+    requirements: [{
+      id: 'REQ-TRACE',
+      description: '首页主标题可追溯',
+      category: 'functional',
+      source: 'PRD#3.2 / docs/spec.md#REQ-7',
+      scenes: ['home'],
+      checkTypes: ['deterministic'],
+      checks: ['页面存在主标题'],
+      notApplicable: false,
+    }],
+  }), [scene('home', [check({ id: 'c1', description: '页面存在主标题', status: 'fail' })])]);
+  assert.equal(report.passed, true);
+  assert.equal(report.items[0]!.source, 'PRD#3.2 / docs/spec.md#REQ-7');
+  assert.deepEqual(report.items[0]!.evidence, [{
+    scene: 'home',
+    id: 'c1',
+    type: 'deterministic',
+    description: '页面存在主标题',
+    status: 'fail',
+  }]);
+  assert.deepEqual(report.items[0]!.matchedCheckIds, ['home/c1']);
 });
 
 test('review_coverage 引擎：未绑定任何选择器、缺失场景、场景失败、缺类型与缺检查项都算缺口', () => {
