@@ -921,6 +921,7 @@ rem 只跑某个状态机，或只跑外部 TLA+（外部模型需要同名 .cfg
 | `eyeguard trend [project] [-n\|--limit <n>] [--no-write]` | 聚合最近 N 次运行的三态、问题、性能、Bug、成本与场景热点，给出较上次变化与治理提示；默认写 `.eyeguard/trends/` |
 | `eyeguard strategy [--export <file> \| --import <file>] [--preview] [--json]` | 查看当前项目策略档案、其它项目档案与迁移提示；`--export` 导出、`--import` 严格校验并清洗未知字段、`--preview` 在未启用时也预览提示；不改变三态结论 |
 | `eyeguard diff <run_id> [-c\|--config <path>]` | 查看某次运行相对上次同项目、同类型运行的 API 响应、CLI 输出与 TCP 协议帧差异；无参考或证据失败会如实显示，不改变三态结论 |
+| `eyeguard impact --config <path> --base <ref> [--head <ref>] [--working-tree] [--files <file>] [--json]` | E-003 变更影响：按 `review_coverage.requirements[].paths` glob 把 Git 变更映射到审查项/场景/检查类型/检查项；未映射文件与未绑定需求按 `on_gap` 失败闭合（退出码 0/1/2） |
 | `eyeguard report <run_id>` | 打印运行摘要与报告路径 |
 | `eyeguard list` | 列出最近的运行记录 |
 | `eyeguard mcp [--config <path>]` | 以 MCP Server（stdio）运行，供 Agent 调用 |
@@ -1134,6 +1135,7 @@ review_coverage:              # E-001 审查范围矩阵；默认关闭，不改
   #     description: 首页导航与主按钮可用
   #     category: functional
   #     source: docs/PRD.md#首页          # 可选：需求来源（PRD/OpenAPI/验收标准等）
+  #     paths: ["src/pages/home/**"]       # 可选：E-003 变更影响 glob（相对配置目录）
   #     scenes: [home]
   #     check_types: [deterministic]
   #     checks: ["页面存在主标题"]

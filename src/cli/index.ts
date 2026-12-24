@@ -33,6 +33,7 @@ import { recordTriage, TRIAGE_LABELS, TRIAGE_OUTCOMES, triagePath, type TriageOu
 import { resolveRunDir } from '../baseline/run-store.js';
 import { parseSoakInterval } from '../soak/run.js';
 import { registerSoakCommand, registerSoakReportCommand } from './soak-commands.js';
+import { registerImpactCommand } from './impact-command.js';
 import { monitorExitCode, parseMonitorAlertOn, runMonitor } from '../monitor/run.js';
 import { renderMonitorConsole } from '../monitor/report.js';
 import { governanceExitCode, governanceStatus, signGovernanceItem } from '../governance/ledger.js';
@@ -391,6 +392,7 @@ async function main(): Promise<void> {
     });
 
   registerSoakCommand(program, guard);
+  registerImpactCommand(program);
 
   program
     .command('monitor <project>')

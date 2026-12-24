@@ -6,6 +6,7 @@ export interface ReviewCoverageRequirementConfig {
   description: string;
   category: string;
   source?: string;
+  paths?: string[];
   scenes: string[];
   checkTypes: CheckType[];
   checks: string[];
@@ -67,6 +68,36 @@ export interface ReviewCoverageReport {
   coverageRate: number;
   missing: string[];
   items: ReviewCoverageItemResult[];
+  notes: string[];
+  boundary: string;
+}
+
+export interface ChangeImpactItem {
+  requirementId: string;
+  description: string;
+  category: string;
+  source?: string;
+  status: 'impacted' | 'human' | 'unbound';
+  matchedFiles: string[];
+  paths: string[];
+  scenes: string[];
+  checkTypes: CheckType[];
+  checks: string[];
+  reason?: string;
+}
+
+export interface ChangeImpactReport {
+  schema: 'eyeguard.change-impact/1';
+  enabled: boolean;
+  passed: boolean;
+  verdictImpact: 'none' | 'needs_review' | 'blocked';
+  changedFiles: string[];
+  items: ChangeImpactItem[];
+  uncoveredFiles: string[];
+  requiredScenes: string[];
+  requiredCheckTypes: CheckType[];
+  requiredChecks: string[];
+  requirementsWithoutPaths: string[];
   notes: string[];
   boundary: string;
 }
