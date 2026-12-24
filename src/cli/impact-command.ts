@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { ConfigError, loadConfig } from '../config/load.js';
-import { evaluateChangeImpact } from '../review-coverage/change-impact.js';
+import { evaluateProjectChangeImpact } from '../review-coverage/change-impact.js';
 
 interface ImpactOptions {
   config: string;
@@ -57,7 +57,7 @@ export function registerImpactCommand(program: Command): void {
           throw new ConfigError('review_coverage.enabled 必须为 true 才能执行 impact');
         }
         const changedFiles = await collectChangedFiles(options, config.configDir);
-        const report = evaluateChangeImpact(config.reviewCoverage, changedFiles);
+        const report = evaluateProjectChangeImpact(config, changedFiles);
         if (options.json) {
           console.log(JSON.stringify(report, null, 2));
         } else {
@@ -76,6 +76,13 @@ export function registerImpactCommand(program: Command): void {
           if (report.requiredScenes.length > 0) console.log(`必须重跑场景：${report.requiredScenes.join('、')}`);
           if (report.requiredCheckTypes.length > 0) console.log(`必须重跑检查类型：${report.requiredCheckTypes.join('、')}`);
           if (report.requiredChecks.length > 0) console.log(`必须重跑检查项：${report.requiredChecks.join('、')}`);
+          if (report.configChanged) console.log('配置文件变更：必须重跑全部场景');
+          for (const contract of report.contracts) {
+            console.log(`受影响契约：[${contract.kind}] ${contract.path} → 场景 ${contract.scenes.join('、')}`);
+          }
+          for (const baseline of report.baselines) {
+            console.log(`受影响基线：${baseline.scene}（${baseline.files.join('、')}）`);
+          }
           if (report.uncoveredFiles.length > 0) console.log(`未映射文件：${report.uncoveredFiles.join('、')}`);
           for (const note of report.notes) console.log(`说明：${note}`);
           console.log(`边界：${report.boundary}`);

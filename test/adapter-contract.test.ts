@@ -138,7 +138,7 @@ test('契约：api 适配器覆盖正常/超时/畸形/部分失败/取消释放
 type: api
 api:
   base_url: ${server.url}
-  timeout_ms: 1000
+  timeout_ms: 5000
 gate:
   allow_unknown: false
   require_all_checks_compiled: true

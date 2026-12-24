@@ -274,6 +274,9 @@ scenes:
   - name: health
     actions: []
     checks: []
+    templates:
+      - kind: contract
+        spec: contracts/health.yaml
 `, 'utf8');
     const changedMatched = path.join(tempDir, 'changed-matched.txt');
     await writeFile(changedMatched, 'src/api/users.ts\n', 'utf8');
@@ -302,6 +305,20 @@ scenes:
         && impactBad.verdictImpact === 'blocked'
         && impactBad.uncoveredFiles?.join(',') === 'README.md',
       `exit=${impactBadRun.status}, verdict=${impactBad.verdictImpact}, uncovered=${impactBad.uncoveredFiles?.join(',')}`,
+    );
+    const changedContract = path.join(tempDir, 'changed-contract.txt');
+    await writeFile(changedContract, 'contracts/health.yaml\n', 'utf8');
+    const impactContractRun = runCli(['impact', '--config', impactConfig, '--files', changedContract, '--json']);
+    let impactContract = {};
+    try { impactContract = JSON.parse(impactContractRun.stdout); } catch { impactContract = {}; }
+    record(
+      '变更影响：契约文件变更映射场景并输出需复核',
+      impactContractRun.status === 1
+        && impactContract.verdictImpact === 'needs_review'
+        && impactContract.contracts?.[0]?.path === 'contracts/health.yaml'
+        && impactContract.contracts?.[0]?.scenes?.join(',') === 'health'
+        && impactContract.uncoveredFiles?.length === 0,
+      `exit=${impactContractRun.status}, verdict=${impactContract.verdictImpact}, contracts=${impactContract.contracts?.map((item) => `${item.path}->${item.scenes?.join('、')}`).join(';')}`,
     );
 
     const invalidConfig = path.join(tempDir, 'invalid.yaml');

@@ -1,12 +1,14 @@
-// E-003 变更影响：按 review_coverage.requirements[].paths 的 glob 把 Git 变更文件映射到必须重跑的审查项/场景/检查项。
-import type { CheckType } from '../types.js';
+// E-003 变更影响：按 review_coverage.requirements[].paths 的 glob 把 Git 变更文件映射到必须重跑的审查项/场景/检查项；项目级分析补充契约/基线/配置文件影响。
+import path from 'node:path';
+import type { CheckType, Config } from '../types.js';
+import { safeSegment } from '../util.js';
 import type {
   ChangeImpactItem,
   ChangeImpactReport,
   ReviewCoverageConfig,
 } from './types.js';
 
-export const CHANGE_IMPACT_BOUNDARY = '变更影响只依据配置声明的 requirements[].paths glob 与输入变更文件清单映射审查项、场景与检查项；未声明 paths 的需求不会被自动选中，未映射文件按缺口失败闭合；本分析不执行检查，也不替代审查覆盖矩阵与人工复核。';
+export const CHANGE_IMPACT_BOUNDARY = '变更影响依据配置声明的 requirements[].paths glob、契约模板文件、基线目录与配置文件映射变化到审查项/场景/检查项；未声明 paths 的需求不会被自动选中，未映射文件按缺口失败闭合；本分析不执行检查，也不替代审查覆盖矩阵与人工复核。';
 
 function escapeRegExpChar(char: string): string {
   return /[.+^${}()|[\]\\]/.test(char) ? `\\${char}` : char;
@@ -45,8 +47,10 @@ function normalizeFile(file: string): string {
 export function evaluateChangeImpact(
   config: ReviewCoverageConfig | undefined,
   changedFilesInput: string[],
+  additionalMappedFiles: string[] = [],
 ): ChangeImpactReport {
   const changedFiles = [...new Set(changedFilesInput.map(normalizeFile).filter(Boolean))];
+  const extraMapped = new Set(additionalMappedFiles.map(normalizeFile).filter(Boolean));
   if (!config?.enabled) {
     return {
       schema: 'eyeguard.change-impact/1',
@@ -60,6 +64,9 @@ export function evaluateChangeImpact(
       requiredCheckTypes: [],
       requiredChecks: [],
       requirementsWithoutPaths: [],
+      configChanged: false,
+      contracts: [],
+      baselines: [],
       notes: ['review_coverage 未启用，无法进行变更影响分析'],
       boundary: CHANGE_IMPACT_BOUNDARY,
     };
@@ -134,7 +141,7 @@ export function evaluateChangeImpact(
     });
   }
 
-  const uncoveredFiles = changedFiles.filter((file) => !matchedByAny.has(file));
+  const uncoveredFiles = changedFiles.filter((file) => !matchedByAny.has(file) && !extraMapped.has(file));
   const unboundCount = items.filter((item) => item.status === 'unbound').length;
   const humanCount = items.filter((item) => item.status === 'human').length;
   const impactedCount = items.filter((item) => item.status === 'impacted').length;
@@ -176,7 +183,128 @@ export function evaluateChangeImpact(
     requiredCheckTypes: [...requiredCheckTypes],
     requiredChecks: [...requiredChecks],
     requirementsWithoutPaths,
+    configChanged: false,
+    contracts: [],
+    baselines: [],
     notes,
     boundary: CHANGE_IMPACT_BOUNDARY,
+  };
+}
+
+/**
+ * 项目级变更影响：在 paths 映射基础上补充
+ * - 配置文件变更：重跑全部场景；
+ * - 契约模板（contract.spec / grpc_contract.proto）变更：复核契约并重跑对应场景；
+ * - 基线目录文件变更：复核并重跑对应场景基线。
+ */
+export function evaluateProjectChangeImpact(
+  config: Config,
+  changedFilesInput: string[],
+): ChangeImpactReport {
+  const changedFiles = [...new Set(changedFilesInput.map(normalizeFile).filter(Boolean))];
+  const changedSet = new Set(changedFiles);
+  const configRel = normalizeFile(path.relative(config.configDir, config.configPath));
+  const configChanged = changedSet.has(configRel);
+
+  const contractMap = new Map<string, { path: string; kind: 'contract' | 'grpc_contract'; scenes: string[] }>();
+  const addContract = (kind: 'contract' | 'grpc_contract', filePath: string, sceneLabel: string): void => {
+    const normalized = normalizeFile(filePath);
+    if (!changedSet.has(normalized)) return;
+    const key = `${kind}:${normalized}`;
+    const existing = contractMap.get(key);
+    if (existing) {
+      if (!existing.scenes.includes(sceneLabel)) existing.scenes.push(sceneLabel);
+    } else {
+      contractMap.set(key, { path: normalized, kind, scenes: [sceneLabel] });
+    }
+  };
+  for (const scene of config.scenes) {
+    for (const template of scene.templates ?? []) {
+      if (template.kind === 'contract') addContract('contract', template.spec, scene.name);
+      if (template.kind === 'grpc_contract') addContract('grpc_contract', template.proto, scene.name);
+    }
+  }
+  for (const scenario of config.joint?.scenarios ?? []) {
+    for (const channel of scenario.channels) {
+      for (const scene of channel.scenes) {
+        for (const template of scene.templates ?? []) {
+          if (template.kind === 'contract') addContract('contract', template.spec, `${scenario.name}/${channel.name}/${scene.name}`);
+          if (template.kind === 'grpc_contract') addContract('grpc_contract', template.proto, `${scenario.name}/${channel.name}/${scene.name}`);
+        }
+      }
+    }
+  }
+  const contracts = [...contractMap.values()].sort((a, b) => a.path.localeCompare(b.path));
+
+  const baselinePrefix = `${normalizeFile(config.baseline.dir).replace(/\/$/, '')}/`;
+  const baselineMap = new Map<string, string[]>();
+  const baselineFiles: string[] = [];
+  for (const file of changedFiles) {
+    if (!file.startsWith(baselinePrefix)) continue;
+    baselineFiles.push(file);
+    const segments = file.split('/');
+    const scene = config.scenes.find((item) => segments.includes(safeSegment(item.name)))?.name ?? 'unknown';
+    const files = baselineMap.get(scene) ?? [];
+    if (!files.includes(file)) files.push(file);
+    baselineMap.set(scene, files);
+  }
+  const baselines = [...baselineMap.entries()]
+    .map(([scene, files]) => ({ scene, files: [...files].sort() }))
+    .sort((a, b) => a.scene.localeCompare(b.scene));
+
+  const extraMapped = new Set<string>([
+    ...contracts.map((contract) => contract.path),
+    ...baselineFiles,
+    ...(configChanged ? [configRel] : []),
+  ]);
+  const base = evaluateChangeImpact(config.reviewCoverage, changedFiles, [...extraMapped]);
+  if (!base.enabled) {
+    return {
+      ...base,
+      configChanged,
+      contracts,
+      baselines,
+      notes: [
+        ...base.notes,
+        ...(configChanged ? ['配置文件变更'] : []),
+        ...(contracts.length > 0 ? [`契约文件变更：${contracts.map((item) => item.path).join('、')}`] : []),
+        ...(baselines.length > 0 ? [`基线文件变更：${baselines.flatMap((item) => item.files).join('、')}`] : []),
+      ],
+    };
+  }
+
+  const allSceneNames = [
+    ...config.scenes.map((scene) => scene.name),
+    ...(config.joint?.scenarios ?? []).flatMap((scenario) => scenario.channels.flatMap((channel) => (
+      channel.scenes.map((scene) => `${scenario.name}/${channel.name}/${scene.name}`)
+    ))),
+  ];
+  const addedScenes = new Set<string>();
+  if (configChanged) for (const name of allSceneNames) addedScenes.add(name);
+  for (const contract of contracts) for (const scene of contract.scenes) addedScenes.add(scene);
+  for (const baseline of baselines) if (baseline.scene !== 'unknown') addedScenes.add(baseline.scene);
+
+  const notes = [...base.notes];
+  if (configChanged) notes.push(`配置文件变更：${configRel}；必须重跑全部场景`);
+  if (contracts.length > 0) {
+    notes.push(`契约文件变更，必须复核并重跑对应场景：${contracts.map((item) => `${item.path} → ${item.scenes.join('、')}`).join('；')}`);
+  }
+  if (baselines.length > 0) {
+    notes.push(`基线文件变更，必须复核并重跑对应场景基线：${baselines.map((item) => `${item.scene}（${item.files.join('、')}）`).join('；')}`);
+  }
+  const needsReview = configChanged || contracts.length > 0 || baselines.length > 0;
+  let verdictImpact = base.verdictImpact;
+  if (needsReview && verdictImpact === 'none') verdictImpact = 'needs_review';
+  const passed = verdictImpact === 'none';
+
+  return {
+    ...base,
+    passed,
+    verdictImpact,
+    requiredScenes: [...new Set([...base.requiredScenes, ...addedScenes])],
+    configChanged,
+    contracts,
+    baselines,
+    notes,
   };
 }
