@@ -278,6 +278,21 @@ review_exceptions:
   path: .eyeguard/review-exceptions.json
   key_env: EYEGUARD_REVIEW_EXCEPTION_KEY
 
+review_coverage:
+  enabled: false              # E-001 审查范围矩阵；默认关闭，不改变既有判定
+  on_gap: blocked             # blocked（默认）或 needs_review
+  requirements: []
+  # requirements:             # 每个审查项必须绑定实际执行的检查证据，或显式标记不适用
+  #   - id: REQ-HOME
+  #     description: 首页导航与主按钮可用
+  #     category: functional
+  #     scenes: [home]
+  #     check_types: [deterministic]
+  #     checks: ["页面存在主标题"]
+  #     not_applicable: false
+  #     # not_applicable: true
+  #     # not_applicable_reason: 纯审美判断不纳入自动化
+
 explorer:
   enabled: false              # 开启后可以不写 scenes，直接用 eyeguard explore
   goal: 探索页面主要交互，发现死按钮、交互异常与界面缺陷

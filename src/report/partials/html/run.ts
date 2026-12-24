@@ -125,6 +125,43 @@ export function renderSecurity(result: RunResult): string {
   </section>`;
 }
 
+export function renderReviewCoverage(result: RunResult): string {
+  const coverage = result.reviewCoverage;
+  if (!coverage || !coverage.enabled) return '';
+  const labels: Record<string, string> = {
+    covered: '已覆盖',
+    not_applicable: '不适用',
+    uncovered: '未覆盖',
+  };
+  const rows = coverage.items.map((item) => {
+    const chip = item.status === 'covered' ? 'ok' : item.status === 'uncovered' ? 'bad' : 'note';
+    const evidence = item.matchedCheckIds.length === 0
+      ? '-'
+      : `${escapeHtml(item.matchedCheckIds.slice(0, 5).join('、'))}${item.matchedCheckIds.length > 5 ? ` 等 ${item.matchedCheckIds.length} 项` : ''}`;
+    return `<tr>
+      <td><code>${escapeHtml(item.id)}</code> ${escapeHtml(item.description)}</td>
+      <td>${escapeHtml(item.category)}</td>
+      <td><span class="chip ${chip}">${escapeHtml(labels[item.status] ?? item.status)}</span></td>
+      <td>${escapeHtml(item.scenes.join('、') || '-')}</td>
+      <td>${escapeHtml(item.checkTypes.join('、') || '-')}</td>
+      <td>${evidence}</td>
+      <td>${escapeHtml(item.reason ?? '-')}</td>
+    </tr>`;
+  }).join('');
+  const notes = coverage.notes.map((note) => `<li>${escapeHtml(note)}</li>`).join('');
+  return `<section class="scene">
+    <div class="scene-head"><div><h2>审查覆盖矩阵</h2><p>${escapeHtml(coverage.boundary)}</p></div><span class="chip ${coverage.passed ? 'ok' : 'bad'}">${coverage.passed ? '通过' : '未通过'}</span></div>
+    <div class="facts">
+      <div><span class="label">覆盖率</span><span>${coverage.coverageRate}%</span></div>
+      <div><span class="label">审查项</span><span>${coverage.total}（已覆盖 ${coverage.covered} / 不适用 ${coverage.notApplicable} / 未覆盖 ${coverage.uncovered}）</span></div>
+      <div><span class="label">缺口策略</span><span>${escapeHtml(coverage.onGap)} · ${escapeHtml(coverage.verdictImpact)}</span></div>
+    </div>
+    ${notes ? `<ul class="reasons">${notes}</ul>` : ''}
+    ${coverage.items.length > 0 ? `<table class="checks"><thead><tr><th>审查项</th><th>分类</th><th>状态</th><th>绑定场景</th><th>检查类型</th><th>匹配证据</th><th>说明</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
+    <p class="muted">产物：<a href="${escapeHtml(result.artifacts.reviewCoverageJson ?? 'review-coverage.json')}">${escapeHtml(result.artifacts.reviewCoverageJson ?? 'review-coverage.json')}</a></p>
+  </section>`;
+}
+
 export function renderGates(result: RunResult): string {
   const coverageDetails: string[] = [];
   if (result.coverage.requiredScenes.length > 0) {
@@ -149,7 +186,7 @@ export function renderGates(result: RunResult): string {
     configured ? (result.risk.passed ? '未超限' : result.risk.reasons.join('；')) : '未配置预算上限（仅统计）',
   ];
 
-  return `
+  return `${renderReviewCoverage(result)}
     <section class="gates">
       <div class="gate-card">
         <h2>覆盖率门禁 <span class="chip ${coverageConfigured ? (result.coverage.passed ? 'ok' : 'bad') : 'note'}">${coverageConfigured ? (result.coverage.passed ? '通过' : '未通过') : '未配置（仅记录）'}</span></h2>

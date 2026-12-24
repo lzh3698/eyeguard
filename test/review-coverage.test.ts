@@ -1,0 +1,406 @@
+﻿import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+
+import { loadConfig } from '../src/config/load.js';
+import { evaluateReviewCoverage, REVIEW_COVERAGE_BOUNDARY } from '../src/review-coverage/engine.js';
+import { parseReviewCoverage } from '../src/config/review-coverage.js';
+import type { ReviewCoverageConfig } from '../src/review-coverage/types.js';
+import { runProject } from '../src/run.js';
+import type { CheckResult, SceneResult } from '../src/types.js';
+
+function check(overrides: Partial<CheckResult> = {}): CheckResult {
+  return {
+    id: 'c1',
+    source: 'check',
+    type: 'deterministic',
+    kind: 'expr',
+    description: '页面存在主标题',
+    status: 'pass',
+    ...overrides,
+  };
+}
+
+function scene(
+  name: string,
+  checks: CheckResult[],
+  error?: string,
+): SceneResult {
+  return {
+    name,
+    checks,
+    ...(error ? { error } : {}),
+  } as unknown as SceneResult;
+}
+
+function config(overrides: Partial<ReviewCoverageConfig> = {}): ReviewCoverageConfig {
+  return {
+    enabled: true,
+    onGap: 'blocked',
+    requirements: [
+      {
+        id: 'REQ-HOME',
+        description: '首页主标题可见',
+        category: 'functional',
+        scenes: ['home'],
+        checkTypes: ['deterministic'],
+        checks: ['页面存在主标题'],
+        notApplicable: false,
+      },
+    ],
+    ...overrides,
+  };
+}
+
+test('review_coverage 配置解析：默认关闭且保持旧口径', () => {
+  assert.deepEqual(parseReviewCoverage(undefined), {
+    enabled: false,
+    onGap: 'blocked',
+    requirements: [],
+  });
+});
+
+test('review_coverage 配置解析：完整字段、未启用也做结构校验与去重', () => {
+  const parsed = parseReviewCoverage({
+    enabled: true,
+    on_gap: 'needs_review',
+    requirements: [{
+      id: 'REQ-1',
+      title: '首页主标题',
+      category: 'functional',
+      scenes: ['home', 'home'],
+      check_types: ['deterministic', 'deterministic'],
+      checks: ['页面存在主标题', '页面存在主标题'],
+      not_applicable: false,
+    }, {
+      id: 'REQ-2',
+      description: '纯审美',
+      not_applicable: true,
+      not_applicable_reason: '审美不纳入自动化',
+    }],
+  });
+  assert.equal(parsed.enabled, true);
+  assert.equal(parsed.onGap, 'needs_review');
+  assert.deepEqual(parsed.requirements[0], {
+    id: 'REQ-1',
+    description: '首页主标题',
+    category: 'functional',
+    scenes: ['home'],
+    checkTypes: ['deterministic'],
+    checks: ['页面存在主标题'],
+    notApplicable: false,
+  });
+  assert.equal(parsed.requirements[1]!.category, 'general');
+  assert.equal(parsed.requirements[1]!.notApplicableReason, '审美不纳入自动化');
+});
+
+test('review_coverage 配置解析：非法配置失败闭合', () => {
+  assert.throws(() => parseReviewCoverage('bad' as unknown), /review_coverage 必须是对象/);
+  assert.throws(() => parseReviewCoverage({ enabled: 'yes' }), /enabled 必须是 true 或 false/);
+  assert.throws(() => parseReviewCoverage({ on_gap: 'ignore' }), /on_gap 只支持 blocked \/ needs_review/);
+  assert.throws(() => parseReviewCoverage({ requirements: {} }), /requirements 必须是数组/);
+  assert.throws(
+    () => parseReviewCoverage({ requirements: [{ id: 'R', description: 'd', check_types: ['unknown'] }] }),
+    /未知检查类型/,
+  );
+  assert.throws(
+    () => parseReviewCoverage({ requirements: [{ id: 'R', description: 'd', check_types: ['uncompiled'] }] }),
+    /未知检查类型/,
+  );
+  assert.throws(
+    () => parseReviewCoverage({ requirements: [{ id: 'R', description: 'd' }, { id: 'R', description: 'e' }] }),
+    /id 重复：R/,
+  );
+  assert.throws(
+    () => parseReviewCoverage({ requirements: [{ id: 'R' }] }),
+    /description 必须是非空字符串/,
+  );
+  assert.throws(
+    () => parseReviewCoverage({ requirements: [{ id: 'R', description: 'd', not_applicable: true }] }),
+    /必须提供 not_applicable_reason/,
+  );
+  assert.throws(
+    () => parseReviewCoverage({ requirements: [{ id: 'R', description: 'd', not_applicable_reason: 'x' }] }),
+    /仅在 not_applicable=true 时允许填写/,
+  );
+});
+
+test('review_coverage 引擎：未启用时不改变判定', () => {
+  const report = evaluateReviewCoverage(parseReviewCoverage(undefined), [scene('home', [check()])]);
+  assert.equal(report.enabled, false);
+  assert.equal(report.passed, true);
+  assert.equal(report.verdictImpact, 'none');
+  assert.equal(report.total, 0);
+  assert.equal(report.boundary, REVIEW_COVERAGE_BOUNDARY);
+});
+
+test('review_coverage 引擎：已声明场景/类型/检查项均绑定执行证据才算已覆盖', () => {
+  const report = evaluateReviewCoverage(config(), [
+    scene('home', [check({ status: 'fail', description: '页面存在主标题' })]),
+  ]);
+  assert.equal(report.passed, true);
+  assert.equal(report.covered, 1);
+  assert.equal(report.uncovered, 0);
+  assert.equal(report.coverageRate, 100);
+  assert.deepEqual(report.items[0]!.matchedScenes, ['home']);
+  assert.deepEqual(report.items[0]!.matchedCheckIds, ['home/c1']);
+  assert.equal(report.items[0]!.status, 'covered');
+  assert.equal(report.verdictImpact, 'none');
+});
+
+test('review_coverage 引擎：未绑定任何选择器、缺失场景、场景失败、缺类型与缺检查项都算缺口', () => {
+  const requirements: ReviewCoverageConfig['requirements'] = [
+    { id: 'R-NO-SELECTOR', description: '无绑定', category: 'general', scenes: [], checkTypes: [], checks: [], notApplicable: false },
+    { id: 'R-SCENE', description: '场景缺失', category: 'general', scenes: ['missing'], checkTypes: ['deterministic'], checks: [], notApplicable: false },
+    { id: 'R-ERROR', description: '场景失败', category: 'general', scenes: ['broken'], checkTypes: ['deterministic'], checks: [], notApplicable: false },
+    { id: 'R-TYPE', description: '缺类型', category: 'general', scenes: ['home'], checkTypes: ['vision'], checks: [], notApplicable: false },
+    { id: 'R-CHECK', description: '缺检查项', category: 'general', scenes: ['home'], checkTypes: ['deterministic'], checks: ['不存在的检查'], notApplicable: false },
+    { id: 'R-EMPTY-SCENE', description: '场景无检查', category: 'general', scenes: ['empty'], checkTypes: [], checks: [], notApplicable: false },
+  ];
+  const report = evaluateReviewCoverage(config({ requirements, onGap: 'needs_review' }), [
+    scene('home', [check()]),
+    scene('broken', [check()], '启动失败'),
+    scene('empty', []),
+  ]);
+  assert.equal(report.enabled, true);
+  assert.equal(report.passed, false);
+  assert.equal(report.total, 6);
+  assert.equal(report.covered, 0);
+  assert.equal(report.uncovered, 6);
+  assert.equal(report.coverageRate, 0);
+  assert.equal(report.verdictImpact, 'needs_review');
+  assert.deepEqual(report.missing, ['R-NO-SELECTOR', 'R-SCENE', 'R-ERROR', 'R-TYPE', 'R-CHECK', 'R-EMPTY-SCENE']);
+  const reasonOf = (id: string): string => report.items.find((item) => item.id === id)?.reason ?? '';
+  assert.match(reasonOf('R-NO-SELECTOR'), /未绑定任何场景、检查类型或检查项/);
+  assert.match(reasonOf('R-SCENE'), /缺少或未完成场景：missing/);
+  assert.match(reasonOf('R-ERROR'), /缺少或未完成场景：broken/);
+  assert.match(reasonOf('R-TYPE'), /缺少检查类型：vision/);
+  assert.match(reasonOf('R-CHECK'), /缺少检查项：不存在的检查/);
+  assert.match(reasonOf('R-EMPTY-SCENE'), /未匹配到任何已执行检查项/);
+});
+
+test('review_coverage 引擎：未执行/未评估 unknown/manual 不算证据，已评估 unknown 与检查 id 匹配算证据', () => {
+  const statuses: CheckResult['status'][] = ['uncompiled', 'not_run', 'not_applicable', 'manual', 'unknown'];
+  const nonEvidence = statuses.map((status, index) => check({
+    id: `c${index + 1}`,
+    status,
+    description: `非证据 ${status}`,
+  }));
+  const missing = evaluateReviewCoverage(config({
+    requirements: [{
+      id: 'R-EVIDENCE',
+      description: '需要真实执行证据',
+      category: 'general',
+      scenes: ['home'],
+      checkTypes: ['deterministic'],
+      checks: ['c1', '非证据 manual'],
+      notApplicable: false,
+    }],
+  }), [scene('home', nonEvidence)]);
+  assert.equal(missing.passed, false);
+  assert.match(missing.items[0]!.reason ?? '', /缺少检查项：c1、非证据 manual/);
+
+  const covered = evaluateReviewCoverage(config({
+    requirements: [{
+      id: 'R-EVIDENCE-OK',
+      description: 'unknown 已评估 + 检查 id',
+      category: 'general',
+      scenes: ['home'],
+      checkTypes: ['deterministic'],
+      checks: ['c1', '页面存在主标题'],
+      notApplicable: false,
+    }],
+  }), [scene('home', [
+    check({ id: 'c1', status: 'unknown', evaluated: true, description: '已评估未知' }),
+    check({ id: 'c2', status: 'pass', description: '页面存在主标题' }),
+  ])]);
+  assert.equal(covered.passed, true);
+  assert.equal(covered.covered, 1);
+  assert.deepEqual(covered.items[0]!.matchedCheckIds, ['home/c1', 'home/c2']);
+});
+
+test('review_coverage 引擎：不适用项有理由时可关闭矩阵且不计入覆盖率分母', () => {
+  const report = evaluateReviewCoverage(config({
+    requirements: [{
+      id: 'R-AESTHETIC',
+      description: '纯审美品牌判断',
+      category: 'aesthetic',
+      scenes: [],
+      checkTypes: [],
+      checks: [],
+      notApplicable: true,
+      notApplicableReason: '审美不纳入自动化目标',
+    }],
+  }), []);
+  assert.equal(report.passed, true);
+  assert.equal(report.total, 1);
+  assert.equal(report.notApplicable, 1);
+  assert.equal(report.covered, 0);
+  assert.equal(report.uncovered, 0);
+  assert.equal(report.coverageRate, 100);
+  assert.equal(report.items[0]!.status, 'not_applicable');
+  assert.equal(report.items[0]!.reason, '审美不纳入自动化目标');
+});
+
+test('review_coverage 引擎：空需求声明失败闭合；无场景约束时可使用运行级检查', () => {
+  const empty = evaluateReviewCoverage(config({ requirements: [] }), [scene('home', [check()])]);
+  assert.equal(empty.enabled, true);
+  assert.equal(empty.passed, false);
+  assert.equal(empty.total, 0);
+  assert.match(empty.notes.join('；'), /未声明任何审查项/);
+  assert.equal(empty.verdictImpact, 'blocked');
+
+  const global = evaluateReviewCoverage(config({
+    requirements: [{
+      id: 'R-GLOBAL',
+      description: '接口协议检查',
+      category: 'api',
+      scenes: [],
+      checkTypes: ['protocol'],
+      checks: ['健康检查 200'],
+      notApplicable: false,
+    }],
+  }), [scene('home', [])], [check({
+    id: 'extra-1',
+    type: 'protocol',
+    description: '健康检查 200',
+  })]);
+  assert.equal(global.passed, true);
+  assert.deepEqual(global.items[0]!.matchedScenes, ['(run)']);
+  assert.deepEqual(global.items[0]!.matchedCheckIds, ['(run)/extra-1']);
+});
+
+async function withTempYaml(yaml: string, run: (dir: string, file: string) => Promise<void>): Promise<void> {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'eyeguard-review-coverage-'));
+  const file = path.join(dir, 'eyeguard.yaml');
+  await writeFile(file, yaml, 'utf8');
+  try {
+    await run(dir, file);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+async function startHealthServer(): Promise<{ url: string; close: () => Promise<void> }> {
+  const server = http.createServer((request, response) => {
+    if (request.url === '/health') {
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({ ok: true }));
+      return;
+    }
+    response.writeHead(404);
+    response.end();
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('server address unavailable');
+  return {
+    url: `http://127.0.0.1:${address.port}`,
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  };
+}
+
+function apiYaml(port: string, requirement: string): string {
+  return `project: review-coverage-api
+type: api
+api:
+  base_url: http://127.0.0.1:${port}
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+review_coverage:
+  enabled: true
+  on_gap: blocked
+  requirements:
+${requirement}
+scenes:
+  - name: health
+    actions:
+      - request:
+          name: health
+          url: /health
+    checks:
+      - type: protocol
+        expr: "request('health').status === 200"
+        description: "健康检查 200"
+`;
+}
+
+test('review_coverage 端到端：覆盖项通过时落盘 review-coverage.json 并进入报告；缺口时阻断', async () => {
+  const server = await startHealthServer();
+  try {
+    const port = new URL(server.url).port;
+    await withTempYaml(apiYaml(port, `    - id: REQ-HEALTH
+      description: 健康检查返回 200
+      category: api
+      scenes: [health]
+      check_types: [protocol]
+      checks: ["健康检查 200"]`), async (dir, file) => {
+      const config = await loadConfig(file);
+      assert.equal(config.reviewCoverage?.enabled, true);
+      const { result, runDir } = await runProject(config, {
+        runtime: {
+          launchBrowser: async () => { throw new Error('api 场景不应启动浏览器'); },
+        },
+      });
+      assert.equal(result.verdict, 'pass');
+      assert.equal(result.reviewCoverage?.passed, true);
+      assert.equal(result.reviewCoverage?.covered, 1);
+      assert.equal(result.artifacts.reviewCoverageJson, 'review-coverage.json');
+      const artifact = JSON.parse(await readFile(path.join(runDir, 'review-coverage.json'), 'utf8')) as Record<string, unknown>;
+      assert.equal(artifact.schema, 'eyeguard.review-coverage/1');
+      assert.equal(artifact.covered, 1);
+      const markdown = await readFile(path.join(runDir, 'report.md'), 'utf8');
+      const html = await readFile(path.join(runDir, 'report.html'), 'utf8');
+      assert.match(markdown, /## 审查覆盖矩阵/);
+      assert.match(markdown, /REQ-HEALTH/);
+      assert.match(html, /审查覆盖矩阵/);
+      assert.match(html, /REQ-HEALTH/);
+      await rm(dir, { recursive: true, force: true });
+    });
+
+    await withTempYaml(apiYaml(port, `    - id: REQ-MISSING-CHECK
+      description: 缺少声明检查项
+      category: api
+      scenes: [health]
+      check_types: [protocol]
+      checks: ["未声明的检查"]`), async (_dir, file) => {
+      const config = await loadConfig(file);
+      const { result, runDir } = await runProject(config, {
+        runtime: {
+          launchBrowser: async () => { throw new Error('api 场景不应启动浏览器'); },
+        },
+      });
+      assert.equal(result.verdict, 'blocked');
+      assert.equal(result.reviewCoverage?.passed, false);
+      assert.deepEqual(result.reviewCoverage?.missing, ['REQ-MISSING-CHECK']);
+      assert.ok(result.reasons.some((reason) => reason.includes('审查覆盖矩阵未通过')));
+      const artifact = JSON.parse(await readFile(path.join(runDir, 'review-coverage.json'), 'utf8')) as Record<string, unknown>;
+      assert.equal(artifact.uncovered, 1);
+    });
+  } finally {
+    await server.close();
+  }
+});
+
+test('review_coverage 端到端：配置加载默认 disabled 不产生 reviewCoverage 字段', async () => {
+  await withTempYaml(`project: no-review-coverage
+type: api
+api:
+  base_url: http://127.0.0.1:1
+gate:
+  coverage: {}
+scenes:
+  - name: health
+    actions: []
+    checks: []
+`, async (_dir, file) => {
+    const config = await loadConfig(file);
+    assert.deepEqual(config.reviewCoverage, { enabled: false, onGap: 'blocked', requirements: [] });
+  });
+});
+

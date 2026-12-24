@@ -13,6 +13,8 @@ import type {
   SpecRunResult,
 } from '../types.js';
 
+import type { ReviewCoverageReport } from '../review-coverage/types.js';
+
 export interface RunEnvironmentInput {
   config: Config;
   jointMode: boolean;
@@ -44,6 +46,7 @@ export interface RunArtifactsInput {
   consensus?: ConsensusReport;
   spec?: SpecRunResult;
   reviewExceptions?: ReviewExceptionReport;
+  reviewCoverage?: ReviewCoverageReport;
 }
 
 export function buildArtifacts(input: RunArtifactsInput): RunResult['artifacts'] {
@@ -59,6 +62,7 @@ export function buildArtifacts(input: RunArtifactsInput): RunResult['artifacts']
     consensus,
     spec,
     reviewExceptions,
+    reviewCoverage,
   } = input;
   return {
       runDir,
@@ -72,6 +76,7 @@ export function buildArtifacts(input: RunArtifactsInput): RunResult['artifacts']
       ...(consensus ? { consensusJson: 'consensus.json' } : {}),
       ...(spec ? { specJson: 'spec.json' } : {}),
       ...(reviewExceptions ? { exceptionsJson: 'exceptions.json' } : {}),
+      ...(reviewCoverage?.enabled ? { reviewCoverageJson: 'review-coverage.json' } : {}),
       ...(config.critic.enabled ? { criticJson: 'critic.json' } : {}),
       ...(causal ? { causalJson: 'causal.json' } : {}),
       ...(adapterDiff ? { adapterDiffJson: 'adapter-diffs.json' } : {}),

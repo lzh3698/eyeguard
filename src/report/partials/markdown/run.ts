@@ -119,6 +119,38 @@ export function renderReviewExceptions(result: RunResult): string {
   return lines.join('\n');
 }
 
+export function renderReviewCoverage(result: RunResult): string {
+  const coverage = result.reviewCoverage;
+  if (!coverage || !coverage.enabled) return '';
+  const labels: Record<string, string> = {
+    covered: '已覆盖',
+    not_applicable: '不适用',
+    uncovered: '未覆盖',
+  };
+  const lines: string[] = [];
+  lines.push('## 审查覆盖矩阵');
+  lines.push('');
+  lines.push(`- 状态：${coverage.passed ? '通过' : '未通过'} · 覆盖率 ${coverage.coverageRate}% · 审查项 ${coverage.total}（已覆盖 ${coverage.covered} / 不适用 ${coverage.notApplicable} / 未覆盖 ${coverage.uncovered}）`);
+  lines.push(`- 缺口策略：${coverage.onGap} · 门禁影响：${coverage.verdictImpact}`);
+  for (const note of coverage.notes) lines.push(`- 说明：${markdownCell(note)}`);
+  lines.push(`- 能力边界：${markdownCell(coverage.boundary)}`);
+  lines.push('');
+  if (coverage.items.length > 0) {
+    lines.push('| 审查项 | 分类 | 状态 | 绑定场景 | 检查类型 | 匹配证据 | 说明 |');
+    lines.push('| --- | --- | --- | --- | --- | --- | --- |');
+    for (const item of coverage.items) {
+      const evidence = item.matchedCheckIds.length === 0
+        ? '-'
+        : `${markdownCell(item.matchedCheckIds.slice(0, 5).join('、'))}${item.matchedCheckIds.length > 5 ? ` 等 ${item.matchedCheckIds.length} 项` : ''}`;
+      lines.push(`| ${markdownCell(item.id)} / ${markdownCell(item.description)} | ${markdownCell(item.category)} | ${labels[item.status] ?? item.status} | ${markdownCell(item.scenes.join('、') || '-')} | ${markdownCell(item.checkTypes.join('、') || '-')} | ${evidence} | ${markdownCell(item.reason ?? '-')} |`);
+    }
+    lines.push('');
+  }
+  lines.push(`- JSON：\`${markdownCell(result.artifacts.reviewCoverageJson ?? 'review-coverage.json')}\``);
+  lines.push('');
+  return lines.join('\n');
+}
+
 export function renderGates(result: RunResult): string {  const lines: string[] = [];
   lines.push('## 覆盖率与风险预算');
   lines.push('');

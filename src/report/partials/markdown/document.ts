@@ -7,7 +7,7 @@ import { ADAPTER_MATURITY_LABELS } from '../../../adapters/maturity.js';
 import { formatPercent, stripControlChars, verdictLabel } from '../../../util.js';
 import { CHECK_STATUS_LABEL, formatCost, sceneHeading, formatJointValue } from './common.js';
 import { renderChecks, renderCapture, renderDiff, renderEvidence, renderDesktop, renderAdapterEvidence, renderVision, renderCritic, renderRecordingAndTemporal, renderProbesAndTraversals } from './scene.js';
-import { renderSecurity, renderConsensus, renderSpec, renderReviewExceptions, renderGates, RELIABILITY_LABEL, renderAdapterDiffs, renderReview } from './run.js';
+import { renderSecurity, renderConsensus, renderSpec, renderReviewExceptions, renderReviewCoverage, renderGates, RELIABILITY_LABEL, renderAdapterDiffs, renderReview } from './run.js';
 import { renderExplore, CAUSAL_STATUS_LABEL, renderCausal } from './explore.js';
 
 export function renderJoint(result: RunResult): string {
@@ -296,6 +296,8 @@ export function renderMarkdown(result: RunResult): string {
   if (specSection) lines.push(specSection);
   const exceptionSection = renderReviewExceptions(result);
   if (exceptionSection) lines.push(exceptionSection);
+  const reviewCoverageSection = renderReviewCoverage(result);
+  if (reviewCoverageSection) lines.push(reviewCoverageSection);
   lines.push(renderGates(result));
   const exploreSection = renderExplore(result);
   if (exploreSection) lines.push(exploreSection);
