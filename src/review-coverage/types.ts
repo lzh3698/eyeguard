@@ -13,11 +13,19 @@ export interface ReviewCoverageRequirementConfig {
   notApplicableReason?: string;
 }
 
+export type ReviewCoverageSourceFormat = 'gherkin' | 'openapi';
+
+export interface ReviewCoverageSourceConfig {
+  format: ReviewCoverageSourceFormat;
+  path: string;
+}
+
 export interface ReviewCoverageConfig {
   enabled: boolean;
   onGap: 'needs_review' | 'blocked';
   template: boolean;
   templateType?: ProjectType;
+  sources: ReviewCoverageSourceConfig[];
   requirements: ReviewCoverageRequirementConfig[];
 }
 

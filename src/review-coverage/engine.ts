@@ -49,7 +49,7 @@ export function evaluateReviewCoverage(
   scenes: SceneResult[],
   extraChecks: CheckResult[] = [],
 ): ReviewCoverageReport {
-  if (!config?.enabled) return disabledReport(config ?? { enabled: false, onGap: 'blocked', template: false, requirements: [] });
+  if (!config?.enabled) return disabledReport(config ?? { enabled: false, onGap: 'blocked', template: false, sources: [], requirements: [] });
 
   const sceneByName = new Map(scenes.map((scene) => [scene.name, scene]));
   const allScoped: ScopedCheck[] = [

@@ -33,6 +33,7 @@ import { parseVision, parseCritic, parseExplorer, parseCausal } from './vision.j
 import { parseScene, BROWSER_TYPES, TYPE_ALIASES, projectTypeFromString, validateAdapterScenes } from './scenes.js';
 import { emptyJoint, parseConsensus, parseSpec, parseReviewExceptions, parseJoint } from './joint.js';
 import { parseReviewCoverage } from './review-coverage.js';
+import { loadReviewCoverageSources } from '../review-coverage/importers.js';
 
 // 对外接口保持不变：CLI/MCP/验收脚本仍从 config/load.js 导入这些符号。
 export { ConfigError } from './primitives.js';
@@ -299,7 +300,10 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
   const consensus = parseConsensus(raw.consensus, names, jointRequested);
   const spec = parseSpec(raw.spec);
   const reviewExceptions = parseReviewExceptions(raw.review_exceptions);
-  const reviewCoverage = parseReviewCoverage(raw.review_coverage, type);
+  const reviewCoverage = await loadReviewCoverageSources(
+    parseReviewCoverage(raw.review_coverage, type),
+    configDir,
+  );
   const jointScenes = jointRequested && isObject(raw.joint) && Array.isArray(raw.joint.scenarios)
     ? raw.joint.scenarios
     : [];

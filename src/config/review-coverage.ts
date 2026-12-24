@@ -1,8 +1,11 @@
 // E-001 审查范围矩阵配置段：requirements 中每个审查项必须绑定场景/检查类型/检查项，或显式不适用并说明理由。
+import path from 'node:path';
 import type { CheckType, ProjectType } from '../types.js';
 import type {
   ReviewCoverageConfig,
   ReviewCoverageRequirementConfig,
+  ReviewCoverageSourceConfig,
+  ReviewCoverageSourceFormat,
 } from '../review-coverage/types.js';
 import { mergeReviewCoverageTemplate } from '../review-coverage/templates.js';
 import {
@@ -75,6 +78,23 @@ function parseRequirement(value: unknown, index: number): ReviewCoverageRequirem
   };
 }
 
+function parseSource(value: unknown, index: number): ReviewCoverageSourceConfig {
+  const label = `review_coverage.sources[${index}]`;
+  const obj = asObject(value, label);
+  const formatRaw = asString(obj.format, `${label}.format`).toLowerCase();
+  const format: ReviewCoverageSourceFormat = formatRaw === 'swagger'
+    ? 'openapi'
+    : formatRaw as ReviewCoverageSourceFormat;
+  if (format !== 'gherkin' && format !== 'openapi') {
+    throw new ConfigError(`${label}.format 只支持 gherkin / openapi（swagger 视同 openapi）`);
+  }
+  const sourcePath = asString(obj.path, `${label}.path`);
+  if (path.isAbsolute(sourcePath) || sourcePath.split(/[\\/]/).includes('..')) {
+    throw new ConfigError(`${label}.path 必须是配置目录内的相对路径，禁止绝对路径或 ..`);
+  }
+  return { format, path: sourcePath };
+}
+
 export function parseReviewCoverage(
   value: unknown,
   projectType: ProjectType = 'web',
@@ -85,6 +105,7 @@ export function parseReviewCoverage(
       onGap: 'blocked',
       template: true,
       templateType: projectType,
+      sources: [],
       requirements: [],
     };
   }
@@ -107,6 +128,11 @@ export function parseReviewCoverage(
     }
     seen.add(requirement.id);
   }
+  const sourcesRaw = obj.sources === undefined ? [] : obj.sources;
+  if (!Array.isArray(sourcesRaw)) {
+    throw new ConfigError('review_coverage.sources 必须是数组');
+  }
+  const sources = sourcesRaw.map((item, index) => parseSource(item, index));
   const requirements = template
     ? mergeReviewCoverageTemplate(projectType, custom)
     : custom;
@@ -115,6 +141,7 @@ export function parseReviewCoverage(
     onGap: onGapRaw,
     template,
     ...(template ? { templateType: projectType } : {}),
+    sources,
     requirements,
   };
 }
