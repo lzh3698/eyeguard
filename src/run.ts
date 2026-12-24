@@ -67,6 +67,7 @@ import { evaluateSpec, SPEC_BOUNDARY } from './spec/engine.js';
 import { applyReviewExceptions, EXCEPTION_BOUNDARY } from './review-exceptions/engine.js';
 import { judgeSceneVision } from './vision/judge.js';
 import { evaluateCoverage } from './coverage/engine.js';
+import { evaluateReviewCoverage } from './review-coverage/engine.js';
 import { evaluateRiskBudget } from './risk/engine.js';
 import { runExplorer } from './explore/loop.js';
 import { runDesktopExplorer } from './explore/desktop-loop.js';
@@ -433,6 +434,12 @@ export async function runProject(
   const jointChecks = joint?.scenarios.flatMap((scenario) => scenario.checks) ?? [];
   const coverage = evaluateCoverage(config, sceneResults, explore, jointChecks);
   if (explore) explore.coverage = coverage;
+  const reviewCoverage = evaluateReviewCoverage(config.reviewCoverage, sceneResults, jointChecks);
+  if (reviewCoverage.enabled) {
+    options.onProgress?.(
+      `审查覆盖矩阵：覆盖 ${reviewCoverage.covered}/${reviewCoverage.total}${reviewCoverage.uncovered > 0 ? `（缺口：${reviewCoverage.missing.join('、')}）` : ''}`,
+    );
+  }
 
   let spec: SpecRunResult | undefined;
   if (config.spec.enabled) {
@@ -500,6 +507,13 @@ export async function runProject(
     if (coverage.missingStates.length > 0) parts.push(`缺少状态：${coverage.missingStates.join('、')}`);
     gateReasons.push(`覆盖率门禁未满足：${parts.join('；')}`);
     overallVerdict = 'blocked';
+  }
+  if (reviewCoverage.enabled && !reviewCoverage.passed) {
+    overallVerdict = mergeSecurityVerdict(overallVerdict, reviewCoverage.verdictImpact);
+    const missing = reviewCoverage.missing.length > 0
+      ? `未覆盖审查项：${reviewCoverage.missing.join('、')}`
+      : '未声明任何审查项';
+    gateReasons.push(`审查覆盖矩阵未通过（${missing}）；详见 review-coverage.json`);
   }
   let bugHistory: RunResult['bugHistory'];
   if (explore) {
@@ -653,6 +667,7 @@ export async function runProject(
     consensus,
     spec,
     reviewExceptions,
+    ...(reviewCoverage.enabled ? { reviewCoverage } : {}),
     environment: buildEnvironment({ config, jointMode, jointUsesBrowser, browserType }),
     artifacts: buildArtifacts({
       runDir,
@@ -666,6 +681,7 @@ export async function runProject(
       consensus,
       spec,
       reviewExceptions,
+      reviewCoverage,
     }),
   };
 
@@ -682,6 +698,7 @@ export async function runProject(
     consensus,
     spec,
     reviewExceptions,
+    reviewCoverage,
     joint,
     causal,
     adapterDiff,

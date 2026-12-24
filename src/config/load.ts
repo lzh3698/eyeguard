@@ -32,6 +32,7 @@ import { parseGate, parseSecurity } from './security.js';
 import { parseVision, parseCritic, parseExplorer, parseCausal } from './vision.js';
 import { parseScene, BROWSER_TYPES, TYPE_ALIASES, projectTypeFromString, validateAdapterScenes } from './scenes.js';
 import { emptyJoint, parseConsensus, parseSpec, parseReviewExceptions, parseJoint } from './joint.js';
+import { parseReviewCoverage } from './review-coverage.js';
 
 // 对外接口保持不变：CLI/MCP/验收脚本仍从 config/load.js 导入这些符号。
 export { ConfigError } from './primitives.js';
@@ -298,6 +299,7 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
   const consensus = parseConsensus(raw.consensus, names, jointRequested);
   const spec = parseSpec(raw.spec);
   const reviewExceptions = parseReviewExceptions(raw.review_exceptions);
+  const reviewCoverage = parseReviewCoverage(raw.review_coverage);
   const jointScenes = jointRequested && isObject(raw.joint) && Array.isArray(raw.joint.scenarios)
     ? raw.joint.scenarios
     : [];
@@ -342,6 +344,7 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
     consensus,
     spec,
     reviewExceptions,
+    reviewCoverage,
     scenes,
     configPath,
     configDir,

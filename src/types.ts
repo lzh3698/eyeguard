@@ -1,4 +1,5 @@
 export type Verdict = 'pass' | 'needs_review' | 'blocked';
+import type { ReviewCoverageConfig, ReviewCoverageReport } from './review-coverage/types.js';
 
 export type ProjectType =
   | 'web'
@@ -1025,11 +1026,7 @@ export interface RiskBudgetConfig {
   maxCostUsd?: number;
 }
 
-export interface CoverageConfig {
-  requiredScenes: string[];
-  requiredCheckTypes: string[];
-  requiredStates: string[];
-}
+export interface CoverageConfig { requiredScenes: string[]; requiredCheckTypes: string[]; requiredStates: string[]; }
 
 export interface GateConfig {
   allowUnknown: boolean;
@@ -2105,6 +2102,7 @@ export interface Config {
   consensus: ConsensusConfig;
   spec: SpecConfig;
   reviewExceptions: ReviewExceptionConfig;
+  reviewCoverage?: ReviewCoverageConfig;
   scenes: SceneConfig[];
   configPath: string;
   configDir: string;
@@ -2779,6 +2777,7 @@ export interface RunArtifacts {
   consensusJson?: string;
   specJson?: string;
   exceptionsJson?: string;
+  reviewCoverageJson?: string;
   securityJson?: string;
   securitySarif?: string;
   sbomJson?: string;
@@ -2869,6 +2868,7 @@ export interface RunResult {
   consensus?: ConsensusReport;
   spec?: SpecRunResult;
   reviewExceptions?: ReviewExceptionReport;
+  reviewCoverage?: ReviewCoverageReport;
   environment: RunEnvironment;
   artifacts: RunArtifacts;
 }

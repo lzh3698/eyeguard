@@ -1109,6 +1109,21 @@ gate:
     required_check_types: [deterministic, vision]
     required_states: []         # 需由 explorer 实际走过的状态标签满足；run 不探索时非空视为未覆盖
 
+review_coverage:              # E-001 审查范围矩阵；默认关闭，不改变既有判定
+  enabled: false              # true 时每个审查项必须绑定执行证据或显式不适用
+  on_gap: blocked             # blocked（默认）| needs_review
+  requirements: []
+  # requirements:
+  #   - id: REQ-HOME
+  #     description: 首页导航与主按钮可用
+  #     category: functional
+  #     scenes: [home]
+  #     check_types: [deterministic]
+  #     checks: ["页面存在主标题"]
+  #     not_applicable: false
+  #     # not_applicable: true
+  #     # not_applicable_reason: 纯审美判断不纳入自动化
+
 vision:
   enabled: false               # true 时至少两个 provider，名称不可重复
   only_on_diff: true           # 像素差异未超阈值且有基线时跳过调用
@@ -2426,6 +2441,7 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
     config.snapshot.yaml
     result.json
     coverage.json                # 覆盖率门禁
+    review-coverage.json         # E-001 审查范围矩阵（review_coverage.enabled 时）
     risk.json                    # 风险预算
     review.json                  # L3-1 人工复核归因统计（schema eyeguard.review/1）
     triage.json                  # L3-2 人工处置结论（schema eyguard.triage/1，triage 命令写入）
@@ -2628,7 +2644,7 @@ security:
 
 历轮验收的完整记录（2026-11-22 起：各轮回归数字、失败分类与修复、CI 修复与外部实证）见 **`docs/acceptance-records.md`**。
 
-深度提升的待办、评分卡（D1–D7）与量化验收口径见 **`docs/depth-backlog.md`**（2026-12-12 建立，2026-12-23 更新），模块边界决策见 **`docs/adr/`**。覆盖率自 2026-12-12 起改为全 `src` 口径（当前 173 个文件）并做 ratchet：单测实测 **66.03% / 83.35% / 74.71%**（2026-12-23，行/分支/函数，ratchet 下限 50.29%/68.85%/60.71%；2026-12-21 为 65.35% / 79.95% / 74.51%，2026-12-20 为 65.31% / 79.63% / 74.51%，2026-12-19 为 65.29% / 79.38% / 74.51%，盲审复跑 65.27% / 79.35% / 74.51%），合并全部 40 个非 security 验收套件后 **81.69% / 86.25% / 89.54%**（2026-12-23 刷新，173 文件，验收单独行 74.57%，W-002 完成；security 专项另由 security-smoke 执行；见 `docs/coverage-baseline*.json`、`scripts/coverage-gate.mjs`、`scripts/coverage-merged.mjs`）；旧门禁 87.13% 仅统计 13 个文件（约 9.4% 代码），不再是全仓结论。未跑项、缺环境能力与门禁豁免统一登记在 **`docs/waivers.md`**，外部人工/环境项收口步骤与记录模板见 **`docs/external-closure-kit.md`**，审查能力极致化规划待办（2026-12-24 提出，未开工）见 **`docs/review-excellence-backlog.md`**；规模基线（1,000 场景、10 万条安全发现）见 **`docs/scale-baseline.md`**，变异测试报告见 **`docs/mutation-report.md`**（D-403 核心 8 模块组 10 个已登记模块实测，2026-12-22 合计 19,053 变异体 / **98.10%**（covered 98.31%，18,626 杀死 + 65 超时）/ **362 条等价豁免、未豁免 0**（diff-compare 2、verdict-engine 13、run 18、evaluate 12、diff-adapter 102（1,906 变异体、1,756 杀死、48 超时、80 存活、22 无覆盖，94.65%，全部逐条审计完成）、config 85（6,083 变异体、5,998 杀死、0 超时、76 存活、9 无覆盖，98.60%，全部逐条审计完成）、baseline 35、spec 27（2026-12-22 注入式补测 96.51%，原 172/174 已杀死）、report 68（7,112 变异体、7,044 杀死、0 超时、66 存活、2 无覆盖，99.04%，全部逐条审计完成）；D-403 审计闭环）；D-404 CI 10 模块全量门禁已在 schedule/master push/PR 路径成功回填，PR #14 全量 mutation 约 34.0min、PR #16 PR/push 全量 mutation 36m10s/53m36s 并合并 `16a499f`、PR #18 PR run 全量 10 模块 mutation 61m15s 与 push run 仅选 `report` 21m31s 并合并 `b5dda75`）与存活体清点 **`docs/mutation-survivor-audit.md`**。
+深度提升的待办、评分卡（D1–D7）与量化验收口径见 **`docs/depth-backlog.md`**（2026-12-12 建立，2026-12-23 更新），模块边界决策见 **`docs/adr/`**。覆盖率自 2026-12-12 起改为全 `src` 口径（当前 173 个文件）并做 ratchet：单测实测 **66.03% / 83.35% / 74.71%**（2026-12-23，行/分支/函数，ratchet 下限 50.29%/68.85%/60.71%；2026-12-21 为 65.35% / 79.95% / 74.51%，2026-12-20 为 65.31% / 79.63% / 74.51%，2026-12-19 为 65.29% / 79.38% / 74.51%，盲审复跑 65.27% / 79.35% / 74.51%），合并全部 40 个非 security 验收套件后 **81.69% / 86.25% / 89.54%**（2026-12-23 刷新，173 文件，验收单独行 74.57%，W-002 完成；security 专项另由 security-smoke 执行；见 `docs/coverage-baseline*.json`、`scripts/coverage-gate.mjs`、`scripts/coverage-merged.mjs`）；旧门禁 87.13% 仅统计 13 个文件（约 9.4% 代码），不再是全仓结论。未跑项、缺环境能力与门禁豁免统一登记在 **`docs/waivers.md`**，外部人工/环境项收口步骤与记录模板见 **`docs/external-closure-kit.md`**，审查能力极致化规划待办（2026-12-24 提出，E-001 已起步）见 **`docs/review-excellence-backlog.md`**；规模基线（1,000 场景、10 万条安全发现）见 **`docs/scale-baseline.md`**，变异测试报告见 **`docs/mutation-report.md`**（D-403 核心 8 模块组 10 个已登记模块实测，2026-12-22 合计 19,053 变异体 / **98.10%**（covered 98.31%，18,626 杀死 + 65 超时）/ **362 条等价豁免、未豁免 0**（diff-compare 2、verdict-engine 13、run 18、evaluate 12、diff-adapter 102（1,906 变异体、1,756 杀死、48 超时、80 存活、22 无覆盖，94.65%，全部逐条审计完成）、config 85（6,083 变异体、5,998 杀死、0 超时、76 存活、9 无覆盖，98.60%，全部逐条审计完成）、baseline 35、spec 27（2026-12-22 注入式补测 96.51%，原 172/174 已杀死）、report 68（7,112 变异体、7,044 杀死、0 超时、66 存活、2 无覆盖，99.04%，全部逐条审计完成）；D-403 审计闭环）；D-404 CI 10 模块全量门禁已在 schedule/master push/PR 路径成功回填，PR #14 全量 mutation 约 34.0min、PR #16 PR/push 全量 mutation 36m10s/53m36s 并合并 `16a499f`、PR #18 PR run 全量 10 模块 mutation 61m15s 与 push run 仅选 `report` 21m31s 并合并 `b5dda75`）与存活体清点 **`docs/mutation-survivor-audit.md`**。
 
 当前口径（2026-12-19 更新）：master push/手动触发/夜间全量由 `acceptance-shard` 的 5 个 windows 分片承担（每片内部串行；当前注册 **40 个非 security 验收套件**，含新增 `desktop-notepad`；`security` 由 `security-smoke` 单独执行），`pr-acceptance` 在 PR/非 master 分支只跑核心冒烟与受影响套件；`unit` job 在 ubuntu-latest + windows-latest 双平台运行 `npm test`、`claims:check` 与 `mutation:check`（单文件覆盖率 ratchet 以基线平台 Windows 为准，Ubuntu 只校验总体覆盖率）。真实 CI 证据（2026-12-19 通过 GitHub API/job 日志核对）：run **50434605725**（push master `649cb01`）conclusion=success——双平台 `unit`、`security-smoke`、5 个 `acceptance-shard`（8 / 16.9 / 10 / 11.8 / 7.3min）与 `mutation`（33.5min，命中 `security.yml` 全局触发按全量 10 模块）全部 success；run **50393023139**（schedule `bccd2de`）全量 10 模块 `mutation` success（51.6min）；run **50429371242**（PR `9335773`）`mutation`（33.3min）+ `pr-acceptance`（7min）success；PR #2 run **50442682693**（`5caad05`）双平台 `unit`、`mutation`（受影响 `verdict-engine` + `run`，5.4min）、`pr-acceptance`（20 个受影响套件，21.4min）全 success；合并后 master run **50444894163**（`420eed7`）conclusion=success：`mutation` 5.3min（`verdict-engine` + `run`）、5 个 `acceptance-shard`（6.5 / 15.9 / 10.4 / 11.4 / 6.7min，分片 2 含 `p2c` 119/119 与 `desktop-notepad` 8/8）、双平台 `unit`、`security-smoke` 全绿。`mutation` job 在 PR/push 按受影响模块、夜间/手动跑全量（当前 10 个已登记模块，核心 8 模块组全部 ≥70%，2026-12-19 重跑 `verdict-engine` 98.23%、存活体全部审计），与全量验收并行作为快速反馈，不替代检出能力验收。长稳浸泡可选工作流 `.github/workflows/soak.yml` 仅手动触发：托管 runner 单 job 上限 6h，不能单 job 连续跑 24h；可用 `hosted-segmented` 5 个串行托管 job 经 artifact 续跑累计，或用 `self-hosted-24h` 自托管 runner 单 job 跑满 24h（2026-12-19 修复 upload-artifact 隐藏目录后短时 5 段验证 run `50461501169` 全部 success；正式 24h run `50462185427` 前 3 段成功约 16.5h 后因第 4 段下载多文件 artifact 失败而终止；单文件 tar.gz 状态传输短时 run `50572864217` 5 段全 success；正式 24h run `50573675835` 5 段全 success（2026-12-20T03:05Z–2026-12-21T03:08Z），`soak-state-5` 核验 soak.json status=completed/1432 轮全 pass/0 errors/durationMs=86400001.769/RSS 稳定 avg59.1/最大122.1MB，D-501/W-004 已完成（句柄/临时目录未单独量化已登记））。
 
