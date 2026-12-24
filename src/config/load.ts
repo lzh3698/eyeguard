@@ -299,7 +299,7 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
   const consensus = parseConsensus(raw.consensus, names, jointRequested);
   const spec = parseSpec(raw.spec);
   const reviewExceptions = parseReviewExceptions(raw.review_exceptions);
-  const reviewCoverage = parseReviewCoverage(raw.review_coverage);
+  const reviewCoverage = parseReviewCoverage(raw.review_coverage, type);
   const jointScenes = jointRequested && isObject(raw.joint) && Array.isArray(raw.joint.scenarios)
     ? raw.joint.scenarios
     : [];

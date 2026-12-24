@@ -49,7 +49,7 @@ export function evaluateReviewCoverage(
   scenes: SceneResult[],
   extraChecks: CheckResult[] = [],
 ): ReviewCoverageReport {
-  if (!config?.enabled) return disabledReport(config ?? { enabled: false, onGap: 'blocked', requirements: [] });
+  if (!config?.enabled) return disabledReport(config ?? { enabled: false, onGap: 'blocked', template: false, requirements: [] });
 
   const sceneByName = new Map(scenes.map((scene) => [scene.name, scene]));
   const allScoped: ScopedCheck[] = [
@@ -147,6 +147,9 @@ export function evaluateReviewCoverage(
   const passed = total > 0 && uncovered === 0;
   const missing = items.filter((item) => item.status === 'uncovered').map((item) => item.id);
   const notes: string[] = [];
+  if (config.template && config.templateType) {
+    notes.push(`已叠加内置审查清单模板：${config.templateType}`);
+  }
   if (total === 0) {
     notes.push('review_coverage.enabled=true 但未声明任何审查项，按缺口失败闭合');
   }

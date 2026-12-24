@@ -8,6 +8,7 @@ import path from 'node:path';
 import { loadConfig } from '../src/config/load.js';
 import { evaluateReviewCoverage, REVIEW_COVERAGE_BOUNDARY } from '../src/review-coverage/engine.js';
 import { parseReviewCoverage } from '../src/config/review-coverage.js';
+import { listReviewCoverageTemplates } from '../src/review-coverage/templates.js';
 import type { ReviewCoverageConfig } from '../src/review-coverage/types.js';
 import { runProject } from '../src/run.js';
 import type { CheckResult, SceneResult } from '../src/types.js';
@@ -40,6 +41,7 @@ function config(overrides: Partial<ReviewCoverageConfig> = {}): ReviewCoverageCo
   return {
     enabled: true,
     onGap: 'blocked',
+    template: false,
     requirements: [
       {
         id: 'REQ-HOME',
@@ -59,6 +61,8 @@ test('review_coverage 配置解析：默认关闭且保持旧口径', () => {
   assert.deepEqual(parseReviewCoverage(undefined), {
     enabled: false,
     onGap: 'blocked',
+    template: true,
+    templateType: 'web',
     requirements: [],
   });
 });
@@ -66,6 +70,7 @@ test('review_coverage 配置解析：默认关闭且保持旧口径', () => {
 test('review_coverage 配置解析：完整字段、未启用也做结构校验与去重', () => {
   const parsed = parseReviewCoverage({
     enabled: true,
+    template: false,
     on_gap: 'needs_review',
     requirements: [{
       id: 'REQ-1',
@@ -126,6 +131,60 @@ test('review_coverage 配置解析：非法配置失败闭合', () => {
     () => parseReviewCoverage({ requirements: [{ id: 'R', description: 'd', not_applicable_reason: 'x' }] }),
     /仅在 not_applicable=true 时允许填写/,
   );
+});
+
+test('review_coverage 内置模板：按项目类型加载、同 id 覆盖、额外追加、可关闭', () => {
+  const api = parseReviewCoverage({ enabled: true }, 'api');
+  assert.equal(api.template, true);
+  assert.equal(api.templateType, 'api');
+  assert.deepEqual(api.requirements.map((item) => item.id), [
+    'TPL-API-CONTRACT',
+    'TPL-API-BEHAVIOR',
+    'TPL-API-PERFORMANCE',
+  ]);
+  assert.deepEqual(api.requirements[0]!.checkTypes, ['protocol']);
+
+  const overridden = parseReviewCoverage({
+    enabled: true,
+    requirements: [{
+      id: 'TPL-API-PERFORMANCE',
+      description: '本项目不要求性能指标',
+      not_applicable: true,
+      not_applicable_reason: '纯功能验收，无性能 SLA',
+    }, {
+      id: 'CUSTOM-API',
+      description: '追加的自定义审查项',
+      category: 'custom',
+      check_types: ['deterministic'],
+    }],
+  }, 'api');
+  assert.deepEqual(overridden.requirements.map((item) => item.id), [
+    'TPL-API-CONTRACT',
+    'TPL-API-BEHAVIOR',
+    'TPL-API-PERFORMANCE',
+    'CUSTOM-API',
+  ]);
+  const perf = overridden.requirements.find((item) => item.id === 'TPL-API-PERFORMANCE')!;
+  assert.equal(perf.notApplicable, true);
+  assert.equal(perf.description, '本项目不要求性能指标');
+  assert.equal(overridden.requirements[3]!.category, 'custom');
+
+  const disabledTemplate = parseReviewCoverage({
+    enabled: true,
+    template: false,
+    requirements: [],
+  }, 'web');
+  assert.equal(disabledTemplate.template, false);
+  assert.equal(disabledTemplate.templateType, undefined);
+  assert.deepEqual(disabledTemplate.requirements, []);
+
+  const all = listReviewCoverageTemplates();
+  for (const type of ['web', 'api', 'cli', 'desktop', 'game2d', 'game3d', 'library', 'perf', 'embedded'] as const) {
+    assert.ok(all[type].length > 0, `${type} 缺少内置审查清单模板`);
+    const ids = all[type].map((item) => item.id);
+    assert.equal(new Set(ids).size, ids.length, `${type} 模板 id 重复`);
+    assert.ok(all[type].every((item) => item.checkTypes.length > 0 && !item.notApplicable));
+  }
 });
 
 test('review_coverage 引擎：未启用时不改变判定', () => {
@@ -303,7 +362,13 @@ async function startHealthServer(): Promise<{ url: string; close: () => Promise<
   };
 }
 
-function apiYaml(port: string, requirement: string): string {
+interface ApiYamlOptions {
+  template?: boolean;
+  extraChecks?: string;
+}
+
+function apiYaml(port: string, requirement: string, options: ApiYamlOptions = {}): string {
+  const extraChecks = options.extraChecks ?? '';
   return `project: review-coverage-api
 type: api
 api:
@@ -314,6 +379,7 @@ gate:
   coverage: {}
 review_coverage:
   enabled: true
+  template: ${options.template ?? false}
   on_gap: blocked
   requirements:
 ${requirement}
@@ -327,8 +393,55 @@ scenes:
       - type: protocol
         expr: "request('health').status === 200"
         description: "健康检查 200"
-`;
+${extraChecks}`;
 }
+
+test('review_coverage 端到端：内置 API 模板可覆盖协议/行为/性能并进入报告', async () => {
+  const server = await startHealthServer();
+  try {
+    const port = new URL(server.url).port;
+    await withTempYaml(apiYaml(port, '    []', {
+      template: true,
+      extraChecks: `      - type: deterministic
+        expr: "body.ok === true"
+        description: "响应体 ok 为 true"
+      - type: metric
+        expr: "latencyMs < 1000"
+        description: "健康检查延迟低于 1 秒"
+`,
+    }), async (_dir, file) => {
+      const config = await loadConfig(file);
+      assert.equal(config.reviewCoverage?.template, true);
+      assert.equal(config.reviewCoverage?.templateType, 'api');
+      assert.deepEqual(config.reviewCoverage?.requirements.map((item) => item.id), [
+        'TPL-API-CONTRACT',
+        'TPL-API-BEHAVIOR',
+        'TPL-API-PERFORMANCE',
+      ]);
+      const { result, runDir } = await runProject(config, {
+        runtime: {
+          launchBrowser: async () => { throw new Error('api 场景不应启动浏览器'); },
+        },
+      });
+      assert.equal(result.verdict, 'pass');
+      assert.equal(result.reviewCoverage?.passed, true);
+      assert.equal(result.reviewCoverage?.covered, 3);
+      assert.ok(result.reviewCoverage?.notes.some((note) => note.includes('已叠加内置审查清单模板：api')));
+      assert.deepEqual(result.reviewCoverage?.items.map((item) => item.id), [
+        'TPL-API-CONTRACT',
+        'TPL-API-BEHAVIOR',
+        'TPL-API-PERFORMANCE',
+      ]);
+      const artifact = JSON.parse(await readFile(path.join(runDir, 'review-coverage.json'), 'utf8')) as Record<string, unknown>;
+      assert.equal(artifact.covered, 3);
+      const markdown = await readFile(path.join(runDir, 'report.md'), 'utf8');
+      assert.match(markdown, /TPL-API-CONTRACT/);
+      assert.match(markdown, /已叠加内置审查清单模板：api/);
+    });
+  } finally {
+    await server.close();
+  }
+});
 
 test('review_coverage 端到端：覆盖项通过时落盘 review-coverage.json 并进入报告；缺口时阻断', async () => {
   const server = await startHealthServer();
@@ -400,7 +513,15 @@ scenes:
     checks: []
 `, async (_dir, file) => {
     const config = await loadConfig(file);
-    assert.deepEqual(config.reviewCoverage, { enabled: false, onGap: 'blocked', requirements: [] });
+    assert.deepEqual(config.reviewCoverage, {
+      enabled: false,
+      onGap: 'blocked',
+      template: true,
+      templateType: 'api',
+      requirements: [],
+    });
   });
 });
+
+
 

@@ -1,9 +1,10 @@
 // E-001 审查范围矩阵配置段：requirements 中每个审查项必须绑定场景/检查类型/检查项，或显式不适用并说明理由。
-import type { CheckType } from '../types.js';
+import type { CheckType, ProjectType } from '../types.js';
 import type {
   ReviewCoverageConfig,
   ReviewCoverageRequirementConfig,
 } from '../review-coverage/types.js';
+import { mergeReviewCoverageTemplate } from '../review-coverage/templates.js';
 import {
   ConfigError,
   asBool,
@@ -72,12 +73,22 @@ function parseRequirement(value: unknown, index: number): ReviewCoverageRequirem
   };
 }
 
-export function parseReviewCoverage(value: unknown): ReviewCoverageConfig {
+export function parseReviewCoverage(
+  value: unknown,
+  projectType: ProjectType = 'web',
+): ReviewCoverageConfig {
   if (value === undefined || value === null) {
-    return { enabled: false, onGap: 'blocked', requirements: [] };
+    return {
+      enabled: false,
+      onGap: 'blocked',
+      template: true,
+      templateType: projectType,
+      requirements: [],
+    };
   }
   const obj = asObject(value, 'review_coverage');
   const enabled = obj.enabled === undefined ? false : asBool(obj.enabled, 'review_coverage.enabled');
+  const template = obj.template === undefined ? true : asBool(obj.template, 'review_coverage.template');
   const onGapRaw = optionalString(obj.on_gap, 'review_coverage.on_gap') ?? 'blocked';
   if (onGapRaw !== 'blocked' && onGapRaw !== 'needs_review') {
     throw new ConfigError('review_coverage.on_gap 只支持 blocked / needs_review');
@@ -86,17 +97,22 @@ export function parseReviewCoverage(value: unknown): ReviewCoverageConfig {
   if (!Array.isArray(requirementsRaw)) {
     throw new ConfigError('review_coverage.requirements 必须是数组');
   }
-  const requirements = requirementsRaw.map((item, index) => parseRequirement(item, index));
+  const custom = requirementsRaw.map((item, index) => parseRequirement(item, index));
   const seen = new Set<string>();
-  for (const requirement of requirements) {
+  for (const requirement of custom) {
     if (seen.has(requirement.id)) {
       throw new ConfigError(`review_coverage.requirements id 重复：${requirement.id}`);
     }
     seen.add(requirement.id);
   }
+  const requirements = template
+    ? mergeReviewCoverageTemplate(projectType, custom)
+    : custom;
   return {
     enabled,
     onGap: onGapRaw,
+    template,
+    ...(template ? { templateType: projectType } : {}),
     requirements,
   };
 }
