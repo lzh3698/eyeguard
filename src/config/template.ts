@@ -282,7 +282,7 @@ review_coverage:
   enabled: false              # E-001 审查范围矩阵；默认关闭，不改变既有判定
   template: true              # 默认叠加对应项目类型的内置审查清单模板；false 仅用 requirements
   on_gap: blocked             # blocked（默认）或 needs_review
-  sources: []                 # 可选需求来源文件（format: gherkin / openapi / protobuf / state_machine，路径相对配置目录）
+  sources: []                 # 可选需求来源文件（format: gherkin / openapi / protobuf / state_machine / markdown / sql）
   # sources:
   #   - format: gherkin
   #     path: features/login.feature
@@ -292,6 +292,10 @@ review_coverage:
   #     path: proto/service.proto
   #   - format: state_machine
   #     path: state-machine.yaml
+  #   - format: markdown          # prd / acceptance 视同 markdown；解析带编号标题与 - [ ] 检查项
+  #     path: docs/PRD.md
+  #   - format: sql               # schema / database-schema 视同 sql；解析 CREATE TABLE
+  #     path: schema.sql
   # 内置模板项 id：TPL-WEB-* / TPL-API-* / TPL-CLI-* / TPL-DESKTOP-* / TPL-GAME2D-* / TPL-GAME3D-* / TPL-LIBRARY-* / TPL-PERF-* / TPL-EMBEDDED-*
   # 用户 requirements 同 id 覆盖模板项，额外 id 追加；模板项也可覆盖为 not_applicable 并写明理由
   requirements: []

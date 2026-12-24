@@ -90,10 +90,17 @@ function parseSource(value: unknown, index: number): ReviewCoverageSourceConfig 
     proto: 'protobuf',
     state_machine: 'state_machine',
     'state-machine': 'state_machine',
+    markdown: 'markdown',
+    prd: 'markdown',
+    acceptance: 'markdown',
+    'acceptance-criteria': 'markdown',
+    sql: 'sql',
+    schema: 'sql',
+    'database-schema': 'sql',
   };
   const format = formatAlias[formatRaw];
   if (!format) {
-    throw new ConfigError(`${label}.format 只支持 gherkin / openapi(swagger) / protobuf(proto) / state_machine`);
+    throw new ConfigError(`${label}.format 只支持 gherkin / openapi(swagger) / protobuf(proto) / state_machine / markdown(prd/acceptance) / sql(schema)`);
   }
   const sourcePath = asString(obj.path, `${label}.path`);
   if (path.isAbsolute(sourcePath) || sourcePath.split(/[\\/]/).includes('..')) {

@@ -322,6 +322,100 @@ export function parseStateMachineRequirements(
   });
 }
 
+export function parseMarkdownRequirements(
+  text: string,
+  relativePath: string,
+  seen: Set<string> = new Set(),
+): ReviewCoverageRequirementConfig[] {
+  const source = relativePath.replace(/\\/g, '/');
+  const baseName = path.basename(source).replace(/\.[^.]+$/, '');
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
+  const requirements: ReviewCoverageRequirementConfig[] = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const raw = lines[index]!.trim();
+    if (!raw) continue;
+    let id = '';
+    let description = '';
+    const heading = raw.match(/^#{2,6}\s+([A-Z][A-Z0-9_-]*\d[A-Z0-9_-]*)\b[\s:：-]*(.*)$/);
+    if (heading) {
+      id = heading[1]!;
+      description = heading[2]!.trim() || id;
+    } else {
+      const task = raw.match(/^[-*]\s+\[[ xX]\]\s+(.+)$/);
+      if (task) {
+        const content = task[1]!.trim();
+        const explicit = content.match(/^([A-Z][A-Z0-9_-]*-[A-Za-z0-9_-]+)\s*[:：]\s*(.+)$/);
+        if (explicit) {
+          id = explicit[1]!;
+          description = explicit[2]!.trim();
+        } else {
+          id = `MD-${slug(baseName)}-L${index + 1}`;
+          description = content;
+        }
+      }
+    }
+    if (!description) continue;
+    const manual = /@manual\b|@human\b|\[manual\]/i.test(description);
+    description = description.replace(/@manual\b|@human\b|\[manual\]/gi, '').replace(/\s+/g, ' ').trim();
+    if (!description) description = id;
+    requirements.push({
+      id: uniqueId(id, seen),
+      description: singleLine(description),
+      category: 'requirement',
+      source: `${source}#L${index + 1}`,
+      scenes: [],
+      checkTypes: [],
+      checks: [],
+      notApplicable: manual,
+      ...(manual
+        ? { notApplicableReason: 'Markdown 需求带 @manual/@human/[manual] 标记，标记为人工验证项' }
+        : {}),
+    });
+  }
+  if (requirements.length === 0) {
+    throw new ConfigError(`review_coverage Markdown 源未找到需求条目（带编号标题或 - [ ] 检查项）：${source}`);
+  }
+  return requirements;
+}
+
+export function parseSqlSchemaRequirements(
+  text: string,
+  relativePath: string,
+  seen: Set<string> = new Set(),
+): ReviewCoverageRequirementConfig[] {
+  const source = relativePath.replace(/\\/g, '/');
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
+  const requirements: ReviewCoverageRequirementConfig[] = [];
+  let pendingManual = false;
+  for (let index = 0; index < lines.length; index += 1) {
+    const raw = lines[index]!;
+    const comment = raw.match(/--.*$/)?.[0] ?? '';
+    if (/@manual\b|@human\b/i.test(comment)) pendingManual = true;
+    const line = raw.replace(/--.*$/, '').trim();
+    if (!line) continue;
+    const match = line.match(/\bCREATE\s+(?:TEMP(?:ORARY)?\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?[`"']?([A-Za-z_][\w.]*)[`"']?/i);
+    if (!match) continue;
+    const table = match[1]!;
+    const manual = pendingManual || /@manual\b|@human\b/i.test(comment);
+    pendingManual = false;
+    requirements.push({
+      id: uniqueId(`DB-TABLE-${slug(table)}`, seen),
+      description: singleLine(`数据表 ${table} 结构与约束`),
+      category: 'data',
+      source: `${source}#L${index + 1}`,
+      scenes: [],
+      checkTypes: [],
+      checks: [],
+      notApplicable: manual,
+      ...(manual ? { notApplicableReason: 'SQL 建表语句带 @manual/@human 注释，标记为人工验证项' } : {}),
+    });
+  }
+  if (requirements.length === 0) {
+    throw new ConfigError(`review_coverage SQL 源未找到 CREATE TABLE：${source}`);
+  }
+  return requirements;
+}
+
 export async function loadReviewCoverageSources(
   config: ReviewCoverageConfig,
   configDir: string,
@@ -349,7 +443,11 @@ export async function loadReviewCoverageSources(
         ? parseOpenApiRequirements(text, source.path, importedSeen)
         : source.format === 'protobuf'
           ? parseProtoRequirements(text, source.path, importedSeen)
-          : parseStateMachineRequirements(text, source.path, importedSeen);
+          : source.format === 'state_machine'
+            ? parseStateMachineRequirements(text, source.path, importedSeen)
+            : source.format === 'markdown'
+              ? parseMarkdownRequirements(text, source.path, importedSeen)
+              : parseSqlSchemaRequirements(text, source.path, importedSeen);
     for (const requirement of parsed) {
       if (existingIds.has(requirement.id)) continue;
       existingIds.add(requirement.id);
