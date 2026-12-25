@@ -125,11 +125,15 @@ export function parseReviewCoverage(
       templateType: projectType,
       sources: [],
       requirements: [],
+      requireSpecApproval: false,
     };
   }
   const obj = asObject(value, 'review_coverage');
   const enabled = obj.enabled === undefined ? false : asBool(obj.enabled, 'review_coverage.enabled');
   const template = obj.template === undefined ? true : asBool(obj.template, 'review_coverage.template');
+  const requireSpecApproval = obj.require_spec_approval === undefined
+    ? false
+    : asBool(obj.require_spec_approval, 'review_coverage.require_spec_approval');
   const onGapRaw = optionalString(obj.on_gap, 'review_coverage.on_gap') ?? 'blocked';
   if (onGapRaw !== 'blocked' && onGapRaw !== 'needs_review') {
     throw new ConfigError('review_coverage.on_gap 只支持 blocked / needs_review');
@@ -151,6 +155,13 @@ export function parseReviewCoverage(
     throw new ConfigError('review_coverage.sources 必须是数组');
   }
   const sources = sourcesRaw.map((item, index) => parseSource(item, index));
+  const candidatesPath = optionalString(obj.candidates_path, 'review_coverage.candidates_path');
+  if (candidatesPath && (path.isAbsolute(candidatesPath) || candidatesPath.split(/[\\/]/).includes('..'))) {
+    throw new ConfigError('review_coverage.candidates_path 必须是配置目录内的相对路径，禁止绝对路径或 ..');
+  }
+  if (obj.candidates !== undefined && !Array.isArray(obj.candidates)) {
+    throw new ConfigError('review_coverage.candidates 必须是数组');
+  }
   const requirements = template
     ? mergeReviewCoverageTemplate(projectType, custom)
     : custom;
@@ -161,5 +172,7 @@ export function parseReviewCoverage(
     ...(template ? { templateType: projectType } : {}),
     sources,
     requirements,
+    requireSpecApproval,
+    ...(candidatesPath ? { candidatesPath } : {}),
   };
 }

@@ -34,6 +34,7 @@ import { parseScene, BROWSER_TYPES, TYPE_ALIASES, projectTypeFromString, validat
 import { emptyJoint, parseConsensus, parseSpec, parseReviewExceptions, parseJoint } from './joint.js';
 import { parseReviewCoverage } from './review-coverage.js';
 import { loadReviewCoverageSources } from '../review-coverage/importers.js';
+import { applyReviewCoverageCandidates } from '../review-coverage/candidates.js';
 
 // 对外接口保持不变：CLI/MCP/验收脚本仍从 config/load.js 导入这些符号。
 export { ConfigError } from './primitives.js';
@@ -355,5 +356,6 @@ export async function loadConfig(configPathInput: string): Promise<Config> {
     raw,
   };
   config.joint = parseJoint(raw.joint, config);
+  config.reviewCoverage = await applyReviewCoverageCandidates(config, raw.review_coverage);
   return config;
 }

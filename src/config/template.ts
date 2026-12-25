@@ -282,7 +282,10 @@ review_coverage:
   enabled: false              # E-001 审查范围矩阵；默认关闭，不改变既有判定
   template: true              # 默认叠加对应项目类型的内置审查清单模板；false 仅用 requirements
   on_gap: blocked             # blocked（默认）或 needs_review
+  require_spec_approval: false # E-002 独立强制开关：true 时未通过 spec-approve 的模板/导入/候选自动生成项不得生效（不依赖 spec.enabled）
   sources: []                 # 可选需求来源文件（format: gherkin / openapi / protobuf / state_machine / markdown / sql）
+  # candidates_path: candidates.yaml # 可选：模型候选断言/需求文件（配置目录内 JSON/YAML，确定性校验器复核）
+  # candidates: []            # 可选：内联模型候选（结构/场景/检查项/断言语法不合规项被拒绝且不生效）
   # sources:
   #   - format: gherkin
   #     path: features/login.feature

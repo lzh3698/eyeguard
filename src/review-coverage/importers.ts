@@ -116,6 +116,7 @@ export function parseGherkinRequirements(
       checkTypes: [],
       checks: [],
       notApplicable: manual,
+      origin: 'import',
       ...(manual
         ? { notApplicableReason: 'Gherkin 场景带 @manual/@human 标签，标记为人工验证项' }
         : {}),
@@ -179,6 +180,7 @@ export function parseOpenApiRequirements(
         checkTypes: [],
         checks: [],
         notApplicable: manual,
+        origin: 'import',
         ...(manual
           ? { notApplicableReason: 'OpenAPI 操作标记 x-eyeguard-manual / x-manual 或 manual/human 标签，标记为人工验证项' }
           : {}),
@@ -243,6 +245,7 @@ export function parseProtoRequirements(
       checkTypes: [],
       checks: [],
       notApplicable: manual,
+      origin: 'import',
       ...(manual
         ? { notApplicableReason: 'Protobuf rpc 带 @manual/@human 注释或 option (eyeguard.manual)=true，标记为人工验证项' }
         : {}),
@@ -317,6 +320,7 @@ export function parseStateMachineRequirements(
       checkTypes: [],
       checks: [],
       notApplicable: manual,
+      origin: 'import',
       ...(manual ? { notApplicableReason: '状态机转换标记 manual/not_applicable，标记为人工验证项' } : {}),
     };
   });
@@ -367,6 +371,7 @@ export function parseMarkdownRequirements(
       checkTypes: [],
       checks: [],
       notApplicable: manual,
+      origin: 'import',
       ...(manual
         ? { notApplicableReason: 'Markdown 需求带 @manual/@human/[manual] 标记，标记为人工验证项' }
         : {}),
@@ -407,6 +412,7 @@ export function parseSqlSchemaRequirements(
       checkTypes: [],
       checks: [],
       notApplicable: manual,
+      origin: 'import',
       ...(manual ? { notApplicableReason: 'SQL 建表语句带 @manual/@human 注释，标记为人工验证项' } : {}),
     });
   }

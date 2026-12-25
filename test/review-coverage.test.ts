@@ -67,6 +67,7 @@ test('review_coverage 配置解析：默认关闭且保持旧口径', () => {
     templateType: 'web',
     sources: [],
     requirements: [],
+    requireSpecApproval: false,
   });
 });
 
@@ -841,6 +842,7 @@ scenes:
       templateType: 'api',
       sources: [],
       requirements: [],
+      requireSpecApproval: false,
     });
   });
 });
