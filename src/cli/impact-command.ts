@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { ConfigError, loadConfig } from '../config/load.js';
-import { evaluateProjectChangeImpact } from '../review-coverage/change-impact.js';
+import { readRunResult } from '../baseline/run-store.js';
+import { evaluateProjectChangeImpact, verifyImpactAgainstRun } from '../review-coverage/change-impact.js';
 
 interface ImpactOptions {
   config: string;
@@ -12,6 +13,7 @@ interface ImpactOptions {
   head?: string;
   workingTree?: boolean;
   files?: string;
+  run?: string;
   json?: boolean;
 }
 
@@ -49,6 +51,7 @@ export function registerImpactCommand(program: Command): void {
     .option('--head <ref>', 'Git 目标 ref（默认 HEAD）', 'HEAD')
     .option('--working-tree', '比较工作区/暂存区与 base（git diff base）')
     .option('--files <file>', '从换行分隔文件读取变更文件清单（替代 git diff，相对路径按配置目录匹配）')
+    .option('--run <run_id>', '核对指定历史运行是否遗漏变更影响推导出的必须重跑项')
     .option('--json', '输出 JSON 报告')
     .action(async (options: ImpactOptions) => {
       try {
@@ -58,11 +61,21 @@ export function registerImpactCommand(program: Command): void {
         }
         const changedFiles = await collectChangedFiles(options, config.configDir);
         const report = evaluateProjectChangeImpact(config, changedFiles);
+        let verification: ReturnType<typeof verifyImpactAgainstRun> | undefined;
+        if (options.run) {
+          const { result: runResult } = await readRunResult(config, options.run);
+          verification = verifyImpactAgainstRun(report, runResult);
+        }
+        const rank = { none: 0, needs_review: 1, blocked: 2 } as const;
+        const overallImpact = verification && rank[verification.verdictImpact] > rank[report.verdictImpact]
+          ? verification.verdictImpact
+          : report.verdictImpact;
+        const passed = overallImpact === 'none';
         if (options.json) {
-          console.log(JSON.stringify(report, null, 2));
+          console.log(JSON.stringify(verification ? { ...report, runVerification: verification } : report, null, 2));
         } else {
           const count = (status: string): number => report.items.filter((item) => item.status === status).length;
-          console.log(`变更影响：${report.passed ? '通过' : '未通过'} · 变更文件 ${report.changedFiles.length} 个 · 结论影响 ${report.verdictImpact}`);
+          console.log(`变更影响：${passed ? '通过' : '未通过'} · 变更文件 ${report.changedFiles.length} 个 · 结论影响 ${overallImpact}`);
           console.log(`影响项：${report.items.length}（可自动重跑 ${count('impacted')} / 人工 ${count('human')} / 未绑定 ${count('unbound')}）`);
           for (const item of report.items) {
             const label = { impacted: '可自动重跑', human: '人工复核', unbound: '未绑定检查项' }[item.status];
@@ -84,10 +97,17 @@ export function registerImpactCommand(program: Command): void {
             console.log(`受影响基线：${baseline.scene}（${baseline.files.join('、')}）`);
           }
           if (report.uncoveredFiles.length > 0) console.log(`未映射文件：${report.uncoveredFiles.join('、')}`);
+          if (verification) {
+            console.log(`上次运行核对：${verification.runId} · ${verification.passed ? '通过' : '未通过'} · 结论影响 ${verification.verdictImpact}`);
+            if (verification.missingScenes.length > 0) console.log(`漏跑场景：${verification.missingScenes.join('、')}`);
+            if (verification.missingCheckTypes.length > 0) console.log(`漏跑检查类型：${verification.missingCheckTypes.join('、')}`);
+            if (verification.missingChecks.length > 0) console.log(`漏跑检查项：${verification.missingChecks.join('、')}`);
+            for (const note of verification.notes) console.log(`核对说明：${note}`);
+          }
           for (const note of report.notes) console.log(`说明：${note}`);
           console.log(`边界：${report.boundary}`);
         }
-        process.exitCode = report.passed ? 0 : report.verdictImpact === 'blocked' ? 2 : 1;
+        process.exitCode = passed ? 0 : overallImpact === 'blocked' ? 2 : 1;
       } catch (error) {
         if (error instanceof ConfigError) console.error(`配置错误：${error.message}`);
         else console.error(`错误：${(error as Error).message}`);

@@ -91,6 +91,7 @@ export interface ChangeImpactReport {
   enabled: boolean;
   passed: boolean;
   verdictImpact: 'none' | 'needs_review' | 'blocked';
+  onGap: 'needs_review' | 'blocked';
   changedFiles: string[];
   items: ChangeImpactItem[];
   uncoveredFiles: string[];
@@ -101,6 +102,19 @@ export interface ChangeImpactReport {
   configChanged: boolean;
   contracts: Array<{ path: string; kind: 'contract' | 'grpc_contract'; scenes: string[] }>;
   baselines: Array<{ scene: string; files: string[] }>;
+  notes: string[];
+  boundary: string;
+}
+
+export interface ImpactRunVerification {
+  schema: 'eyeguard.impact-run/1';
+  runId: string;
+  requiredScenes: Array<{ scene: string; present: boolean; completed: boolean }>;
+  missingScenes: string[];
+  missingCheckTypes: CheckType[];
+  missingChecks: string[];
+  passed: boolean;
+  verdictImpact: 'none' | 'needs_review' | 'blocked';
   notes: string[];
   boundary: string;
 }
