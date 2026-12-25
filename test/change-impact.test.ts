@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { parseReviewCoverage } from '../src/config/review-coverage.js';
-import { CHANGE_IMPACT_BOUNDARY, evaluateChangeImpact, evaluateProjectChangeImpact, globToRegExp } from '../src/review-coverage/change-impact.js';
+import { CHANGE_IMPACT_BOUNDARY, IMPACT_RUN_BOUNDARY, evaluateChangeImpact, evaluateProjectChangeImpact, globToRegExp, verifyImpactAgainstRun } from '../src/review-coverage/change-impact.js';
 import type { Config } from '../src/types.js';
 import type { ReviewCoverageConfig, ReviewCoverageRequirementConfig } from '../src/review-coverage/types.js';
 
@@ -234,4 +234,95 @@ test('change_impact 项目级：基线目录文件变更映射场景；未识别
   assert.equal(disabled.enabled, false);
   assert.deepEqual(disabled.contracts, [{ path: 'contracts/api.yaml', kind: 'contract', scenes: ['home'] }]);
   assert.match(disabled.notes.join('；'), /契约文件变更/);
+});
+
+function fakeRun(runId: string, scenes: unknown[]): Parameters<typeof verifyImpactAgainstRun>[1] {
+  return { runId, scenes } as unknown as Parameters<typeof verifyImpactAgainstRun>[1];
+}
+
+function fakeCheck(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: 'c1',
+    source: 'check',
+    type: 'protocol',
+    kind: 'protocol',
+    description: '健康检查 200',
+    status: 'pass',
+    ...overrides,
+  };
+}
+
+test('change_impact 历史运行核对：完整执行通过，漏跑场景/类型/检查项失败闭合', () => {
+  const report = evaluateChangeImpact(config(), ['src/api/a.ts']);
+  assert.equal(report.onGap, 'blocked');
+
+  const complete = verifyImpactAgainstRun(report, fakeRun('run-ok', [
+    { name: 'health', checks: [fakeCheck()] },
+  ]));
+  assert.equal(complete.schema, 'eyeguard.impact-run/1');
+  assert.equal(complete.passed, true);
+  assert.equal(complete.verdictImpact, 'none');
+  assert.deepEqual(complete.requiredScenes, [{ scene: 'health', present: true, completed: true }]);
+  assert.deepEqual(complete.missingScenes, []);
+  assert.deepEqual(complete.missingCheckTypes, []);
+  assert.deepEqual(complete.missingChecks, []);
+  assert.equal(complete.boundary, IMPACT_RUN_BOUNDARY);
+  assert.match(complete.notes.join('；'), /已覆盖/);
+
+  const missing = verifyImpactAgainstRun(report, fakeRun('run-missing', []));
+  assert.equal(missing.passed, false);
+  assert.equal(missing.verdictImpact, 'blocked');
+  assert.deepEqual(missing.requiredScenes, [{ scene: 'health', present: false, completed: false }]);
+  assert.deepEqual(missing.missingScenes, ['health']);
+  assert.deepEqual(missing.missingCheckTypes, ['protocol']);
+  assert.deepEqual(missing.missingChecks, ['健康检查 200']);
+  assert.match(missing.notes.join('；'), /未完成必须重跑场景/);
+  assert.match(missing.notes.join('；'), /未执行必须重跑检查类型/);
+  assert.match(missing.notes.join('；'), /未执行必须重跑检查项/);
+
+  const errored = verifyImpactAgainstRun(report, fakeRun('run-error', [
+    { name: 'health', error: 'boom', checks: [fakeCheck()] },
+  ]));
+  assert.equal(errored.passed, false);
+  assert.deepEqual(errored.requiredScenes, [{ scene: 'health', present: true, completed: false }]);
+  assert.deepEqual(errored.missingScenes, ['health']);
+  assert.deepEqual(errored.missingCheckTypes, ['protocol']);
+  assert.deepEqual(errored.missingChecks, ['健康检查 200']);
+
+  const unexecuted = verifyImpactAgainstRun(report, fakeRun('run-uncompiled', [
+    { name: 'health', checks: [fakeCheck({ status: 'uncompiled' })] },
+  ]));
+  assert.equal(unexecuted.passed, false);
+  assert.deepEqual(unexecuted.missingCheckTypes, ['protocol']);
+  assert.deepEqual(unexecuted.missingChecks, ['健康检查 200']);
+
+  const unknownEvaluated = verifyImpactAgainstRun(report, fakeRun('run-unknown', [
+    { name: 'health', checks: [fakeCheck({ status: 'unknown', evaluated: true })] },
+  ]));
+  assert.equal(unknownEvaluated.passed, true);
+
+  const unknownNoEvidence = verifyImpactAgainstRun(report, fakeRun('run-unknown-noeval', [
+    { name: 'health', checks: [fakeCheck({ status: 'unknown' })] },
+  ]));
+  assert.equal(unknownNoEvidence.passed, false);
+});
+
+test('change_impact 历史运行核对：on_gap / 既有 blocked / 联合场景标签语义', () => {
+  const needsReviewReport = evaluateChangeImpact(config({ onGap: 'needs_review' }), ['src/api/a.ts']);
+  const needsReview = verifyImpactAgainstRun(needsReviewReport, fakeRun('r', []));
+  assert.equal(needsReview.verdictImpact, 'needs_review');
+  assert.equal(needsReview.passed, false);
+
+  const blockedReport = { ...evaluateChangeImpact(config({ onGap: 'needs_review' }), ['src/api/a.ts']), verdictImpact: 'blocked' as const };
+  const blocked = verifyImpactAgainstRun(blockedReport, fakeRun('r', []));
+  assert.equal(blocked.verdictImpact, 'blocked');
+
+  const jointReport = {
+    ...evaluateChangeImpact(config({ requirements: [requirement({ scenes: ['sc/api/js'], checkTypes: ['protocol'], checks: [] })] }), ['src/api/a.ts']),
+  };
+  const joint = verifyImpactAgainstRun(jointReport, fakeRun('r-joint', [
+    { name: 'js', jointScenario: 'sc', jointChannel: 'api', checks: [fakeCheck()] },
+  ]));
+  assert.equal(joint.passed, true);
+  assert.deepEqual(joint.requiredScenes, [{ scene: 'sc/api/js', present: true, completed: true }]);
 });

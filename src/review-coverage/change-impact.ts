@@ -1,14 +1,24 @@
-// E-003 变更影响：按 review_coverage.requirements[].paths 的 glob 把 Git 变更文件映射到必须重跑的审查项/场景/检查项；项目级分析补充契约/基线/配置文件影响。
+// E-003 变更影响：按 review_coverage.requirements[].paths 的 glob 把 Git 变更文件映射到必须重跑的审查项/场景/检查项；项目级分析补充契约/基线/配置文件影响，并可核对指定历史运行是否漏跑。
 import path from 'node:path';
-import type { CheckType, Config } from '../types.js';
+import type { CheckResult, CheckType, Config, RunResult, SceneResult } from '../types.js';
 import { safeSegment } from '../util.js';
 import type {
   ChangeImpactItem,
   ChangeImpactReport,
+  ImpactRunVerification,
   ReviewCoverageConfig,
 } from './types.js';
 
 export const CHANGE_IMPACT_BOUNDARY = '变更影响依据配置声明的 requirements[].paths glob、契约模板文件、基线目录与配置文件映射变化到审查项/场景/检查项；未声明 paths 的需求不会被自动选中，未映射文件按缺口失败闭合；本分析不执行检查，也不替代审查覆盖矩阵与人工复核。';
+export const IMPACT_RUN_BOUNDARY = '历史运行核对只比对指定运行产物中的场景完成状态与已执行检查证据是否覆盖变更影响推导出的必须重跑项；它不重跑检查，不把未执行/未评估项当作已覆盖，也不替代重新运行门禁。';
+
+function isExecutedImpactCheck(check: CheckResult): boolean {
+  if (check.status === 'uncompiled' || check.status === 'not_run' || check.status === 'not_applicable' || check.status === 'manual') {
+    return false;
+  }
+  if (check.status === 'unknown' && check.evaluated !== true) return false;
+  return true;
+}
 
 function escapeRegExpChar(char: string): string {
   return /[.+^${}()|[\]\\]/.test(char) ? `\\${char}` : char;
@@ -57,6 +67,7 @@ export function evaluateChangeImpact(
       enabled: false,
       passed: false,
       verdictImpact: 'none',
+      onGap: 'blocked',
       changedFiles,
       items: [],
       uncoveredFiles: [],
@@ -176,6 +187,7 @@ export function evaluateChangeImpact(
     enabled: true,
     passed,
     verdictImpact,
+    onGap: config.onGap,
     changedFiles,
     items,
     uncoveredFiles,
@@ -306,5 +318,62 @@ export function evaluateProjectChangeImpact(
     contracts,
     baselines,
     notes,
+  };
+}
+
+export function verifyImpactAgainstRun(
+  report: ChangeImpactReport,
+  run: Pick<RunResult, 'runId' | 'scenes'> & { joint?: RunResult['joint'] },
+): ImpactRunVerification {
+  const sceneLabel = (scene: SceneResult): string => (
+    scene.jointScenario && scene.jointChannel
+      ? `${scene.jointScenario}/${scene.jointChannel}/${scene.name}`
+      : scene.name
+  );
+  const sceneByLabel = new Map(run.scenes.map((scene) => [sceneLabel(scene), scene]));
+  const requiredScenes = report.requiredScenes.map((scene) => {
+    const found = sceneByLabel.get(scene);
+    return { scene, present: found !== undefined, completed: found !== undefined && found.error === undefined };
+  });
+  const missingScenes = requiredScenes.filter((item) => !item.completed).map((item) => item.scene);
+
+  const executedChecks: CheckResult[] = [];
+  for (const scene of run.scenes) {
+    if (scene.error !== undefined) continue;
+    for (const check of scene.checks) {
+      if (isExecutedImpactCheck(check)) executedChecks.push(check);
+    }
+  }
+  for (const scenario of run.joint?.scenarios ?? []) {
+    if (scenario.error !== undefined) continue;
+    for (const check of scenario.checks) {
+      if (isExecutedImpactCheck(check)) executedChecks.push(check);
+    }
+  }
+  const executedTypes = new Set(executedChecks.map((check) => check.type));
+  const missingCheckTypes = report.requiredCheckTypes.filter((type) => !executedTypes.has(type));
+  const missingChecks = report.requiredChecks.filter((selector) => (
+    !executedChecks.some((check) => check.id === selector || check.description === selector)
+  ));
+  const passed = missingScenes.length === 0 && missingCheckTypes.length === 0 && missingChecks.length === 0;
+  const notes: string[] = [];
+  if (missingScenes.length > 0) notes.push(`上次运行未完成必须重跑场景：${missingScenes.join('、')}`);
+  if (missingCheckTypes.length > 0) notes.push(`上次运行未执行必须重跑检查类型：${missingCheckTypes.join('、')}`);
+  if (missingChecks.length > 0) notes.push(`上次运行未执行必须重跑检查项：${missingChecks.join('、')}`);
+  if (passed) notes.push('上次运行已覆盖变更影响推导出的全部必须重跑场景/检查类型/检查项');
+  const verdictImpact: ImpactRunVerification['verdictImpact'] = passed
+    ? 'none'
+    : report.verdictImpact === 'blocked' ? 'blocked' : report.onGap;
+  return {
+    schema: 'eyeguard.impact-run/1',
+    runId: run.runId,
+    requiredScenes,
+    missingScenes,
+    missingCheckTypes,
+    missingChecks,
+    passed,
+    verdictImpact,
+    notes,
+    boundary: IMPACT_RUN_BOUNDARY,
   };
 }

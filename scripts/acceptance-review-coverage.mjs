@@ -321,6 +321,52 @@ scenes:
       `exit=${impactContractRun.status}, verdict=${impactContract.verdictImpact}, contracts=${impactContract.contracts?.map((item) => `${item.path}->${item.scenes?.join('、')}`).join(';')}`,
     );
 
+    const impactRunConfig = path.join(tempDir, 'impact-run.yaml');
+    await writeFile(impactRunConfig, `project: review-coverage-impact
+type: api
+api:
+  base_url: http://127.0.0.1:${port}
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+review_coverage:
+  enabled: true
+  template: false
+  requirements:
+    - id: REQ-API
+      description: API 用户接口
+      category: functional
+      paths: ["src/api/**"]
+      scenes: [health]
+      check_types: [protocol]
+      checks: ["健康检查 200"]
+scenes:
+  - name: health
+    actions: []
+    checks:
+      - type: protocol
+        expr: "true"
+        description: "健康检查 200"
+`, 'utf8');
+    const impactRun = runCli(['run', 'review-coverage-impact', '--config', impactRunConfig]);
+    const impactRunResult = await newestRun();
+    const impactVerifiedRun = runCli([
+      'impact', '--config', impactConfig, '--files', changedMatched,
+      '--run', impactRunResult.result.runId, '--json',
+    ]);
+    let impactVerified = {};
+    try { impactVerified = JSON.parse(impactVerifiedRun.stdout); } catch { impactVerified = {}; }
+    record(
+      '变更影响：指定历史运行已覆盖必须重跑项时通过',
+      impactRun.status === 0
+        && impactVerifiedRun.status === 0
+        && impactVerified.runVerification?.schema === 'eyeguard.impact-run/1'
+        && impactVerified.runVerification?.passed === true
+        && impactVerified.runVerification?.runId === impactRunResult.result.runId
+        && impactVerified.runVerification?.missingScenes?.length === 0,
+      `runExit=${impactRun.status}, impactExit=${impactVerifiedRun.status}, verify=${impactVerified.runVerification?.passed}`,
+    );
+
     const invalidConfig = path.join(tempDir, 'invalid.yaml');
     await writeFile(invalidConfig, `project: review-coverage-invalid
 type: api
