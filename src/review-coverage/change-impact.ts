@@ -58,8 +58,10 @@ export function evaluateChangeImpact(
   config: ReviewCoverageConfig | undefined,
   changedFilesInput: string[],
   additionalMappedFiles: string[] = [],
+  dependencyMatches: Record<string, string[]> = {},
 ): ChangeImpactReport {
   const changedFiles = [...new Set(changedFilesInput.map(normalizeFile).filter(Boolean))];
+  const changedFileSet = new Set(changedFiles);
   const extraMapped = new Set(additionalMappedFiles.map(normalizeFile).filter(Boolean));
   if (!config?.enabled) {
     return {
@@ -97,8 +99,13 @@ export function evaluateChangeImpact(
       continue;
     }
     const matchers = patterns.map((pattern) => globToRegExp(pattern));
-    const matchedFiles = changedFiles.filter((file) => matchers.some((matcher) => matcher.test(file)));
+    const directFiles = changedFiles.filter((file) => matchers.some((matcher) => matcher.test(file)));
+    const dependencyFiles = (dependencyMatches[requirement.id] ?? [])
+      .map(normalizeFile)
+      .filter((file) => changedFileSet.has(file));
+    const matchedFiles = [...new Set([...directFiles, ...dependencyFiles])];
     if (matchedFiles.length === 0) continue;
+    const viaDependencies = [...new Set(dependencyFiles)];
     for (const file of matchedFiles) matchedByAny.add(file);
     if (requirement.notApplicable) {
       items.push({
@@ -112,6 +119,7 @@ export function evaluateChangeImpact(
         scenes: [...requirement.scenes],
         checkTypes: [...requirement.checkTypes],
         checks: [...requirement.checks],
+        ...(viaDependencies.length > 0 ? { viaDependencies } : {}),
         ...(requirement.notApplicableReason ? { reason: requirement.notApplicableReason } : {}),
       });
       continue;
@@ -131,6 +139,7 @@ export function evaluateChangeImpact(
         scenes: [],
         checkTypes: [],
         checks: [],
+        ...(viaDependencies.length > 0 ? { viaDependencies } : {}),
         reason: '受影响需求未绑定场景/检查类型/检查项，无法确定必须重跑的检查',
       });
       continue;
@@ -149,6 +158,7 @@ export function evaluateChangeImpact(
       scenes: [...requirement.scenes],
       checkTypes: [...requirement.checkTypes],
       checks: [...requirement.checks],
+      ...(viaDependencies.length > 0 ? { viaDependencies } : {}),
     });
   }
 
@@ -157,6 +167,10 @@ export function evaluateChangeImpact(
   const humanCount = items.filter((item) => item.status === 'human').length;
   const impactedCount = items.filter((item) => item.status === 'impacted').length;
   const notes: string[] = [];
+  const dependencyHitItems = items.filter((item) => (item.viaDependencies?.length ?? 0) > 0);
+  if (dependencyHitItems.length > 0) {
+    notes.push(`通过相对 import 依赖闭包命中：${dependencyHitItems.map((item) => `${item.requirementId} ← ${item.viaDependencies!.join('、')}`).join('；')}`);
+  }
   let verdictImpact: ChangeImpactReport['verdictImpact'] = 'none';
   if (changedFiles.length === 0) {
     notes.push('未提供变更文件，本次变更影响为空');
@@ -212,6 +226,7 @@ export function evaluateChangeImpact(
 export function evaluateProjectChangeImpact(
   config: Config,
   changedFilesInput: string[],
+  dependencyMatches: Record<string, string[]> = {},
 ): ChangeImpactReport {
   const changedFiles = [...new Set(changedFilesInput.map(normalizeFile).filter(Boolean))];
   const changedSet = new Set(changedFiles);
@@ -269,7 +284,7 @@ export function evaluateProjectChangeImpact(
     ...baselineFiles,
     ...(configChanged ? [configRel] : []),
   ]);
-  const base = evaluateChangeImpact(config.reviewCoverage, changedFiles, [...extraMapped]);
+  const base = evaluateChangeImpact(config.reviewCoverage, changedFiles, [...extraMapped], dependencyMatches);
   if (!base.enabled) {
     return {
       ...base,
