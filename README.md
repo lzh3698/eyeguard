@@ -922,6 +922,7 @@ rem 只跑某个状态机，或只跑外部 TLA+（外部模型需要同名 .cfg
 | `eyeguard strategy [--export <file> \| --import <file>] [--preview] [--json]` | 查看当前项目策略档案、其它项目档案与迁移提示；`--export` 导出、`--import` 严格校验并清洗未知字段、`--preview` 在未启用时也预览提示；不改变三态结论 |
 | `eyeguard diff <run_id> [-c\|--config <path>]` | 查看某次运行相对上次同项目、同类型运行的 API 响应、CLI 输出与 TCP 协议帧差异；无参考或证据失败会如实显示，不改变三态结论 |
 | `eyeguard impact --config <path> --base <ref> [--head <ref>] [--working-tree] [--files <file>] [--run <run_id\|latest>] [--no-follow-imports] [--json]` | E-003 变更影响：按 `review_coverage.requirements[].paths` glob 与相对 import 依赖闭包把 Git 变更映射到审查项/场景/检查类型/检查项；可核对指定或 `latest` 最近历史运行是否漏跑（`runVerification`）；未映射文件与未绑定需求按 `on_gap` 失败闭合（退出码 0/1/2） |
+| `eyeguard completeness --config <path> --run <run_id\|latest> [--base <ref>] [--head <ref>] [--working-tree] [--files <file>] [--no-follow-imports] [--json]` | E-004 审查完备性统一门禁：读取指定或 `latest` 最近运行，重算 E-001 覆盖矩阵并核对 `result.json#reviewCoverage` / `review-coverage.json` 证据一致性；检查需求无检查项、检查未编译、证据缺失、适用性未说明，可选汇总 E-003 变更影响与历史运行漏跑（退出码 0/1/2） |
 | `eyeguard report <run_id>` | 打印运行摘要与报告路径 |
 | `eyeguard list` | 列出最近的运行记录 |
 | `eyeguard mcp [--config <path>]` | 以 MCP Server（stdio）运行，供 Agent 调用 |
@@ -1110,8 +1111,8 @@ gate:
     required_check_types: [deterministic, vision]
     required_states: []         # 需由 explorer 实际走过的状态标签满足；run 不探索时非空视为未覆盖
 
-review_coverage:              # E-001 审查范围矩阵；默认关闭，不改变既有判定
-  enabled: false              # true 时每个审查项必须绑定执行证据或显式不适用
+review_coverage:              # E-001 审查范围矩阵 + E-004 审查完备性统一门禁；默认关闭，不改变既有判定
+  enabled: false              # true 时每个审查项必须绑定执行证据或显式不适用；缺失检查项/未编译/证据缺失/适用性未说明均不得 pass
   template: true              # 默认叠加对应项目类型内置审查清单模板；false 只用 requirements
   on_gap: blocked             # blocked（默认）| needs_review
   sources: []                 # 可选需求来源文件（format: gherkin / openapi / protobuf / state_machine / markdown / sql，路径相对配置目录）
@@ -2461,6 +2462,7 @@ Bug 历史追踪本身不改变三态结论：新增与复发只是给本轮 Bug
     result.json
     coverage.json                # 覆盖率门禁
     review-coverage.json         # E-001 审查范围矩阵（review_coverage.enabled 时）
+    review-completeness.json     # E-004 审查完备性统一门禁（review_coverage.enabled 时，schema eyeguard.review-completeness/1）
     risk.json                    # 风险预算
     review.json                  # L3-1 人工复核归因统计（schema eyeguard.review/1）
     triage.json                  # L3-2 人工处置结论（schema eyguard.triage/1，triage 命令写入）

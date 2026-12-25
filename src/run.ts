@@ -68,6 +68,7 @@ import { applyReviewExceptions, EXCEPTION_BOUNDARY } from './review-exceptions/e
 import { judgeSceneVision } from './vision/judge.js';
 import { evaluateCoverage } from './coverage/engine.js';
 import { evaluateReviewCoverage } from './review-coverage/engine.js';
+import { evaluateReviewCompleteness } from './review-coverage/completeness.js';
 import { evaluateRiskBudget } from './risk/engine.js';
 import { runExplorer } from './explore/loop.js';
 import { runDesktopExplorer } from './explore/desktop-loop.js';
@@ -435,10 +436,21 @@ export async function runProject(
   const coverage = evaluateCoverage(config, sceneResults, explore, jointChecks);
   if (explore) explore.coverage = coverage;
   const reviewCoverage = evaluateReviewCoverage(config.reviewCoverage, sceneResults, jointChecks);
+  const reviewCompleteness = reviewCoverage.enabled
+    ? evaluateReviewCompleteness({
+      config: config.reviewCoverage,
+      coverage: reviewCoverage,
+      scenes: sceneResults,
+      extraChecks: jointChecks,
+    })
+    : undefined;
   if (reviewCoverage.enabled) {
     options.onProgress?.(
       `审查覆盖矩阵：覆盖 ${reviewCoverage.covered}/${reviewCoverage.total}${reviewCoverage.uncovered > 0 ? `（缺口：${reviewCoverage.missing.join('、')}）` : ''}`,
     );
+  }
+  if (reviewCompleteness && !reviewCompleteness.passed) {
+    options.onProgress?.(`审查完备性门禁：未通过（${reviewCompleteness.gaps.length} 个缺口：${reviewCompleteness.gapKinds.join('、')}）`);
   }
 
   let spec: SpecRunResult | undefined;
@@ -514,6 +526,10 @@ export async function runProject(
       ? `未覆盖审查项：${reviewCoverage.missing.join('、')}`
       : '未声明任何审查项';
     gateReasons.push(`审查覆盖矩阵未通过（${missing}）；详见 review-coverage.json`);
+  }
+  if (reviewCompleteness?.enabled && !reviewCompleteness.passed) {
+    overallVerdict = mergeSecurityVerdict(overallVerdict, reviewCompleteness.verdictImpact);
+    gateReasons.push(`审查完备性门禁未通过（${reviewCompleteness.gapKinds.join('、')}）；详见 review-completeness.json`);
   }
   let bugHistory: RunResult['bugHistory'];
   if (explore) {
@@ -668,6 +684,7 @@ export async function runProject(
     spec,
     reviewExceptions,
     ...(reviewCoverage.enabled ? { reviewCoverage } : {}),
+    ...(reviewCompleteness?.enabled ? { reviewCompleteness } : {}),
     environment: buildEnvironment({ config, jointMode, jointUsesBrowser, browserType }),
     artifacts: buildArtifacts({
       runDir,
@@ -682,6 +699,7 @@ export async function runProject(
       spec,
       reviewExceptions,
       reviewCoverage,
+      reviewCompleteness,
     }),
   };
 
@@ -699,6 +717,7 @@ export async function runProject(
     spec,
     reviewExceptions,
     reviewCoverage,
+    reviewCompleteness,
     joint,
     causal,
     adapterDiff,

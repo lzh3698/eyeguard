@@ -13,7 +13,7 @@ interface ScopedCheck {
   check: CheckResult;
 }
 
-function isExecutedEvidence(check: CheckResult): boolean {
+export function isExecutedCheckEvidence(check: CheckResult): boolean {
   if (check.status === 'uncompiled' || check.status === 'not_run' || check.status === 'not_applicable' || check.status === 'manual') {
     return false;
   }
@@ -101,7 +101,7 @@ export function evaluateReviewCoverage(
       scope = allScoped;
     }
 
-    const executed = scope.filter((item) => isExecutedEvidence(item.check));
+    const executed = scope.filter((item) => isExecutedCheckEvidence(item.check));
     const missingTypes = requirement.checkTypes.filter((type) => (
       !executed.some((item) => item.check.type === type)
     ));

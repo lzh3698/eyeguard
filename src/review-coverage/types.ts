@@ -119,3 +119,47 @@ export interface ImpactRunVerification {
   notes: string[];
   boundary: string;
 }
+
+export type ReviewCompletenessGapKind =
+  | 'requirement_without_checks'
+  | 'check_uncompiled'
+  | 'evidence_missing'
+  | 'applicability_unexplained'
+  | 'change_impact_gap';
+
+export interface ReviewCompletenessGap {
+  kind: ReviewCompletenessGapKind;
+  requirementId?: string;
+  detail: string;
+  refs: string[];
+}
+
+export interface ReviewCompletenessReport {
+  schema: 'eyeguard.review-completeness/1';
+  enabled: boolean;
+  passed: boolean;
+  onGap: 'needs_review' | 'blocked';
+  verdictImpact: 'none' | 'needs_review' | 'blocked';
+  totalRequirements: number;
+  covered: number;
+  notApplicable: number;
+  gaps: ReviewCompletenessGap[];
+  gapKinds: ReviewCompletenessGapKind[];
+  missing: string[];
+  changeImpact?: {
+    evaluated: boolean;
+    uncoveredFiles: string[];
+    runVerificationPassed?: boolean;
+  };
+  notes: string[];
+  boundary: string;
+}
+
+declare module '../types.js' {
+  interface RunArtifacts {
+    reviewCompletenessJson?: string;
+  }
+  interface RunResult {
+    reviewCompleteness?: ReviewCompletenessReport;
+  }
+}
