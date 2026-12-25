@@ -2,6 +2,7 @@ import type { Page } from 'playwright';
 import type { CaptureResult, CheckResult, CompiledCheck } from '../types.js';
 import { evaluateProbeExpr } from '../probe/checks.js';
 import { UI_ORACLES_SOURCE } from './ui-oracles.js';
+import { GAME_ORACLES_SOURCE } from './game-oracles.js';
 import { truncate } from '../util.js';
 
 function baseResult(check: CompiledCheck): CheckResult {
@@ -71,11 +72,12 @@ export async function executeCheck(
     try {
       // 回调必须是 async 并 await 表达式结果：页面表达式返回 Promise（如 fetch / 异步 IIFE）时，
       // 同步 Boolean(Promise) 恒为 true，会把真实失败判成通过。
-      const evaluation = await page.evaluate(async (input: { source: string; helpers: string }) => {
-        const scope = globalThis as unknown as { __eyeguardUiOraclesReady?: boolean };
-        if (!scope.__eyeguardUiOraclesReady) {
+      const evaluation = await page.evaluate(async (input: { source: string; helpers: string; gameHelpers: string }) => {
+        const scope = globalThis as unknown as { __eyeguardDomainOraclesReady?: boolean };
+        if (!scope.__eyeguardDomainOraclesReady) {
           (0, eval)(input.helpers);
-          scope.__eyeguardUiOraclesReady = true;
+          (0, eval)(input.gameHelpers);
+          scope.__eyeguardDomainOraclesReady = true;
         }
         const value = await (0, eval)(input.source);
         let preview: string;
@@ -85,7 +87,7 @@ export async function executeCheck(
           preview = String(value);
         }
         return { ok: Boolean(value), preview: preview ?? String(value) };
-      }, { source: check.expr ?? '', helpers: UI_ORACLES_SOURCE });
+      }, { source: check.expr ?? '', helpers: UI_ORACLES_SOURCE, gameHelpers: GAME_ORACLES_SOURCE });
       return {
         ...result,
         status: evaluation.ok ? 'pass' : 'fail',

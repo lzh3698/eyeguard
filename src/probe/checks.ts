@@ -1,4 +1,5 @@
 import { evaluateAdapterValue } from '../adapters/evaluate.js';
+import { buildProbeOracle } from '../oracles/domain.js';
 import { truncate } from '../util.js';
 
 export interface ProbeEvaluation {
@@ -16,7 +17,10 @@ export function evaluateProbeExpr(expression: string, snapshot: unknown): ProbeE
   if (typeof snapshot !== 'object' || snapshot === null) {
     return { ok: false, detail: '探针快照不是对象，无法执行检查' };
   }
-  const evaluation = evaluateAdapterValue(expression, snapshot as Record<string, unknown>);
+  const evaluation = evaluateAdapterValue(expression, {
+    ...(snapshot as Record<string, unknown>),
+    domainOracle: buildProbeOracle(snapshot),
+  });
   if (!evaluation.ok) {
     return {
       ok: false,

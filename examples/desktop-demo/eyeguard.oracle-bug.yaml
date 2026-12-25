@@ -1,0 +1,51 @@
+# E-104 桌面客观预言机缺陷注入：缺失控件、错误输入序列、错误窗口尺寸预期。
+project: desktop-oracle-bug
+type: desktop
+start_command: powershell -NoProfile -ExecutionPolicy Bypass -File app.ps1
+ready_wait_ms: 2500
+baseline:
+  dir: .eyeguard/baselines-oracle-bug
+  require_approval: false
+  drift_alert_runs: 3
+
+diff:
+  pixel_threshold: 0.005
+  pixelmatch_threshold: 0.1
+  ignore_regions: []
+
+desktop:
+  window_title: 火眼桌面验收演示
+  process_name: powershell
+  logs: [demo.log]
+  timeout_ms: 10000
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+scenes:
+  - name: oracle-defects
+    actions:
+      - fill:
+          selector: nameBox
+          value: "E104 顺序测试"
+      - click: saveButton
+      - wait_ms: 300
+      - screenshot: oracle-defects
+    checks:
+      - type: deterministic
+        expr: "desktopOracle.require(desktopOracle.controlState('missingButton'))"
+        description: "缺陷：缺失控件状态应检出"
+      - type: deterministic
+        expr: "desktopOracle.require(desktopOracle.inputSequence(['click 控件 saveButton', 'fill 控件 nameBox']))"
+        description: "缺陷：输入序列顺序不符应检出"
+      - type: deterministic
+        expr: "desktopOracle.require(desktopOracle.windowLifecycle({ minWidth: 3000 }))"
+        description: "缺陷：窗口尺寸低于预期应检出"
+      - type: deterministic
+        expr: "desktopOracle.require(desktopOracle.focusTargets(['nameBox', 'missingButton']))"
+        description: "缺陷：缺失焦点目标应检出"
+      - type: deterministic
+        expr: "desktopOracle.require(desktopOracle.resourcesPresent(['app.ps1', 'missing-resource.bin']))"
+        description: "缺陷：缺失资源应检出"
