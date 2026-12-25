@@ -242,7 +242,7 @@ export async function runDesktopScene(
       });
     }
   } else if (snapshot) {
-    const context = buildDesktopContext(config, snapshot, logs);
+    const context = buildDesktopContext(config, snapshot, logs, actions);
     for (const check of compiled) {
       if (check.type === 'vision') continue;
       checkMap.set(check.id, evaluateDesktopCheck(check, context));

@@ -1,0 +1,62 @@
+# E-104 嵌入式 HIL 崩溃恢复预言机：掉电 + 固件回滚动作、恢复帧与启动日志证据。
+project: embedded-hil-oracle
+type: embedded
+start_command: node hil-fixture.mjs 5212 5211
+ready_wait_ms: 800
+
+embedded:
+  mode: hil
+  transport: tcp
+  host: 127.0.0.1
+  port: 5211
+  timeout_ms: 3000
+  hil:
+    control_url: http://127.0.0.1:5212
+    timeout_ms: 15000
+  logs: [device.log]
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+
+scenes:
+  - name: hil-recovery
+    actions:
+      - frame:
+          name: before
+          send_json: { cmd: version }
+          expect_json: { ok: true, version: "1.0.0" }
+          expect_within_ms: 2000
+      - frame:
+          name: slow-probe
+          send_json: { cmd: slow }
+          expect_json: { ok: true, slow: true }
+          expect_within_ms: 3000
+      - hil_power:
+          name: power-cycle
+          off_ms: 300
+          wait_ready_ms: 5000
+          frame:
+            name: after-power
+            send_json: { cmd: read }
+            expect_json: { ok: true, temp: 23.5 }
+            expect_within_ms: 2000
+      - hil_firmware:
+          name: rollback
+          action: rollback
+          version: "0.9.0"
+          frame:
+            name: after-rollback
+            send_json: { cmd: version }
+            expect_json: { ok: true, version: "0.9.0" }
+            expect_within_ms: 2000
+    checks:
+      - type: protocol
+        expr: "embeddedOracle.protocolSequence([{ name: 'before', requestIncludes: 'version', responseIncludes: '1.0.0' }, { name: 'slow-probe', requestIncludes: 'slow' }, { name: 'after-power', requestIncludes: 'read', responseIncludes: '23.5' }, { name: 'after-rollback', requestIncludes: 'version', responseIncludes: '0.9.0' }]).ok"
+        description: "HIL 掉电与回滚前后协议帧序列满足不变量"
+      - type: protocol
+        expr: "embeddedOracle.timing({ minFrames: 4, maxRttMs: 2000, minJitterMs: 0 }).ok"
+        description: "HIL 四帧设备时序满足统计不变量"
+      - type: protocol
+        expr: "embeddedOracle.recovery({ powerCycleName: 'power-cycle', firmwareActionName: 'rollback', recoveryFrames: ['after-power', 'after-rollback'], logMarkers: ['boot ok', 'version 0.9.0'] }).ok"
+        description: "掉电与回滚恢复具备 HIL 动作、恢复帧与启动日志证据"

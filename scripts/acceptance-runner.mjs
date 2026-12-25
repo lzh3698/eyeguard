@@ -55,6 +55,7 @@ export const SUITES = {
   benchmark: 'acceptance-benchmark.mjs',
   'ui-oracles': 'acceptance-ui-oracles.mjs',
   oracles: 'acceptance-oracles.mjs',
+  'domain-oracles': 'acceptance-domain-oracles.mjs',
   matrix: 'acceptance-matrix.mjs',
 };
 
@@ -62,7 +63,7 @@ export const SUITES = {
 // 每个分片内部严格串行（固定端口、桌面 UIA 与浏览器冷启动不能并发）。
 export const SHARDS = {
   '1': ['p0', 'p1', 'adapters', 'consensus', 'spec', 'exceptions', 'review-coverage', 'matrix'],
-  '2': ['p2a', 'p2b', 'p2c', 'p2d', 'p2e', 'desktop-game3d', 'desktop-notepad'],
+  '2': ['p2a', 'p2b', 'p2c', 'p2d', 'p2e', 'desktop-game3d', 'desktop-notepad', 'domain-oracles'],
   '3': ['p2f', 'p2g', 'p2h', 'p2i', 'p3a', 'p3b', 'p3c'],
   '4': ['p3d', 'p3e', 'p3f', 'p3g', 'p3h', 'p3i', 'p3j', 'p3k'],
   '5': ['p3l', 'p3m', 'game-visual', 'screencast', 'calibration', 'probe-series', 'monitor', 'governance', 'formal', 'video-evidence', 'replay-evidence', 'benchmark', 'ui-oracles', 'oracles'],
@@ -125,8 +126,12 @@ const AFFECTED_RULES = [
     suites: ['oracles', 'p0', 'p1', 'review-coverage'],
   },
   {
-    pattern: /^(?:src\/assertions\/(?:ui-oracles|deterministic)\.ts$|examples\/ui-oracle-site\/|scripts\/acceptance-ui-oracles\.mjs$)/,
+    pattern: /^(?:src\/assertions\/(?:ui-oracles|game-oracles|deterministic)\.ts$|examples\/ui-oracle-site\/|scripts\/acceptance-ui-oracles\.mjs$)/,
     suites: ['ui-oracles', 'p0', 'p1', 'adapters', 'desktop-game3d', 'review-coverage'],
+  },
+  {
+    pattern: /^(?:src\/oracles\/domain\.ts$|src\/adapters\/(?:desktop|run)\.ts$|src\/pipeline\/run-desktop\.ts$|src\/probe\/checks\.ts$|examples\/(?:domain-site|desktop-demo\/eyeguard\.oracle|embedded-demo\/eyeguard\.(?:hil\.)?oracle)|scripts\/acceptance-domain-oracles\.mjs$)/,
+    suites: ['domain-oracles', 'p0', 'p1', 'adapters', 'desktop-game3d', 'review-coverage'],
   },
   {
     pattern: /^(?:src\/benchmark\/|benchmarks\/|scripts\/(?:run-benchmark|acceptance-benchmark)\.mjs$|examples\/(?:api-demo\/eyeguard\.benchmark-business\.yaml|demo-site\/eyeguard\.benchmark\.yaml|security-demo\/[^/]+\/eyeguard\.benchmark\.yaml)$)/,

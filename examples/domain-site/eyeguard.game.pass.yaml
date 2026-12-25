@@ -1,0 +1,54 @@
+# E-104 游戏客观预言机正例：真实浏览器 rAF 帧时序、资源加载条目与页面导航图可达性。
+project: domain-game-pass
+type: web
+base_url: http://127.0.0.1:5241
+start_command: node server.mjs
+ready_wait_ms: 5000
+browser: msedge
+headless: true
+viewport:
+  width: 800
+  height: 600
+
+baseline:
+  dir: .eyeguard/baselines
+  require_approval: false
+  drift_alert_runs: 3
+
+capture:
+  console_errors: true
+  network_failures: true
+  ignore_network_patterns: []
+  full_page: false
+  stabilize: true
+  timeout_ms: 15000
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+
+vision:
+  enabled: false
+  providers: []
+critic:
+  enabled: false
+
+scenes:
+  - name: clean-game
+    actions:
+      - goto: /game.html
+      - wait_ms: 150
+      - screenshot: clean-game
+    checks:
+      - type: deterministic
+        expr: "(async () => (await gameOracle.frameTiming({ frames: 24, maxGapMs: 120 })).ok)()"
+        description: "帧间隔满足时序上限"
+      - type: deterministic
+        expr: "gameOracle.resourceLoaded(['asset.svg']).ok"
+        description: "页面资源 asset.svg 已实际加载"
+      - type: deterministic
+        expr: "gameOracle.navigationReachable({ targets: ['goal'] }).ok"
+        description: "导航图从起点可到达目标节点"
+      - type: deterministic
+        expr: "document.querySelector('#hud')?.textContent?.includes('ready') === true"
+        description: "游戏页面已渲染就绪"

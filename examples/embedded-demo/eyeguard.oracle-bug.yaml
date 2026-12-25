@@ -1,0 +1,34 @@
+# E-104 嵌入式客观预言机缺陷注入：慢响应超时导致协议帧序列与时序不变量失败。
+project: embedded-oracle-bug
+type: embedded
+start_command: node device-sim.mjs 5211
+ready_wait_ms: 400
+
+embedded:
+  mode: simulation
+  transport: tcp
+  host: 127.0.0.1
+  port: 5211
+  timeout_ms: 1500
+  logs: [device.log]
+  max_log_bytes: 262144
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+
+scenes:
+  - name: timing-bug
+    actions:
+      - frame:
+          name: slow-response
+          send_json: { cmd: slow }
+          expect_json: { ok: true, slow: true }
+          expect_within_ms: 100
+    checks:
+      - type: deterministic
+        expr: "embeddedOracle.require(embeddedOracle.protocolSequence([{ name: 'slow-response', requestIncludes: 'slow', responseIncludes: 'slow' }]))"
+        description: "缺陷：慢响应超时应使协议帧序列失败"
+      - type: metric
+        expr: "embeddedOracle.require(embeddedOracle.timing({ minFrames: 1, maxRttMs: 50 }))"
+        description: "缺陷：慢响应应使时序上界失败"

@@ -14,6 +14,7 @@ import type {
 } from '../types.js';
 import { truncate } from '../util.js';
 import { evaluateAdapterExpr, getPath } from './evaluate.js';
+import { buildDesktopOracle } from '../oracles/domain.js';
 import { DESKTOP_HELPER_SCRIPT } from './desktop-script.js';
 import { DESKTOP_LINUX_HELPER_SCRIPT } from './desktop-linux-script.js';
 import { getDeps } from '../deps/index.js';
@@ -517,15 +518,16 @@ export function buildDesktopContext(
   config: Config,
   snapshot: DesktopSnapshot,
   logs: DesktopLogInfo[],
+  actions: Array<{ action: string; ok: boolean; error?: string }> = [],
 ): Record<string, unknown> {
-  const controls = snapshot.controls;
-  const logText = logs.map((log) => log.text).join('\n');
+  const controls = snapshot.controls; const logText = logs.map((log) => log.text).join('\n');
+  const fileExists = (relative: string): boolean => existsSync(path.isAbsolute(relative) ? relative : path.resolve(config.configDir, relative));
   return {
     window: snapshot.window,
     process: snapshot.process,
-    controls,
-    logs,
+    controls, logs,
     logText,
+    desktopOracle: buildDesktopOracle({ window: snapshot.window, process: snapshot.process, controls, logs, actions, fileExists }),
     control: (name: string): DesktopControlInfo | null => findControl(controls, name),
     controlExists: (name: string): boolean => findControl(controls, name) !== null,
     controlCount: (): number => controls.length,
@@ -545,9 +547,7 @@ export function buildDesktopContext(
       && !snapshot.window.offscreen,
     logHasError: (): boolean => /(error|exception|fatal|panic|崩溃|异常|错误|失败)/i.test(logText),
     logLines: (): string[] => logText.split(/\r?\n/).filter((line) => line.trim() !== ''),
-    fileExists: (relative: string): boolean => existsSync(
-      path.isAbsolute(relative) ? relative : path.resolve(config.configDir, relative),
-    ),
+    fileExists,
     fileText: (relative: string): string => readConfigFile(config, relative),
     get: getPath,
   };

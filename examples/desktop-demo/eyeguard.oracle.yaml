@@ -1,0 +1,51 @@
+# E-104 桌面客观预言机正例：窗口生命周期、控件状态、输入动作序列、焦点目标与资源证据。
+project: desktop-oracle
+type: desktop
+start_command: powershell -NoProfile -ExecutionPolicy Bypass -File app.ps1
+ready_wait_ms: 2500
+baseline:
+  dir: .eyeguard/baselines-oracle
+  require_approval: false
+  drift_alert_runs: 3
+
+diff:
+  pixel_threshold: 0.005
+  pixelmatch_threshold: 0.1
+  ignore_regions: []
+
+desktop:
+  window_title: 火眼桌面验收演示
+  process_name: powershell
+  logs: [demo.log]
+  timeout_ms: 10000
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+scenes:
+  - name: oracle-input-lifecycle
+    actions:
+      - fill:
+          selector: nameBox
+          value: "E104 焦点输入"
+      - click: saveButton
+      - wait_ms: 400
+      - screenshot: oracle-input-lifecycle
+    checks:
+      - type: deterministic
+        expr: "desktopOracle.windowLifecycle({ minWidth: 500, minHeight: 300, titleIncludes: '演示' }).ok"
+        description: "窗口生命周期与进程响应正常"
+      - type: deterministic
+        expr: "desktopOracle.controlState('saveButton', { enabled: true }).ok && desktopOracle.controlState('nameBox', { valueIncludes: 'E104' }).ok"
+        description: "控件状态与输入值符合预期"
+      - type: deterministic
+        expr: "desktopOracle.inputSequence(['fill 控件 nameBox', 'click 控件 saveButton']).ok"
+        description: "输入与点击动作序列按顺序成功执行"
+      - type: deterministic
+        expr: "desktopOracle.focusTargets(['nameBox', 'saveButton']).ok"
+        description: "焦点目标控件存在、可用且未离屏"
+      - type: deterministic
+        expr: "desktopOracle.resourcesPresent(['app.ps1', 'demo.log']).ok"
+        description: "桌面资源与日志产物实际存在"

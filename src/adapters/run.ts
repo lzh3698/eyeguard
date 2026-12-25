@@ -43,7 +43,7 @@ import {
   writeEmbeddedResult,
   type EmbeddedSession,
 } from './embedded.js';
-import { evaluateAdapterExpr, getPath, matchesSchema, p95 } from './evaluate.js';
+import { evaluateAdapterExpr, getPath, matchesSchema, p95 } from './evaluate.js'; import { buildEmbeddedOracle } from '../oracles/domain.js';
 import { describeTemplateChecks, evaluateTemplates } from '../templates/evaluate.js';
 
 function baseCheck(check: CompiledCheck): CheckResult {
@@ -274,6 +274,7 @@ function buildEmbeddedContext(
   return {
     mode: config.embedded.mode,
     frames,
+    embeddedOracle: buildEmbeddedOracle({ mode: config.embedded.mode, frames, timing, hilActions, logs, logText }),
     sent: last?.sent ?? '',
     response: last?.response ?? '',
     status: last?.status ?? null,
@@ -296,8 +297,7 @@ function buildEmbeddedContext(
       }
       return null;
     },
-    logs,
-    logText,
+    logs, logText,
     frame: (name: string): unknown => {
       for (let index = frames.length - 1; index >= 0; index -= 1) {
         const item = frames[index];

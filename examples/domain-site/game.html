@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>E-104 Domain Game Oracle Fixture</title>
+  <style>
+    body { margin: 0; padding: 24px; font-family: Arial, "Microsoft YaHei", sans-serif; background: #ffffff; color: #111111; }
+    #board { width: 360px; height: 180px; border: 1px solid #0b57d0; background: #e8f0fe; }
+    #hud { margin-top: 12px; font-size: 16px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>E-104 游戏预言机夹具</h1>
+    <div id="board" aria-label="game board"></div>
+    <div id="hud">ready</div>
+    <img id="logo" alt="asset" width="32" height="32">
+  </main>
+  <script>
+    const bug = new URLSearchParams(location.search).get('bug') || '';
+    window.__eyeguardNav = bug === 'navblocked'
+      ? { nodes: ['start', 'mid', 'goal'], edges: [['start', 'mid']], start: 'start', targets: ['goal'] }
+      : { nodes: ['start', 'mid', 'goal'], edges: [['start', 'mid'], ['mid', 'goal']], start: 'start', targets: ['goal'] };
+    if (bug === 'jank') {
+      setInterval(() => {
+        const end = performance.now() + 120;
+        while (performance.now() < end) { /* simulate render stall */ }
+      }, 180);
+    }
+    const logo = document.getElementById('logo');
+    logo.src = bug === 'missing-resource' ? '/missing-logo.png' : '/asset.svg';
+    if (bug !== 'jank') {
+      const loop = () => {
+        const hud = document.getElementById('hud');
+        if (hud) hud.dataset.tick = String(Number(hud.dataset.tick || 0) + 1);
+        if (window.requestAnimationFrame) window.requestAnimationFrame(loop);
+      };
+      if (window.requestAnimationFrame) window.requestAnimationFrame(loop);
+    }
+  </script>
+</body>
+</html>

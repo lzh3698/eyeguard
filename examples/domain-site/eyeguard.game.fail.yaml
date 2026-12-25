@@ -1,0 +1,72 @@
+# E-104 游戏客观预言机缺陷注入：卡顿帧时序、资源缺失、导航图断边。
+project: domain-game-fail
+type: web
+base_url: http://127.0.0.1:5241
+start_command: node server.mjs
+ready_wait_ms: 5000
+browser: msedge
+headless: true
+viewport:
+  width: 800
+  height: 600
+
+baseline:
+  dir: .eyeguard/baselines-fail
+  require_approval: false
+  drift_alert_runs: 3
+
+capture:
+  console_errors: true
+  network_failures: true
+  ignore_network_patterns: []
+  full_page: false
+  stabilize: true
+  timeout_ms: 15000
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+
+vision:
+  enabled: false
+  providers: []
+critic:
+  enabled: false
+
+scenes:
+  - name: jank-frames
+    actions:
+      - goto: /game.html?bug=jank
+      - wait_ms: 150
+      - screenshot: jank-frames
+    checks:
+      - type: deterministic
+        expr: "gameOracle.frameTiming({ frames: 24, maxGapMs: 60 }).then((result) => gameOracle.require(result))"
+        description: "卡顿缺陷：最大帧间隔应被检出超过上限"
+      - type: deterministic
+        expr: "document.querySelector('#hud')?.textContent?.includes('ready') === true"
+        description: "页面已渲染（对照）"
+  - name: missing-resource
+    actions:
+      - goto: /game.html?bug=missing-resource
+      - wait_ms: 200
+      - screenshot: missing-resource
+    checks:
+      - type: deterministic
+        expr: "gameOracle.require(gameOracle.resourceLoaded(['asset.svg']))"
+        description: "资源缺失缺陷：asset.svg 未加载"
+      - type: deterministic
+        expr: "document.querySelector('#hud')?.textContent?.includes('ready') === true"
+        description: "页面已渲染（对照）"
+  - name: navblocked
+    actions:
+      - goto: /game.html?bug=navblocked
+      - wait_ms: 200
+      - screenshot: navblocked
+    checks:
+      - type: deterministic
+        expr: "gameOracle.require(gameOracle.navigationReachable({ targets: ['goal'] }))"
+        description: "导航断边缺陷：目标节点不可达"
+      - type: deterministic
+        expr: "document.querySelector('#hud')?.textContent?.includes('ready') === true"
+        description: "页面已渲染（对照）"
