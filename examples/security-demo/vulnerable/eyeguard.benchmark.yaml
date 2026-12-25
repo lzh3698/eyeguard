@@ -1,0 +1,27 @@
+# E-101 安全基准配置：vulnerable 仓库真实注入了密钥/不安全模式/依赖许可等缺陷，供安全扫描检出。
+project: benchmark-security-vulnerable
+type: api
+api:
+  base_url: http://127.0.0.1:1
+
+security:
+  enabled: true
+  mode: enforce
+  fail_closed: true
+  block_severities: [critical, high]
+  review_severities: [medium]
+  required_scanners: [secrets, sast, dependencies, sbom, licenses, container, iac]
+  redact_evidence: true
+  license_policy:
+    allowed: [MIT]
+    denied: [GPL-3.0-only]
+    review: [AGPL-3.0-only]
+    fail_on_unknown: true
+
+scenes:
+  - name: security-smoke
+    actions: []
+    checks:
+      - type: deterministic
+        expr: "true"
+        description: "安全扫描基线场景可执行"
