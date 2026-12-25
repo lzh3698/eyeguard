@@ -16,6 +16,7 @@ import type {
 } from '../types.js';
 import type { ApiRequestOutcome } from '../adapters/api.js';
 import type { MetamorphicRelationRun, MetamorphicTemplateRun } from '../adapters/metamorphic.js';
+import { evaluateOracleRelation } from '../oracles/evaluate.js';
 import { getPath, schemaError } from '../adapters/evaluate.js';
 import { grpcCall } from '../adapters/grpc-client.js';
 import {
@@ -62,23 +63,19 @@ function defaultDescription(template: TemplateConfig): string {
   if (template.description) return template.description;
   switch (template.kind) {
     case 'contract':
-      return /\.proto$/i.test(template.spec)
-        ? `契约：proto3 ${template.spec} 校验全部请求`
-        : `契约：OpenAPI ${template.spec} 校验全部请求`;
+      return /\.proto$/i.test(template.spec) ? `契约：proto3 ${template.spec} 校验全部请求` : `契约：OpenAPI ${template.spec} 校验全部请求`;
     case 'grpc_contract':
       return `契约：二进制 gRPC ${template.service}.${template.method} 按 ${template.proto} 校验响应`;
-    case 'sum_conservation':
-      return `不变量：${template.array_path}[].${template.field_path} 之和等于 ${template.total_path ?? `期望值 ${template.expected}`}`;
-    case 'idempotent':
-      return '幂等：重复请求的状态与响应体一致';
+    case 'sum_conservation': return `不变量：${template.array_path}[].${template.field_path} 之和等于 ${template.total_path ?? `期望值 ${template.expected}`}`;
+    case 'idempotent': return '幂等：重复请求的状态与响应体一致';
     case 'state_machine':
       return `状态机：${template.transitions.length} 条合法转移`;
     case 'metamorphic':
-      return `变形关系：${template.relations.length} 条（${template.relations.map((relation) => METAMORPHIC_TYPE_LABELS[relation.type]).join('、')}）`;
+      return `变形关系：${template.relations.length} 条（${template.relations.map((relation) => metamorphicRelationDescription(relation)).join('、')}）`;
   }
 }
 
-const METAMORPHIC_TYPE_LABELS: Record<MetamorphicRelationType, string> = {
+const METAMORPHIC_TYPE_LABELS: Record<string, string> = {
   order_independence: '顺序无关',
   round_trip: '往返一致',
   scale_invariance: '缩放不变',
@@ -96,6 +93,7 @@ function metamorphicRelationDescription(relation: MetamorphicRelationConfig): st
       return `缩放不变：计划重复 ${scales[0] ?? '?'} 次与 ${scales[1] ?? '?'} 次终态一致`;
     }
   }
+  return relation.type;
 }
 
 function previewValue(value: unknown): string {
@@ -175,6 +173,8 @@ function evaluateMetamorphicRelation(
   run: MetamorphicRelationRun,
   templateIndex: number,
 ): CheckResult {
+  const oracleResult = evaluateOracleRelation(run, templateIndex);
+  if (oracleResult) return oracleResult;
   const description = metamorphicRelationDescription(run.relation);
   const id = `tpl-${templateIndex}-metamorphic-${run.relationIndex}-${run.type}`;
   if (run.error) {

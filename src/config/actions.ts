@@ -9,6 +9,7 @@ import type {
   TemplateConfig,
 } from '../types.js';
 import { ConfigError, asObject, asString, optionalString, asNumber, asInt, asBool, parseStringMap, optionalRawString } from './primitives.js';
+import { isOracleRelationType } from '../oracles/types.js'; import { parseOracleRelationSpec } from '../oracles/config.js';
 
 export const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
 
@@ -646,12 +647,11 @@ export function parseMetamorphicSpec(raw: unknown, label: string): MetamorphicRe
 export function parseMetamorphicRelation(raw: unknown, label: string): MetamorphicRelationConfig {
   const obj = asObject(raw, label);
   const type = asString(obj.type, `${label}.type`);
-  if (type !== 'order_independence' && type !== 'round_trip' && type !== 'scale_invariance') {
-    throw new ConfigError(`${label}.type 不支持：${type}（可用 order_independence / round_trip / scale_invariance）`);
-  }
   const description = optionalString(obj.description, `${label}.description`);
   const statePath = optionalString(obj.state_path, `${label}.state_path`);
   const reset = obj.reset === undefined ? undefined : parseMetamorphicSpec(obj.reset, `${label}.reset`);
+  if (isOracleRelationType(type)) return { type, ...(description ? { description } : {}), ...(reset ? { reset } : {}), oracle: parseOracleRelationSpec(type, obj.oracle, label) };
+  if (type !== 'order_independence' && type !== 'round_trip' && type !== 'scale_invariance') throw new ConfigError(`${label}.type 不支持：${type}（可用 order_independence / round_trip / scale_invariance / permission_escalation / error_contract / pagination_order / concurrency_race / retry_timeout）`);
   if (type === 'order_independence') {
     if (!Array.isArray(obj.requests) || obj.requests.length < 2 || obj.requests.length > 20) {
       throw new ConfigError(`${label}.requests 必须是 2~20 个请求的数组（顺序无关需要至少两个请求）`);

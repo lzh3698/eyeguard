@@ -1,0 +1,119 @@
+# E-103 缺陷变体：五类预言机各注入一种缺陷，均须 fail 并输出最小反例。
+project: oracle-site-fail
+type: api
+api:
+  base_url: http://127.0.0.1:5231
+  timeout_ms: 10000
+start_command: node server.mjs
+ready_wait_ms: 5000
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+scenes:
+  - name: oracle-defects
+    actions:
+      - request:
+          name: health
+          url: /health
+    templates:
+      - kind: metamorphic
+        description: API/状态/业务预言机缺陷注入
+        relations:
+          - type: permission_escalation
+            description: 越权缺陷：低权限请求被放行
+            reset:
+              method: POST
+              url: /api/reset
+            oracle:
+              control:
+                method: GET
+                url: /api/admin
+                headers: { Authorization: "Bearer admin" }
+              attempt:
+                method: GET
+                url: /api/admin?bug=open
+                headers: { Authorization: "Bearer user" }
+              denied_statuses: [401, 403]
+          - type: error_contract
+            description: 错误码缺陷：错误字段内容错误
+            reset:
+              method: POST
+              url: /api/reset
+            oracle:
+              cases:
+                - name: 零数量
+                  request:
+                    name: zero-qty-bug
+                    method: POST
+                    url: /api/orders?bug=wrong_code
+                    json: { sku: p-1, qty: 0 }
+                  expected_status: [400, 422]
+                  expected_error_path: error
+                  expected_error_value: invalid_quantity
+          - type: pagination_order
+            description: 分页缺陷：跨页重复条目
+            reset:
+              method: POST
+              url: /api/reset
+            oracle:
+              pages:
+                - name: 第一页
+                  request:
+                    name: page-1
+                    url: /api/items?page=1&size=2&sort=asc
+                - name: 第二页
+                  request:
+                    name: page-2-bug
+                    url: /api/items?page=2&size=2&sort=asc&bug=dup
+              items_path: items
+              id_path: id
+              sort_path: id
+              order: asc
+              max_page_size: 2
+              expected_total: 4
+              unique: true
+          - type: concurrency_race
+            description: 并发缺陷：竞态产生重复条目
+            reset:
+              method: POST
+              url: /api/reset
+            oracle:
+              requests:
+                - name: concurrent-a-bug
+                  method: POST
+                  url: /api/concurrent?bug=race
+                  json: { sku: p-1 }
+                - name: concurrent-b-bug
+                  method: POST
+                  url: /api/concurrent?bug=race
+                  json: { sku: p-1 }
+              state:
+                name: concurrent-state
+                url: /api/concurrent
+              state_path: orders
+              unique_path: orders
+              max_items_path: orders
+              max_items: 2
+              request_statuses: [201]
+          - type: retry_timeout
+            description: 重试缺陷：第二次调用仍为 503 未恢复
+            reset:
+              method: POST
+              url: /api/reset
+            oracle:
+              steps:
+                - name: 首次调用
+                  request:
+                    name: flaky-1
+                    url: /api/flaky?bug=always-fail
+                  expected_status: [503]
+                - name: 重试调用
+                  request:
+                    name: flaky-2
+                    url: /api/flaky?bug=always-fail
+                  expected_status: [200]
+                  body_path: state
+                  body_value: ok

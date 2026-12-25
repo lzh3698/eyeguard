@@ -1,0 +1,42 @@
+# E-103 无 oracle 业务：并发关系未声明任何不变量，必须自动 unknown 转人工，不得静默 pass。
+project: oracle-site-unknown
+type: api
+api:
+  base_url: http://127.0.0.1:5231
+  timeout_ms: 10000
+start_command: node server.mjs
+ready_wait_ms: 5000
+
+gate:
+  allow_unknown: true
+  coverage: {}
+
+scenes:
+  - name: oracle-without-invariant
+    actions:
+      - request:
+          name: health
+          url: /health
+    templates:
+      - kind: metamorphic
+        description: 无 oracle 业务规则
+        relations:
+          - type: concurrency_race
+            description: 未声明不变量的并发业务规则
+            reset:
+              method: POST
+              url: /api/reset
+            oracle:
+              requests:
+                - name: concurrent-a
+                  method: POST
+                  url: /api/concurrent
+                  json: { sku: p-1 }
+                - name: concurrent-b
+                  method: POST
+                  url: /api/concurrent
+                  json: { sku: p-1 }
+              state:
+                name: concurrent-state
+                url: /api/concurrent
+              state_path: orders
