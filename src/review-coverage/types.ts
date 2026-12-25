@@ -83,6 +83,7 @@ export interface ChangeImpactItem {
   scenes: string[];
   checkTypes: CheckType[];
   checks: string[];
+  viaDependencies?: string[];
   reason?: string;
 }
 

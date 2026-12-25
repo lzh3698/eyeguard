@@ -293,6 +293,30 @@ scenes:
         && impactOk.requiredCheckTypes?.join(',') === 'protocol',
       `exit=${impactOkRun.status}, verdict=${impactOk.verdictImpact}, scenes=${impactOk.requiredScenes?.join(',')}`,
     );
+    await mkdir(path.join(tempDir, 'src/api'), { recursive: true });
+    await mkdir(path.join(tempDir, 'src/core'), { recursive: true });
+    await writeFile(path.join(tempDir, 'src/api/entry.ts'), "import { util } from '../core/util.js';\nexport const entry = util;\n", 'utf8');
+    await writeFile(path.join(tempDir, 'src/core/util.ts'), 'export const util = 1;\n', 'utf8');
+    const changedDependency = path.join(tempDir, 'changed-dependency.txt');
+    await writeFile(changedDependency, 'src/core/util.ts\n', 'utf8');
+    const impactDepRun = runCli(['impact', '--config', impactConfig, '--files', changedDependency, '--json']);
+    let impactDep = {};
+    try { impactDep = JSON.parse(impactDepRun.stdout); } catch { impactDep = {}; }
+    const impactNoFollowRun = runCli(['impact', '--config', impactConfig, '--files', changedDependency, '--no-follow-imports', '--json']);
+    let impactNoFollow = {};
+    try { impactNoFollow = JSON.parse(impactNoFollowRun.stdout); } catch { impactNoFollow = {}; }
+    record(
+      '变更影响：底层文件通过相对 import 闭包命中 paths，--no-follow-imports 可关闭',
+      impactDepRun.status === 0
+        && impactDep.passed === true
+        && impactDep.items?.[0]?.requirementId === 'REQ-API'
+        && impactDep.items?.[0]?.matchedFiles?.join(',') === 'src/core/util.ts'
+        && impactDep.items?.[0]?.viaDependencies?.join(',') === 'src/core/util.ts'
+        && impactNoFollowRun.status === 2
+        && impactNoFollow.verdictImpact === 'blocked'
+        && impactNoFollow.uncoveredFiles?.join(',') === 'src/core/util.ts',
+      `exit=${impactDepRun.status}/${impactNoFollowRun.status}, matched=${impactDep.items?.[0]?.viaDependencies?.join(',')}, noFollow=${impactNoFollow.verdictImpact}`,
+    );
     const changedUnmapped = path.join(tempDir, 'changed-unmapped.txt');
     await writeFile(changedUnmapped, 'README.md\n', 'utf8');
     const impactBadRun = runCli(['impact', '--config', impactConfig, '--files', changedUnmapped, '--json']);

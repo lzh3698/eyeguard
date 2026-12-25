@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 
 import { parseReviewCoverage } from '../src/config/review-coverage.js';
+import { extractRelativeImports, expandChangedByDependencies } from '../src/review-coverage/dependency-impact.js';
 import { CHANGE_IMPACT_BOUNDARY, IMPACT_RUN_BOUNDARY, evaluateChangeImpact, evaluateProjectChangeImpact, globToRegExp, verifyImpactAgainstRun } from '../src/review-coverage/change-impact.js';
 import type { Config } from '../src/types.js';
 import type { ReviewCoverageConfig, ReviewCoverageRequirementConfig } from '../src/review-coverage/types.js';
@@ -325,4 +329,81 @@ test('change_impact 历史运行核对：on_gap / 既有 blocked / 联合场景�
   ]));
   assert.equal(joint.passed, true);
   assert.deepEqual(joint.requiredScenes, [{ scene: 'sc/api/js', present: true, completed: true }]);
+});
+
+test('change_impact 相对 import 提取：静态/再导出/动态 import/require，忽略裸包与非相对路径', () => {
+  const specs = extractRelativeImports(`
+    import { a } from './a.js';
+    import type { B } from "../b";
+    export { c } from './c';
+    export * from './d';
+    const e = await import('./e');
+    const f = require('./f');
+    import pkg from 'node:fs';
+    import other from '@scope/pkg';
+    import outside from '../../../outside';
+  `);
+  assert.deepEqual(specs.sort(), ['../b', './a.js', './c', './d', './e', './f', '../../../outside'].sort());
+});
+
+test('change_impact 相对 import 闭包：底层依赖变更通过入口 paths 命中需求，JS 后缀与目录 index 可解析', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'eyeguard-dep-'));
+  try {
+    await mkdir(path.join(root, 'src/api'), { recursive: true });
+    await mkdir(path.join(root, 'src/core/shared'), { recursive: true });
+    await writeFile(path.join(root, 'src/api/routes.ts'), [
+      "import { util } from '../core/util.js';",
+      "import shared from '../core/shared';",
+      "import type { Local } from './local';",
+      "import outside from '../../outside';",
+    ].join('\n'), 'utf8');
+    await writeFile(path.join(root, 'src/api/local.ts'), 'export type Local = string;\n', 'utf8');
+    await writeFile(path.join(root, 'src/core/util.ts'), "const helper = require('./helper');\nexport const util = helper;\n", 'utf8');
+    await writeFile(path.join(root, 'src/core/helper.ts'), 'export const helper = 1;\n', 'utf8');
+    await writeFile(path.join(root, 'src/core/shared/index.ts'), 'export default 1;\n', 'utf8');
+
+    const coverage = config({ requirements: [requirement({ paths: ['src/api/**'] })] });
+    const fromDeep = await expandChangedByDependencies(coverage, root, ['src\\core\\helper.ts', 'src/core/helper.ts']);
+    assert.deepEqual(fromDeep.dependencyMatches, { 'REQ-API': ['src/core/helper.ts'] });
+    assert.equal(fromDeep.scannedFiles, 5);
+    assert.equal(fromDeep.truncated, false);
+    assert.deepEqual(fromDeep.notes, []);
+
+    const direct = await expandChangedByDependencies(coverage, root, ['src/api/routes.ts', 'src/core/shared/index.ts']);
+    assert.deepEqual(direct.dependencyMatches, { 'REQ-API': ['src/api/routes.ts', 'src/core/shared/index.ts'] });
+
+    const unrelated = await expandChangedByDependencies(coverage, root, ['src/web/home.ts']);
+    assert.deepEqual(unrelated.dependencyMatches, {});
+
+    const disabled = await expandChangedByDependencies(undefined, root, ['src/core/helper.ts']);
+    assert.deepEqual(disabled, { dependencyMatches: {}, scannedFiles: 0, truncated: false, notes: [] });
+
+    const noPatterns = await expandChangedByDependencies(
+      config({ requirements: [requirement({ paths: [] })] }),
+      root,
+      ['src/core/helper.ts'],
+    );
+    assert.deepEqual(noPatterns.dependencyMatches, {});
+
+    const report = evaluateChangeImpact(coverage, ['src/core/helper.ts'], [], fromDeep.dependencyMatches);
+    assert.equal(report.passed, true);
+    assert.deepEqual(report.uncoveredFiles, []);
+    assert.equal(report.items[0]!.status, 'impacted');
+    assert.deepEqual(report.items[0]!.matchedFiles, ['src/core/helper.ts']);
+    assert.deepEqual(report.items[0]!.viaDependencies, ['src/core/helper.ts']);
+    assert.match(report.notes.join('；'), /相对 import 依赖闭包命中/);
+    assert.deepEqual(report.requiredScenes, ['health']);
+    assert.deepEqual(report.requiredCheckTypes, ['protocol']);
+    assert.deepEqual(report.requiredChecks, ['健康检查 200']);
+
+    const withoutExpansion = evaluateChangeImpact(coverage, ['src/core/helper.ts'], [], {});
+    assert.equal(withoutExpansion.passed, false);
+    assert.equal(withoutExpansion.verdictImpact, 'blocked');
+    assert.deepEqual(withoutExpansion.uncoveredFiles, ['src/core/helper.ts']);
+
+    const staleMatch = evaluateChangeImpact(coverage, ['src/api/local.ts'], [], { 'REQ-API': ['src/core/helper.ts', 'src/api/local.ts'] });
+    assert.deepEqual(staleMatch.items[0]!.viaDependencies, ['src/api/local.ts']);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { ConfigError, loadConfig } from '../config/load.js';
 import { readRunResult } from '../baseline/run-store.js';
 import { evaluateProjectChangeImpact, verifyImpactAgainstRun } from '../review-coverage/change-impact.js';
+import { expandChangedByDependencies } from '../review-coverage/dependency-impact.js';
 
 interface ImpactOptions {
   config: string;
@@ -14,6 +15,7 @@ interface ImpactOptions {
   workingTree?: boolean;
   files?: string;
   run?: string;
+  followImports?: boolean;
   json?: boolean;
 }
 
@@ -52,6 +54,7 @@ export function registerImpactCommand(program: Command): void {
     .option('--working-tree', '比较工作区/暂存区与 base（git diff base）')
     .option('--files <file>', '从换行分隔文件读取变更文件清单（替代 git diff，相对路径按配置目录匹配）')
     .option('--run <run_id>', '核对指定历史运行是否遗漏变更影响推导出的必须重跑项')
+    .option('--no-follow-imports', '不展开相对 import 依赖闭包（默认按工程文件 import 关系扩大命中）')
     .option('--json', '输出 JSON 报告')
     .action(async (options: ImpactOptions) => {
       try {
@@ -60,7 +63,17 @@ export function registerImpactCommand(program: Command): void {
           throw new ConfigError('review_coverage.enabled 必须为 true 才能执行 impact');
         }
         const changedFiles = await collectChangedFiles(options, config.configDir);
-        const report = evaluateProjectChangeImpact(config, changedFiles);
+        let dependencyMatches: Record<string, string[]> = {};
+        let dependencyNotes: string[] = [];
+        if (options.followImports !== false) {
+          const expansion = await expandChangedByDependencies(config.reviewCoverage, config.configDir, changedFiles);
+          dependencyMatches = expansion.dependencyMatches;
+          dependencyNotes = expansion.notes;
+        }
+        const evaluated = evaluateProjectChangeImpact(config, changedFiles, dependencyMatches);
+        const report = dependencyNotes.length > 0
+          ? { ...evaluated, notes: [...evaluated.notes, ...dependencyNotes] }
+          : evaluated;
         let verification: ReturnType<typeof verifyImpactAgainstRun> | undefined;
         if (options.run) {
           const { result: runResult } = await readRunResult(config, options.run);
