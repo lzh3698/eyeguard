@@ -53,6 +53,7 @@ export const SUITES = {
   'replay-evidence': 'acceptance-replay-evidence.mjs',
   'review-coverage': 'acceptance-review-coverage.mjs',
   benchmark: 'acceptance-benchmark.mjs',
+  'ui-oracles': 'acceptance-ui-oracles.mjs',
   matrix: 'acceptance-matrix.mjs',
 };
 
@@ -63,7 +64,7 @@ export const SHARDS = {
   '2': ['p2a', 'p2b', 'p2c', 'p2d', 'p2e', 'desktop-game3d', 'desktop-notepad'],
   '3': ['p2f', 'p2g', 'p2h', 'p2i', 'p3a', 'p3b', 'p3c'],
   '4': ['p3d', 'p3e', 'p3f', 'p3g', 'p3h', 'p3i', 'p3j', 'p3k'],
-  '5': ['p3l', 'p3m', 'game-visual', 'screencast', 'calibration', 'probe-series', 'monitor', 'governance', 'formal', 'video-evidence', 'replay-evidence', 'benchmark'],
+  '5': ['p3l', 'p3m', 'game-visual', 'screencast', 'calibration', 'probe-series', 'monitor', 'governance', 'formal', 'video-evidence', 'replay-evidence', 'benchmark', 'ui-oracles'],
 };
 
 // 已知受桌面 UIA / 浏览器冷启动 / 资源压力影响的套件：仅重试一次，且必须在日志与
@@ -117,6 +118,10 @@ const AFFECTED_RULES = [
   {
     pattern: /^(?:src\/governance\/|scripts\/acceptance-governance\.mjs$)/,
     suites: ['governance'],
+  },
+  {
+    pattern: /^(?:src\/assertions\/(?:ui-oracles|deterministic)\.ts$|examples\/ui-oracle-site\/|scripts\/acceptance-ui-oracles\.mjs$)/,
+    suites: ['ui-oracles', 'p0', 'p1', 'adapters', 'desktop-game3d', 'review-coverage'],
   },
   {
     pattern: /^(?:src\/benchmark\/|benchmarks\/|scripts\/(?:run-benchmark|acceptance-benchmark)\.mjs$|examples\/(?:api-demo\/eyeguard\.benchmark-business\.yaml|demo-site\/eyeguard\.benchmark\.yaml|security-demo\/[^/]+\/eyeguard\.benchmark\.yaml)$)/,
