@@ -74,6 +74,7 @@ function cloneRequirement(requirement: ReviewCoverageRequirementConfig): ReviewC
 export function reviewCoverageTemplateForType(type: ProjectType): ReviewCoverageRequirementConfig[] {
   return (TEMPLATES[type] ?? []).map((requirement) => ({
     ...cloneRequirement(requirement),
+    origin: 'template',
     source: `builtin:${type}`,
     paths: [],
   }));

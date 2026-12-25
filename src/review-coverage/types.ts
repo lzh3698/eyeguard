@@ -1,6 +1,17 @@
 // E-001 审查范围矩阵类型（独立模块避免继续膨胀 src/types.ts）。
 import type { CheckStatus, CheckType, ProjectType } from '../types.js';
 
+export const REVIEW_COVERAGE_CHECK_TYPES = [
+  'deterministic',
+  'protocol',
+  'metric',
+  'vision',
+  'subjective',
+  'probe',
+] as const;
+
+export type ReviewCoverageRequirementOrigin = 'custom' | 'template' | 'import' | 'candidate';
+
 export interface ReviewCoverageRequirementConfig {
   id: string;
   description: string;
@@ -12,6 +23,8 @@ export interface ReviewCoverageRequirementConfig {
   checks: string[];
   notApplicable: boolean;
   notApplicableReason?: string;
+  origin?: ReviewCoverageRequirementOrigin;
+  assertion?: ReviewCoverageCandidateAssertionConfig;
 }
 
 export type ReviewCoverageSourceFormat = 'gherkin' | 'openapi' | 'protobuf' | 'state_machine' | 'markdown' | 'sql';
@@ -28,6 +41,71 @@ export interface ReviewCoverageConfig {
   templateType?: ProjectType;
   sources: ReviewCoverageSourceConfig[];
   requirements: ReviewCoverageRequirementConfig[];
+  requireSpecApproval?: boolean;
+  candidatesPath?: string;
+  candidateReport?: ReviewCoverageCandidateReport;
+}
+
+export interface ReviewCoverageCandidateAssertionConfig {
+  type: CheckType;
+  expr?: string;
+  text?: string;
+  description?: string;
+}
+
+export interface ReviewCoverageCandidateConfig {
+  id?: string;
+  description: string;
+  category?: string;
+  source?: string;
+  scenes?: string[];
+  checkTypes?: CheckType[];
+  checks?: string[];
+  paths?: string[];
+  notApplicable?: boolean;
+  notApplicableReason?: string;
+  assertion?: ReviewCoverageCandidateAssertionConfig;
+  model?: string;
+  rationale?: string;
+}
+
+export interface ReviewCoverageCandidateAccepted {
+  index: number;
+  input: string;
+  id: string;
+  requirementId: string;
+  description: string;
+  model?: string;
+  rationale?: string;
+  assertion?: ReviewCoverageCandidateAssertionConfig;
+}
+
+export interface ReviewCoverageCandidateRejected {
+  index: number;
+  input: string;
+  id?: string;
+  description?: string;
+  model?: string;
+  reasons: string[];
+}
+
+export interface ReviewCoverageCandidateReport {
+  schema: 'eyeguard.review-candidates/1';
+  total: number;
+  acceptedCount: number;
+  rejectedCount: number;
+  accepted: ReviewCoverageCandidateAccepted[];
+  rejected: ReviewCoverageCandidateRejected[];
+  notes: string[];
+  boundary: string;
+}
+
+export interface ReviewCoverageApprovalReport {
+  required: boolean;
+  passed: boolean;
+  status?: string;
+  reason?: string;
+  changedSections: string[];
 }
 
 export type ReviewCoverageStatus = 'covered' | 'not_applicable' | 'uncovered';
@@ -45,6 +123,7 @@ export interface ReviewCoverageItemResult {
   description: string;
   category: string;
   source?: string;
+  origin?: ReviewCoverageRequirementOrigin;
   status: ReviewCoverageStatus;
   scenes: string[];
   checkTypes: CheckType[];
@@ -68,6 +147,8 @@ export interface ReviewCoverageReport {
   coverageRate: number;
   missing: string[];
   items: ReviewCoverageItemResult[];
+  approval?: ReviewCoverageApprovalReport;
+  candidates?: ReviewCoverageCandidateReport;
   notes: string[];
   boundary: string;
 }

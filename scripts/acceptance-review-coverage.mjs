@@ -548,6 +548,91 @@ scenes:
       `exit=${completenessMissingArtifactRun.status}, gaps=${completenessMissingArtifact.gaps?.map((gap) => gap.detail).join(';')}`,
     );
 
+    const candidatesConfig = path.join(tempDir, 'candidates.yaml');
+    const candidatesYaml = (description) => `project: review-coverage-acceptance-candidates
+type: api
+api:
+  base_url: http://127.0.0.1:${port}
+review_coverage:
+  enabled: true
+  template: false
+  on_gap: blocked
+  require_spec_approval: true
+  candidates:
+    - id: CAND-ACCEPT
+      description: ${description}
+      scenes: [health]
+      check_types: [protocol]
+      checks: ["健康检查 200"]
+      model: acceptance-model
+    - id: CAND-REJECT
+      description: 引用不存在检查项
+      scenes: [health]
+      checks: ["不存在的检查"]
+scenes:
+  - name: health
+    actions:
+      - request:
+          name: health
+          url: /health
+    checks:
+      - type: protocol
+        expr: "request('health').status === 200"
+        description: "健康检查 200"
+`;
+    await writeFile(candidatesConfig, candidatesYaml('候选健康检查必须通过'), 'utf8');
+    const candidateGateRun = runCli(['run', 'review-coverage-acceptance-candidates', '--config', candidatesConfig]);
+    const candidateGateResult = await newestRun();
+    const candidateMarkdown = await readFile(path.join(candidateGateResult.runDir, 'report.md'), 'utf8');
+    const candidateArtifactExists = await exists(path.join(candidateGateResult.runDir, 'review-coverage.json'));
+    record(
+      '模型候选确定性校验与未审批自动规格独立门禁',
+      candidateGateRun.status === 2
+        && candidateGateResult.result.verdict === 'blocked'
+        && candidateGateResult.result.spec === undefined
+        && candidateGateResult.result.reviewCoverage?.approval?.required === true
+        && candidateGateResult.result.reviewCoverage?.approval?.passed === false
+        && candidateGateResult.result.reviewCoverage?.approval?.status === 'missing'
+        && candidateGateResult.result.reviewCoverage?.candidates?.acceptedCount === 1
+        && candidateGateResult.result.reviewCoverage?.candidates?.rejectedCount === 1
+        && candidateGateResult.result.reviewCoverage?.items?.some((item) => item.id === 'CAND-ACCEPT' && item.origin === 'candidate' && item.status === 'uncovered' && item.reason?.includes('未经规格审批'))
+        && candidateArtifactExists
+        && candidateMarkdown.includes('候选校验：通过 1 / 拒绝 1')
+        && candidateMarkdown.includes('规格审批：未通过'),
+      `exit=${candidateGateRun.status}, verdict=${candidateGateResult.result.verdict}, approval=${candidateGateResult.result.reviewCoverage?.approval?.status}, accepted=${candidateGateResult.result.reviewCoverage?.candidates?.acceptedCount}`,
+    );
+
+    const candidateApproveRun = runCli(['spec-approve', '--config', candidatesConfig, '--by', 'tester', '--note', '候选规格审批']);
+    const candidateApprovedRun = runCli(['run', 'review-coverage-acceptance-candidates', '--config', candidatesConfig]);
+    const candidateApprovedResult = await newestRun();
+    record(
+      '规格审批通过后自动生成候选项生效',
+      candidateApproveRun.status === 0
+        && candidateApprovedRun.status === 0
+        && candidateApprovedResult.result.verdict === 'pass'
+        && candidateApprovedResult.result.reviewCoverage?.passed === true
+        && candidateApprovedResult.result.reviewCoverage?.covered === 1
+        && candidateApprovedResult.result.reviewCoverage?.uncovered === 0
+        && candidateApprovedResult.result.reviewCoverage?.approval?.passed === true
+        && candidateApprovedResult.result.reviewCoverage?.approval?.status === 'approved'
+        && candidateApprovedResult.result.reviewCoverage?.items?.some((item) => item.id === 'CAND-ACCEPT' && item.status === 'covered'),
+      `approve=${candidateApproveRun.status}, exit=${candidateApprovedRun.status}, verdict=${candidateApprovedResult.result.verdict}, approval=${candidateApprovedResult.result.reviewCoverage?.approval?.status}`,
+    );
+
+    await writeFile(candidatesConfig, candidatesYaml('候选健康检查必须通过（修订）'), 'utf8');
+    const candidateChangedRun = runCli(['run', 'review-coverage-acceptance-candidates', '--config', candidatesConfig]);
+    const candidateChangedResult = await newestRun();
+    record(
+      '候选变更后规格审批失效并重新阻断',
+      candidateChangedRun.status === 2
+        && candidateChangedResult.result.verdict === 'blocked'
+        && candidateChangedResult.result.reviewCoverage?.approval?.passed === false
+        && candidateChangedResult.result.reviewCoverage?.approval?.status === 'changed'
+        && candidateChangedResult.result.reviewCoverage?.approval?.changedSections?.includes('review_coverage')
+        && candidateChangedResult.result.reviewCoverage?.items?.some((item) => item.id === 'CAND-ACCEPT' && item.status === 'uncovered' && item.reason?.includes('尚未生效（changed）')),
+      `exit=${candidateChangedRun.status}, approval=${candidateChangedResult.result.reviewCoverage?.approval?.status}, changed=${candidateChangedResult.result.reviewCoverage?.approval?.changedSections?.join(',')}`,
+    );
+
     const invalidConfig = path.join(tempDir, 'invalid.yaml');
     await writeFile(invalidConfig, `project: review-coverage-invalid
 type: api

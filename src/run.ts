@@ -69,6 +69,7 @@ import { judgeSceneVision } from './vision/judge.js';
 import { evaluateCoverage } from './coverage/engine.js';
 import { evaluateReviewCoverage } from './review-coverage/engine.js';
 import { evaluateReviewCompleteness } from './review-coverage/completeness.js';
+import { resolveReviewCoverageApproval } from './review-coverage/approval.js';
 import { evaluateRiskBudget } from './risk/engine.js';
 import { runExplorer } from './explore/loop.js';
 import { runDesktopExplorer } from './explore/desktop-loop.js';
@@ -435,7 +436,8 @@ export async function runProject(
   const jointChecks = joint?.scenarios.flatMap((scenario) => scenario.checks) ?? [];
   const coverage = evaluateCoverage(config, sceneResults, explore, jointChecks);
   if (explore) explore.coverage = coverage;
-  const reviewCoverage = evaluateReviewCoverage(config.reviewCoverage, sceneResults, jointChecks);
+  const reviewCoverageApproval = await resolveReviewCoverageApproval(config);
+  const reviewCoverage = evaluateReviewCoverage(config.reviewCoverage, sceneResults, jointChecks, reviewCoverageApproval);
   const reviewCompleteness = reviewCoverage.enabled
     ? evaluateReviewCompleteness({
       config: config.reviewCoverage,
@@ -525,7 +527,10 @@ export async function runProject(
     const missing = reviewCoverage.missing.length > 0
       ? `未覆盖审查项：${reviewCoverage.missing.join('、')}`
       : '未声明任何审查项';
-    gateReasons.push(`审查覆盖矩阵未通过（${missing}）；详见 review-coverage.json`);
+    const approvalNote = reviewCoverage.approval && !reviewCoverage.approval.passed
+      ? `；规格未审批（${reviewCoverage.approval.status ?? 'unknown'}），自动生成项尚未生效`
+      : '';
+    gateReasons.push(`审查覆盖矩阵未通过（${missing}）${approvalNote}；详见 review-coverage.json`);
   }
   if (reviewCompleteness?.enabled && !reviewCompleteness.passed) {
     overallVerdict = mergeSecurityVerdict(overallVerdict, reviewCompleteness.verdictImpact);

@@ -132,6 +132,15 @@ export function renderReviewCoverage(result: RunResult): string {
   lines.push('');
   lines.push(`- 状态：${coverage.passed ? '通过' : '未通过'} · 覆盖率 ${coverage.coverageRate}% · 审查项 ${coverage.total}（已覆盖 ${coverage.covered} / 不适用 ${coverage.notApplicable} / 未覆盖 ${coverage.uncovered}）`);
   lines.push(`- 缺口策略：${coverage.onGap} · 门禁影响：${coverage.verdictImpact}`);
+  if (coverage.approval) {
+    lines.push(`- 规格审批：${coverage.approval.passed ? '已通过' : '未通过'}（require_spec_approval=true${coverage.approval.status ? ` · ${coverage.approval.status}` : ''}${coverage.approval.reason ? ` · ${markdownCell(coverage.approval.reason)}` : ''}）；未审批的自动生成项不得生效`);
+  }
+  if (coverage.candidates) {
+    lines.push(`- 候选校验：通过 ${coverage.candidates.acceptedCount} / 拒绝 ${coverage.candidates.rejectedCount}（总数 ${coverage.candidates.total}）；被拒候选不生效但保留理由`);
+    for (const rejected of coverage.candidates.rejected) {
+      lines.push(`  - 候选 #${rejected.index}${rejected.id ? `（${markdownCell(rejected.id)}）` : ''} 拒绝：${markdownCell(rejected.reasons.join('；'))}`);
+    }
+  }
   for (const note of coverage.notes) lines.push(`- 说明：${markdownCell(note)}`);
   lines.push(`- 能力边界：${markdownCell(coverage.boundary)}`);
   lines.push('');
@@ -143,7 +152,8 @@ export function renderReviewCoverage(result: RunResult): string {
         ? '-'
         : `${markdownCell(item.evidence.slice(0, 5).map((entry) => `${entry.scene}/${entry.id}(${entry.status})`).join('、'))}${item.evidence.length > 5 ? ` 等 ${item.evidence.length} 项` : ''}`;
       const source = item.source ? ` / ${markdownCell(item.source)}` : '';
-      lines.push(`| ${markdownCell(item.id)} / ${markdownCell(item.description)} | ${markdownCell(item.category)}${source} | ${labels[item.status] ?? item.status} | ${markdownCell(item.scenes.join('、') || '-')} | ${markdownCell(item.checkTypes.join('、') || '-')} | ${evidence} | ${markdownCell(item.reason ?? '-')} |`);
+      const origin = item.origin ? ` [${item.origin}]` : '';
+      lines.push(`| ${markdownCell(item.id)} / ${markdownCell(item.description)} | ${markdownCell(item.category)}${source}${origin} | ${labels[item.status] ?? item.status} | ${markdownCell(item.scenes.join('、') || '-')} | ${markdownCell(item.checkTypes.join('、') || '-')} | ${evidence} | ${markdownCell(item.reason ?? '-')} |`);
     }
     lines.push('');
   }

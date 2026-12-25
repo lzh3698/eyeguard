@@ -5,6 +5,7 @@ import path from 'node:path';
 import { ConfigError, loadConfig } from '../config/load.js';
 import { findLatestRunResult, readRunResult } from '../baseline/run-store.js';
 import { evaluateReviewCoverage } from '../review-coverage/engine.js';
+import { resolveReviewCoverageApproval } from '../review-coverage/approval.js';
 import { evaluateReviewCompleteness, type ReviewCompletenessEvidenceState } from '../review-coverage/completeness.js';
 import { evaluateProjectChangeImpact, verifyImpactAgainstRun } from '../review-coverage/change-impact.js';
 import { expandChangedByDependencies } from '../review-coverage/dependency-impact.js';
@@ -66,7 +67,8 @@ export function registerCompletenessCommand(program: Command): void {
         }
         const { result, runDir } = loaded;
         const extraChecks = result.joint?.scenarios.flatMap((scenario) => scenario.checks) ?? [];
-        const coverage = evaluateReviewCoverage(config.reviewCoverage, result.scenes, extraChecks);
+        const coverageApproval = await resolveReviewCoverageApproval(config);
+        const coverage = evaluateReviewCoverage(config.reviewCoverage, result.scenes, extraChecks, coverageApproval);
         const artifact = await readCoverageArtifact(path.join(runDir, 'review-coverage.json'));
         const missingFiles: string[] = [];
         if (!result.reviewCoverage) missingFiles.push('result.json#reviewCoverage');

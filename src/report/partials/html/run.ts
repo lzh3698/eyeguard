@@ -140,7 +140,7 @@ export function renderReviewCoverage(result: RunResult): string {
       : `${escapeHtml(item.evidence.slice(0, 5).map((entry) => `${entry.scene}/${entry.id}(${entry.status})`).join('、'))}${item.evidence.length > 5 ? ` 等 ${item.evidence.length} 项` : ''}`;
     return `<tr>
       <td><code>${escapeHtml(item.id)}</code> ${escapeHtml(item.description)}</td>
-      <td>${escapeHtml(item.category)}${item.source ? ` / ${escapeHtml(item.source)}` : ''}</td>
+      <td>${escapeHtml(item.category)}${item.source ? ` / ${escapeHtml(item.source)}` : ''}${item.origin ? ` [${escapeHtml(item.origin)}]` : ''}</td>
       <td><span class="chip ${chip}">${escapeHtml(labels[item.status] ?? item.status)}</span></td>
       <td>${escapeHtml(item.scenes.join('、') || '-')}</td>
       <td>${escapeHtml(item.checkTypes.join('、') || '-')}</td>
@@ -149,6 +149,12 @@ export function renderReviewCoverage(result: RunResult): string {
     </tr>`;
   }).join('');
   const notes = coverage.notes.map((note) => `<li>${escapeHtml(note)}</li>`).join('');
+  const approvalBlock = coverage.approval
+    ? `<p class="muted">规格审批：<span class="chip ${coverage.approval.passed ? 'ok' : 'bad'}">${coverage.approval.passed ? '已通过' : '未通过'}</span> require_spec_approval=true${coverage.approval.status ? ` · ${escapeHtml(coverage.approval.status)}` : ''}${coverage.approval.reason ? ` · ${escapeHtml(coverage.approval.reason)}` : ''}；未审批的自动生成项不得生效</p>`
+    : '';
+  const candidateBlock = coverage.candidates
+    ? `<p class="muted">候选校验：通过 ${coverage.candidates.acceptedCount} / 拒绝 ${coverage.candidates.rejectedCount}（总数 ${coverage.candidates.total}）；被拒候选不生效但保留理由</p>${coverage.candidates.rejected.length > 0 ? `<ul class="reasons">${coverage.candidates.rejected.map((rejected) => `<li>候选 #${rejected.index}${rejected.id ? `（${escapeHtml(rejected.id)}）` : ''} 拒绝：${escapeHtml(rejected.reasons.join('；'))}</li>`).join('')}</ul>` : ''}`
+    : '';
   return `<section class="scene">
     <div class="scene-head"><div><h2>审查覆盖矩阵</h2><p>${escapeHtml(coverage.boundary)}</p></div><span class="chip ${coverage.passed ? 'ok' : 'bad'}">${coverage.passed ? '通过' : '未通过'}</span></div>
     <div class="facts">
@@ -156,7 +162,7 @@ export function renderReviewCoverage(result: RunResult): string {
       <div><span class="label">审查项</span><span>${coverage.total}（已覆盖 ${coverage.covered} / 不适用 ${coverage.notApplicable} / 未覆盖 ${coverage.uncovered}）</span></div>
       <div><span class="label">缺口策略</span><span>${escapeHtml(coverage.onGap)} · ${escapeHtml(coverage.verdictImpact)}</span></div>
     </div>
-    ${notes ? `<ul class="reasons">${notes}</ul>` : ''}
+    ${approvalBlock}${candidateBlock}${notes ? `<ul class="reasons">${notes}</ul>` : ''}
     ${coverage.items.length > 0 ? `<table class="checks"><thead><tr><th>审查项</th><th>分类</th><th>状态</th><th>绑定场景</th><th>检查类型</th><th>匹配证据</th><th>说明</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
     <p class="muted">产物：<a href="${escapeHtml(result.artifacts.reviewCoverageJson ?? 'review-coverage.json')}">${escapeHtml(result.artifacts.reviewCoverageJson ?? 'review-coverage.json')}</a></p>
   </section>`;
