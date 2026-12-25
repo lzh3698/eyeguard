@@ -391,6 +391,21 @@ scenes:
       `runExit=${impactRun.status}, impactExit=${impactVerifiedRun.status}, verify=${impactVerified.runVerification?.passed}`,
     );
 
+    const impactLatestRun = runCli([
+      'impact', '--config', impactConfig, '--files', changedMatched,
+      '--run', 'latest', '--json',
+    ]);
+    let impactLatest = {};
+    try { impactLatest = JSON.parse(impactLatestRun.stdout); } catch { impactLatest = {}; }
+    record(
+      '变更影响：--run latest 自动选取当前项目最近运行并核对通过',
+      impactLatestRun.status === 0
+        && impactLatest.runSelection === 'latest'
+        && impactLatest.runVerification?.runId === impactRunResult.result.runId
+        && impactLatest.runVerification?.passed === true,
+      `latestExit=${impactLatestRun.status}, selection=${impactLatest.runSelection}, runId=${impactLatest.runVerification?.runId}`,
+    );
+
     const invalidConfig = path.join(tempDir, 'invalid.yaml');
     await writeFile(invalidConfig, `project: review-coverage-invalid
 type: api

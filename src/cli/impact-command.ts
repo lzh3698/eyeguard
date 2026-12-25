@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { ConfigError, loadConfig } from '../config/load.js';
-import { readRunResult } from '../baseline/run-store.js';
+import { findLatestRunResult, readRunResult } from '../baseline/run-store.js';
 import { evaluateProjectChangeImpact, verifyImpactAgainstRun } from '../review-coverage/change-impact.js';
 import { expandChangedByDependencies } from '../review-coverage/dependency-impact.js';
 
@@ -53,7 +53,7 @@ export function registerImpactCommand(program: Command): void {
     .option('--head <ref>', 'Git 目标 ref（默认 HEAD）', 'HEAD')
     .option('--working-tree', '比较工作区/暂存区与 base（git diff base）')
     .option('--files <file>', '从换行分隔文件读取变更文件清单（替代 git diff，相对路径按配置目录匹配）')
-    .option('--run <run_id>', '核对指定历史运行是否遗漏变更影响推导出的必须重跑项')
+    .option('--run <run_id|latest>', '核对指定历史运行（或 latest 自动选取当前项目最近一次运行）是否遗漏变更影响推导出的必须重跑项')
     .option('--no-follow-imports', '不展开相对 import 依赖闭包（默认按工程文件 import 关系扩大命中）')
     .option('--json', '输出 JSON 报告')
     .action(async (options: ImpactOptions) => {
@@ -75,9 +75,20 @@ export function registerImpactCommand(program: Command): void {
           ? { ...evaluated, notes: [...evaluated.notes, ...dependencyNotes] }
           : evaluated;
         let verification: ReturnType<typeof verifyImpactAgainstRun> | undefined;
+        let runSelection: 'explicit' | 'latest' | undefined;
         if (options.run) {
-          const { result: runResult } = await readRunResult(config, options.run);
-          verification = verifyImpactAgainstRun(report, runResult);
+          if (options.run === 'latest') {
+            const latest = await findLatestRunResult(config);
+            if (!latest) {
+              throw new ConfigError(`找不到项目 ${config.project} 的历史运行结果，无法自动核对最近运行`);
+            }
+            verification = verifyImpactAgainstRun(report, latest.result);
+            runSelection = 'latest';
+          } else {
+            const { result: runResult } = await readRunResult(config, options.run);
+            verification = verifyImpactAgainstRun(report, runResult);
+            runSelection = 'explicit';
+          }
         }
         const rank = { none: 0, needs_review: 1, blocked: 2 } as const;
         const overallImpact = verification && rank[verification.verdictImpact] > rank[report.verdictImpact]
@@ -85,7 +96,10 @@ export function registerImpactCommand(program: Command): void {
           : report.verdictImpact;
         const passed = overallImpact === 'none';
         if (options.json) {
-          console.log(JSON.stringify(verification ? { ...report, runVerification: verification } : report, null, 2));
+          const output = verification
+            ? { ...report, runSelection, runVerification: verification }
+            : report;
+          console.log(JSON.stringify(output, null, 2));
         } else {
           const count = (status: string): number => report.items.filter((item) => item.status === status).length;
           console.log(`变更影响：${passed ? '通过' : '未通过'} · 变更文件 ${report.changedFiles.length} 个 · 结论影响 ${overallImpact}`);
@@ -111,7 +125,7 @@ export function registerImpactCommand(program: Command): void {
           }
           if (report.uncoveredFiles.length > 0) console.log(`未映射文件：${report.uncoveredFiles.join('、')}`);
           if (verification) {
-            console.log(`上次运行核对：${verification.runId} · ${verification.passed ? '通过' : '未通过'} · 结论影响 ${verification.verdictImpact}`);
+            console.log(`上次运行核对：${verification.runId} · ${verification.passed ? '通过' : '未通过'} · 结论影响 ${verification.verdictImpact}${runSelection === 'latest' ? '（自动选取最近运行）' : ''}`);
             if (verification.missingScenes.length > 0) console.log(`漏跑场景：${verification.missingScenes.join('、')}`);
             if (verification.missingCheckTypes.length > 0) console.log(`漏跑检查类型：${verification.missingCheckTypes.join('、')}`);
             if (verification.missingChecks.length > 0) console.log(`漏跑检查项：${verification.missingChecks.join('、')}`);
