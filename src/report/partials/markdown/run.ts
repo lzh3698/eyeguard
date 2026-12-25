@@ -152,6 +152,37 @@ export function renderReviewCoverage(result: RunResult): string {
   return lines.join('\n');
 }
 
+export function renderReviewCompleteness(result: RunResult): string {
+  const report = result.reviewCompleteness;
+  if (!report || !report.enabled) return '';
+  const kindLabels: Record<string, string> = {
+    requirement_without_checks: '需求无检查项',
+    check_uncompiled: '检查未编译',
+    evidence_missing: '证据缺失',
+    applicability_unexplained: '适用性未说明',
+    change_impact_gap: '变更影响缺口',
+  };
+  const lines: string[] = [];
+  lines.push('## 审查完备性门禁');
+  lines.push('');
+  lines.push(`- 状态：${report.passed ? '通过' : '未通过'} · 审查项 ${report.totalRequirements}（已覆盖 ${report.covered} / 不适用 ${report.notApplicable}）· 缺口 ${report.gaps.length} 项（${report.gapKinds.join('、') || '无'}）`);
+  lines.push(`- 缺口策略：${report.onGap} · 门禁影响：${report.verdictImpact}`);
+  for (const note of report.notes) lines.push(`- 说明：${markdownCell(note)}`);
+  lines.push(`- 能力边界：${markdownCell(report.boundary)}`);
+  lines.push('');
+  if (report.gaps.length > 0) {
+    lines.push('| 缺口类别 | 审查项 | 说明 | 引用 |');
+    lines.push('| --- | --- | --- | --- |');
+    for (const gap of report.gaps) {
+      lines.push(`| ${kindLabels[gap.kind] ?? gap.kind} | ${markdownCell(gap.requirementId ?? '-')} | ${markdownCell(gap.detail)} | ${markdownCell(gap.refs.join('、') || '-')} |`);
+    }
+    lines.push('');
+  }
+  lines.push(`- JSON：\`${markdownCell(result.artifacts.reviewCompletenessJson ?? 'review-completeness.json')}\``);
+  lines.push('');
+  return lines.join('\n');
+}
+
 export function renderGates(result: RunResult): string {  const lines: string[] = [];
   lines.push('## 覆盖率与风险预算');
   lines.push('');

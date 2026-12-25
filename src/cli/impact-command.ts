@@ -8,18 +8,21 @@ import { findLatestRunResult, readRunResult } from '../baseline/run-store.js';
 import { evaluateProjectChangeImpact, verifyImpactAgainstRun } from '../review-coverage/change-impact.js';
 import { expandChangedByDependencies } from '../review-coverage/dependency-impact.js';
 
-interface ImpactOptions {
-  config: string;
+export interface ImpactFileOptions {
+  files?: string;
   base?: string;
   head?: string;
   workingTree?: boolean;
-  files?: string;
+}
+
+interface ImpactOptions extends ImpactFileOptions {
+  config: string;
   run?: string;
   followImports?: boolean;
   json?: boolean;
 }
 
-async function collectChangedFiles(options: ImpactOptions, configDir: string): Promise<string[]> {
+export async function collectChangedFiles(options: ImpactFileOptions, configDir: string): Promise<string[]> {
   if (options.files) {
     const file = path.resolve(options.files);
     const text = await readFile(file, 'utf8');

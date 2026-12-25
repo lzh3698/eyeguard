@@ -147,20 +147,29 @@ async function main() {
         && templateResult.result.reviewCoverage?.covered === 3
         && templateResult.result.reviewCoverage?.uncovered === 0
         && templateResult.result.reviewCoverage?.items.map((item) => item.id).join(',') === 'TPL-API-CONTRACT,TPL-API-BEHAVIOR,TPL-API-PERFORMANCE'
-        && templateResult.result.reviewCoverage?.notes.some((note) => note.includes('已叠加内置审查清单模板：api')),
+        && templateResult.result.reviewCoverage?.notes.some((note) => note.includes('已叠加内置审查清单模板：api'))
+        && templateResult.result.reviewCompleteness?.schema === 'eyeguard.review-completeness/1'
+        && templateResult.result.reviewCompleteness?.passed === true
+        && templateResult.result.reviewCompleteness?.gaps.length === 0,
       `exit=${templateRun.status}, verdict=${templateResult.result.verdict}, covered=${templateResult.result.reviewCoverage?.covered}`,
     );
     const templateJsonPath = path.join(templateResult.runDir, 'review-coverage.json');
     const templateJson = (await exists(templateJsonPath)) ? await readJson(templateJsonPath) : {};
+    const completenessJsonPath = path.join(templateResult.runDir, 'review-completeness.json');
+    const completenessJson = (await exists(completenessJsonPath)) ? await readJson(completenessJsonPath) : {};
     const templateMd = await readFile(path.join(templateResult.runDir, 'report.md'), 'utf8');
     const templateHtml = await readFile(path.join(templateResult.runDir, 'report.html'), 'utf8');
     record(
-      '审查覆盖产物 review-coverage.json 与 Markdown/HTML 报告可审计',
+      '审查覆盖产物 review-coverage.json / review-completeness.json 与 Markdown/HTML 报告可审计',
       templateJson.schema === 'eyeguard.review-coverage/1'
         && templateJson.covered === 3
+        && completenessJson.schema === 'eyeguard.review-completeness/1'
+        && completenessJson.passed === true
         && templateMd.includes('## 审查覆盖矩阵')
+        && templateMd.includes('## 审查完备性门禁')
         && templateMd.includes('TPL-API-CONTRACT')
         && templateHtml.includes('审查覆盖矩阵')
+        && templateHtml.includes('审查完备性门禁')
         && templateHtml.includes('TPL-API-CONTRACT'),
     );
 
@@ -175,7 +184,9 @@ async function main() {
         && gapResult.result.reviewCoverage?.passed === false
         && gapResult.result.reviewCoverage?.uncovered === 2
         && gapResult.result.reviewCoverage?.missing.join(',') === 'TPL-API-BEHAVIOR,TPL-API-PERFORMANCE'
-        && gapResult.result.reasons.some((reason) => reason.includes('审查覆盖矩阵未通过')),
+        && gapResult.result.reviewCompleteness?.passed === false
+        && gapResult.result.reasons.some((reason) => reason.includes('审查覆盖矩阵未通过'))
+        && gapResult.result.reasons.some((reason) => reason.includes('审查完备性门禁未通过')),
       `exit=${gapRun.status}, verdict=${gapResult.result.verdict}, missing=${gapResult.result.reviewCoverage?.missing?.join(',')}`,
     );
 
@@ -406,6 +417,137 @@ scenes:
       `latestExit=${impactLatestRun.status}, selection=${impactLatest.runSelection}, runId=${impactLatest.runVerification?.runId}`,
     );
 
+    const completenessPassRun = runCli([
+      'completeness', '--config', impactRunConfig, '--run', impactRunResult.result.runId, '--json',
+    ]);
+    let completenessPass = {};
+    try { completenessPass = JSON.parse(completenessPassRun.stdout); } catch { completenessPass = {}; }
+    const completenessArtifactExists = await exists(path.join(impactRunResult.runDir, 'review-completeness.json'));
+    record(
+      '审查完备性门禁：E-001 覆盖与证据完整时通过并落盘 review-completeness.json',
+      completenessPassRun.status === 0
+        && completenessPass.schema === 'eyeguard.review-completeness/1'
+        && completenessPass.passed === true
+        && completenessPass.gapKinds?.length === 0
+        && impactRunResult.result.reviewCompleteness?.passed === true
+        && completenessArtifactExists,
+      `exit=${completenessPassRun.status}, pass=${completenessPass.passed}, artifact=${completenessArtifactExists}`,
+    );
+
+    const completenessImpactRun = runCli([
+      'completeness', '--config', impactRunConfig, '--run', impactRunResult.result.runId,
+      '--files', changedMatched, '--json',
+    ]);
+    let completenessImpact = {};
+    try { completenessImpact = JSON.parse(completenessImpactRun.stdout); } catch { completenessImpact = {}; }
+    record(
+      '审查完备性门禁：汇总 E-003 变更影响与历史运行核对',
+      completenessImpactRun.status === 0
+        && completenessImpact.passed === true
+        && completenessImpact.changeImpact?.evaluated === true
+        && completenessImpact.changeImpact?.runVerificationPassed === true,
+      `exit=${completenessImpactRun.status}, pass=${completenessImpact.passed}, changeImpact=${JSON.stringify(completenessImpact.changeImpact)}`,
+    );
+
+    const missingCheckConfig = path.join(tempDir, 'completeness-missing-check.yaml');
+    await writeFile(missingCheckConfig, `project: review-coverage-completeness-missing-check
+type: api
+api:
+  base_url: http://127.0.0.1:${port}
+review_coverage:
+  enabled: true
+  template: false
+  requirements:
+    - id: REQ-API
+      description: API 用户接口
+      category: functional
+      scenes: [health]
+      check_types: [protocol]
+      checks: ["健康检查 200"]
+scenes:
+  - name: health
+    actions: []
+    checks: []
+`, 'utf8');
+    const missingCheckRun = runCli(['run', 'review-coverage-completeness-missing-check', '--config', missingCheckConfig]);
+    const missingCheckResult = await newestRun();
+    record(
+      '审查完备性门禁：删除检查项后失败闭合并指出缺口',
+      missingCheckRun.status === 2
+        && missingCheckResult.result.verdict === 'blocked'
+        && missingCheckResult.result.reviewCompleteness?.passed === false
+        && missingCheckResult.result.reviewCompleteness?.gapKinds?.includes('requirement_without_checks')
+        && missingCheckResult.result.reviewCompleteness?.gaps?.some((gap) => gap.kind === 'requirement_without_checks' && gap.detail.includes('健康检查 200')),
+      `exit=${missingCheckRun.status}, verdict=${missingCheckResult.result.verdict}, kinds=${missingCheckResult.result.reviewCompleteness?.gapKinds?.join(',')}`,
+    );
+
+    const missingMappingConfig = path.join(tempDir, 'completeness-missing-mapping.yaml');
+    await writeFile(missingMappingConfig, `project: review-coverage-completeness-missing-mapping
+type: api
+api:
+  base_url: http://127.0.0.1:${port}
+review_coverage:
+  enabled: true
+  template: false
+  requirements:
+    - id: REQ-API
+      description: API 用户接口
+      category: functional
+      paths: ["src/api/**"]
+scenes:
+  - name: health
+    actions: []
+    checks:
+      - type: protocol
+        expr: "true"
+        description: "健康检查 200"
+`, 'utf8');
+    const missingMappingRun = runCli(['run', 'review-coverage-completeness-missing-mapping', '--config', missingMappingConfig]);
+    const missingMappingResult = await newestRun();
+    record(
+      '审查完备性门禁：删除需求映射（未绑定选择器）后失败闭合',
+      missingMappingRun.status === 2
+        && missingMappingResult.result.reviewCompleteness?.passed === false
+        && missingMappingResult.result.reviewCompleteness?.gapKinds?.includes('requirement_without_checks')
+        && missingMappingResult.result.reviewCompleteness?.gaps?.some((gap) => gap.kind === 'requirement_without_checks' && gap.detail.includes('未绑定任何')),
+      `exit=${missingMappingRun.status}, kinds=${missingMappingResult.result.reviewCompleteness?.gapKinds?.join(',')}`,
+    );
+
+    const impactResultPath = path.join(impactRunResult.runDir, 'result.json');
+    const tamperedResult = JSON.parse(await readFile(impactResultPath, 'utf8'));
+    const tamperedCheck = tamperedResult.scenes?.[0]?.checks?.[0];
+    if (tamperedCheck) {
+      delete tamperedCheck.detail;
+      delete tamperedCheck.expr;
+    }
+    await writeFile(impactResultPath, `${JSON.stringify(tamperedResult, null, 2)}\n`, 'utf8');
+    const completenessEvidenceRun = runCli([
+      'completeness', '--config', impactRunConfig, '--run', impactRunResult.result.runId, '--json',
+    ]);
+    let completenessEvidence = {};
+    try { completenessEvidence = JSON.parse(completenessEvidenceRun.stdout); } catch { completenessEvidence = {}; }
+    record(
+      '审查完备性门禁：删除运行结果中的检查证据内容后失败闭合',
+      completenessEvidenceRun.status === 2
+        && completenessEvidence.passed === false
+        && completenessEvidence.gaps?.some((gap) => gap.kind === 'evidence_missing' && gap.detail.includes('缺少证据内容')),
+      `exit=${completenessEvidenceRun.status}, gaps=${completenessEvidence.gaps?.map((gap) => gap.detail).join(';')}`,
+    );
+
+    await rm(path.join(impactRunResult.runDir, 'review-coverage.json'));
+    const completenessMissingArtifactRun = runCli([
+      'completeness', '--config', impactRunConfig, '--run', impactRunResult.result.runId, '--json',
+    ]);
+    let completenessMissingArtifact = {};
+    try { completenessMissingArtifact = JSON.parse(completenessMissingArtifactRun.stdout); } catch { completenessMissingArtifact = {}; }
+    record(
+      '审查完备性门禁：删除证据产物 review-coverage.json 后失败闭合并指出缺口',
+      completenessMissingArtifactRun.status === 2
+        && completenessMissingArtifact.passed === false
+        && completenessMissingArtifact.gaps?.some((gap) => gap.kind === 'evidence_missing' && gap.detail.includes('review-coverage.json')),
+      `exit=${completenessMissingArtifactRun.status}, gaps=${completenessMissingArtifact.gaps?.map((gap) => gap.detail).join(';')}`,
+    );
+
     const invalidConfig = path.join(tempDir, 'invalid.yaml');
     await writeFile(invalidConfig, `project: review-coverage-invalid
 type: api
@@ -441,7 +583,9 @@ scenes:
       disabledRun.status === 0
         && disabledResult.result.verdict === 'pass'
         && disabledResult.result.reviewCoverage === undefined
-        && !(await exists(path.join(disabledResult.runDir, 'review-coverage.json'))),
+        && disabledResult.result.reviewCompleteness === undefined
+        && !(await exists(path.join(disabledResult.runDir, 'review-coverage.json')))
+        && !(await exists(path.join(disabledResult.runDir, 'review-completeness.json'))),
       `exit=${disabledRun.status}, verdict=${disabledResult.result.verdict}`,
     );
   } finally {

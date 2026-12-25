@@ -162,6 +162,29 @@ export function renderReviewCoverage(result: RunResult): string {
   </section>`;
 }
 
+export function renderReviewCompleteness(result: RunResult): string {
+  const report = result.reviewCompleteness;
+  if (!report || !report.enabled) return '';
+  const rows = report.gaps.map((gap) => `<tr>
+      <td><code>${escapeHtml(gap.kind)}</code></td>
+      <td>${escapeHtml(gap.requirementId ?? '-')}</td>
+      <td>${escapeHtml(gap.detail)}</td>
+      <td>${escapeHtml(gap.refs.join('、') || '-')}</td>
+    </tr>`).join('');
+  const notes = report.notes.map((note) => `<li>${escapeHtml(note)}</li>`).join('');
+  return `<section class="scene">
+    <div class="scene-head"><div><h2>审查完备性门禁</h2><p>${escapeHtml(report.boundary)}</p></div><span class="chip ${report.passed ? 'ok' : 'bad'}">${report.passed ? '通过' : '未通过'}</span></div>
+    <div class="facts">
+      <div><span class="label">缺口</span><span>${report.gaps.length}（${escapeHtml(report.gapKinds.join('、') || '无')}）</span></div>
+      <div><span class="label">审查项</span><span>${report.totalRequirements}（已覆盖 ${report.covered} / 不适用 ${report.notApplicable}）</span></div>
+      <div><span class="label">缺口策略</span><span>${escapeHtml(report.onGap)} · ${escapeHtml(report.verdictImpact)}</span></div>
+    </div>
+    ${notes ? `<ul class="reasons">${notes}</ul>` : ''}
+    ${report.gaps.length > 0 ? `<table class="checks"><thead><tr><th>缺口类别</th><th>审查项</th><th>说明</th><th>引用</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
+    <p class="muted">产物：<a href="${escapeHtml(result.artifacts.reviewCompletenessJson ?? 'review-completeness.json')}">${escapeHtml(result.artifacts.reviewCompletenessJson ?? 'review-completeness.json')}</a></p>
+  </section>`;
+}
+
 export function renderGates(result: RunResult): string {
   const coverageDetails: string[] = [];
   if (result.coverage.requiredScenes.length > 0) {
@@ -186,7 +209,7 @@ export function renderGates(result: RunResult): string {
     configured ? (result.risk.passed ? '未超限' : result.risk.reasons.join('；')) : '未配置预算上限（仅统计）',
   ];
 
-  return `${renderReviewCoverage(result)}
+  return `${renderReviewCoverage(result)}${renderReviewCompleteness(result)}
     <section class="gates">
       <div class="gate-card">
         <h2>覆盖率门禁 <span class="chip ${coverageConfigured ? (result.coverage.passed ? 'ok' : 'bad') : 'note'}">${coverageConfigured ? (result.coverage.passed ? '通过' : '未通过') : '未配置（仅记录）'}</span></h2>

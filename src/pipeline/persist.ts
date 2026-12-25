@@ -12,7 +12,7 @@ import type {
   SceneResult,
   SpecRunResult,
 } from '../types.js';
-import type { ReviewCoverageReport } from '../review-coverage/types.js';
+import type { ReviewCompletenessReport, ReviewCoverageReport } from '../review-coverage/types.js';
 import { serializeAdapterDiffReport } from '../diff/adapter.js';
 import { renderHtml } from '../report/html.js';
 import { renderMarkdown } from '../report/markdown.js';
@@ -32,6 +32,7 @@ export interface PersistRunInput {
   spec?: SpecRunResult;
   reviewExceptions?: ReviewExceptionReport;
   reviewCoverage?: ReviewCoverageReport;
+  reviewCompleteness?: ReviewCompletenessReport;
   joint?: JointRunResult;
   causal?: CausalResult;
   adapterDiff?: AdapterDiffReport;
@@ -52,6 +53,7 @@ export async function persistRunArtifacts(input: PersistRunInput): Promise<void>
     spec,
     reviewExceptions,
     reviewCoverage,
+    reviewCompleteness,
     joint,
     causal,
     adapterDiff,
@@ -75,6 +77,9 @@ export async function persistRunArtifacts(input: PersistRunInput): Promise<void>
   }
   if (reviewCoverage?.enabled) {
     await writeJson(path.join(runDir, 'review-coverage.json'), reviewCoverage);
+  }
+  if (reviewCompleteness?.enabled) {
+    await writeJson(path.join(runDir, 'review-completeness.json'), reviewCompleteness);
   }
   if (joint) {
     await writeJson(path.join(runDir, 'joint.json'), {
