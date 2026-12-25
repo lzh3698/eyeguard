@@ -1,0 +1,140 @@
+# E-103 API/状态/业务预言机正例：五类关系均满足不变量。
+project: oracle-site-pass
+type: api
+api:
+  base_url: http://127.0.0.1:5231
+  timeout_ms: 10000
+start_command: node server.mjs
+ready_wait_ms: 5000
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+scenes:
+  - name: oracle-relations
+    actions:
+      - request:
+          name: health
+          url: /health
+    templates:
+      - kind: metamorphic
+        description: API/状态/业务预言机正例
+        relations:
+          - type: permission_escalation
+            description: 低权限用户不可访问管理端
+            reset:
+              method: POST
+              url: /api/reset
+            oracle:
+              control:
+                method: GET
+                url: /api/admin
+                headers: { Authorization: "Bearer admin" }
+              attempt:
+                method: GET
+                url: /api/admin
+                headers: { Authorization: "Bearer user" }
+              denied_statuses: [401, 403]
+          - type: error_contract
+            description: 非法订单错误码与错误字段符合契约
+            reset:
+              method: POST
+              url: /api/reset
+            oracle:
+              cases:
+                - name: 零数量
+                  request:
+                    name: zero-qty
+                    method: POST
+                    url: /api/orders
+                    json: { sku: p-1, qty: 0 }
+                  expected_status: [400, 422]
+                  expected_error_path: error
+                  expected_error_value: invalid_quantity
+                - name: 未知商品
+                  request:
+                    name: unknown-sku
+                    method: POST
+                    url: /api/orders
+                    json: { sku: none, qty: 1 }
+                  expected_status: 404
+                  expected_error_path: error
+                  expected_error_value: sku_not_found
+          - type: pagination_order
+            description: 分页跨页唯一、按 id 升序且页大小与总数正确
+            reset:
+              method: POST
+              url: /api/reset
+            oracle:
+              pages:
+                - name: 第一页
+                  request:
+                    name: page-1
+                    url: /api/items?page=1&size=2&sort=asc
+                - name: 第二页
+                  request:
+                    name: page-2
+                    url: /api/items?page=2&size=2&sort=asc
+                - name: 第三页
+                  request:
+                    name: page-3
+                    url: /api/items?page=3&size=2&sort=asc
+              items_path: items
+              id_path: id
+              sort_path: id
+              order: asc
+              max_page_size: 2
+              expected_total: 5
+              unique: true
+          - type: concurrency_race
+            description: 两个并发下单请求后终态条目唯一且不超过上限
+            reset:
+              method: POST
+              url: /api/reset
+            oracle:
+              requests:
+                - name: concurrent-a
+                  method: POST
+                  url: /api/concurrent
+                  json: { sku: p-1 }
+                - name: concurrent-b
+                  method: POST
+                  url: /api/concurrent
+                  json: { sku: p-1 }
+              state:
+                name: concurrent-state
+                url: /api/concurrent
+              state_path: orders
+              unique_path: orders
+              max_items_path: orders
+              max_items: 2
+              request_statuses: [201]
+          - type: retry_timeout
+            description: 重试从 503 恢复 200 且取消返回 202 cancelled
+            reset:
+              method: POST
+              url: /api/reset
+            oracle:
+              steps:
+                - name: 首次调用
+                  request:
+                    name: flaky-1
+                    url: /api/flaky
+                  expected_status: [503]
+                - name: 重试调用
+                  request:
+                    name: flaky-2
+                    url: /api/flaky
+                  expected_status: [200]
+                  body_path: state
+                  body_value: ok
+                - name: 取消调用
+                  request:
+                    name: cancel
+                    method: POST
+                    url: /api/cancel
+                  expected_status: [202, 409]
+                  body_path: status
+                  body_value: cancelled

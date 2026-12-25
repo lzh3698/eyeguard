@@ -1803,15 +1803,11 @@ export interface StateMachineTemplateConfig {
 }
 
 export interface MetamorphicRequestSpec {
-  name?: string;
-  method?: string;
-  url: string;
-  headers?: Record<string, string>;
-  json?: unknown;
-  body?: string;
+  name?: string; method?: string; url: string; headers?: Record<string, string>;
+  json?: unknown; body?: string;
 }
 
-export type MetamorphicRelationType = 'order_independence' | 'round_trip' | 'scale_invariance';
+export type MetamorphicRelationType = 'order_independence' | 'round_trip' | 'scale_invariance' | 'permission_escalation' | 'error_contract' | 'pagination_order' | 'concurrency_race' | 'retry_timeout';
 
 export interface MetamorphicRelationConfig {
   type: MetamorphicRelationType;
@@ -1823,6 +1819,7 @@ export interface MetamorphicRelationConfig {
   produce?: MetamorphicRequestSpec;
   consume?: MetamorphicRequestSpec;
   scales?: number[];
+  oracle?: unknown;
 }
 
 export interface MetamorphicTemplateConfig {

@@ -6,6 +6,8 @@ import type {
   MetamorphicTemplateConfig,
 } from '../types.js';
 import { executeApiRequest, type ApiRequestOutcome } from './api.js';
+import { isOracleRelationType, type OracleRelationResult } from '../oracles/types.js';
+import { executeOracleRelation } from '../oracles/execute.js';
 
 export interface MetamorphicBranch {
   label: string;
@@ -21,6 +23,7 @@ export interface MetamorphicRelationRun {
   produce?: ApiRequestOutcome;
   consume?: ApiRequestOutcome;
   produceAgain?: ApiRequestOutcome;
+  oracle?: OracleRelationResult;
 }
 
 export interface MetamorphicTemplateRun {
@@ -137,6 +140,10 @@ export async function runMetamorphicTemplate(
     };
     relations.push(run);
     try {
+      if (isOracleRelationType(relation.type)) {
+        run.oracle = await executeOracleRelation(relation, { runSpec, reset: () => runReset(relation) });
+        continue;
+      }
       if (relation.type === 'order_independence') {
         const requests = relation.requests ?? [];
         const permutations: Array<{ label: string; specs: MetamorphicRequestSpec[] }> = [
