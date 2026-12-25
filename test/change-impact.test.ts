@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { parseReviewCoverage } from '../src/config/review-coverage.js';
+import { findLatestRunResult } from '../src/baseline/run-store.js';
 import { extractRelativeImports, expandChangedByDependencies } from '../src/review-coverage/dependency-impact.js';
 import { CHANGE_IMPACT_BOUNDARY, IMPACT_RUN_BOUNDARY, evaluateChangeImpact, evaluateProjectChangeImpact, globToRegExp, verifyImpactAgainstRun } from '../src/review-coverage/change-impact.js';
 import type { Config } from '../src/types.js';
@@ -403,6 +404,39 @@ test('change_impact 相对 import 闭包：底层依赖变更通过入口 paths 
 
     const staleMatch = evaluateChangeImpact(coverage, ['src/api/local.ts'], [], { 'REQ-API': ['src/core/helper.ts', 'src/api/local.ts'] });
     assert.deepEqual(staleMatch.items[0]!.viaDependencies, ['src/api/local.ts']);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('findLatestRunResult：按 createdAt 选择当前项目最近运行，跳过其它项目与损坏记录', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'eyeguard-latest-run-'));
+  try {
+    const cfg = { configDir: root, project: 'p1' } as Config;
+    assert.equal(await findLatestRunResult(cfg), undefined);
+    const runsDir = path.join(root, '.eyeguard', 'runs');
+    await mkdir(path.join(runsDir, 'old'), { recursive: true });
+    await mkdir(path.join(runsDir, 'other'), { recursive: true });
+    await mkdir(path.join(runsDir, 'broken'), { recursive: true });
+    await mkdir(path.join(runsDir, 'tie-b'), { recursive: true });
+    await mkdir(path.join(runsDir, 'tie-a'), { recursive: true });
+    const writeRun = async (dir: string, data: unknown): Promise<void> => {
+      await writeFile(path.join(runsDir, dir, 'result.json'), JSON.stringify(data), 'utf8');
+    };
+    await writeRun('old', { runId: 'old', createdAt: '2026-01-01T00:00:00.000Z', project: 'p1', summary: {}, scenes: [] });
+    await writeRun('other', { runId: 'other', createdAt: '2026-03-01T00:00:00.000Z', project: 'p2', summary: {}, scenes: [] });
+    await writeRun('broken', { runId: 'broken', createdAt: '2026-04-01T00:00:00.000Z', project: 'p1', scenes: [] });
+    await writeRun('tie-a', { runId: 'tie-a', createdAt: '2026-03-02T00:00:00.000Z', project: 'p1', summary: {}, scenes: [] });
+    await writeRun('tie-b', { runId: 'tie-b', createdAt: '2026-03-02T00:00:00.000Z', project: 'p1', summary: {}, scenes: [] });
+    await writeFile(path.join(runsDir, 'not-a-dir'), 'x', 'utf8');
+
+    const latest = await findLatestRunResult(cfg);
+    assert.equal(latest?.result.runId, 'tie-b');
+    assert.equal(latest?.result.createdAt, '2026-03-02T00:00:00.000Z');
+    assert.equal(path.basename(latest!.runDir), 'tie-b');
+
+    const other = await findLatestRunResult({ configDir: root, project: 'p2' } as Config);
+    assert.equal(other?.result.runId, 'other');
   } finally {
     await rm(root, { recursive: true, force: true });
   }
