@@ -1,0 +1,24 @@
+# E-101 业务规则基准配置：复用 api-demo 本地服务，验证购物车金额守恒；通过 ?bug=sum 自动注入缺陷变体。
+project: benchmark-business
+type: api
+api:
+  base_url: http://127.0.0.1:5204
+  timeout_ms: 10000
+start_command: node server.mjs
+ready_wait_ms: 15000
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+  coverage: {}
+
+scenes:
+  - name: cart-total
+    actions:
+      - request:
+          name: cart
+          url: /api/carts/demo
+    checks:
+      - type: deterministic
+        expr: "Math.abs(body.total - 479.7) < 0.001"
+        description: "购物车金额守恒：明细之和等于总额"

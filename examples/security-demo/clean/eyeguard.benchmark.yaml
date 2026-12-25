@@ -1,0 +1,28 @@
+# E-101 安全基准配置：沿用 clean 仓库真实扫描策略，场景改为无需外部运行时的本地 API 空场景，
+# 避免 Windows 无 Docker 环境阻塞基准执行；安全扫描器仍按真实仓库文件执行。
+project: benchmark-security-clean
+type: api
+api:
+  base_url: http://127.0.0.1:1
+
+security:
+  enabled: true
+  mode: enforce
+  fail_closed: true
+  block_severities: [critical, high]
+  review_severities: [medium]
+  required_scanners: [secrets, sast, dependencies, sbom, licenses, container, iac]
+  redact_evidence: true
+  license_policy:
+    allowed: [MIT]
+    denied: [GPL-3.0-only]
+    review: [AGPL-3.0-only]
+    fail_on_unknown: true
+
+scenes:
+  - name: security-smoke
+    actions: []
+    checks:
+      - type: deterministic
+        expr: "true"
+        description: "安全扫描基线场景可执行"

@@ -1,0 +1,210 @@
+# E-101 分域缺陷基准清单：每项 = 一个可执行基准工程 + clean 对照变体 + 自动注入缺陷变体。
+# 观测来自真实 eyeguard run；环境如实标注为本地/夹具/Windows 桌面等，不把夹具结果写成真实生产/硬件通过。
+schema: eyeguard.benchmark-manifest/1
+name: seeded-defects
+cases:
+  - id: web
+    domain: web
+    environment: local-browser-demo-site
+    source: examples/demo-site/eyeguard.benchmark.yaml
+    description: 本地浏览器真实渲染 demo-site；注入页面横向溢出缺陷
+    variants:
+      - id: clean
+        kind: control
+        expected_verdict: pass
+      - id: home-overflow
+        kind: defect
+        defect_category: web-layout
+        expected_verdict: blocked
+        expected_scene: home
+        expected_check: c3
+        file_patches:
+          - path: index.html
+            search: "</body>"
+            replace: '<div style="width:4000px;height:1px"></div></body>'
+
+  - id: api
+    domain: api
+    environment: local-http-api-demo
+    source: examples/api-demo/eyeguard.yaml
+    description: 本地 API 服务；注入商品列表 500 / 结构缺失缺陷
+    variants:
+      - id: clean
+        kind: control
+        expected_verdict: pass
+      - id: list-error
+        kind: defect
+        defect_category: api-contract
+        expected_verdict: blocked
+        expected_scene: catalog
+        expected_check: c4
+        inject:
+          - op: set
+            path: scenes[0].actions[1].request.url
+            value: "/api/products?bug=error"
+
+  - id: cli
+    domain: cli
+    environment: local-cli-demo
+    source: examples/cli-demo/eyeguard.yaml
+    description: 本地 CLI 任务工具；注入 add 假成功不落盘缺陷
+    variants:
+      - id: clean
+        kind: control
+        expected_verdict: pass
+      - id: no-write
+        kind: defect
+        defect_category: cli-false-success
+        expected_verdict: blocked
+        expected_scene: task-lifecycle
+        expected_check: c2
+        inject:
+          - op: set
+            path: scenes[0].actions[1].exec.env
+            value:
+              BUG: no-write
+
+  - id: desktop
+    domain: desktop
+    environment: local-windows-desktop-demo
+    source: examples/desktop-demo/eyeguard.yaml
+    description: 本地 Windows 桌面 UIA 演示；使用已注入错误日志与缺失控件的基准配置
+    variants:
+      - id: clean
+        kind: control
+        expected_verdict: pass
+      - id: seeded-bug
+        kind: defect
+        defect_category: desktop-uia
+        expected_verdict: blocked
+        expected_check: c2
+        source: examples/desktop-demo/eyeguard.bug.yaml
+
+  - id: game2d
+    domain: game2d
+    environment: local-browser-game2d-demo
+    source: examples/game2d-site/eyeguard.yaml
+    description: 本地 2D 瓦片游戏；注入坐标越界缺陷
+    variants:
+      - id: clean
+        kind: control
+        expected_verdict: pass
+      - id: oob
+        kind: defect
+        defect_category: game2d-bounds
+        expected_verdict: blocked
+        expected_scene: path-route
+        expected_check: c2
+        inject:
+          - op: set
+            path: scenes[1].actions[0].goto
+            value: "/?bug=oob"
+
+  - id: game3d
+    domain: game3d
+    environment: local-browser-game3d-demo
+    source: examples/game3d-site/eyeguard.yaml
+    description: 本地 3D 引擎探针演示；注入骨骼缺失缺陷
+    variants:
+      - id: clean
+        kind: control
+        expected_verdict: pass
+      - id: bone-missing
+        kind: defect
+        defect_category: game3d-asset
+        expected_verdict: blocked
+        expected_scene: smoke-3d
+        expected_check: g2
+        inject:
+          - op: set
+            path: scenes[0].actions[0].goto
+            value: "/?bug=bone"
+
+  - id: library
+    domain: library
+    environment: local-library-demo
+    source: examples/library-demo/eyeguard.yaml
+    description: 本地库测试/属性/基准演示；注入边界截断缺陷
+    variants:
+      - id: clean
+        kind: control
+        expected_verdict: pass
+      - id: clamp-bug
+        kind: defect
+        defect_category: library-property
+        expected_verdict: blocked
+        expected_scene: test-suite
+        expected_check: c1
+        inject:
+          - op: set
+            path: library.test_command
+            value: "node test-runner.mjs --bug"
+
+  - id: perf
+    domain: perf
+    environment: local-perf-demo
+    source: examples/perf-demo/eyeguard.yaml
+    description: 本地压测服务；注入 404 失败请求缺陷
+    variants:
+      - id: clean
+        kind: control
+        expected_verdict: pass
+      - id: failed-request
+        kind: defect
+        defect_category: perf-errors
+        expected_verdict: blocked
+        expected_scene: impossible-latency
+        expected_check: c1
+        source: examples/perf-demo/eyeguard.bug.yaml
+
+  - id: embedded
+    domain: embedded
+    environment: local-tcp-device-simulation
+    source: examples/embedded-demo/eyeguard.yaml
+    description: 本地模拟设备协议帧；使用已注入慢响应超时的基准配置
+    variants:
+      - id: clean
+        kind: control
+        expected_verdict: pass
+      - id: slow-frame
+        kind: defect
+        defect_category: embedded-timing
+        expected_verdict: blocked
+        expected_scene: timing-bug
+        expected_check: c1
+        source: examples/embedded-demo/eyeguard.bug.yaml
+
+  - id: security
+    domain: security
+    environment: local-repository-security-scan
+    source: examples/security-demo/clean/eyeguard.benchmark.yaml
+    description: 本地仓库安全扫描 clean/vulnerable 对照（vulnerable 为已埋漏洞真实扫描样本）
+    variants:
+      - id: clean
+        kind: control
+        expected_verdict: pass
+      - id: vulnerable
+        kind: defect
+        defect_category: security-findings
+        expected_verdict: blocked
+        source: examples/security-demo/vulnerable/eyeguard.benchmark.yaml
+
+  - id: business
+    domain: business
+    environment: local-http-api-demo
+    source: examples/api-demo/eyeguard.benchmark-business.yaml
+    description: 本地 API 业务规则；注入购物车金额加 10 缺陷
+    variants:
+      - id: clean
+        kind: control
+        expected_verdict: pass
+      - id: sum-bug
+        kind: defect
+        defect_category: business-conservation
+        expected_verdict: blocked
+        expected_scene: cart-total
+        expected_check: c1
+        inject:
+          - op: set
+            path: scenes[0].actions[0].request.url
+            value: "/api/carts/demo?bug=sum"

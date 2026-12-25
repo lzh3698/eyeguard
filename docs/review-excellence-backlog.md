@@ -65,9 +65,10 @@
 
 ## 2. P1 缺陷基准与预言机体系
 
-- [ ] **E-101 Seeded Defect Benchmark（分域缺陷基准集）**
+- [x] **E-101 Seeded Defect Benchmark（分域缺陷基准集）**（2026-12-25 完成）
   - 内容：为 Web/API/CLI/桌面/2D/3D 游戏/库/性能/嵌入式/安全/业务规则维护故意注入缺陷的基准工程，支持自动注入变体。
   - 验收：自动统计 recall / false pass / false positive / 定位准确率 / 证据完整率；任何核心缺陷类别出现 false pass 即门禁不达标；不得用 mock/示例通过冒充真实环境通过。
+  - **2026-12-25 完成**：新增 `src/benchmark/{types,manifest,engine}.ts` 与 `benchmarks/seeded-defects.yaml`、`scripts/run-benchmark.mjs`、`scripts/acceptance-benchmark.mjs`：清单强制覆盖 11 个域（web/api/cli/desktop/game2d/game3d/library/perf/embedded/security/business），每域含 clean 对照变体与缺陷变体；支持确定性配置注入（`inject` 的 set/append/delete，路径解析/越界/缺失失败闭合）、文件补丁（`file_patches` 的 search/replace/append，要求命中唯一）与已注入基准配置复用，环境字段禁止 mock/fake/stub 冒充真实环境。执行器按变体复制基准工程、注入/改项目名并实际调用 `eyeguard run`，从 `result.json`/`report.md`/`report.html`/声明产物/失败检查证据构造观测；统计引擎按 case/variant 对齐观测，计算 recall、false pass 率、false positive 率、定位准确率、证据完整率与按域/类别汇总，任一核心缺陷类别 false pass、漏检、未执行/阻塞、证据不完整、对照组误报、多余/重复观测或错误均使门禁不通过。本机真实运行 **22 变体（11 缺陷 / 11 对照）全部执行**：recall **100%**、false pass **0**、false positive **0**、证据完整率 **100%**、定位准确率 **90.91%**（security 变体由真实扫描 findings 阻断、无场景检查失败定位，如实计入而非伪造 100%）；`test/benchmark.test.ts` **6/6**、`acceptance-benchmark` **5/5**（含核心缺陷 false pass 反例与 mock 环境拒绝），已注册验收分片 5 与 `AFFECTED_RULES`（当前 **5 分片/42 个非 security 套件**，`docs/waivers.md` W-002 记录合并覆盖率基线待 42 套件刷新）。本机 `npm test` 通过（941/941 单测，188 个 src 文件，行 67.90% / 分支 83.70% / 函数 76.14%，ratchet 通过）、`claims:check`、`check-file-size.mjs`、`acceptance-runner --check` 通过。边界：基准工程为仓内本地夹具/演示服务/Windows 桌面/本地模拟 TCP/真实仓安全扫描样本，环境字段如实标注；不代表真实生产、真实硬件、外部模型或所有域缺陷已被证明；安全变体仅以 verdict 阻断计 recall，定位准确率未达 100% 如实保留。
 
 - [ ] **E-102 客观 UI 预言机扩展（不含审美）**
   - 内容：增加 DOM/可访问性/布局几何断言：遮挡、溢出、截断、点击热区、焦点顺序、键盘操作、对比度、响应式断点；明确客观规则与纯审美边界。
