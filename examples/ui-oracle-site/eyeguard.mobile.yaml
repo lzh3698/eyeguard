@@ -1,0 +1,77 @@
+# E-102 响应式断点验证（375x667）：clean 页仍零误报；mobile-overflow 页在窄视口出现横向溢出并检出。
+project: ui-oracle-mobile
+type: web
+base_url: http://127.0.0.1:5191
+start_command: node server.mjs
+ready_wait_ms: 8000
+browser: msedge
+headless: true
+viewport:
+  width: 375
+  height: 667
+
+baseline:
+  dir: .eyeguard/baselines-mobile
+  require_approval: false
+  drift_alert_runs: 3
+
+capture:
+  console_errors: true
+  network_failures: true
+  ignore_network_patterns: []
+  full_page: false
+  stabilize: true
+  timeout_ms: 15000
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+
+vision:
+  enabled: false
+  providers: []
+
+critic:
+  enabled: false
+
+scenes:
+  - name: clean-mobile
+    actions:
+      - goto: /clean.html
+      - wait_ms: 120
+      - screenshot: clean-mobile
+    checks: &mobileUiChecks
+      - type: deterministic
+        expr: "ui.overflow().ok"
+        description: "无元素溢出或超出视口"
+      - type: deterministic
+        expr: "ui.overlap().ok"
+        description: "交互元素无相互遮挡"
+      - type: deterministic
+        expr: "ui.truncation().ok"
+        description: "文本无意外截断"
+      - type: deterministic
+        expr: "ui.hitTargets(24).ok"
+        description: "交互控件点击热区不小于 24px"
+      - type: deterministic
+        expr: "ui.focusOrder().ok"
+        description: "焦点顺序符合自然 DOM 且无正 tabindex"
+      - type: deterministic
+        expr: "ui.keyboardOperable('#action').ok && (!document.querySelector('#fake') || ui.keyboardOperable('#fake').ok)"
+        description: "目标控件可通过键盘聚焦操作"
+      - type: deterministic
+        expr: "ui.contrast(4.5).ok"
+        description: "文本对比度满足 WCAG AA"
+      - type: deterministic
+        expr: "ui.viewport().ok"
+        description: "当前视口无横向滚动溢出"
+      - type: deterministic
+        expr: "typeof ui.contrast === 'function' && Object.keys(ui).every((name) => !/aesthetic|beauty|pretty/i.test(name))"
+        description: "仅客观规则且无审美自动评分器"
+
+  - name: mobile-overflow
+    actions:
+      - goto: /mobile-overflow.html
+      - wait_ms: 120
+      - screenshot: mobile-overflow
+    checks: *mobileUiChecks

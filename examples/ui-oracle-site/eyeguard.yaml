@@ -1,0 +1,127 @@
+# E-102 客观 UI 预言机验收站点（桌面 1280x720）：clean 页零误报，各缺陷页仅目标客观规则失败；
+# 不做审美/品牌主观评分。截图基线 require_approval=false 以便基准本地复跑自动接受新候选基线。
+project: ui-oracle-desktop
+type: web
+base_url: http://127.0.0.1:5191
+start_command: node server.mjs
+ready_wait_ms: 8000
+browser: msedge
+headless: true
+viewport:
+  width: 1280
+  height: 720
+
+baseline:
+  dir: .eyeguard/baselines
+  require_approval: false
+  drift_alert_runs: 3
+
+capture:
+  console_errors: true
+  network_failures: true
+  ignore_network_patterns: []
+  full_page: false
+  stabilize: true
+  timeout_ms: 15000
+
+gate:
+  allow_unknown: false
+  require_all_checks_compiled: true
+
+vision:
+  enabled: false
+  providers: []
+
+critic:
+  enabled: false
+
+scenes:
+  - name: clean
+    actions:
+      - goto: /clean.html
+      - wait_ms: 120
+      - screenshot: clean
+    checks: &uiChecks
+      - type: deterministic
+        expr: "ui.overflow().ok"
+        description: "无元素溢出或超出视口"
+      - type: deterministic
+        expr: "ui.overlap().ok"
+        description: "交互元素无相互遮挡"
+      - type: deterministic
+        expr: "ui.truncation().ok"
+        description: "文本无意外截断"
+      - type: deterministic
+        expr: "ui.hitTargets(24).ok"
+        description: "交互控件点击热区不小于 24px"
+      - type: deterministic
+        expr: "ui.focusOrder().ok"
+        description: "焦点顺序符合自然 DOM 且无正 tabindex"
+      - type: deterministic
+        expr: "ui.keyboardOperable('#action').ok && (!document.querySelector('#fake') || ui.keyboardOperable('#fake').ok)"
+        description: "目标控件可通过键盘聚焦操作"
+      - type: deterministic
+        expr: "ui.contrast(4.5).ok"
+        description: "文本对比度满足 WCAG AA"
+      - type: deterministic
+        expr: "ui.viewport().ok"
+        description: "当前视口无横向滚动溢出"
+      - type: deterministic
+        expr: "typeof ui.contrast === 'function' && Object.keys(ui).every((name) => !/aesthetic|beauty|pretty/i.test(name))"
+        description: "仅客观规则且无审美自动评分器"
+
+  - name: overlap
+    actions:
+      - goto: /overlap.html
+      - wait_ms: 120
+      - screenshot: overlap
+    checks: *uiChecks
+
+  - name: overflow
+    actions:
+      - goto: /overflow.html
+      - wait_ms: 120
+      - screenshot: overflow
+    checks: *uiChecks
+
+  - name: truncation
+    actions:
+      - goto: /truncation.html
+      - wait_ms: 120
+      - screenshot: truncation
+    checks: *uiChecks
+
+  - name: hit-target
+    actions:
+      - goto: /hit-target.html
+      - wait_ms: 120
+      - screenshot: hit-target
+    checks: *uiChecks
+
+  - name: focus-order
+    actions:
+      - goto: /focus-order.html
+      - wait_ms: 120
+      - screenshot: focus-order
+    checks: *uiChecks
+
+  - name: keyboard
+    actions:
+      - goto: /keyboard.html
+      - wait_ms: 120
+      - screenshot: keyboard
+    checks: *uiChecks
+
+  - name: contrast
+    actions:
+      - goto: /contrast.html
+      - wait_ms: 120
+      - screenshot: contrast
+    checks: *uiChecks
+
+  - name: mobile-overflow-desktop-viewport
+    actions:
+      - goto: /mobile-overflow.html
+      - wait_ms: 120
+      - screenshot: mobile-overflow-desktop
+    checks: *uiChecks
