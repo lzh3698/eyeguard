@@ -115,7 +115,9 @@ export async function executeApiRequest(
       redirect: config.security.enabled ? 'error' : 'follow',
     });
   } catch (error) {
-    const message = truncate((error as Error).message ?? String(error), 500);
+    const rawMessage = (error as Error).message ?? String(error);
+    const timedOut = (error as Error).name === 'TimeoutError' || /aborted due to timeout|请求超时/i.test(rawMessage);
+    const message = truncate(timedOut ? `请求超时（${timeoutMs}ms）` : rawMessage, 500);
     const latencyMs = Date.now() - started;
     await writeJson(artifactAbs, redactObject({
       schema_version: 'eyeguard.request/1',
