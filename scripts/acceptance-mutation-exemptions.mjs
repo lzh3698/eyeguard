@@ -1,5 +1,5 @@
-// E-602 验收：豁免清单机器校验（362 条、位置/理由/判定/审计人/复核方式/唯一性）、与审计表一致，
-// 新增未登记存活/无覆盖变异使门禁失败，已登记变异通过；mutation-gate 已接入报告核对。
+// E-602 验收：豁免清单机器校验（370 条、位置/理由/判定/审计人/复核方式/签名/唯一性）、与审计表一致，
+// 新增未登记存活/无覆盖变异使门禁失败，已登记变异按签名匹配通过；mutation-gate 已接入报告核对。
 import { spawnSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -24,16 +24,35 @@ function run(args) {
 function parse(text) {
   try { return JSON.parse(text); } catch { return {}; }
 }
-function reportFor(module, mutants) {
-  return {
-    schemaVersion: '1',
-    files: {
-      '0': { source: `src/fake.js`, mutants },
-    },
-  };
-}
-function mutant(id, status) {
-  return { id, status, mutatorName: 'StringLiteral', replacement: '""', location: { start: { line: 1 } } };
+function reportForEntries(module, entries, extraMutants = []) {
+  const files = {};
+  for (const entry of entries) {
+    const prefix = `${entry.file}|${entry.mutator}|${entry.status}|`;
+    const signature = entry.signature ?? '';
+    if (!signature.startsWith(prefix)) throw new Error(`签名格式不匹配：${entry.module}#${entry.id}`);
+    const replacement = signature.slice(prefix.length);
+    const fileKey = `.tmp/test-build/${entry.file}`;
+    files[fileKey] = files[fileKey] ?? { source: '', mutants: [] };
+    files[fileKey].mutants.push({
+      id: String(entry.id),
+      status: entry.status,
+      mutatorName: entry.mutator,
+      replacement,
+      location: { start: { line: entry.line ?? 1 } },
+    });
+  }
+  for (const extra of extraMutants) {
+    const fileKey = `.tmp/test-build/${extra.file ?? 'src/verdict/engine.js'}`;
+    files[fileKey] = files[fileKey] ?? { source: '', mutants: [] };
+    files[fileKey].mutants.push({
+      id: String(extra.id),
+      status: extra.status,
+      mutatorName: extra.mutator ?? 'StringLiteral',
+      replacement: extra.replacement ?? '"UNREGISTERED"',
+      location: { start: { line: extra.line ?? 1 } },
+    });
+  }
+  return { schemaVersion: '1', files };
 }
 
 async function main() {
@@ -41,27 +60,29 @@ async function main() {
   const real = run(['--json']);
   const realReport = parse(real.stdout);
   record(
-    '豁免清单机器校验：362 条真实豁免全部字段完整（位置/理由/判定/审计人/复核方式/日期）且与审计表一致',
+    '豁免清单机器校验：370 条真实豁免全部字段完整（位置/理由/判定/审计人/复核方式/签名/日期）且与审计表一致',
     real.status === 0
       && realReport.schema === 'eyeguard.mutation-exemptions-check/1'
       && realReport.passed === true
-      && realReport.total === 362
-      && realReport.statuses?.Survived === 322
+      && realReport.total === 370
+      && realReport.statuses?.Survived === 330
       && realReport.statuses?.NoCoverage === 40
       && realReport.validation?.passed === true
       && realReport.comparison?.passed === true
-      && manifest.entries?.every((entry) => entry.auditor && entry.reviewMethod && entry.reason && entry.file && entry.line > 0),
+      && manifest.entries?.every((entry) => entry.auditor && entry.reviewMethod && entry.reason && entry.file && entry.line > 0 && entry.signature),
     `exit=${real.status}, total=${realReport.total}, survived=${realReport.statuses?.Survived}, noCov=${realReport.statuses?.NoCoverage}`,
   );
 
   const temp = await mkdtemp(path.join(os.tmpdir(), 'eyeguard-exemptions-'));
   try {
+    const verdictEntries = manifest.entries.filter((entry) => entry.module === 'verdict-engine');
+    const first = verdictEntries[0];
     const registeredReport = path.join(temp, 'registered.json');
-    await writeFile(registeredReport, JSON.stringify(reportFor('verdict-engine', [mutant(4, 'Survived'), mutant(5, 'Killed')])), 'utf8');
+    await writeFile(registeredReport, JSON.stringify(reportForEntries('verdict-engine', [first])), 'utf8');
     const okReport = run(['--report', registeredReport, '--module', 'verdict-engine', '--json']);
     const okJson = parse(okReport.stdout);
     record(
-      'Stryker 报告核对：已登记的存活变异通过，Killed 不计入豁免',
+      'Stryker 报告核对：已登记存活变异按签名匹配通过，Killed 不计入豁免',
       okReport.status === 0
         && okJson.report?.passed === true
         && okJson.report?.survivors === 1
@@ -71,15 +92,18 @@ async function main() {
     );
 
     const newSurvivor = path.join(temp, 'new-survivor.json');
-    await writeFile(newSurvivor, JSON.stringify(reportFor('verdict-engine', [mutant(4, 'Survived'), mutant(99999, 'Survived'), mutant(88888, 'NoCoverage')])), 'utf8');
+    await writeFile(newSurvivor, JSON.stringify(reportForEntries('verdict-engine', [first], [
+      { id: 99999, status: 'Survived', mutator: 'StringLiteral', replacement: '"NEW_UNREGISTERED"' },
+      { id: 88888, status: 'NoCoverage', mutator: 'BooleanLiteral', replacement: 'true' },
+    ])), 'utf8');
     const failReport = run(['--report', newSurvivor, '--module', 'verdict-engine', '--json']);
     const failJson = parse(failReport.stdout);
     record(
       '新增未登记存活/无覆盖变异门禁失败并列出未登记项',
       failReport.status === 1
         && failJson.passed === false
-        && failJson.report?.unregistered?.some((item) => item.id === 99999 && item.status === 'Survived')
-        && failJson.report?.unregistered?.some((item) => item.id === 88888 && item.status === 'NoCoverage')
+        && failJson.report?.unregistered?.some((item) => String(item.id) === '99999' && item.status === 'Survived')
+        && failJson.report?.unregistered?.some((item) => String(item.id) === '88888' && item.status === 'NoCoverage')
         && failJson.report?.errors?.some((line) => line.includes('verdict-engine#99999')),
       `exit=${failReport.status}, unregistered=${failJson.report?.unregistered?.length}`,
     );

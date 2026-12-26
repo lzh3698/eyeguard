@@ -79,6 +79,7 @@ export function validateEntryFields(entry, knownModules) {
   }
   if (typeof entry.auditor !== 'string' || !entry.auditor.trim()) errors.push(`${label} 缺少审计人`);
   if (typeof entry.reviewMethod !== 'string' || entry.reviewMethod.trim().length < 8) errors.push(`${label} 缺少复核方式`);
+  if (typeof entry.signature !== 'string' || !entry.signature.includes('|')) errors.push(`${label} 缺少机器签名 signature`);
   return errors;
 }
 
@@ -124,33 +125,64 @@ export function compareManifestToAudit(manifest, markdownRows) {
 }
 
 /** 从 Stryker JSON 报告中提取存活/无覆盖变异，若未在豁免清单登记则门禁失败。 */
-export function verifyStrykerReport(report, moduleName, manifest, filePrefix = 'src') {
-  const errors = [];
-  const unregistered = [];
-  const entries = new Set((manifest.entries ?? [])
-    .filter((entry) => entry.module === moduleName)
-    .map((entry) => `${entry.id}`));
-  let survivors = 0;
-  let registered = 0;
-  const files = report?.files && typeof report.files === 'object' ? Object.values(report.files) : [];
-  for (const file of files) {
+export function mutantSignature(file, mutator, replacement, status) {
+  return `${String(file).replace(/\\/g, '/')}|${mutator}|${status}|${replacement}`;
+}
+
+/** 从 Stryker 报告提取当前存活/无覆盖变异（供签名比对与豁免清单维护）。 */
+export function collectStrykerSurvivors(report) {
+  const survivors = [];
+  const files = report?.files && typeof report.files === 'object' ? Object.entries(report.files) : [];
+  for (const [filePath, file] of files) {
+    const normalizedPath = String(filePath).replace(/\\/g, '/').replace(/^\.tmp\/test-build\//, '').replace(/^\.\//, '');
     for (const mutant of file?.mutants ?? []) {
       if (mutant.status !== 'Survived' && mutant.status !== 'NoCoverage') continue;
-      survivors += 1;
-      if (entries.has(String(mutant.id))) {
-        registered += 1;
-      } else {
-        const location = mutant.location?.start ? `${filePrefix}/${file.source ?? '?'}:${mutant.location.start.line}` : `${filePrefix}/${file.source ?? '?'}`;
-        unregistered.push({
-          module: moduleName,
-          id: mutant.id,
-          status: mutant.status,
-          mutator: mutant.mutatorName,
-          replacement: mutant.replacement,
-          location,
-        });
-        errors.push(`${moduleName}#${mutant.id} ${mutant.status} 未登记等价豁免：${location} ${mutant.mutatorName} ${mutant.replacement}`);
-      }
+      survivors.push({
+        id: String(mutant.id),
+        status: mutant.status,
+        file: normalizedPath,
+        line: mutant.location?.start?.line,
+        mutator: mutant.mutatorName,
+        replacement: mutant.replacement,
+        signature: mutantSignature(normalizedPath, mutant.mutatorName, mutant.replacement, mutant.status),
+      });
+    }
+  }
+  return survivors;
+}
+
+/** 从 Stryker JSON 报告中提取存活/无覆盖变异，若未在豁免清单登记（按签名多重集比对，容忍 ID/行号漂移）则门禁失败。 */
+export function verifyStrykerReport(report, moduleName, manifest) {
+  const errors = [];
+  const unregistered = [];
+  const allowed = new Map();
+  for (const entry of manifest.entries ?? []) {
+    if (entry.module !== moduleName) continue;
+    const sig = typeof entry.signature === 'string' && entry.signature
+      ? entry.signature
+      : mutantSignature(entry.file, entry.mutator, entry.replacement, entry.status);
+    allowed.set(sig, (allowed.get(sig) ?? 0) + 1);
+  }
+  let survivors = 0;
+  let registered = 0;
+  for (const mutant of collectStrykerSurvivors(report)) {
+    survivors += 1;
+    const remaining = allowed.get(mutant.signature) ?? 0;
+    if (remaining > 0) {
+      allowed.set(mutant.signature, remaining - 1);
+      registered += 1;
+    } else {
+      const location = mutant.line ? `${mutant.file}:${mutant.line}` : mutant.file;
+      unregistered.push({
+        module: moduleName,
+        id: mutant.id,
+        status: mutant.status,
+        mutator: mutant.mutator,
+        replacement: mutant.replacement,
+        location,
+        signature: mutant.signature,
+      });
+      errors.push(`${moduleName}#${mutant.id} ${mutant.status} 未登记等价豁免：${location} ${mutant.mutator} ${mutant.replacement}`);
     }
   }
   return { passed: errors.length === 0, errors, survivors, registered, unregistered };
