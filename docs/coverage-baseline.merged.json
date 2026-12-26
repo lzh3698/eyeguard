@@ -1,6 +1,6 @@
 {
   "schema": "eyeguard.coverage-merged/1",
-  "measuredAt": "2026-12-26T01:23:45.713Z",
+  "measuredAt": "2026-12-26T04:48:03.294Z",
   "node": "v24.22.3",
   "suites": [
     "p0",
@@ -55,25 +55,26 @@
     "metrics",
     "config-review",
     "code-review",
+    "mutation-exemptions",
     "matrix"
   ],
   "unit": {
-    "line": 68.7,
-    "branch": 83.68,
-    "function": 77.57,
-    "statements": 68.7
+    "line": 68.78,
+    "branch": 83.69,
+    "function": 77.64,
+    "statements": 68.78
   },
   "acceptance": {
-    "line": 76.69,
-    "branch": 72.71,
+    "line": 76.71,
+    "branch": 72.72,
     "function": 87.12,
-    "statements": 76.69
+    "statements": 76.71
   },
   "merged": {
-    "line": 83.21,
-    "branch": 86.08,
+    "line": 83.24,
+    "branch": 86.11,
     "function": 91.32,
-    "statements": 83.21
+    "statements": 83.24
   },
   "files": {
     "src/adapters/api.ts": {
@@ -604,6 +605,12 @@
       "function": 100,
       "statements": 93.2
     },
+    "src/formal/builtin.ts": {
+      "line": 100,
+      "branch": 93.33,
+      "function": 100,
+      "statements": 100
+    },
     "src/formal/graph.ts": {
       "line": 100,
       "branch": 87.69,
@@ -612,15 +619,15 @@
     },
     "src/formal/report.ts": {
       "line": 95.69,
-      "branch": 84.09,
+      "branch": 85.1,
       "function": 100,
       "statements": 95.69
     },
     "src/formal/run.ts": {
-      "line": 87.37,
-      "branch": 71.64,
+      "line": 89.62,
+      "branch": 77.41,
       "function": 100,
-      "statements": 87.37
+      "statements": 89.62
     },
     "src/formal/tla.ts": {
       "line": 100,
@@ -1032,7 +1039,7 @@
     },
     "src/review-exceptions/engine.ts": {
       "line": 86.7,
-      "branch": 75.75,
+      "branch": 75.51,
       "function": 90.9,
       "statements": 86.7
     },
@@ -1236,7 +1243,7 @@
     },
     "src/temporal/screencast.ts": {
       "line": 87.81,
-      "branch": 77.04,
+      "branch": 77.41,
       "function": 100,
       "statements": 87.81
     },
@@ -1248,7 +1255,7 @@
     },
     "src/temporal/timeline.ts": {
       "line": 44.76,
-      "branch": 94.44,
+      "branch": 94.11,
       "function": 75,
       "statements": 44.76
     },

@@ -6,7 +6,8 @@
       ".tmp/test-build/test/baseline-store.test.js",
       ".tmp/test-build/test/state-machines.test.js",
       ".tmp/test-build/test/baseline-governance-targeted.test.js",
-      ".tmp/test-build/test/baseline-audit.test.js"
+      ".tmp/test-build/test/baseline-audit.test.js",
+      ".tmp/test-build/test/change-impact.test.js"
     ]
   },
   "mutate": [

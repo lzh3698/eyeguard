@@ -206,6 +206,34 @@ async function main() {
     && output(builtin).includes('不证明 TypeScript 实现与模型逐行一致'),
   `exit=${builtin.status} ${tail(output(builtin), 300)}`);
 
+  const builtinModels = await jsonRun(['formal-check', 'acceptance-formal', '-c', configName, '--no-state-machine']);
+  const verdictModel = builtinModels.parsed?.checks?.find((check) => check.id === 'builtin-verdict');
+  const permissionModel = builtinModels.parsed?.checks?.find((check) => check.id === 'builtin-permission');
+  record('E-205 内置权限模型通过：默认拒绝且无匿名越权放行', builtinModels.result.status === 0
+    && builtinModels.parsed?.verdict === 'pass'
+    && verdictModel?.status === 'pass'
+    && permissionModel?.status === 'pass'
+    && permissionModel?.moduleName === 'PermissionGate'
+    && permissionModel?.source === 'builtin'
+    && (permissionModel?.stats?.distinctStates ?? 0) >= 18,
+  `exit=${builtinModels.result.status} verdict=${verdictModel?.status} permission=${permissionModel?.status} distinct=${permissionModel?.stats?.distinctStates}`);
+
+  const permissionSource = await readFile(path.join(root, 'formal', 'PermissionGate.tla'), 'utf8');
+  await writeFile(path.join(projectDir, 'permission-bad.tla'), permissionSource
+    .replace('MODULE PermissionGate', 'MODULE PermissionBad')
+    .replace(/ALLOWED ==[\s\S]*?VARIABLES/, 'ALLOWED == ROLES \\X OPS\n\nVARIABLES'), 'utf8');
+  await writeFile(path.join(projectDir, 'permission-bad.cfg'), 'SPECIFICATION Spec\nINVARIANT TypeOK\nINVARIANT NoPrivilegeEscalation\nINVARIANT AnonymousReadOnly\nINVARIANT NoDeleteByNonAdmin\n', 'utf8');
+  const permissionBad = await jsonRun(['formal-check', 'acceptance-formal', '-c', configName, '--no-builtin', '--no-state-machine', '--spec', 'permission-bad.tla']);
+  const permissionBadCheck = permissionBad.parsed?.checks?.[0];
+  record('E-205 权限模型反例可复现：匿名越权放行被不变量阻断并给出轨迹', permissionBad.result.status === 2
+    && permissionBad.parsed?.verdict === 'blocked'
+    && permissionBadCheck?.status === 'blocked'
+    && String(permissionBadCheck?.reason).includes('AnonymousReadOnly')
+    && Array.isArray(permissionBadCheck?.trace)
+    && permissionBadCheck.trace.some((line) => line.includes('role = "anonymous"'))
+    && permissionBadCheck.trace.some((line) => line.includes('granted = TRUE')),
+  `exit=${permissionBad.result.status} reason=${tail(String(permissionBadCheck?.reason), 200)}`);
+
   const healthy = await jsonRun(['formal-check', 'acceptance-formal', '-c', configName, '--no-builtin', '--only', 'healthy']);
   const healthyCheck = healthy.parsed?.checks?.find((check) => check.source === 'state_machine');
   record('健康状态机通过且 TLC 可达状态数等于声明状态数', healthy.result.status === 0

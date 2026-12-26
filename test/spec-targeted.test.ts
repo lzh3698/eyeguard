@@ -495,9 +495,28 @@ test('spec 引擎：同毫秒重新签发 approvedAt 单调递增且签名不同
       assert.equal(first.approval.approvedAt, new Date(fixed).toISOString());
       assert.equal(forced.approval.approvedAt, new Date(fixed + 1).toISOString());
       assert.notEqual(forced.approval.signature, first.approval.signature);
+      Date.now = () => fixed + 5000;
+      const later = await approveSpec(config, { approvedBy: 'alice', force: true });
+      assert.equal(later.approval.approvedAt, new Date(fixed + 5000).toISOString());
     } finally {
       Date.now = realNow;
     }
+  });
+});
+
+test('spec 引擎：reviewCoverage 缺省回退 section 与显式默认值哈希一致', async () => {
+  await withSpec(BASE_YAML, async (config) => {
+    const explicit = {
+      ...config,
+      reviewCoverage: { enabled: false, onGap: 'blocked', template: false, sources: [], requirements: [] },
+    } as unknown as Config;
+    const withoutCoverage = { ...config, reviewCoverage: undefined } as unknown as Config;
+    const undefinedSections = await buildSpecSections(withoutCoverage);
+    const explicitSections = await buildSpecSections(explicit);
+    const undefinedCoverage = undefinedSections.find((section) => section.name === 'review_coverage')!;
+    const explicitCoverage = explicitSections.find((section) => section.name === 'review_coverage')!;
+    assert.equal(undefinedCoverage.hash, explicitCoverage.hash);
+    assert.notEqual(undefinedCoverage.hash, (await buildSpecSections(config)).find((section) => section.name === 'review_coverage')!.hash);
   });
 });
 

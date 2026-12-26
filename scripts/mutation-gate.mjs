@@ -78,6 +78,7 @@ export const MODULES = {
       'test/state-machines.test.ts',
       'test/baseline-governance-targeted.test.ts',
       'test/baseline-audit.test.ts',
+      'test/change-impact.test.ts',
     ],
   },
   spec: {

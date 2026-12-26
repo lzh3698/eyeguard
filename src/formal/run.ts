@@ -5,6 +5,7 @@ import type { Config, StateMachineTemplateConfig } from '../types.js';
 import { createRunDirectory, nowIso, relativeTo, safeSegment, truncate } from '../util.js';
 import { renderFormalMarkdown, renderFormalConsole } from './report.js';
 import { generateStateMachineTla } from './tla.js';
+import { runBuiltinModels } from './builtin.js';
 import { repositoryRootFromModule, resolveToolchain, runTlc } from './tlc.js';
 import {
   FORMAL_BOUNDARY,
@@ -76,18 +77,6 @@ export function formalExitCode(report: FormalReport): number {
   return 2;
 }
 
-async function copyBuiltinSpec(root: string, targetDir: string): Promise<{ specPath: string; configPath: string }> {
-  const sourceSpec = path.join(root, 'formal', 'VerdictAggregation.tla');
-  const sourceConfig = path.join(root, 'formal', 'VerdictAggregation.cfg');
-  const spec = await readFile(sourceSpec, 'utf8');
-  const config = await readFile(sourceConfig, 'utf8');
-  const specPath = path.join(targetDir, 'VerdictAggregation.tla');
-  const configPath = path.join(targetDir, 'VerdictAggregation.cfg');
-  await writeFile(specPath, spec, 'utf8');
-  await writeFile(configPath, config, 'utf8');
-  return { specPath, configPath };
-}
-
 async function runOneTla(
   toolchain: FormalToolchain,
   checkDir: string,
@@ -134,35 +123,15 @@ export async function runFormalCheck(config: Config, options: FormalRunOptions =
     reasons.push(checks[0]!.reason);
   } else {
     if (options.builtin !== false) {
-      const builtinDir = path.join(dir, 'builtin-verdict');
-      await mkdir(builtinDir, { recursive: true });
-      try {
-        const paths = await copyBuiltinSpec(root, builtinDir);
-        const outcome = await runOneTla(toolchain, builtinDir, paths.specPath, paths.configPath, timeoutMs);
-        toolchain.tlcVersion = outcome.version ?? toolchain.tlcVersion;
-        const check: FormalCheck = {
-          id: 'builtin-verdict',
-          title: '三态聚合模型：不存在 blocked→pass 的假通过',
-          source: 'builtin',
-          status: outcome.kind === 'pass' ? 'pass' : 'blocked',
-          reason: outcome.reason,
-          moduleName: 'VerdictAggregation',
-          stats: outcome.stats,
-          ...(outcome.trace.length > 0 ? { trace: outcome.trace } : {}),
-        };
-        checks.push(check);
-        if (check.status !== 'pass') reasons.push(`${check.title}：${check.reason}`);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        checks.push({
-          id: 'builtin-verdict',
-          title: '三态聚合模型：不存在 blocked→pass 的假通过',
-          source: 'builtin',
-          status: 'blocked',
-          reason: `内置模型不可用：${truncate(message, 300)}`,
-        });
-        reasons.push(checks[checks.length - 1]!.reason);
-      }
+      const builtins = await runBuiltinModels({
+        root,
+        dir,
+        timeoutMs,
+        toolchain,
+        runOneTla,
+      });
+      checks.push(...builtins.checks);
+      reasons.push(...builtins.reasons);
     }
 
     if (options.stateMachine !== false) {

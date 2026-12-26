@@ -476,6 +476,13 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
 - 结果：单测 68.70% / 83.68% / 77.57%，验收单独行 76.69% / 72.71% / 87.12%，合并 **83.21% / 86.08% / 91.32%**（行/分支/函数）；较 2026-12-24 的 41 套件基线（81.78% / 86.35% / 89.58%）行 +1.43pp、函数 +1.74pp、分支 -0.27pp（新增规则扫描分支计入分母，仍高于 ratchet 下限）。
 - 新增纳入套件：`diff-review`、`proof-evidence`、`review-clusters`、`metrics`、`config-review`、`code-review`；全部 53 套件真实执行通过。
 
+## 7.2 2026-12-26 合并覆盖率基线刷新（W-002，54 套件）
+
+- 命令：`EYEGUARD_COVERAGE_HEAP_MB=10240 node scripts/coverage-merged.mjs --suites=<全部 54 个非 security 套件> --update --keep`（日志 `.tmp/coverage-merged-54-20261226.log`）。
+- 基线：`docs/coverage-baseline.merged.json`（`measuredAt=2026-12-26T04:48:03.294Z`，suites 54、files 209）。
+- 结果：单测 68.78% / 83.69% / 77.64%，验收单独行 76.71% / 72.72% / 87.12%，合并 **83.24% / 86.11% / 91.32%**（行/分支/函数）；较 53 套件基线（83.21% / 86.08% / 91.32%）行 +0.03pp、分支 +0.03pp、函数持平。
+- 新增纳入：`mutation-exemptions` 与 E-205 权限模型/`src/formal/builtin.ts`（209 个 src 文件）；全部 54 套件真实执行通过。
+
 ## 8. 能力成熟度分级（2026-12-12，D-008）
 
 深度评分只对声明为 `stable` 的能力计分；`beta` / `experimental` 不计入分母，但必须在

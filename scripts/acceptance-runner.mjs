@@ -64,13 +64,14 @@ export const SUITES = {
   metrics: 'acceptance-metrics.mjs',
   'config-review': 'acceptance-config-review.mjs',
   'code-review': 'acceptance-code-review.mjs',
+  'mutation-exemptions': 'acceptance-mutation-exemptions.mjs',
   matrix: 'acceptance-matrix.mjs',
 };
 
 // 分片只放兼容 Windows runner 的套件；security 由 security-smoke 执行。
 // 每个分片内部严格串行（固定端口、桌面 UIA 与浏览器冷启动不能并发）。
 export const SHARDS = {
-  '1': ['p0', 'p1', 'adapters', 'consensus', 'spec', 'exceptions', 'review-coverage', 'checker-self', 'diff-review', 'proof-evidence', 'matrix'],
+  '1': ['p0', 'p1', 'adapters', 'consensus', 'spec', 'exceptions', 'review-coverage', 'checker-self', 'diff-review', 'proof-evidence', 'mutation-exemptions', 'matrix'],
   '2': ['p2a', 'p2b', 'p2c', 'p2d', 'p2e', 'desktop-game3d', 'desktop-notepad', 'domain-oracles'],
   '3': ['p2f', 'p2g', 'p2h', 'p2i', 'p3a', 'p3b', 'p3c'],
   '4': ['p3d', 'p3e', 'p3f', 'p3g', 'p3h', 'p3i', 'p3j', 'p3k'],
@@ -128,6 +129,10 @@ const AFFECTED_RULES = [
   {
     pattern: /^(?:src\/code-review\/|scripts\/acceptance-code-review\.mjs$)/,
     suites: ['code-review'],
+  },
+  {
+    pattern: /^(?:scripts\/lib\/mutation-exemptions\.mjs$|scripts\/(?:check-mutation-exemptions|acceptance-mutation-exemptions|mutation-gate)\.mjs$|docs\/(?:mutation-exemptions\.json|mutation-survivor-audit\.md)$|test\/mutation-gate\.test\.ts$)/,
+    suites: ['mutation-exemptions'],
   },
   {
     pattern: /^(?:src\/critic\/|src\/vision\/|scripts\/(?:mock-vision-server|acceptance-p[12]c)\.mjs$)/,
