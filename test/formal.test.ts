@@ -1,11 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { access, mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 
 import { analyzeStateMachine } from '../src/formal/graph.js';
+import { BUILTIN_MODELS, copyBuiltinSpec, runBuiltinModels, type BuiltinTlcOutcome } from '../src/formal/builtin.js';
 import { generateStateMachineTla, sanitizeModuleName } from '../src/formal/tla.js';
 import { parseTlcOutput } from '../src/formal/tlc.js';
 import { formalExitCode } from '../src/formal/run.js';
-import type { FormalReport, FormalStateMachineModel } from '../src/formal/types.js';
+import type { FormalReport, FormalStateMachineModel, FormalToolchain } from '../src/formal/types.js';
 
 function model(overrides: Partial<FormalStateMachineModel> = {}): FormalStateMachineModel {
   return {
@@ -154,6 +158,52 @@ test('TLC 输出解析：成功、死锁、不变量反例与错误', () => {
   const error = parseTlcOutput('TLC2 Version 2.19\nTLC threw an unexpected exception.\nError: Parsing error', 255);
   assert.equal(error.kind, 'error');
   assert.match(error.reason, /无法完成模型检查/);
+});
+
+test('E-205 内置模型：三态聚合与权限门禁通过/反例/异常降级均显式记录', async () => {
+  assert.deepEqual(BUILTIN_MODELS.map((item) => item.moduleName), ['VerdictAggregation', 'PermissionGate']);
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'eyeguard-formal-builtin-'));
+  try {
+    const root = path.resolve('.');
+    const toolchain: FormalToolchain = { available: true };
+    const seen: string[] = [];
+    const passRun = async (_tc: FormalToolchain, checkDir: string, specPath: string): Promise<BuiltinTlcOutcome> => {
+      seen.push(path.basename(specPath));
+      await access(specPath);
+      assert.match(checkDir, /builtin-(verdict|permission)/);
+      return { kind: 'pass', reason: '完成', version: '2.19', stats: { distinctStates: 18 }, trace: [] };
+    };
+    const passed = await runBuiltinModels({ root, dir, timeoutMs: 1000, toolchain, runOneTla: passRun });
+    assert.deepEqual(passed.checks.map((check) => check.id), ['builtin-verdict', 'builtin-permission']);
+    assert.ok(passed.checks.every((check) => check.status === 'pass' && check.source === 'builtin'));
+    assert.equal(passed.checks[1]!.moduleName, 'PermissionGate');
+    assert.equal(toolchain.tlcVersion, '2.19');
+    assert.deepEqual(seen.sort(), ['PermissionGate.tla', 'VerdictAggregation.tla']);
+    assert.deepEqual(passed.reasons, []);
+
+    const failRun = async (_tc: FormalToolchain, _dir: string, specPath: string): Promise<BuiltinTlcOutcome> => (
+      path.basename(specPath) === 'VerdictAggregation.tla'
+        ? { kind: 'invariant_violation', reason: '发现反例', stats: { distinctStates: 3 }, trace: ['state = "x"'] }
+        : { kind: 'pass', reason: '完成', stats: {}, trace: [] }
+    );
+    const failed = await runBuiltinModels({ root, dir, timeoutMs: 1000, toolchain, runOneTla: failRun });
+    assert.equal(failed.checks[0]!.status, 'blocked');
+    assert.deepEqual(failed.checks[0]!.trace, ['state = "x"']);
+    assert.equal(failed.reasons.length, 1);
+    assert.match(failed.reasons[0]!, /三态聚合模型/);
+
+    const throwRun = async () => { throw new Error('boom'); };
+    const thrown = await runBuiltinModels({ root, dir, timeoutMs: 1000, toolchain, runOneTla: throwRun });
+    assert.ok(thrown.checks.every((check) => check.status === 'blocked'));
+    assert.ok(thrown.reasons.some((reason) => reason.includes('内置模型不可用：boom')));
+    assert.ok(thrown.reasons.some((reason) => reason.includes('内置权限模型不可用：boom')));
+
+    const copied = await copyBuiltinSpec(root, dir);
+    assert.match(copied.specPath, /VerdictAggregation\.tla$/);
+    await assert.rejects(() => copyBuiltinSpec(root, dir, 'MissingModel'));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test('形式化结论退出码：pass=0、needs_review=1、blocked=2', () => {

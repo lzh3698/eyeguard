@@ -1,6 +1,6 @@
 # 审查能力极致化待办（2026-12-24 提出，未开工）
 
-> 本文件仅记录规划待办。**2026-12-26 进度：E-001～E-004、E-101～E-106、E-201、E-202、E-203、E-401、E-403、E-404 已完成（其中 E-203 为 Diff 级审查，E-201 为代码审查适配器，E-202 为配置/IaC/部署/迁移审查，E-401 为证据携带结论与独立 verifier，E-403 为 needs_review 聚类与最小人工决策，E-404 为审查效能指标）；E-603 部分完成（CI ubuntu 单测 spec 审批同毫秒签名抖动已修复并补回归测试，剩余 flaky 治理未完成）；其余条目未开工。2026-12-26 已完成 53 套件全量合并覆盖率刷新（W-002：83.21% / 86.08% / 91.32%，208 个 src 文件，详见 `docs/coverage-ledger.md`）。** 在负责人明确指定开工范围前，不修改产品代码、不调整门禁口径、不把规划项写入已完成声明或发布声明。
+> 本文件仅记录规划待办。**2026-12-26 进度：E-001～E-004、E-101～E-106、E-201、E-202、E-203、E-205、E-401、E-403、E-404、E-602 已完成（其中 E-203 为 Diff 级审查，E-201 为代码审查适配器，E-202 为配置/IaC/部署/迁移审查，E-205 为权限/发布门禁 TLA+ 模型扩展，E-401 为证据携带结论与独立 verifier，E-403 为 needs_review 聚类与最小人工决策，E-404 为审查效能指标，E-602 为等价变异豁免机器校验与门禁接入）；E-603 部分完成（CI ubuntu 单测 spec 审批同毫秒签名抖动已修复并补回归测试，剩余 flaky 治理未完成）；其余条目未开工。2026-12-26 已完成 54 套件全量合并覆盖率刷新（W-002：83.24% / 86.11% / 91.32%，209 个 src 文件，详见 `docs/coverage-ledger.md`）。** 在负责人明确指定开工范围前，不修改产品代码、不调整门禁口径、不把规划项写入已完成声明或发布声明。
 >
 > 目标口径：**在明确声明的审查范围内，对可验证项做到零常规人工审查、零静默通过、可复现可审计；范围外或证据不足一律自动 `needs_review` / `blocked` 并给出最小人工清单。**
 >
@@ -114,9 +114,10 @@
   - 内容：授权负向测试（IDOR/BOLA）、状态化 fuzz、并发/重放/幂等安全、SSRF/注入回调、SBOM/VEX、漏洞可达性、密钥历史与轮换、云/容器/IaC 检查、外部扫描器失败闭合。
   - 验收：每类安全基准缺陷可检出；扫描器 disabled/部分失败/结果不完整均显式披露并阻断或升级；容器与真仓扫描在可复跑环境验证。
 
-- [ ] **E-205 形式化与模型检查扩展**
+- [x] **E-205 形式化与模型检查扩展**（2026-12-26 完成）
   - 内容：对状态机、协议、权限、并发关键路径扩大 TLA+/TLC、属性测试与模型检查覆盖；结论写入统一证据与边界说明。
   - 验收：至少覆盖关键状态/权限/协议模型；反例轨迹可复现；工具链缺失明确阻塞，不静默通过。
+  - **2026-12-26 完成**：新增内置权限/发布门禁 TLA+ 有限模型 `formal/PermissionGate.tla` + `formal/PermissionGate.cfg`（角色 anonymous/user/admin × 动作 read/write/delete 的默认拒绝白名单策略，不变量 `TypeOK`/`NoPrivilegeEscalation`/`AnonymousReadOnly`/`NoDeleteByNonAdmin`）与 `src/formal/builtin.ts`（统一执行三态聚合与权限模型、失败/异常降级为 blocked 并带原因），`src/formal/run.ts` 通过 `runBuiltinModels` 注入内置检查 `builtin-permission`；`test/formal.test.ts` 新增内置模型通过/反例/异常降级、文件复制与缺失模型用例；`scripts/acceptance-formal.mjs` 扩到 **17/17**（权限模型 18 个可达状态通过；由 `PermissionGate.tla` 派生放宽 ALLOWED 的反例模型被 `AnonymousReadOnly` 不变量阻断并输出含 `role = "anonymous"`、`granted = TRUE` 的 TLC 轨迹；工具链缺失仍阻塞退出 2）；结论写入 `formal.json`/`formal.md` 既有统一证据与边界说明。边界：仅验证声明的有限权限策略模型，不证明运行时鉴权实现与策略表逐行一致；TLC 无错误不代表实现代码已被证明。
 
 ## 4. P3 自主探索、复现与根因定位
 
@@ -193,9 +194,10 @@
   - 内容：当前变异只覆盖 10 个登记模块且变异编译后 JS；逐步扩展到全部核心逻辑，探索 TS 源级变异或中间表示方案。
   - 验收：核心模块全部纳入 mutation gate；新增模块需配置与审计；变异得分只升不降；TS 源级限制有明确方案或登记剩余风险。
 
-- [ ] **E-602 等价豁免与审计流程**
+- [x] **E-602 等价豁免与审计流程**（2026-12-26 完成）
   - 内容：建立等价变异豁免回归机制，新增存活体必须重新逐条审计；减少对人工代码审查的依赖。
   - 验收：每个豁免有位置、原因、审计人与复核方式；新增存活未登记即门禁失败；豁免清单可机器校验。
+  - **2026-12-26 完成**：新增机器可读豁免清单 `docs/mutation-exemptions.json`（schema `eyeguard.mutation-exemptions/1`，362 条逐行由 `docs/mutation-survivor-audit.md` §3 生成：模块/变异 ID/状态/编译产物行列/变异算子/替换/判定/逐条理由/审计日期/审计人（GitHub blame 行作者）/复核方式）；新增 `scripts/lib/mutation-exemptions.mjs` 与 `scripts/check-mutation-exemptions.mjs`（字段完整性、唯一性、模块登记、审计表与清单一致性校验；`--report <stryker.json> --module <name>` 对照 Stryker 报告，任何 Survived/NoCoverage 未登记即退出 1 并列出未登记项）；`scripts/mutation-gate.mjs` 在每个模块 Stryker 成功后读取其 JSON 报告执行豁免校验，未登记存活/无覆盖变异/缺报告/清单非法均使门禁失败（不调整 mutation score、不跳过门禁）；对现有 10 模块历史报告复核全部通过（362/362 已登记、未登记 0）。`scripts/acceptance-mutation-exemptions.mjs` **7/7**（真实 362 条清单通过、已登记通过、未登记存活/无覆盖失败并列出、缺审计人/重复条目失败、审计表漂移失败、mutation-gate 接入与 `--check` 通过），注册 `acceptance` 链、`acceptance:mutation-exemptions`、分片 1 与 `AFFECTED_RULES`（当前 5 分片 / 54 个非 security 套件）。边界：审计人与复核方式来自历史 blame/审计表，等价性判断仍由审计记录与人工复核承担，不减少真实变异得分口径。
 
 - [ ] **E-603 Flaky 与稳定性治理**
   - 内容：flaky 检测、隔离重跑、环境指纹、超时/资源隔离；失败重试必须记录首次失败，不得静默掩盖真实失败；治理真实子进程启动窗口与契约时序断言在慢/并发 runner 下的抖动。
