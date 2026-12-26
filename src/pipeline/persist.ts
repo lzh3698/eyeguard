@@ -18,6 +18,7 @@ import { renderHtml } from '../report/html.js';
 import { renderMarkdown } from '../report/markdown.js';
 import { nowIso, writeJson } from '../util.js';
 import { writeEvidenceBundle } from '../evidence/verdict-evidence.js';
+import { applyZeroSilenceEscalation } from '../visibility/zero-silence.js';
 
 export interface PersistRunInput {
   runDir: string;
@@ -60,6 +61,8 @@ export async function persistRunArtifacts(input: PersistRunInput): Promise<void>
     adapterDiff,
   } = input;
 
+  const zeroSilence = applyZeroSilenceEscalation(result, config);
+  await writeJson(path.join(runDir, 'zero-silence.json'), zeroSilence);
   if (adapterDiff) {
     await writeJson(path.join(runDir, 'adapter-diffs.json'), serializeAdapterDiffReport(adapterDiff));
   }
