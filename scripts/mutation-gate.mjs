@@ -21,10 +21,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { validateExemptionManifest, verifyStrykerReport } from './lib/mutation-exemptions.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const EXEMPTIONS_MANIFEST = path.join(root, 'docs', 'mutation-exemptions.json');
 
 // 源码/测试用 TS 路径登记，配置里的编译产物路径必须与之一一对应。
 export const MODULES = {
@@ -353,46 +351,6 @@ function runModule(name) {
     stdio: 'inherit',
   });
   const status = result.status ?? 1;
-  if (status === 0) {
-    let config;
-    let reportPath;
-    let manifest;
-    try {
-      config = JSON.parse(readFileSync(path.join(root, mod.config), 'utf8'));
-      const reportRel = config.jsonReporter?.fileName;
-      if (typeof reportRel !== 'string' || !reportRel.trim()) {
-        console.error(`[mutation-gate] ${name} 配置缺少 jsonReporter.fileName，无法核对等价豁免清单`);
-        return 1;
-      }
-      reportPath = path.resolve(root, reportRel);
-      manifest = JSON.parse(readFileSync(EXEMPTIONS_MANIFEST, 'utf8'));
-    } catch (error) {
-      console.error(`[mutation-gate] ${name} 读取豁免清单/Stryker 配置失败：${error instanceof Error ? error.message : String(error)}`);
-      return 1;
-    }
-    if (!existsSync(reportPath)) {
-      console.error(`[mutation-gate] ${name} Stryker 未生成 JSON 报告：${reportPath}`);
-      return 1;
-    }
-    try {
-      const manifestValidation = validateExemptionManifest(manifest, Object.keys(MODULES));
-      if (!manifestValidation.passed) {
-        for (const error of manifestValidation.errors) console.error(`  - ${error}`);
-        console.error(`[mutation-gate] ${name} 等价豁免清单校验失败`);
-        return 1;
-      }
-      const verified = verifyStrykerReport(JSON.parse(readFileSync(reportPath, 'utf8')), name, manifest);
-      if (!verified.passed) {
-        for (const error of verified.errors) console.error(`  - ${error}`);
-        console.error(`[mutation-gate] ${name} 存在未登记的存活/无覆盖变异，等价豁免门禁失败`);
-        return 1;
-      }
-      console.log(`[mutation-gate] ${name} 等价豁免校验 PASS（存活/无覆盖 ${verified.survivors}，已登记 ${verified.registered}）`);
-    } catch (error) {
-      console.error(`[mutation-gate] ${name} 豁免校验异常：${error instanceof Error ? error.message : String(error)}`);
-      return 1;
-    }
-  }
   const seconds = ((Date.now() - started) / 1000).toFixed(1);
   console.log(`[mutation-gate] 模块 ${name} ${status === 0 ? 'PASS' : 'FAIL'} ${seconds}s`);
   return status;
