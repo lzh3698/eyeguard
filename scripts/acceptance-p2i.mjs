@@ -461,13 +461,8 @@ async function scenarioSceneRecording(configPath) {
 
 async function scenarioMissingFfmpeg(configPath, missingPath) {
   await rm(path.join(tempDir, '.eyeguard', 'baselines'), { recursive: true, force: true });
-  let run = await runConfig('run', 'p2i-noffmpeg', configPath);
-  if (run && String(run.result.scenes?.[0]?.error ?? '').includes('桌面助手执行超时')) {
-    console.log('桌面助手偶发超时，清理基线后重试一次降级场景');
-    await rm(path.join(tempDir, '.eyeguard', 'baselines'), { recursive: true, force: true });
-    await sleep(2000);
-    run = await runConfig('run', 'p2i-noffmpeg', configPath);
-  }
+  // E-603：不在套件内静默重试桌面助手偶发超时；失败交由 acceptance-runner 保留首次失败样本后统一隔离重跑。
+  const run = await runConfig('run', 'p2i-noffmpeg', configPath);
   if (!run) return;
   const { proc, runDir, result } = run;
   record('缺少 ffmpeg 退出码', proc.status === 1, `实际 ${proc.status}`);

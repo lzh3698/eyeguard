@@ -136,6 +136,18 @@ jobs:
           exit 0
       - name: Affected acceptance
         run: node scripts/acceptance-runner.mjs --affected .tmp/changed-files.txt
+      - name: Flake governance summary
+        if: always()
+        run: node scripts/flake-report.mjs --out .tmp/flake-summary.json
+      - name: Upload flake evidence on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flake-records-pr-${{ github.run_attempt }}
+          path: .tmp/flake-records
+          if-no-files-found: warn
+          include-hidden-files: true
+          retention-days: 7
 
   # master push / 手动触发 / 夜间：全量分片。每个分片内部严格串行；
   # 桌面 UIA、固定端口与浏览器类套件不跨分片共享 runner。
@@ -180,6 +192,18 @@ jobs:
         run: node scripts/acceptance-runner.mjs --check
       - name: Acceptance shard ${{ matrix.shard }}
         run: node scripts/acceptance-runner.mjs --shard ${{ matrix.shard }}
+      - name: Flake governance summary
+        if: always()
+        run: node scripts/flake-report.mjs --out .tmp/flake-summary.json
+      - name: Upload flake evidence on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flake-records-shard-${{ matrix.shard }}-${{ github.run_attempt }}
+          path: .tmp/flake-records
+          if-no-files-found: warn
+          include-hidden-files: true
+          retention-days: 7
 
   security-smoke:
     if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/master') }}

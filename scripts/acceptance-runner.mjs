@@ -1,10 +1,17 @@
 #!/usr/bin/env node
-// CI 验收运行器：全量分片、PR 受影响套件选择、已知环境抖动一次重试。
-// 只做“跑哪些套件”和“失败后是否重试一次”，不改任何验收断言与判定口径。
-import { spawnSync } from 'node:child_process';
+// CI 验收运行器：全量分片、PR 受影响套件选择、已知环境抖动一次隔离重试。
+// E-603：套件尝试/首次失败样本/环境指纹持久化到 .tmp/flake-records，flaky 率可统计且绝不静默掩盖失败。
+// 只做“跑哪些套件”和“失败后是否隔离重试一次”，不改任何验收断言与判定口径。
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  environmentFingerprint,
+  newRunId,
+  parseSuiteTimeout,
+  resultsExitCode,
+  runSuiteSequence,
+} from './lib/flake-governance.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -65,13 +72,14 @@ export const SUITES = {
   'config-review': 'acceptance-config-review.mjs',
   'code-review': 'acceptance-code-review.mjs',
   'mutation-exemptions': 'acceptance-mutation-exemptions.mjs',
+  'flaky-governance': 'acceptance-flaky-governance.mjs',
   matrix: 'acceptance-matrix.mjs',
 };
 
 // 分片只放兼容 Windows runner 的套件；security 由 security-smoke 执行。
 // 每个分片内部严格串行（固定端口、桌面 UIA 与浏览器冷启动不能并发）。
 export const SHARDS = {
-  '1': ['p0', 'p1', 'adapters', 'consensus', 'spec', 'exceptions', 'review-coverage', 'checker-self', 'diff-review', 'proof-evidence', 'mutation-exemptions', 'matrix'],
+  '1': ['p0', 'p1', 'adapters', 'consensus', 'spec', 'exceptions', 'review-coverage', 'checker-self', 'diff-review', 'proof-evidence', 'mutation-exemptions', 'flaky-governance', 'matrix'],
   '2': ['p2a', 'p2b', 'p2c', 'p2d', 'p2e', 'desktop-game3d', 'desktop-notepad', 'domain-oracles'],
   '3': ['p2f', 'p2g', 'p2h', 'p2i', 'p3a', 'p3b', 'p3c'],
   '4': ['p3d', 'p3e', 'p3f', 'p3g', 'p3h', 'p3i', 'p3j', 'p3k'],
@@ -133,6 +141,10 @@ const AFFECTED_RULES = [
   {
     pattern: /^(?:scripts\/lib\/mutation-exemptions\.mjs$|scripts\/(?:check-mutation-exemptions|acceptance-mutation-exemptions|mutation-gate)\.mjs$|docs\/(?:mutation-exemptions\.json|mutation-survivor-audit\.md)$|test\/mutation-gate\.test\.ts$)/,
     suites: ['mutation-exemptions'],
+  },
+  {
+    pattern: /^(?:scripts\/lib\/flake-governance\.mjs$|scripts\/(?:acceptance-runner|flake-report|acceptance-flaky-governance)\.mjs$|test\/flake-governance\.test\.ts$|test\/adapter-contract\.test\.ts$|src\/adapters\/api\.ts$|scripts\/acceptance-p2i\.mjs$)/,
+    suites: ['flaky-governance', 'p0', 'p1', 'adapters'],
   },
   {
     pattern: /^(?:src\/critic\/|src\/vision\/|scripts\/(?:mock-vision-server|acceptance-p[12]c)\.mjs$)/,
@@ -241,37 +253,30 @@ function annotate(message, level = 'warning') {
   }
 }
 
-export function runSuites(names, options = {}) {
-  const results = [];
-  for (const name of names) {
-    const script = SUITES[name];
-    if (!script) throw new Error(`未知套件：${name}`);
-    const started = Date.now();
-    let attempt = spawnSync(process.execPath, [path.join(root, 'scripts', script)], {
-      cwd: root,
-      stdio: 'inherit',
-      env: { ...process.env, EYEGUARD_CI_SUITE: name },
-    });
-    let retried = false;
-    if (attempt.status !== 0 && RETRYABLE.has(name) && options.retry !== false) {
-      retried = true;
-      annotate(`${name} 首次失败（退出码 ${attempt.status}），按已知环境抖动重试一次；重试仍失败将保持 FAIL`);
-      attempt = spawnSync(process.execPath, [path.join(root, 'scripts', script)], {
-        cwd: root,
-        stdio: 'inherit',
-        env: { ...process.env, EYEGUARD_CI_SUITE: name, EYEGUARD_CI_RETRY: '1' },
-      });
-    }
-    const status = attempt.status ?? 1;
-    const durationMs = Date.now() - started;
-    results.push({ name, status, retried, durationMs });
-    console.log(`[acceptance-runner] ${name} ${status === 0 ? 'PASS' : 'FAIL'}${retried ? '（重试后）' : ''} ${(durationMs / 1000).toFixed(1)}s`);
-    if (status !== 0) {
-      console.log(`[acceptance-runner] ${name} 失败，终止当前分片；不继续执行后续套件`);
-      return results;
-    }
-  }
-  return results;
+export async function runSuites(names, options = {}) {
+  const recordDir = options.recordDir === null
+    ? undefined
+    : path.resolve(options.recordDir ?? process.env.EYEGUARD_FLAKE_RECORD_DIR ?? path.join(root, '.tmp', 'flake-records'));
+  const timeoutMs = options.timeoutMs ?? parseSuiteTimeout(process.env.EYEGUARD_SUITE_TIMEOUT_MS);
+  const env = { ...process.env, ...(options.env ?? {}) };
+  return await runSuiteSequence(names, {
+    suites: SUITES,
+    root,
+    scriptsDir: path.join(root, 'scripts'),
+    retryable: options.retryable ?? (options.isolated ? new Set() : RETRYABLE),
+    retries: options.retries ?? 1,
+    timeoutMs,
+    recordDir,
+    env,
+    environment: environmentFingerprint(env),
+    runId: options.runId ?? process.env.EYEGUARD_FLAKE_RUN_ID ?? newRunId(),
+    kind: options.kind ?? 'acceptance-shard',
+    log: console.log,
+    annotate,
+    echo: options.echo ?? true,
+    isolateFirst: options.isolated ?? false,
+    writeRecord: options.writeRecord ?? true,
+  });
 }
 
 function readChangedFiles(file) {
@@ -283,8 +288,23 @@ function readChangedFiles(file) {
     .filter(Boolean);
 }
 
-function main(argv) {
+function optionValue(args, flag) {
+  const index = args.indexOf(flag);
+  if (index < 0) return undefined;
+  const value = args[index + 1];
+  if (!value || value.startsWith('--')) throw new Error(`${flag} 需要参数`);
+  return value;
+}
+
+async function main(argv) {
   const args = [...argv];
+  const recordDir = optionValue(args, '--record-dir');
+  const timeoutRaw = optionValue(args, '--suite-timeout-ms');
+  const timeoutMs = timeoutRaw === undefined ? undefined : parseSuiteTimeout(timeoutRaw);
+  const common = {
+    ...(recordDir === undefined ? {} : { recordDir }),
+    ...(timeoutMs === undefined ? {} : { timeoutMs }),
+  };
   if (args.includes('--check')) {
     assertValidShards();
     console.log(`[acceptance-runner] 分片校验通过：${Object.keys(SHARDS).length} 个分片覆盖 ${allSuites().length - 1} 个套件（security 由 security-smoke 执行）`);
@@ -294,33 +314,42 @@ function main(argv) {
     for (const [shard, list] of Object.entries(SHARDS)) console.log(`shard ${shard}: ${list.join(',')}`);
     return 0;
   }
-  const shardIndex = args.indexOf('--shard');
-  if (shardIndex >= 0) {
+  const isolatedSuite = optionValue(args, '--isolated');
+  if (isolatedSuite !== undefined) {
     assertValidShards();
-    const shard = args[shardIndex + 1];
-    if (!shard) throw new Error('--shard 需要分片编号');
+    if (!SUITES[isolatedSuite]) throw new Error(`未知套件：${isolatedSuite}`);
+    console.log(`[acceptance-runner] 隔离单跑套件：${isolatedSuite}`);
+    const results = await runSuites([isolatedSuite], {
+      ...common,
+      isolated: true,
+      kind: 'isolated-rerun',
+    });
+    return resultsExitCode(results);
+  }
+  const shard = optionValue(args, '--shard');
+  if (shard !== undefined) {
+    assertValidShards();
     const list = shardSuites(shard);
     console.log(`[acceptance-runner] 分片 ${shard}：${list.join(', ')}`);
-    const results = runSuites(list);
-    return results.every((item) => item.status === 0) ? 0 : 1;
+    const results = await runSuites(list, common);
+    return resultsExitCode(results);
   }
-  const affectedIndex = args.indexOf('--affected');
-  if (affectedIndex >= 0) {
-    const file = args[affectedIndex + 1];
-    const files = readChangedFiles(file);
+  const affectedFile = optionValue(args, '--affected');
+  if (affectedFile !== undefined) {
+    const files = readChangedFiles(affectedFile);
     const list = affectedSuites(files);
     console.log(`[acceptance-runner] 受影响套件（${files.length} 个变更文件）：${list.join(', ')}`);
-    const results = runSuites(list);
-    return results.every((item) => item.status === 0) ? 0 : 1;
+    const results = await runSuites(list, common);
+    return resultsExitCode(results);
   }
-  throw new Error('用法： --check | --list | --shard <n> | --affected <changed-files.txt>');
+  throw new Error('用法： --check | --list | --shard <n> | --affected <changed-files.txt> | --isolated <suite> [--record-dir <dir>] [--suite-timeout-ms <n>]');
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try {
-    process.exitCode = main(process.argv.slice(2));
-  } catch (error) {
+  main(process.argv.slice(2)).then((code) => {
+    process.exitCode = code;
+  }).catch((error) => {
     console.error(`[acceptance-runner] ${error instanceof Error ? error.message : String(error)}`);
     process.exitCode = 1;
-  }
+  });
 }

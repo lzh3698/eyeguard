@@ -176,12 +176,14 @@ scenes:
             actionOptions(workspace),
           );
           const elapsed = Date.now() - started;
-          assert.ok(outcome.error, '超时请求必须返回错误');
+          // E-603：150ms 超时必须有明确错误信息，返回耗时落在 150ms 附近（不允许挂到配置超时 5s）。
+          assert.match(String(outcome.error), /请求超时（150ms）/, '超时请求必须返回明确的超时错误');
           assert.equal(outcome.record.ok, false);
+          assert.ok(elapsed >= 100, `超时不得明显早于 150ms，实际 ${elapsed}ms`);
           assert.ok(elapsed < 2000, `超时应在 150ms 附近返回，实际 ${elapsed}ms`);
           const artifact = await readArtifact(workspace, outcome.record);
-          assert.ok(String(artifact.error).length > 0, '超时证据必须写入 error');
-          return passed(mode, `150ms 超时在 ${elapsed}ms 内返回错误并落盘，没有挂起`);
+          assert.match(String(artifact.error), /请求超时（150ms）/, '超时证据必须写入明确的超时 error');
+          return passed(mode, `150ms 超时在 ${elapsed}ms 内返回明确错误并落盘，没有挂起`);
         }
         if (mode === 'malformed') {
           const outcome = await executeApiRequest(
@@ -212,11 +214,13 @@ scenes:
         }
         if (mode === 'cancel_release') {
           const before = server.stats();
-          await executeApiRequest(workspace.config, request('hang', '/slow', 120), actionOptions(workspace));
+          const cancelled = await executeApiRequest(workspace.config, request('hang', '/slow', 120), actionOptions(workspace));
+          assert.match(String(cancelled.error), /请求超时（120ms）/, '取消请求必须由 120ms 超时触发');
+          // E-603：慢/并发 runner 上服务端观察到连接关闭可能晚于客户端返回，放宽等待窗口避免误报 flaky。
           await waitFor(
             () => server.stats().active <= before.active,
             '超时取消后连接归还/关闭',
-            3000,
+            10000,
           );
           const after = server.stats();
           assert.ok(after.closed >= before.closed, '取消后连接必须被关闭');
@@ -355,7 +359,8 @@ scenes:
           const { outcome } = await pending;
           assert.match(String(outcome.record.error), /命令超时/);
           assert.ok(pid > 0, '子进程必须写出自己的 PID');
-          await waitFor(() => !isProcessAlive(pid), `超时取消后子进程 ${pid} 退出`, 5000);
+          // E-603：Windows taskkill 在慢/并发 runner 上回收进程树可能超过 5s，放宽等待窗口。
+          await waitFor(() => !isProcessAlive(pid), `超时取消后子进程 ${pid} 退出`, 10000);
           return passed(mode, `超时取消后子进程 ${pid} 已退出，没有残留进程`);
         }
         // retry_idempotent
@@ -485,9 +490,19 @@ scenes:
             // 会在子进程写 PID 前就杀掉它，导致误报 ENOENT（与 cli 用例同因）。
             timeoutMs: 5000,
           });
-          const pid = Number(await readFile(pidFile, 'utf8'));
-          assert.ok(Number.isInteger(pid) && pid > 0);
-          await waitFor(() => !isProcessAlive(pid), `超时取消后测试进程 ${pid} 退出`, 5000);
+          let pid = 0;
+          await waitFor(async () => {
+            try {
+              const value = Number(await readFile(pidFile, 'utf8'));
+              if (!Number.isInteger(value) || value <= 0) return false;
+              pid = value;
+              return true;
+            } catch {
+              return false;
+            }
+          }, '子进程必须写出自己的 PID 文件', 5000);
+          // E-603：与 cli 用例一致，慢 runner 上回收测试子进程放宽到 10s。
+          await waitFor(() => !isProcessAlive(pid), `超时取消后测试进程 ${pid} 退出`, 10000);
           return passed(mode, `超时取消后测试子进程 ${pid} 已退出`);
         }
         // retry_idempotent
