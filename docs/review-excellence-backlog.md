@@ -1,6 +1,6 @@
 # 审查能力极致化待办（2026-12-24 提出，未开工）
 
-> 本文件仅记录规划待办。**2026-12-26 进度：E-001～E-004、E-101～E-106、E-201、E-202、E-203、E-205、E-401、E-403、E-404、E-603 已完成（其中 E-203 为 Diff 级审查，E-201 为代码审查适配器，E-202 为配置/IaC/部署/迁移审查，E-205 为权限/发布门禁 TLA+ 模型扩展，E-401 为证据携带结论与独立 verifier，E-403 为 needs_review 聚类与最小人工决策，E-404 为审查效能指标）；E-602 部分完成（机器清单/独立门禁与验收落地，接入 CI 前暴露 report/run/config 共 317 条历史后新增未登记存活/无覆盖需逐批补测或审计，暂未接入 mutation-gate 阻断）；E-603 已完成（flaky 治理库/运行器持久化/失败样本/隔离重跑/超时/统计报告与验收，以及 spec 同毫秒审批抖动修复）；其余条目未开工。2026-12-26 已完成 54 套件全量合并覆盖率刷新（W-002：83.24% / 86.11% / 91.32%，209 个 src 文件，详见 `docs/coverage-ledger.md`）；当前注册 55 个非 security 验收套件（新增 `flaky-governance`），合并基线待下次全量刷新纳入。** 在负责人明确指定开工范围前，不修改产品代码、不调整门禁口径、不把规划项写入已完成声明或发布声明。
+> 本文件仅记录规划待办。**2026-12-26 进度：E-001～E-004、E-101～E-106、E-201、E-202、E-203、E-205、E-401、E-403、E-404、E-405、E-603 已完成（其中 E-203 为 Diff 级审查，E-201 为代码审查适配器，E-202 为配置/IaC/部署/迁移审查，E-205 为权限/发布门禁 TLA+ 模型扩展，E-401 为证据携带结论与独立 verifier，E-403 为 needs_review 聚类与最小人工决策，E-404 为审查效能指标，E-405 为签署证据链绑定、例外巡检与定期复核）；E-602 部分完成（机器清单/独立门禁与验收落地，接入 CI 前暴露 report/run/config 共 317 条历史后新增未登记存活/无覆盖需逐批补测或审计，暂未接入 mutation-gate 阻断）；E-603 已完成（flaky 治理库/运行器持久化/失败样本/隔离重跑/超时/统计报告与验收，以及 spec 同毫秒审批抖动修复）；其余条目未开工。2026-12-26 已完成 54 套件全量合并覆盖率刷新（W-002：83.24% / 86.11% / 91.32%，209 个 src 文件，详见 `docs/coverage-ledger.md`）；当前注册 55 个非 security 验收套件（新增 `flaky-governance`），合并基线待下次全量刷新纳入。** 在负责人明确指定开工范围前，不修改产品代码、不调整门禁口径、不把规划项写入已完成声明或发布声明。
 >
 > 目标口径：**在明确声明的审查范围内，对可验证项做到零常规人工审查、零静默通过、可复现可审计；范围外或证据不足一律自动 `needs_review` / `blocked` 并给出最小人工清单。**
 >
@@ -162,9 +162,10 @@
   - 验收：指标可复算、可按项目/时间对比；不把 mock/示例结果混入真实试点指标。
   - **2026-12-26 完成**：新增 `src/report/effectiveness-metrics.ts` 与 CLI `eyeguard metrics [--runs <dir>] [--benchmark <file>] [--pilot <file>] [--out <file>] [--json]`：确定性复算运行次数/单元数/needs_review/人工复核率/每千次运行人工工单数、按项目与按日期对比、triage 误报率、E-101 缺陷基准 recall/falsePassRate/falsePositiveRate/定位与证据完整率；真实试点只接受显式 `source=real_pilot`（或 kind）、`nonExample=true`、`authorized=true` 且非 example/mock 的记录，其余拒绝并记录原因，不进入指标；无样本时指标为 null 而非 0；自动关闭准确率仅从已接受试点记录的 autoClosedFindings/Correct 复算，未接入无样本时保持 null 不伪造。`test/effectiveness-metrics.test.ts` **2/2**、`scripts/acceptance-metrics.mjs` **6/6**（重复复算字节一致、运行/项目/日期指标、triage 与基准分栏、真实试点校验拒绝 mock/示例、无样本 null、坏输入失败闭合），注册 `acceptance` 链、`acceptance:metrics`、分片 5 与 `AFFECTED_RULES`。边界：指标只为输入数据的确定性汇总，不把仓内基准/示例包装成真实试点；E-305 自动关闭落地前准确率无真实样本时为 null。
 
-- [ ] **E-405 签署与例外治理**
+- [x] **E-405 签署与例外治理**（2026-12-26 完成）
   - 内容：延续 OPT-G3 不可消除项签署、HMAC 例外、到期与定期复核；把签署记录与审查证据链关联。
   - 验收：未签署/过期/篡改/台账变更均可见；真实签署必须由真实责任人在目标项目执行，验收占位签名不冒充完成。
+  - **2026-12-26 完成**：`src/governance/` 拆分出 `schema.ts`（台账校验/条目哈希）、`canonical.ts`（稳定 JSON）、`evidence.ts`（`--run <run_id|latest>` 经 E-401 verifier 复核后记录 `evidence: { runId, evidenceSha256, verifiedAt }` 并纳入 HMAC 载荷；状态复核区分 `verified`/`missing`/`tampered`/`invalid`，历史无证据签署载荷保持兼容）；`signGovernanceItem` 拒绝非台账责任角色，`evaluateGovernance` 将历史角色不符记录判为 `invalid`；新增 `eyeguard governance-review [--ledger <path>] [--window-days <days>] [--out <file>] [--json]`（schema `eyguard.governance-review/1`，聚合签署窗口内到期、复核例外与安全例外的校验/过期/待复核/文件错误，存在待处理项或非法输入退出 1/2，不自动续期不静默通过）；`inspectReviewExceptions` 与 `inspectSecurityExceptions` 巡检有效/待复核/过期/篡改/非法条目（保持既有例外执行口径，不改变门禁）。`test/governance.test.ts`（证据链绑定/缺失/篡改/非法证据、无历史运行/其它项目/缺证据/复核失败拒绝、角色拒绝、报告渲染）与 `test/governance-review.test.ts`（例外巡检含运行级类别/空 match/非法时间/缺密钥/坏路径、聚合复核、CLI）共 **14/14** 通过，全量单测 **995/995**；`acceptance-governance` **24/24**（未签署 5 项可见、占位签名边界、占位签名字段/证据哈希、绑定证据后 `evidenceLinked/evidenceVerified=5`、篡改运行文件/`evidence.json`/缺失证据均失效可见、角色不符拒绝且不写入、签署人篡改/台账变更失效、重新签署恢复、定期复核 0/1 退出码与占位签名边界）；`acceptance-exceptions` **27/27** 回归通过；`npm test` 通过（215 个 src 文件，行 69.33% / 分支 83.70% / 函数 78.56%，ratchet 通过）、`claims:check`、`check-file-size.mjs`、`acceptance-runner --check`（5 分片/55 套件）通过。边界：验收签名全部发生在 `.tmp` 临时项目并标注 `验收夹具占位人（非真实签署）`，不写仓库台账、不冒充目标项目真实责任人签署；仓库自身 `docs/irreducible-items.json` 仍无真实签署（W-009），`governance-status` 应保持退出 1，直到真实责任人逐项执行。
 
 ## 6. P5 真实环境矩阵与模型运维
 

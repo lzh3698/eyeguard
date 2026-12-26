@@ -488,6 +488,11 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
 - E-603 新增 `scripts/acceptance-flaky-governance.mjs` 并注册为第 55 个非 security 验收套件（分片 1）；`docs/coverage-baseline.merged.json` 仍为 2026-12-26T04:48:03.294Z 的 54 套件基线（209 个 src 文件），未伪造 55 套件覆盖数据，下次全量合并覆盖率刷新时纳入。
 - E-603 后独立 `npm test` 最近复跑实测：985/985 测试，行 68.78% / 分支 83.71% / 函数 77.64%（209 个 src 文件；重复运行 68.78–68.79% / 83.71–83.72% / 77.64% 属 V8 计数抖动，ratchet 通过）；单文件基线仍为 `docs/coverage-baseline.json`（ratchet 下限 50.29% / 68.85% / 60.71%）。
 
+## 7.4 2026-12-26 E-405 签署与例外治理（不新增验收套件）
+
+- E-405 扩展既有 `acceptance-governance`（24/24），未新增非 security 验收套件，当前仍为 55 套件；`docs/coverage-baseline.merged.json` 仍为 2026-12-26T04:48:03.294Z 的 54 套件基线（209 个 src 文件），未伪造覆盖数据，待下次全量合并刷新纳入。
+- E-405 拆分/新增 `src/governance/{canonical,schema,evidence,review}.ts`、`src/cli/governance-review-command.ts`、`src/review-exceptions/review-inspection.ts` 并扩展 `src/security/model.ts`、`src/governance/ledger.ts`、`src/governance/report.ts`；独立 `npm test` 复跑实测：995/995 测试，行 69.33% / 分支 83.70% / 78.56%（215 个 src 文件，ratchet 通过）；单文件基线仍为 `docs/coverage-baseline.json`（ratchet 下限 50.29% / 68.85% / 60.71%）。
+
 ## 8. 能力成熟度分级（2026-12-12，D-008）
 
 深度评分只对声明为 `stable` 的能力计分；`beta` / `experimental` 不计入分母，但必须在

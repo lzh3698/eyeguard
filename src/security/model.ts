@@ -62,7 +62,7 @@ function securityExceptionSignature(item: SecurityException, key: string): strin
   return createHmac('sha256', key).update(payload, 'utf8').digest('hex');
 }
 
-function validateSecurityException(item: SecurityException, index: number, signedRequired: boolean): SecurityException {
+function validateSecurityException(item: SecurityException, index: number, signedRequired: boolean, nowMs: number = Date.now()): SecurityException {
   const label = `安全例外[${index}]`;
   if (typeof item?.fingerprint !== 'string' || !/^[a-f0-9]{64}$/i.test(item.fingerprint)) {
     throw new Error(`${label}.fingerprint 必须是 64 位十六进制`);
@@ -74,7 +74,7 @@ function validateSecurityException(item: SecurityException, index: number, signe
   const expiresAt = Date.parse(item.expiresAt);
   if (!Number.isFinite(approvedAt)) throw new Error(`${label}.approvedAt 必须是合法时间`);
   if (!Number.isFinite(expiresAt)) throw new Error(`${label}.expiresAt 必须是合法时间`);
-  if (approvedAt > Date.now() + 5 * 60 * 1000) throw new Error(`${label}.approvedAt 不能是未来时间`);
+  if (approvedAt > nowMs + 5 * 60 * 1000) throw new Error(`${label}.approvedAt 不能是未来时间`);
   if (expiresAt <= approvedAt) throw new Error(`${label}.expiresAt 必须晚于 approvedAt`);
   const signatureRequired = signedRequired || item.allowCritical === true || item.signature !== undefined;
   if (signatureRequired) {
@@ -122,6 +122,95 @@ export async function loadSecurityExceptions(config: Config, configDir: string):
       throw error;
     }
     throw new Error(`安全例外文件无效：${(error as Error).message}`);
+  }
+}
+
+export type SecurityExceptionReviewState = 'active' | 'expiring' | 'expired' | 'invalid';
+
+export interface SecurityExceptionInspectionEntry {
+  index: number;
+  fingerprint?: string;
+  approvedBy?: string;
+  expiresAt?: string;
+  allowCritical?: boolean;
+  state: SecurityExceptionReviewState;
+  reason: string;
+}
+
+export interface SecurityExceptionInspection {
+  present: boolean;
+  file: string;
+  fileError?: string;
+  active: number;
+  expiring: number;
+  expired: number;
+  invalid: number;
+  entries: SecurityExceptionInspectionEntry[];
+}
+
+export async function inspectSecurityExceptions(
+  config: Config,
+  configDir: string,
+  options: { now?: number; windowMs?: number } = {},
+): Promise<SecurityExceptionInspection> {
+  const now = options.now ?? Date.now();
+  const windowMs = options.windowMs ?? 30 * 24 * 60 * 60 * 1000;
+  const file = path.resolve(configDir, config.security.exceptionsPath);
+  const base = { file, active: 0, expiring: 0, expired: 0, invalid: 0, entries: [] as SecurityExceptionInspectionEntry[] };
+  if (!isPathInside(configDir, file)) {
+    return { present: true, ...base, fileError: '安全例外路径越出项目配置目录' };
+  }
+  if (!(await fileExists(file))) return { present: false, ...base };
+  try {
+    const resolvedFile = await realpath(file);
+    const resolvedRoot = await realpath(path.resolve(configDir));
+    if (!isPathInside(resolvedRoot, resolvedFile)) {
+      return { present: true, ...base, fileError: '安全例外路径解析后越出项目配置目录' };
+    }
+    const info = await lstat(resolvedFile);
+    if (!info.isFile()) return { present: true, ...base, fileError: '安全例外路径不是普通文件' };
+    if (info.size > 1024 * 1024) return { present: true, ...base, fileError: '安全例外文件超过 1MB 上限' };
+    const value = JSON.parse(await readFile(resolvedFile, 'utf8')) as { exceptions?: SecurityException[] } | SecurityException[];
+    const exceptions = Array.isArray(value) ? value : value.exceptions;
+    if (!Array.isArray(exceptions)) return { present: true, ...base, fileError: '缺少 exceptions 数组' };
+    const signedRequired = config.profile === 'release' || config.security.mode === 'enforce';
+    const seen = new Set<string>();
+    const entries: SecurityExceptionInspectionEntry[] = [];
+    for (const [index, item] of exceptions.entries()) {
+      const identity = item && typeof item === 'object'
+        ? {
+          ...(typeof item.fingerprint === 'string' ? { fingerprint: item.fingerprint } : {}),
+          ...(typeof item.approvedBy === 'string' ? { approvedBy: item.approvedBy } : {}),
+          ...(typeof item.expiresAt === 'string' ? { expiresAt: item.expiresAt } : {}),
+          ...(item.allowCritical === true ? { allowCritical: true } : {}),
+        }
+        : {};
+      let validated: SecurityException;
+      try {
+        validated = validateSecurityException(item, index, signedRequired, now);
+      } catch (error) {
+        entries.push({ index, ...identity, state: 'invalid', reason: (error as Error).message });
+        continue;
+      }
+      if (seen.has(validated.fingerprint)) {
+        entries.push({ index, ...identity, state: 'invalid', reason: '安全例外指纹重复' });
+        continue;
+      }
+      seen.add(validated.fingerprint);
+      const expiresAt = Date.parse(validated.expiresAt);
+      if (expiresAt <= now) {
+        entries.push({ index, ...identity, state: 'expired', reason: `已过期（${validated.expiresAt}）` });
+      } else if (expiresAt <= now + windowMs) {
+        entries.push({ index, ...identity, state: 'expiring', reason: `将在复核窗口内到期（${validated.expiresAt}）` });
+      } else {
+        entries.push({ index, ...identity, state: 'active', reason: `有效至 ${validated.expiresAt}` });
+      }
+    }
+    const counts = { active: 0, expiring: 0, expired: 0, invalid: 0 };
+    for (const entry of entries) counts[entry.state] += 1;
+    return { present: true, ...base, ...counts, entries };
+  } catch (error) {
+    return { present: true, ...base, fileError: `安全例外文件无效：${(error as Error).message}` };
   }
 }
 

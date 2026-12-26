@@ -126,12 +126,12 @@ async function withExceptionLock<T>(file: string, run: () => Promise<T>): Promis
   }
 }
 
-function envKey(config: Config): string | undefined {
+export function envKey(config: Config): string | undefined {
   const key = process.env[config.reviewExceptions.keyEnv];
   return key && key.length >= 32 ? key : undefined;
 }
 
-async function localKey(config: Config, create: boolean): Promise<string | undefined> {
+export async function localKey(config: Config, create: boolean): Promise<string | undefined> {
   try {
     const key = (await readFile(keyPath(config), 'utf8')).trim();
     return key.length >= 32 ? key : undefined;
@@ -178,7 +178,7 @@ function sign(entry: Omit<ReviewExceptionEntry, 'signature'>, key: string): stri
   return createHmac('sha256', key).update(signaturePayload(entry), 'utf8').digest('hex');
 }
 
-function verify(entry: ReviewExceptionEntry, key: string): boolean {
+export function verify(entry: ReviewExceptionEntry, key: string): boolean {
   if (!/^[a-f0-9]{64}$/i.test(entry.signature ?? '')) return false;
   const expected = Buffer.from(sign(entry, key), 'hex');
   const supplied = Buffer.from(entry.signature, 'hex');

@@ -33,6 +33,7 @@ import { recordTriage, TRIAGE_LABELS, TRIAGE_OUTCOMES, triagePath, type TriageOu
 import { resolveRunDir } from '../baseline/run-store.js';
 import { parseSoakInterval } from '../soak/run.js';
 import { registerSoakCommand, registerSoakReportCommand } from './soak-commands.js';
+import { registerGovernanceReviewCommand } from './governance-review-command.js';
 import { registerImpactCommand } from './impact-command.js'; import { registerCompletenessCommand } from './completeness-command.js'; import { registerDiffReviewCommand } from './diff-review-command.js'; import { registerVerifyEvidenceCommand } from './verify-evidence-command.js'; import { registerReviewClustersCommand } from './review-clusters-command.js'; import { registerMetricsCommand } from './metrics-command.js'; import { registerConfigReviewCommand } from './config-review-command.js'; import { registerCodeReviewCommand } from './code-review-command.js';
 import { monitorExitCode, parseMonitorAlertOn, runMonitor } from '../monitor/run.js';
 import { renderMonitorConsole } from '../monitor/report.js';
@@ -392,6 +393,7 @@ async function main(): Promise<void> {
     });
 
   registerSoakCommand(program, guard);
+  registerGovernanceReviewCommand(program);
   registerImpactCommand(program); registerCompletenessCommand(program); registerDiffReviewCommand(program); registerVerifyEvidenceCommand(program); registerReviewClustersCommand(program); registerMetricsCommand(program); registerConfigReviewCommand(program); registerCodeReviewCommand(program);
 
   program
@@ -529,6 +531,7 @@ async function main(): Promise<void> {
     .option('--role <role>', '签署人角色（默认使用台账中的责任角色）')
     .requiredOption('--expires <time>', '签署到期时间（如 2027-12-31 或 ISO 时间）')
     .option('-n, --note <text>', '签署备注')
+    .option('--run <run_id|latest>', '关联该运行证据包（verifier 复核通过后写入签名载荷）')
     .option('-c, --config <path>', '配置文件路径', 'eyeguard.yaml')
     .option('--ledger <path>', '不可消除项台账路径（相对当前工作目录）', 'docs/irreducible-items.json')
     .action(async (item: string, options: {
@@ -536,6 +539,7 @@ async function main(): Promise<void> {
       role?: string;
       expires: string;
       note?: string;
+      run?: string;
       config: string;
       ledger: string;
     }) => {
@@ -546,6 +550,7 @@ async function main(): Promise<void> {
           ...(options.role ? { role: options.role } : {}),
           expiresAt: options.expires,
           ...(options.note ? { note: options.note } : {}),
+          ...(options.run ? { runId: options.run } : {}),
           ledgerPath: options.ledger,
         });
         console.log(`已签署不可消除项：${signed.item.id} · ${signed.item.title}`);
@@ -555,9 +560,7 @@ async function main(): Promise<void> {
         console.log(`台账条目哈希：${signed.signoff.itemHash}`);
         console.log(`密钥来源：${signed.keySource}${signed.keySource === 'local' ? '（请勿把本地密钥文件提交到仓库）' : ''}`);
         console.log(`签署记录：${signed.signoffsPath}`);
-        if (signed.signoff.role !== signed.item.requiredRole) {
-          console.log(`注意：签署角色「${signed.signoff.role}」与台账责任角色「${signed.item.requiredRole}」不一致，审计时应确认授权。`);
-        }
+        if (signed.signoff.evidence) console.log(`关联证据链：运行 ${signed.signoff.evidence.runId} · evidence.json SHA-256 ${signed.signoff.evidence.evidenceSha256}`);
         const status = await governanceStatus(config, { ledgerPath: options.ledger });
         console.log(`当前进度：${status.valid}/${status.items.length} 有效 · 未签署 ${status.unsigned} · 到期 ${status.expired} · 变更 ${status.changed} · 无效 ${status.invalid}`);
         process.exitCode = governanceExitCode(status);
