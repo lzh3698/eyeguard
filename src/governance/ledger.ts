@@ -1,40 +1,33 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
+import { stableJson } from './canonical.js';
+import {
+  assessSignoffEvidence,
+  collectGovernanceEvidenceStatus,
+  parseSignoffEvidence,
+  resolveSignoffEvidence,
+  type GovernanceEvidenceCheck,
+  type GovernanceEvidenceRef,
+} from './evidence.js';
+import {
+  GOVERNANCE_SCHEMA,
+  irreducibleItemHash,
+  loadGovernanceLedger,
+  type GovernanceLedger,
+  type IrreducibleItem,
+} from './schema.js';
 import type { Config } from '../types.js';
 import { fileExists, nowIso, safeSegment, truncate } from '../util.js';
 
-export const GOVERNANCE_SCHEMA = 'eyguard.governance/1';
+export { GOVERNANCE_SCHEMA, REQUIRED_IRREDUCIBLE_IDS, irreducibleItemHash, loadGovernanceLedger, validateGovernanceLedger } from './schema.js';
+export type { GovernanceLedger, IrreducibleItem } from './schema.js';
+export type { GovernanceEvidenceCheck, GovernanceEvidenceRef, GovernanceEvidenceState } from './evidence.js';
+
 export const GOVERNANCE_SIGNOFF_SCHEMA = 'eyguard.governance-signoff/1';
 export const GOVERNANCE_KEY_ENV = 'EYEGUARD_GOVERNANCE_KEY';
-export const GOVERNANCE_BOUNDARY = '不可消除项签署只记录「谁在什么角色下、接受哪一项残余风险、接受至何时」，不等于缺陷已修复，也不把未知风险变成已覆盖。台账条目内容变化会使既有签署失效；签署文件与本地密钥不应提交仓库。';
-
-export const REQUIRED_IRREDUCIBLE_IDS = [
-  'unknown-vulnerabilities',
-  'subjective-aesthetics',
-  'unformalized-business-semantics',
-  'absolute-proof',
-  'production-capacity',
-] as const;
-
-export interface IrreducibleItem {
-  id: string;
-  title: string;
-  category: string;
-  scope: string;
-  mitigation: string;
-  residualRisk: string;
-  requiredRole: string;
-}
-
-export interface GovernanceLedger {
-  schema: typeof GOVERNANCE_SCHEMA;
-  updated?: string;
-  title: string;
-  boundary: string;
-  items: IrreducibleItem[];
-}
+export const GOVERNANCE_BOUNDARY = '不可消除项签署只记录「谁在什么角色下、接受哪一项残余风险、接受至何时」，不等于缺陷已修复，也不把未知风险变成已覆盖。台账条目内容变化会使既有签署失效；签署记录只能由台账责任角色签署，可绑定经 E-401 verifier 复核的运行证据包（evidence.json 哈希），证据缺失或被篡改会使签署失效；签署文件与本地密钥不应提交仓库，验收夹具中的占位签名不构成目标项目的真实责任人签署。';
 
 export interface GovernanceSignoff {
   schema: typeof GOVERNANCE_SIGNOFF_SCHEMA;
@@ -48,6 +41,7 @@ export interface GovernanceSignoff {
   expiresAt: string;
   note?: string;
   keySource: 'env' | 'local';
+  evidence?: GovernanceEvidenceRef;
   signature: string;
 }
 
@@ -58,6 +52,7 @@ export interface GovernanceItemStatus {
   status: GovernanceItemState;
   reason: string;
   signoff?: GovernanceSignoff;
+  evidence?: { ref: GovernanceEvidenceRef } & GovernanceEvidenceCheck;
 }
 
 export interface GovernanceStatus {
@@ -75,6 +70,8 @@ export interface GovernanceStatus {
   expired: number;
   changed: number;
   invalid: number;
+  evidenceLinked: number;
+  evidenceVerified: number;
   orphaned: string[];
   malformedSignoffs: number;
   complete: boolean;
@@ -86,6 +83,7 @@ export interface GovernanceSignOptions {
   expiresAt: string;
   note?: string;
   ledgerPath?: string;
+  runId?: string;
 }
 
 export interface GovernanceSignResult {
@@ -96,96 +94,11 @@ export interface GovernanceSignResult {
   keySource: 'env' | 'local';
 }
 
-function canonical(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map((item) => canonical(item));
-  if (value !== null && typeof value === 'object') {
-    const entries = Object.entries(value as Record<string, unknown>)
-      .filter(([, item]) => item !== undefined)
-      .sort(([left], [right]) => left.localeCompare(right));
-    return Object.fromEntries(entries.map(([key, item]) => [key, canonical(item)]));
-  }
-  return value;
-}
-
-function stableJson(value: unknown): string {
-  return JSON.stringify(canonical(value));
-}
-
 function requiredString(value: unknown, label: string): string {
   if (typeof value !== 'string' || value.trim().length === 0) {
     throw new Error(`${label} 必须是非空字符串`);
   }
   return value.trim();
-}
-
-export function validateGovernanceLedger(input: unknown): GovernanceLedger {
-  if (input === null || typeof input !== 'object' || Array.isArray(input)) {
-    throw new Error('不可消除项台账必须是 JSON 对象');
-  }
-  const raw = input as Record<string, unknown>;
-  if (raw.schema !== GOVERNANCE_SCHEMA) {
-    throw new Error(`不可消除项台账 schema 必须是 ${GOVERNANCE_SCHEMA}`);
-  }
-  const title = requiredString(raw.title, 'title');
-  const boundary = requiredString(raw.boundary, 'boundary');
-  if (!Array.isArray(raw.items) || raw.items.length === 0) {
-    throw new Error('不可消除项台账 items 必须是非空数组');
-  }
-  const items: IrreducibleItem[] = [];
-  const seen = new Set<string>();
-  for (const [index, value] of raw.items.entries()) {
-    const label = `items[${index}]`;
-    if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-      throw new Error(`${label} 必须是对象`);
-    }
-    const item = value as Record<string, unknown>;
-    const id = requiredString(item.id, `${label}.id`);
-    if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) {
-      throw new Error(`${label}.id 只能使用小写字母、数字与连字符`);
-    }
-    if (seen.has(id)) throw new Error(`${label}.id 重复：${id}`);
-    seen.add(id);
-    items.push({
-      id,
-      title: requiredString(item.title, `${label}.title`),
-      category: requiredString(item.category, `${label}.category`),
-      scope: requiredString(item.scope, `${label}.scope`),
-      mitigation: requiredString(item.mitigation, `${label}.mitigation`),
-      residualRisk: requiredString(item.residualRisk, `${label}.residualRisk`),
-      requiredRole: requiredString(item.requiredRole, `${label}.requiredRole`),
-    });
-  }
-  const missing = REQUIRED_IRREDUCIBLE_IDS.filter((id) => !seen.has(id));
-  if (missing.length > 0) {
-    throw new Error(`不可消除项台账缺少必需条目：${missing.join('、')}`);
-  }
-  return {
-    schema: GOVERNANCE_SCHEMA,
-    ...(typeof raw.updated === 'string' && raw.updated.trim().length > 0 ? { updated: raw.updated.trim() } : {}),
-    title,
-    boundary,
-    items,
-  };
-}
-
-export async function loadGovernanceLedger(file: string): Promise<GovernanceLedger> {
-  let text: string;
-  try {
-    text = await readFile(file, 'utf8');
-  } catch (error) {
-    throw new Error(`无法读取不可消除项台账 ${file}：${(error as Error).message}`);
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch (error) {
-    throw new Error(`不可消除项台账不是合法 JSON：${(error as Error).message}`);
-  }
-  return validateGovernanceLedger(parsed);
-}
-
-export function irreducibleItemHash(item: IrreducibleItem): string {
-  return createHash('sha256').update(stableJson(item), 'utf8').digest('hex');
 }
 
 export function normalizeGovernanceExpiry(input: string, nowMs: number = Date.now()): string {
@@ -211,6 +124,8 @@ function signoffPayload(signoff: Omit<GovernanceSignoff, 'signature'>): string {
     expiresAt: signoff.expiresAt,
     note: signoff.note ?? null,
     keySource: signoff.keySource,
+    // 保持无 evidence 的历史签署载荷不变，仅在有证据绑定时纳入签名。
+    ...(signoff.evidence ? { evidence: signoff.evidence } : {}),
   });
 }
 
@@ -281,6 +196,9 @@ function parseSignoff(value: unknown): GovernanceSignoff | null {
   }
   if (!/^[a-f0-9]{64}$/i.test(raw.signature as string)) return null;
   if (!/^[a-f0-9]{64}$/i.test(raw.itemHash as string)) return null;
+  const parsedEvidence = parseSignoffEvidence(raw.evidence);
+  if (!parsedEvidence.ok) return null;
+  const evidence = parsedEvidence.ref;
   return {
     schema: GOVERNANCE_SIGNOFF_SCHEMA,
     version: 1,
@@ -293,6 +211,7 @@ function parseSignoff(value: unknown): GovernanceSignoff | null {
     expiresAt: (raw.expiresAt as string).trim(),
     ...(typeof raw.note === 'string' && raw.note.trim().length > 0 ? { note: truncate(raw.note.trim(), 500) } : {}),
     keySource: raw.keySource,
+    ...(evidence ? { evidence } : {}),
     signature: (raw.signature as string).trim(),
   };
 }
@@ -336,7 +255,8 @@ export function evaluateGovernance(input: {
   key?: string;
   project: string;
   nowMs?: number;
-}): Pick<GovernanceStatus, 'items' | 'signed' | 'valid' | 'unsigned' | 'expired' | 'changed' | 'invalid' | 'orphaned' | 'complete'> {
+  evidenceStatus?: Record<string, GovernanceEvidenceCheck>;
+}): Pick<GovernanceStatus, 'items' | 'signed' | 'valid' | 'unsigned' | 'expired' | 'changed' | 'invalid' | 'evidenceLinked' | 'evidenceVerified' | 'orphaned' | 'complete'> {
   const nowMs = input.nowMs ?? Date.now();
   const latest = latestSignoffs(input.signoffs, input.project);
   const known = new Set(input.ledger.items.map((item) => item.id));
@@ -348,6 +268,8 @@ export function evaluateGovernance(input: {
   let expired = 0;
   let changed = 0;
   let invalid = 0;
+  let evidenceLinked = 0;
+  let evidenceVerified = 0;
   for (const item of input.ledger.items) {
     const signoff = latest.get(item.id);
     if (!signoff) {
@@ -356,34 +278,63 @@ export function evaluateGovernance(input: {
       continue;
     }
     signed += 1;
+    const assessment = assessSignoffEvidence(item.id, signoff, input.evidenceStatus);
+    if (assessment.linked) {
+      evidenceLinked += 1;
+      if (assessment.verified) evidenceVerified += 1;
+    }
+    const withEvidence = assessment.evidence ? { evidence: assessment.evidence } : {};
     if (signoff.itemHash !== irreducibleItemHash(item)) {
       changed += 1;
-      items.push({ item, status: 'changed', reason: '台账条目已变化，既有签署失效', signoff });
+      items.push({ item, status: 'changed', reason: '台账条目已变化，既有签署失效', signoff, ...withEvidence });
       continue;
     }
     if (!input.key) {
       invalid += 1;
-      items.push({ item, status: 'invalid', reason: `缺少签署密钥（${GOVERNANCE_KEY_ENV} 或本地密钥）`, signoff });
+      items.push({ item, status: 'invalid', reason: `缺少签署密钥（${GOVERNANCE_KEY_ENV} 或本地密钥）`, signoff, ...withEvidence });
       continue;
     }
     if (!verifySignoffSignature(signoff, input.key)) {
       invalid += 1;
-      items.push({ item, status: 'invalid', reason: '签名校验失败，签署记录可能被篡改', signoff });
+      items.push({ item, status: 'invalid', reason: '签名校验失败，签署记录可能被篡改', signoff, ...withEvidence });
+      continue;
+    }
+    if (signoff.role !== item.requiredRole) {
+      invalid += 1;
+      items.push({
+        item,
+        status: 'invalid',
+        reason: `签署角色「${signoff.role}」与台账责任角色「${item.requiredRole}」不一致`,
+        signoff,
+        ...withEvidence,
+      });
+      continue;
+    }
+    if (assessment.invalidReason) {
+      invalid += 1;
+      items.push({
+        item,
+        status: 'invalid',
+        reason: assessment.invalidReason,
+        signoff,
+        ...withEvidence,
+      });
       continue;
     }
     const expiresAt = Date.parse(signoff.expiresAt);
     if (!Number.isFinite(expiresAt)) {
       invalid += 1;
-      items.push({ item, status: 'invalid', reason: '签署记录的过期时间不合法', signoff });
+      items.push({ item, status: 'invalid', reason: '签署记录的过期时间不合法', signoff, ...withEvidence });
       continue;
     }
     if (expiresAt <= nowMs) {
       expired += 1;
-      items.push({ item, status: 'expired', reason: `签署已于 ${signoff.expiresAt} 到期`, signoff });
+      items.push({ item, status: 'expired', reason: `签署已于 ${signoff.expiresAt} 到期`, signoff, ...withEvidence });
       continue;
     }
     valid += 1;
-    items.push({ item, status: 'valid', reason: `有效至 ${signoff.expiresAt}`, signoff });
+    const evidenceReason = assessment.statusDetail ? ` · ${assessment.statusDetail}` : '';
+    items.push({ item, status: 'valid', reason: `有效至 ${signoff.expiresAt}${evidenceReason}`, signoff, ...withEvidence });
   }
   return {
     items,
@@ -393,6 +344,8 @@ export function evaluateGovernance(input: {
     expired,
     changed,
     invalid,
+    evidenceLinked,
+    evidenceVerified,
     orphaned,
     complete: valid === input.ledger.items.length,
   };
@@ -400,19 +353,23 @@ export function evaluateGovernance(input: {
 
 export async function governanceStatus(
   config: Config,
-  options: { ledgerPath?: string; nowMs?: number } = {},
+  options: { ledgerPath?: string; nowMs?: number; verifyEvidence?: boolean } = {},
 ): Promise<GovernanceStatus> {
   const ledgerPath = path.resolve(options.ledgerPath ?? 'docs/irreducible-items.json');
   const ledger = await loadGovernanceLedger(ledgerPath);
   const signoffsPath = governanceSignoffsPath(config);
   const signing = await governanceSigningKey(config, false);
   const loaded = await readGovernanceSignoffs(signoffsPath);
+  const evidenceStatus = options.verifyEvidence === false
+    ? {}
+    : await collectGovernanceEvidenceStatus(config, ledger, loaded.signoffs);
   const evaluated = evaluateGovernance({
     ledger,
     signoffs: loaded.signoffs,
     ...(signing.key ? { key: signing.key } : {}),
     project: config.project,
     ...(options.nowMs !== undefined ? { nowMs: options.nowMs } : {}),
+    evidenceStatus,
   });
   return {
     schema: GOVERNANCE_SCHEMA,
@@ -438,7 +395,11 @@ export async function signGovernanceItem(
   if (!item) throw new Error(`台账中不存在条目：${itemId}；可用条目：${ledger.items.map((entry) => entry.id).join('、')}`);
   const signer = requiredString(options.signer, '--by');
   const role = options.role === undefined ? item.requiredRole : requiredString(options.role, '--role');
+  if (role !== item.requiredRole) {
+    throw new Error(`签署角色「${role}」与台账责任角色「${item.requiredRole}」不一致；只能由台账责任角色签署`);
+  }
   const expiresAt = normalizeGovernanceExpiry(options.expiresAt);
+  const evidence = options.runId ? await resolveSignoffEvidence(config, options.runId) : undefined;
   const signing = await governanceSigningKey(config, true);
   if (!signing.key || !signing.source) throw new Error('无法创建签署密钥');
   const base: Omit<GovernanceSignoff, 'signature'> = {
@@ -453,6 +414,7 @@ export async function signGovernanceItem(
     expiresAt,
     ...(options.note ? { note: truncate(options.note, 500) } : {}),
     keySource: signing.source,
+    ...(evidence ? { evidence } : {}),
   };
   const signoff: GovernanceSignoff = { ...base, signature: computeSignoffSignature(base, signing.key) };
   const signoffsPath = governanceSignoffsPath(config);

@@ -20,6 +20,7 @@ const COMMANDS = [
   'formal-check',
   'governance-status',
   'governance-sign',
+  'governance-review',
   'approve',
   'spec-approve',
   'spec-status',
