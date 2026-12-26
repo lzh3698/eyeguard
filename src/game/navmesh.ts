@@ -634,19 +634,18 @@ export async function runNavmeshTraversal(input: NavmeshTraverseInput): Promise<
         }
 
         const threshold = arriveRadius / 2;
+        let pressX = Math.abs(dx) > threshold;
+        let pressZ = Math.abs(dz) > threshold;
+        if (pressX && pressZ) {
+          if (Math.abs(dx) <= Math.abs(dz) && Math.abs(dx) <= arriveRadius) pressX = false;
+          else if (Math.abs(dz) <= Math.abs(dx) && Math.abs(dz) <= arriveRadius) pressZ = false;
+        }
         desired.clear();
-        if (Math.abs(dx) > threshold) desired.add(dx > 0 ? game.traversal.keys.right : game.traversal.keys.left);
-        if (Math.abs(dz) > threshold) desired.add(dz < 0 ? game.traversal.keys.up : game.traversal.keys.down);
+        if (pressX) desired.add(dx > 0 ? game.traversal.keys.right : game.traversal.keys.left);
+        if (pressZ) desired.add(dz < 0 ? game.traversal.keys.up : game.traversal.keys.down);
         if (desired.size === 0) {
           await release();
-          return failure({
-            kind: 'stuck',
-            severity: 'high',
-            description: `第 ${stepIndex} 步卡住：角色在 ${describePosition(pos)} 无法继续靠近 ${toId}`,
-            stepIndex,
-            node: fromId,
-            position: [round2(pos.x), round2(pos.y), round2(pos.z)],
-          }, 'stuck');
+          return failure({ kind: 'stuck', severity: 'high', description: `第 ${stepIndex} 步卡住：角色在 ${describePosition(pos)} 无法继续靠近 ${toId}`, stepIndex, node: fromId, position: [round2(pos.x), round2(pos.y), round2(pos.z)] }, 'stuck');
         }
         await syncKeys();
         await sleep(HOLD_MS);
