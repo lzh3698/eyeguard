@@ -484,6 +484,23 @@ test('spec 引擎：审批校验、选项更新、幂等、日志与 evaluate ap
   });
 });
 
+test('spec 引擎：同毫秒重新签发 approvedAt 单调递增且签名不同', async () => {
+  await withSpec(BASE_YAML, async (config) => {
+    const realNow = Date.now;
+    const fixed = Date.parse('2026-12-26T00:00:00.000Z');
+    Date.now = () => fixed;
+    try {
+      const first = await approveSpec(config, { approvedBy: 'alice' });
+      const forced = await approveSpec(config, { approvedBy: 'alice', force: true });
+      assert.equal(first.approval.approvedAt, new Date(fixed).toISOString());
+      assert.equal(forced.approval.approvedAt, new Date(fixed + 1).toISOString());
+      assert.notEqual(forced.approval.signature, first.approval.signature);
+    } finally {
+      Date.now = realNow;
+    }
+  });
+});
+
 function appliedRulesHash(snapshot: { rulesHash: string }): string {
   return snapshot.rulesHash;
 }

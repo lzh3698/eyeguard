@@ -33,7 +33,7 @@ import { recordTriage, TRIAGE_LABELS, TRIAGE_OUTCOMES, triagePath, type TriageOu
 import { resolveRunDir } from '../baseline/run-store.js';
 import { parseSoakInterval } from '../soak/run.js';
 import { registerSoakCommand, registerSoakReportCommand } from './soak-commands.js';
-import { registerImpactCommand } from './impact-command.js'; import { registerCompletenessCommand } from './completeness-command.js';
+import { registerImpactCommand } from './impact-command.js'; import { registerCompletenessCommand } from './completeness-command.js'; import { registerDiffReviewCommand } from './diff-review-command.js'; import { registerVerifyEvidenceCommand } from './verify-evidence-command.js'; import { registerReviewClustersCommand } from './review-clusters-command.js'; import { registerMetricsCommand } from './metrics-command.js'; import { registerConfigReviewCommand } from './config-review-command.js'; import { registerCodeReviewCommand } from './code-review-command.js';
 import { monitorExitCode, parseMonitorAlertOn, runMonitor } from '../monitor/run.js';
 import { renderMonitorConsole } from '../monitor/report.js';
 import { governanceExitCode, governanceStatus, signGovernanceItem } from '../governance/ledger.js';
@@ -392,7 +392,7 @@ async function main(): Promise<void> {
     });
 
   registerSoakCommand(program, guard);
-  registerImpactCommand(program); registerCompletenessCommand(program);
+  registerImpactCommand(program); registerCompletenessCommand(program); registerDiffReviewCommand(program); registerVerifyEvidenceCommand(program); registerReviewClustersCommand(program); registerMetricsCommand(program); registerConfigReviewCommand(program); registerCodeReviewCommand(program);
 
   program
     .command('monitor <project>')

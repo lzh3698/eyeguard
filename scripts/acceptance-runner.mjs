@@ -58,17 +58,23 @@ export const SUITES = {
   'domain-oracles': 'acceptance-domain-oracles.mjs',
   'review-determinization': 'acceptance-review-determinization.mjs',
   'checker-self': 'acceptance-checker-self.mjs',
+  'diff-review': 'acceptance-diff-review.mjs',
+  'proof-evidence': 'acceptance-proof-evidence.mjs',
+  'review-clusters': 'acceptance-review-clusters.mjs',
+  metrics: 'acceptance-metrics.mjs',
+  'config-review': 'acceptance-config-review.mjs',
+  'code-review': 'acceptance-code-review.mjs',
   matrix: 'acceptance-matrix.mjs',
 };
 
 // 分片只放兼容 Windows runner 的套件；security 由 security-smoke 执行。
 // 每个分片内部严格串行（固定端口、桌面 UIA 与浏览器冷启动不能并发）。
 export const SHARDS = {
-  '1': ['p0', 'p1', 'adapters', 'consensus', 'spec', 'exceptions', 'review-coverage', 'checker-self', 'matrix'],
+  '1': ['p0', 'p1', 'adapters', 'consensus', 'spec', 'exceptions', 'review-coverage', 'checker-self', 'diff-review', 'proof-evidence', 'matrix'],
   '2': ['p2a', 'p2b', 'p2c', 'p2d', 'p2e', 'desktop-game3d', 'desktop-notepad', 'domain-oracles'],
   '3': ['p2f', 'p2g', 'p2h', 'p2i', 'p3a', 'p3b', 'p3c'],
   '4': ['p3d', 'p3e', 'p3f', 'p3g', 'p3h', 'p3i', 'p3j', 'p3k'],
-  '5': ['p3l', 'p3m', 'game-visual', 'screencast', 'calibration', 'probe-series', 'monitor', 'governance', 'formal', 'video-evidence', 'replay-evidence', 'benchmark', 'ui-oracles', 'oracles', 'review-determinization'],
+  '5': ['p3l', 'p3m', 'game-visual', 'screencast', 'calibration', 'probe-series', 'monitor', 'governance', 'formal', 'video-evidence', 'replay-evidence', 'benchmark', 'ui-oracles', 'oracles', 'review-determinization', 'review-clusters', 'metrics', 'config-review', 'code-review'],
 };
 
 // 已知受桌面 UIA / 浏览器冷启动 / 资源压力影响的套件：仅重试一次，且必须在日志与
@@ -108,8 +114,20 @@ const AFFECTED_RULES = [
     suites: ['spec', 'exceptions', 'p3d'],
   },
   {
-    pattern: /^(?:src\/report\/|src\/history\/|src\/triage\/|src\/trend\/|src\/diff\/|src\/monitor\/|src\/soak\/|scripts\/acceptance-(?:p3b|p3c|p3d|p3e|p3l|p3m|monitor)\.mjs$)/,
-    suites: ['p3b', 'p3c', 'p3d', 'p3e', 'p3l', 'p3m', 'monitor'],
+    pattern: /^(?:src\/report\/|src\/history\/|src\/triage\/|src\/trend\/|src\/diff\/|src\/monitor\/|src\/soak\/|scripts\/acceptance-(?:p3b|p3c|p3d|p3e|p3l|p3m|monitor|review-clusters|metrics)\.mjs$)/,
+    suites: ['p3b', 'p3c', 'p3d', 'p3e', 'p3l', 'p3m', 'monitor', 'review-clusters', 'metrics'],
+  },
+  {
+    pattern: /^(?:src\/evidence\/|src\/pipeline\/persist\.ts$|scripts\/acceptance-proof-evidence\.mjs$)/,
+    suites: ['proof-evidence', 'p0'],
+  },
+  {
+    pattern: /^(?:src\/config-review\/|scripts\/acceptance-config-review\.mjs$)/,
+    suites: ['config-review'],
+  },
+  {
+    pattern: /^(?:src\/code-review\/|scripts\/acceptance-code-review\.mjs$)/,
+    suites: ['code-review'],
   },
   {
     pattern: /^(?:src\/critic\/|src\/vision\/|scripts\/(?:mock-vision-server|acceptance-p[12]c)\.mjs$)/,
@@ -144,8 +162,8 @@ const AFFECTED_RULES = [
     suites: ['benchmark'],
   },
   {
-    pattern: /^(?:src\/review-coverage\/|src\/config\/review-coverage\.ts$|scripts\/acceptance-review-coverage\.mjs$)/,
-    suites: ['review-coverage'],
+    pattern: /^(?:src\/review-coverage\/|src\/config\/review-coverage\.ts$|scripts\/acceptance-(?:review-coverage|diff-review)\.mjs$)/,
+    suites: ['review-coverage', 'diff-review'],
   },
   {
     pattern: /^(?:src\/formal\/|formal\/|scripts\/(?:acceptance-formal|setup-tla)\.mjs$)/,
@@ -153,7 +171,7 @@ const AFFECTED_RULES = [
   },
   {
     pattern: /^(?:src\/desktop\/|src\/explore\/|src\/game\/|src\/mcp\/|src\/cli\/|examples\/(?:desktop-demo|explorer-site|embedded-demo|perf-demo|library-demo)\/|scripts\/acceptance-(?:desktop-game3d|p2g|p2h|p2i|p3i|p3k|p3a)\.mjs$)/,
-    suites: ['desktop-game3d', 'desktop-notepad', 'p2g', 'p2h', 'p2i', 'p3i', 'p3k', 'p3a'],
+    suites: ['desktop-game3d', 'desktop-notepad', 'p2g', 'p2h', 'p2i', 'p3i', 'p3k', 'p3a', 'diff-review', 'proof-evidence', 'review-clusters', 'metrics', 'config-review', 'code-review'],
   },
   {
     pattern: /^(?:bridges\/|src\/adapter\/|examples\/(?:cocos-real|godot-real|unity-real|unreal-real)\/)/,
