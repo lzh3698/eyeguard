@@ -234,6 +234,10 @@ footer p{margin:6px 0}
         <h2>风险预算 <span class="chip ok">仅统计</span></h2>
         <ul class="gate-list"><li>确定性失败 0 · unknown 0 · 视觉冲突 0</li><li>未配置预算上限（仅统计）</li></ul>
       </div>
+      <div class="gate-card">
+        <h2>零静默覆盖 <span class="chip ok">无材料性降级</span></h2>
+        <ul class="gate-list"><li>条目：信息 2 · 需复核 0 · 阻断 0 · 材料性影响：none · 静默通过风险：否</li><li>[info] coverage.requirements（threshold_missing）：未配置覆盖率门禁必需场景/检查类型/状态（仅记录，不检查覆盖门禁）</li><li>[info] risk.limits（threshold_missing）：未配置风险预算上限（仅统计，不执行熔断）</li><li>边界：零静默视图只汇总运行结果与产物中已记录或可推导的降级、跳过、失败、部分丢弃、采样不足、未配置阈值与模型输出异常；材料性降级（needs_review/blocked）会把原本的 pass 显式升级并写入原因，不静默通过；信息级条目仅说明可选能力未启用或显式配置跳过，不改变三态。未记录在运行结果中的异常无法被事后推导，本视图不证明不存在未观测故障。</li></ul>
+      </div>
     </section>
   
   <section class="reasons-panel"><h2>人工复核归因</h2>

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { escapeHtml, truncate, verdictLabel } from '../../../util.js';
 import { adapterDiffKindLabel, adapterDiffStatusLabel } from '../../../diff/adapter.js';
 import { verdictClass } from './common.js';
+import { analyzeZeroSilence } from '../../../visibility/zero-silence.js';
 
 export function renderReviewExceptions(result: RunResult): string {
   const exceptions = result.reviewExceptions;
@@ -214,6 +215,13 @@ export function renderGates(result: RunResult): string {
     `确定性失败 ${result.risk.usage.deterministicFailures} · unknown ${result.risk.usage.unknown} · 视觉冲突 ${result.risk.usage.visualConflicts}`,
     configured ? (result.risk.passed ? '未超限' : result.risk.reasons.join('；')) : '未配置预算上限（仅统计）',
   ];
+  const zeroSilence = analyzeZeroSilence(result);
+  const zeroSilenceDetails = [
+    `条目：信息 ${zeroSilence.counts.info} · 需复核 ${zeroSilence.counts.needs_review} · 阻断 ${zeroSilence.counts.blocked} · 材料性影响：${zeroSilence.verdictImpact} · 静默通过风险：${zeroSilence.silentPass ? '是' : '否'}`,
+    ...zeroSilence.entries.slice(0, 40).map((entry) => `[${entry.materiality}] ${entry.path}（${entry.category}）：${entry.detail}`),
+    ...(zeroSilence.entries.length === 0 ? ['未发现已记录的降级/跳过/失败/采样不足/模型异常项。'] : []),
+    `边界：${zeroSilence.boundary}`,
+  ];
 
   return `${renderReviewCoverage(result)}${renderReviewCompleteness(result)}
     <section class="gates">
@@ -224,6 +232,10 @@ export function renderGates(result: RunResult): string {
       <div class="gate-card">
         <h2>风险预算 <span class="chip ${result.risk.passed ? 'ok' : 'bad'}">${configured ? (result.risk.passed ? '未超限' : '熔断') : '仅统计'}</span></h2>
         <ul class="gate-list">${riskDetails.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul>
+      </div>
+      <div class="gate-card">
+        <h2>零静默覆盖 <span class="chip ${zeroSilence.verdictImpact === 'none' ? 'ok' : zeroSilence.verdictImpact === 'blocked' ? 'bad' : 'warn'}">${zeroSilence.verdictImpact === 'none' ? '无材料性降级' : zeroSilence.verdictImpact === 'blocked' ? '阻断' : '需复核'}</span></h2>
+        <ul class="gate-list">${zeroSilenceDetails.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul>
       </div>
     </section>`;
 }

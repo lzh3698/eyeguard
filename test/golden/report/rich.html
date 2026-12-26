@@ -419,6 +419,10 @@ footer p{margin:6px 0}
         <h2>风险预算 <span class="chip ok">仅统计</span></h2>
         <ul class="gate-list"><li>确定性失败 0 · unknown 1 · 视觉冲突 0</li><li>未配置预算上限（仅统计）</li></ul>
       </div>
+      <div class="gate-card">
+        <h2>零静默覆盖 <span class="chip warn">需复核</span></h2>
+        <ul class="gate-list"><li>条目：信息 5 · 需复核 3 · 阻断 0 · 材料性影响：needs_review · 静默通过风险：否</li><li>[info] security.scanners[sast]（scanner_disabled）：未安装 semgrep</li><li>[info] scenes[s0-flicker].visualTimeline.sampling（sampling_insufficient）：采样覆盖 1~23.1Hz，声明上限 50Hz（完整覆盖需 ≥125fps）</li><li>[info] scenes[s6-保存流程].checks[c6]（manual_check）：主观项，仅列入人工复核，不参与自动结论</li><li>[needs_review] scenes[s12-home].critic（scene_skipped）：本场景没有截图，界面评审无法执行</li><li>[needs_review] summary.unknown（unknown_result）：汇总存在 1 个未知结果</li><li>[needs_review] consensus.status（gate_degraded）：多检测器共识证据不完整「catalog-health（健康检查双检测器）」：check@catalog:catalog#c1=pass，check@catalog:catalog#c99=absent</li><li>[info] coverage.requirements（threshold_missing）：未配置覆盖率门禁必需场景/检查类型/状态（仅记录，不检查覆盖门禁）</li><li>[info] risk.limits（threshold_missing）：未配置风险预算上限（仅统计，不执行熔断）</li><li>边界：零静默视图只汇总运行结果与产物中已记录或可推导的降级、跳过、失败、部分丢弃、采样不足、未配置阈值与模型输出异常；材料性降级（needs_review/blocked）会把原本的 pass 显式升级并写入原因，不静默通过；信息级条目仅说明可选能力未启用或显式配置跳过，不改变三态。未记录在运行结果中的异常无法被事后推导，本视图不证明不存在未观测故障。</li></ul>
+      </div>
     </section>
   <section class="reasons-panel"><h2>结论原因</h2><ul class="reasons"><li>[vision-unknown] 存在 1 个无法评估的视觉检查项且 gate.allow_unknown=false</li><li>[vision-unknown] 首次运行，已生成候选基线；确认截图无误后执行：eyeguard approve acceptance-20261213-094351-36b4e88bf836068d8d7a83c558e8e3b3 vision-unknown</li></ul></section>
   <section class="reasons-panel"><h2>人工复核归因</h2>
