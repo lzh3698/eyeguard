@@ -469,6 +469,13 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
   已逐条审计并登记等价豁免 362 条（`diff-compare` 2 条、`verdict-engine` 13 条、`run` 18 条含 2 条无覆盖回退文案、`evaluate` 12 条含 1 条无覆盖、`diff-adapter` 102 条含 22 条无覆盖、`config` 85 条含 9 条无覆盖、`baseline` 35 条含 3 条无覆盖、`spec` 27 条含 1 条无覆盖、`report` 68 条含 2 条无覆盖；合计存活 322 条、无覆盖 40 条），**未豁免 0**，按模块与文件清点见 `docs/mutation-survivor-audit.md`。全量单测 Windows **889/889**（2026-12-23 实测，0 跳过、0 失败）与 WSL Ubuntu **823 项（820 通过、3 项平台条件跳过、0 失败，2026-12-18 版本，未随 2026-12-19/20/21/22/23 新用例重跑）**（修正摘要 golden 路径分隔符跨平台比较）；
   行 **66.03%**、分支 **83.35%**、函数 **74.71%**（173 文件，2026-12-23 实测，ratchet 通过）。真实 CI（2026-12-19/20 回填）：schedule run `50393023139`（`bccd2de`）全量 10 模块 mutation success（51.6min）；push master run `50434605725`（`649cb01`）全量 10 模块 mutation success（33.5min）且双平台 unit、5 个验收分片、security-smoke 全绿；PR run `50429371242`（`9335773`）mutation（33.3min）+ `pr-acceptance`（7min）success；PR #14 run `50615224816`（`b862201`）全量 mutation success（约 34.0min）+ `pr-acceptance` success（约 7.0min）+ 双平台 unit success，合并 `808cfbe`；PR #16（`f6a8911`）PR run `50796771056`（attempt 2）mutation 全量 success（36m10s）+ pr-acceptance 重跑 success（7m07s）+ 双平台 unit success，push run `50796761403`（attempt 2）mutation（53m36s）+ pr-acceptance 重跑 success（7m03s）+ 双平台 unit success，合并 `16a499f650c8f6f0d79ccdca1bc5d05fb31aaa7d`；PR #18（`3a09aec`）PR run `51087421520` 全量 10 模块 mutation success（61m15s，10 模块均 PASS；Linux 下 baseline 96.14%/config 98.54%/run 96.96% 与 Windows 96.25%/98.60%/96.96% 存在平台差异，主表仍以 Windows 为准）+ `pr-acceptance` success（6m26s）+ 双平台 unit success，push run `51087408209` 按变更闭包仅选 `report` mutation success（21m31s）+ `pr-acceptance` success（6m21s）+ 双平台 unit success，合并 `b5dda756c653fa31d43251fa2a634fc92f8385ab`。
 
+## 7.1 2026-12-26 合并覆盖率基线刷新（W-002，53 套件）
+
+- 命令：`EYEGUARD_COVERAGE_HEAP_MB=10240 node scripts/coverage-merged.mjs --suites=<全部 53 个非 security 套件> --update --keep`（日志 `.tmp/coverage-merged-53-20261226.log`）。
+- 基线：`docs/coverage-baseline.merged.json`（`measuredAt=2026-12-26T01:23:45.713Z`，suites 53、files 208）。
+- 结果：单测 68.70% / 83.68% / 77.57%，验收单独行 76.69% / 72.71% / 87.12%，合并 **83.21% / 86.08% / 91.32%**（行/分支/函数）；较 2026-12-24 的 41 套件基线（81.78% / 86.35% / 89.58%）行 +1.43pp、函数 +1.74pp、分支 -0.27pp（新增规则扫描分支计入分母，仍高于 ratchet 下限）。
+- 新增纳入套件：`diff-review`、`proof-evidence`、`review-clusters`、`metrics`、`config-review`、`code-review`；全部 53 套件真实执行通过。
+
 ## 8. 能力成熟度分级（2026-12-12，D-008）
 
 深度评分只对声明为 `stable` 的能力计分；`beta` / `experimental` 不计入分母，但必须在

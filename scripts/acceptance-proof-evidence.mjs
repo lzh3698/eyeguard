@@ -54,7 +54,7 @@ async function copyProject() {
   await mkdir(path.join(tempDir, 'data'), { recursive: true });
   await cp(path.join(sourceDir, 'eyeguard.yaml'), path.join(tempDir, 'eyeguard.yaml'));
   await cp(path.join(sourceDir, 'tools', 'task-cli.mjs'), path.join(tempDir, 'tools', 'task-cli.mjs'));
-  await cp(path.join(sourceDir, 'data', 'tasks.json'), path.join(tempDir, 'data', 'tasks.json'));
+  await writeFile(path.join(tempDir, 'data', 'tasks.json'), '[]\n', 'utf8');
 }
 
 async function main() {
