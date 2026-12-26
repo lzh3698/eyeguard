@@ -1,6 +1,6 @@
 {
   "schema": "eyeguard.coverage-merged/1",
-  "measuredAt": "2026-12-24T07:31:57.172Z",
+  "measuredAt": "2026-12-26T01:23:45.713Z",
   "node": "v24.22.3",
   "suites": [
     "p0",
@@ -43,25 +43,37 @@
     "video-evidence",
     "replay-evidence",
     "review-coverage",
+    "benchmark",
+    "ui-oracles",
+    "oracles",
+    "domain-oracles",
+    "review-determinization",
+    "checker-self",
+    "diff-review",
+    "proof-evidence",
+    "review-clusters",
+    "metrics",
+    "config-review",
+    "code-review",
     "matrix"
   ],
   "unit": {
-    "line": 66.27,
-    "branch": 83.5,
-    "function": 74.9,
-    "statements": 66.27
+    "line": 68.7,
+    "branch": 83.68,
+    "function": 77.57,
+    "statements": 68.7
   },
   "acceptance": {
-    "line": 74.68,
-    "branch": 74.24,
-    "function": 82.97,
-    "statements": 74.68
+    "line": 76.69,
+    "branch": 72.71,
+    "function": 87.12,
+    "statements": 76.69
   },
   "merged": {
-    "line": 81.78,
-    "branch": 86.35,
-    "function": 89.58,
-    "statements": 81.78
+    "line": 83.21,
+    "branch": 86.08,
+    "function": 91.32,
+    "statements": 83.21
   },
   "files": {
     "src/adapters/api.ts": {
@@ -71,10 +83,10 @@
       "statements": 80.78
     },
     "src/adapters/cli.ts": {
-      "line": 83.76,
-      "branch": 69.13,
+      "line": 84.33,
+      "branch": 69.51,
       "function": 87.5,
-      "statements": 83.76
+      "statements": 84.33
     },
     "src/adapters/desktop-linux-script.ts": {
       "line": 100,
@@ -95,10 +107,10 @@
       "statements": 100
     },
     "src/adapters/desktop.ts": {
-      "line": 87.58,
-      "branch": 78.62,
-      "function": 82.05,
-      "statements": 87.58
+      "line": 87.74,
+      "branch": 78.94,
+      "function": 84.61,
+      "statements": 87.74
     },
     "src/adapters/embedded.ts": {
       "line": 94.46,
@@ -131,10 +143,10 @@
       "statements": 100
     },
     "src/adapters/metamorphic.ts": {
-      "line": 86.63,
-      "branch": 44.82,
+      "line": 87,
+      "branch": 53.12,
       "function": 100,
-      "statements": 86.63
+      "statements": 87
     },
     "src/adapters/mqtt-client.ts": {
       "line": 91.51,
@@ -162,7 +174,7 @@
     },
     "src/adapters/run.ts": {
       "line": 82.4,
-      "branch": 88.25,
+      "branch": 88.29,
       "function": 69.56,
       "statements": 82.4
     },
@@ -173,10 +185,22 @@
       "statements": 77
     },
     "src/assertions/deterministic.ts": {
-      "line": 80.61,
-      "branch": 77.77,
-      "function": 100,
-      "statements": 80.61
+      "line": 82.07,
+      "branch": 81.08,
+      "function": 66.66,
+      "statements": 82.07
+    },
+    "src/assertions/game-oracles.ts": {
+      "line": 4.25,
+      "branch": 100,
+      "function": 0,
+      "statements": 4.25
+    },
+    "src/assertions/ui-oracles.ts": {
+      "line": 21.45,
+      "branch": 94.44,
+      "function": 85.71,
+      "statements": 21.45
     },
     "src/baseline/approve.ts": {
       "line": 100,
@@ -208,6 +232,24 @@
       "function": 100,
       "statements": 100
     },
+    "src/benchmark/engine.ts": {
+      "line": 98.75,
+      "branch": 88.46,
+      "function": 100,
+      "statements": 98.75
+    },
+    "src/benchmark/manifest.ts": {
+      "line": 93.28,
+      "branch": 79.11,
+      "function": 100,
+      "statements": 93.28
+    },
+    "src/benchmark/types.ts": {
+      "line": 100,
+      "branch": 100,
+      "function": 100,
+      "statements": 100
+    },
     "src/capture/session.ts": {
       "line": 60.76,
       "branch": 73.91,
@@ -227,10 +269,10 @@
       "statements": 88.92
     },
     "src/checks/compiler.ts": {
-      "line": 70.61,
-      "branch": 82.35,
+      "line": 75.25,
+      "branch": 93.1,
       "function": 100,
-      "statements": 70.61
+      "statements": 75.25
     },
     "src/claims/envelope.ts": {
       "line": 92.05,
@@ -238,11 +280,53 @@
       "function": 100,
       "statements": 92.05
     },
+    "src/cli/code-review-command.ts": {
+      "line": 83.78,
+      "branch": 100,
+      "function": 100,
+      "statements": 83.78
+    },
+    "src/cli/completeness-command.ts": {
+      "line": 95.38,
+      "branch": 84,
+      "function": 100,
+      "statements": 95.38
+    },
+    "src/cli/config-review-command.ts": {
+      "line": 82.6,
+      "branch": 100,
+      "function": 100,
+      "statements": 82.6
+    },
+    "src/cli/diff-review-command.ts": {
+      "line": 65.88,
+      "branch": 100,
+      "function": 100,
+      "statements": 65.88
+    },
+    "src/cli/impact-command.ts": {
+      "line": 69.38,
+      "branch": 88,
+      "function": 100,
+      "statements": 69.38
+    },
     "src/cli/index.ts": {
-      "line": 84.6,
+      "line": 84.63,
       "branch": 94.26,
       "function": 92.3,
-      "statements": 84.6
+      "statements": 84.63
+    },
+    "src/cli/metrics-command.ts": {
+      "line": 84.25,
+      "branch": 66.66,
+      "function": 100,
+      "statements": 84.25
+    },
+    "src/cli/review-clusters-command.ts": {
+      "line": 83.51,
+      "branch": 68.18,
+      "function": 100,
+      "statements": 83.51
     },
     "src/cli/soak-commands.ts": {
       "line": 97.67,
@@ -250,9 +334,27 @@
       "function": 100,
       "statements": 97.67
     },
+    "src/cli/verify-evidence-command.ts": {
+      "line": 78.18,
+      "branch": 100,
+      "function": 100,
+      "statements": 78.18
+    },
+    "src/code-review/engine.ts": {
+      "line": 89.51,
+      "branch": 79.89,
+      "function": 100,
+      "statements": 89.51
+    },
+    "src/config-review/engine.ts": {
+      "line": 86.64,
+      "branch": 75.91,
+      "function": 100,
+      "statements": 86.64
+    },
     "src/config/actions.ts": {
       "line": 100,
-      "branch": 99.62,
+      "branch": 99.63,
       "function": 100,
       "statements": 100
     },
@@ -270,7 +372,7 @@
     },
     "src/config/load.ts": {
       "line": 100,
-      "branch": 98.33,
+      "branch": 98.35,
       "function": 100,
       "statements": 100
     },
@@ -412,6 +514,12 @@
       "function": 100,
       "statements": 100
     },
+    "src/evidence/verdict-evidence.ts": {
+      "line": 94.45,
+      "branch": 87.6,
+      "function": 100,
+      "statements": 94.45
+    },
     "src/explore/actions.ts": {
       "line": 89.65,
       "branch": 69.56,
@@ -540,7 +648,7 @@
     },
     "src/game/traverse.ts": {
       "line": 89.92,
-      "branch": 81.19,
+      "branch": 81.51,
       "function": 100,
       "statements": 89.92
     },
@@ -592,6 +700,36 @@
       "function": 100,
       "statements": 100
     },
+    "src/oracles/config.ts": {
+      "line": 98.08,
+      "branch": 86.11,
+      "function": 100,
+      "statements": 98.08
+    },
+    "src/oracles/domain.ts": {
+      "line": 98.56,
+      "branch": 93.75,
+      "function": 100,
+      "statements": 98.56
+    },
+    "src/oracles/evaluate.ts": {
+      "line": 95.55,
+      "branch": 93.33,
+      "function": 100,
+      "statements": 95.55
+    },
+    "src/oracles/execute.ts": {
+      "line": 94.88,
+      "branch": 84.72,
+      "function": 100,
+      "statements": 94.88
+    },
+    "src/oracles/types.ts": {
+      "line": 100,
+      "branch": 100,
+      "function": 100,
+      "statements": 100
+    },
     "src/perf/gate.ts": {
       "line": 100,
       "branch": 100,
@@ -606,7 +744,7 @@
     },
     "src/pipeline/artifacts.ts": {
       "line": 100,
-      "branch": 92.96,
+      "branch": 93.93,
       "function": 100,
       "statements": 100
     },
@@ -624,7 +762,7 @@
     },
     "src/pipeline/persist.ts": {
       "line": 100,
-      "branch": 94.44,
+      "branch": 95,
       "function": 100,
       "statements": 100
     },
@@ -671,10 +809,10 @@
       "statements": 78.84
     },
     "src/probe/checks.ts": {
-      "line": 61.11,
+      "line": 65,
       "branch": 37.5,
       "function": 100,
-      "statements": 61.11
+      "statements": 65
     },
     "src/probe/engines.ts": {
       "line": 96.99,
@@ -718,6 +856,24 @@
       "function": 66.66,
       "statements": 69.56
     },
+    "src/report/decision-clusters.ts": {
+      "line": 99.39,
+      "branch": 85.22,
+      "function": 100,
+      "statements": 99.39
+    },
+    "src/report/determinization.ts": {
+      "line": 100,
+      "branch": 85,
+      "function": 100,
+      "statements": 100
+    },
+    "src/report/effectiveness-metrics.ts": {
+      "line": 98.11,
+      "branch": 67.34,
+      "function": 100,
+      "statements": 98.11
+    },
     "src/report/html.ts": {
       "line": 100,
       "branch": 100,
@@ -756,7 +912,7 @@
     },
     "src/report/partials/html/run.ts": {
       "line": 100,
-      "branch": 98.04,
+      "branch": 95.53,
       "function": 100,
       "statements": 100
     },
@@ -786,7 +942,7 @@
     },
     "src/report/partials/markdown/run.ts": {
       "line": 100,
-      "branch": 98.55,
+      "branch": 96.12,
       "function": 100,
       "statements": 100
     },
@@ -814,11 +970,53 @@
       "function": 100,
       "statements": 100
     },
-    "src/review-coverage/engine.ts": {
+    "src/review-coverage/approval.ts": {
+      "line": 72.41,
+      "branch": 85.71,
+      "function": 100,
+      "statements": 72.41
+    },
+    "src/review-coverage/candidates.ts": {
+      "line": 89.89,
+      "branch": 83.07,
+      "function": 100,
+      "statements": 89.89
+    },
+    "src/review-coverage/change-impact.ts": {
+      "line": 98.47,
+      "branch": 92.55,
+      "function": 100,
+      "statements": 98.47
+    },
+    "src/review-coverage/completeness.ts": {
       "line": 100,
-      "branch": 97.7,
+      "branch": 95.88,
       "function": 100,
       "statements": 100
+    },
+    "src/review-coverage/dependency-impact.ts": {
+      "line": 95.09,
+      "branch": 86.95,
+      "function": 100,
+      "statements": 95.09
+    },
+    "src/review-coverage/diff-review.ts": {
+      "line": 100,
+      "branch": 92,
+      "function": 100,
+      "statements": 100
+    },
+    "src/review-coverage/engine.ts": {
+      "line": 100,
+      "branch": 92.91,
+      "function": 100,
+      "statements": 100
+    },
+    "src/review-coverage/importers.ts": {
+      "line": 95.07,
+      "branch": 86.55,
+      "function": 100,
+      "statements": 95.07
     },
     "src/review-coverage/templates.ts": {
       "line": 100,
@@ -827,14 +1025,14 @@
       "statements": 100
     },
     "src/review-coverage/types.ts": {
-      "line": 0,
-      "branch": 0,
-      "function": 0,
-      "statements": 0
+      "line": 100,
+      "branch": 100,
+      "function": 100,
+      "statements": 100
     },
     "src/review-exceptions/engine.ts": {
       "line": 86.7,
-      "branch": 75.51,
+      "branch": 75.75,
       "function": 90.9,
       "statements": 86.7
     },
@@ -852,13 +1050,13 @@
     },
     "src/run.ts": {
       "line": 100,
-      "branch": 95.74,
+      "branch": 95.6,
       "function": 100,
       "statements": 100
     },
     "src/runner/actions.ts": {
       "line": 70.93,
-      "branch": 47.36,
+      "branch": 48.05,
       "function": 100,
       "statements": 70.93
     },
@@ -900,7 +1098,7 @@
     },
     "src/security/model.ts": {
       "line": 99.02,
-      "branch": 89.56,
+      "branch": 90.08,
       "function": 100,
       "statements": 99.02
     },
@@ -911,10 +1109,10 @@
       "statements": 92.66
     },
     "src/security/runner.ts": {
-      "line": 67.19,
-      "branch": 50,
+      "line": 70.97,
+      "branch": 62.33,
       "function": 57.14,
-      "statements": 67.19
+      "statements": 70.97
     },
     "src/security/sandbox.ts": {
       "line": 18,
@@ -924,21 +1122,21 @@
     },
     "src/security/sarif.ts": {
       "line": 100,
-      "branch": 92.3,
+      "branch": 92.85,
       "function": 100,
       "statements": 100
     },
     "src/security/static.ts": {
-      "line": 79.76,
-      "branch": 80.55,
+      "line": 91.26,
+      "branch": 88.09,
       "function": 100,
-      "statements": 79.76
+      "statements": 91.26
     },
     "src/security/supply-chain.ts": {
-      "line": 50.6,
-      "branch": 61.36,
-      "function": 53.22,
-      "statements": 50.6
+      "line": 59.69,
+      "branch": 56.8,
+      "function": 66.12,
+      "statements": 59.69
     },
     "src/soak/engine.ts": {
       "line": 92.59,
@@ -948,7 +1146,7 @@
     },
     "src/soak/report.ts": {
       "line": 97.74,
-      "branch": 72.13,
+      "branch": 70,
       "function": 100,
       "statements": 97.74
     },
@@ -972,7 +1170,7 @@
     },
     "src/spec/engine.ts": {
       "line": 100,
-      "branch": 99.53,
+      "branch": 99.1,
       "function": 100,
       "statements": 100
     },
@@ -983,10 +1181,10 @@
       "statements": 92.57
     },
     "src/templates/evaluate.ts": {
-      "line": 75.8,
-      "branch": 68.83,
+      "line": 75.96,
+      "branch": 68.81,
       "function": 92.85,
-      "statements": 75.8
+      "statements": 75.96
     },
     "src/temporal/block-sampler.ts": {
       "line": 100,
@@ -1050,7 +1248,7 @@
     },
     "src/temporal/timeline.ts": {
       "line": 44.76,
-      "branch": 94.11,
+      "branch": 94.44,
       "function": 75,
       "statements": 44.76
     },
@@ -1074,7 +1272,7 @@
     },
     "src/util.ts": {
       "line": 93.06,
-      "branch": 77.64,
+      "branch": 78.16,
       "function": 100,
       "statements": 93.06
     },

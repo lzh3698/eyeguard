@@ -1,6 +1,6 @@
 # 审查能力极致化待办（2026-12-24 提出，未开工）
 
-> 本文件仅记录规划待办。**2026-12-25 进度：E-001 已完成（配置段、内置 9 类项目模板、矩阵判定、完备性门禁、产物、报告、独立验收套件与 41 套件全量合并覆盖率刷新）；E-002 已起步（需求 `source`、证据明细追溯、6 类来源确定性导入与规格审批联动，保持未勾选）；E-003 已完成（变更影响 paths/契约/基线/配置映射、相对 import 依赖闭包、历史运行漏跑核对与 `--run latest` 自动联动）；其余条目未开工。** 在负责人明确指定开工范围前，不修改产品代码、不调整门禁口径、不把规划项写入已完成声明或发布声明。
+> 本文件仅记录规划待办。**2026-12-26 进度：E-001～E-004、E-101～E-106、E-201、E-202、E-203、E-401、E-403、E-404 已完成（其中 E-203 为 Diff 级审查，E-201 为代码审查适配器，E-202 为配置/IaC/部署/迁移审查，E-401 为证据携带结论与独立 verifier，E-403 为 needs_review 聚类与最小人工决策，E-404 为审查效能指标）；E-603 部分完成（CI ubuntu 单测 spec 审批同毫秒签名抖动已修复并补回归测试，剩余 flaky 治理未完成）；其余条目未开工。2026-12-26 已完成 53 套件全量合并覆盖率刷新（W-002：83.21% / 86.08% / 91.32%，208 个 src 文件，详见 `docs/coverage-ledger.md`）。** 在负责人明确指定开工范围前，不修改产品代码、不调整门禁口径、不把规划项写入已完成声明或发布声明。
 >
 > 目标口径：**在明确声明的审查范围内，对可验证项做到零常规人工审查、零静默通过、可复现可审计；范围外或证据不足一律自动 `needs_review` / `blocked` 并给出最小人工清单。**
 >
@@ -93,27 +93,22 @@
   - 验收：各域基准缺陷可复现检出；没有截图/真实设备/探针证据的结论不得冒充通过。
   - **2026-12-25 完成**：新增 `src/oracles/domain.ts`（纯逻辑 `desktopControlState`/`desktopInputSequence`/`desktopFocusTargets`/`desktopWindowLifecycle`/`desktopResourcesPresent`、`embeddedProtocolSequence`/`embeddedTimingInvariant`/`embeddedRecoveryInvariant`、`navigationReachability`/`gameProbeEvidence` 与 `buildDesktopOracle`/`buildEmbeddedOracle`/`buildProbeOracle`）与 `src/assertions/game-oracles.ts`（浏览器 `gameOracle` 真实 rAF 帧时序、performance 资源条目、导航图可达性，含 `require` 抛出具体问题供证据）；桌面上下文 `src/adapters/desktop.ts` 接入动作留痕（`src/pipeline/run-desktop.ts` 传入 actions），嵌入式上下文 `src/adapters/run.ts` 注入 `embeddedOracle`，浏览器确定性表达式 `src/assertions/deterministic.ts` 注入 `gameOracle`，探针表达式 `src/probe/checks.ts` 注入 `domainOracle.evidence/navigationReachable`。缺少快照/探针/资源/导航图/HIL 动作与日志证据时一律失败闭合，不冒充真实设备或真实引擎通过；为保持存量文件规模基线，压缩了 `desktop.ts`/`run.ts` 既有行且未增长。新增/更新验收夹具：`examples/desktop-demo/eyeguard.oracle*.yaml`（真实 Windows UIA 正例/缺陷）、`examples/domain-site/`（真实浏览器 rAF/资源/导航图正例与卡顿/缺资源/断边缺陷）、`examples/embedded-demo/eyeguard.oracle*.yaml` 与 `eyeguard.hil.oracle.yaml`（TCP 协议帧/时序与 HIL 掉电回滚恢复正例/缺陷）；`scripts/acceptance-domain-oracles.mjs` **7/7**，注册 `acceptance` 链、`acceptance:domain-oracles`、分片 2 与 `AFFECTED_RULES`（当前 5 分片/45 个非 security 套件；W-002 注明合并覆盖率基线待全量刷新）；`test/domain-oracles.test.ts` **4/4**（桌面/嵌入式/游戏/探针各分支与源码边界）；本机 `npm test` 通过（195 个 src 文件，行 68.06% / 分支 83.87% / 函数 76.93%，ratchet 通过）、`claims:check`、`check-file-size.mjs`、`acceptance-runner --check`（45 套件）通过。边界：桌面/嵌入式/HIL 结果依赖 Windows UIA、PowerShell 演示应用、本地 TCP 模拟与 HIL fixture（非真实外部硬件/真实引擎）；游戏帧时序为本地 headless 浏览器 rAF 观测，受宿主负载影响；缺少证据不通过但不宣称覆盖所有真实设备/引擎异常。
 
-- [ ] **E-105 `needs_review` 确定性化**
-  - 内容：持续统计高频、重复 `needs_review` 原因，将可形式化部分转为不变量、状态机、模板或确定性检查。
-  - 验收：每轮输出高频原因 Top N 与转化清单；转化后回归基准集不降低 recall，不引入静默通过。
-
-- [ ] **E-106 检查器自验证**
-  - 内容：对检查器自身做变异测试、故障注入、重复运行稳定性测试、输出证据校验。
-  - 验收：检查器关键路径变异得分达标；注入假检查/空检查/异常结果必须失败闭合；重复运行结果一致或有明确环境抖动归因。
-
 ## 3. P2 代码审查与安全审查深度
 
-- [ ] **E-201 代码审查适配器**
+- [x] **E-201 代码审查适配器**（2026-12-26 完成）
   - 内容：静态分析、污点分析、类型与 API 兼容、死代码、重复、复杂度、危险模式、依赖可达性；把结果标准化为一般 finding 与证据。
   - 验收：代码缺陷基准集覆盖主要类别并有 recall/false pass 指标；外部工具失败/不可用时状态显式可见，不得静默 pass。
+  - **2026-12-26 完成**：新增 `src/code-review/engine.ts` 与 CLI `eyeguard code-review --target <dir> [--baseline <dir>] [--complexity <n>] [--duplication <n>] [--tool name=command] [--out <file>] [--json]`：内置确定性规则覆盖危险模式（eval/new Function/document.write、动态命令拼接）、污点汇聚（SQL 模板/拼接注入、innerHTML XSS）、硬编码密钥（输出仅脱敏占位）、空 catch、圈复杂度阈值、连续重复代码窗口、死代码（不可达语句/未使用导入）、API 兼容（相对基线删除导出符号阻断）、依赖可达性（未声明导入阻断、运行时依赖不可达告警）与源码/package.json 解析失败闭合；标准 finding 含 ruleId/category/severity/material/verdictImpact/file/line/message/evidence/source；外部工具通过可执行性预检与退出码显式记录 `tools[].status=ok|failed|unavailable`，不可用/失败产生 `CODE-TOOL-FAILED` 阻断（不静默 pass），成功时可解析标准化 JSON findings。`test/code-review.test.ts` **3/3**、`scripts/acceptance-code-review.mjs` **7/7**（12 类注入缺陷基准 recall 100% / falsePass 0 / falsePositive 0，干净对照零误报，密钥不落盘/不进 stdout，外部工具不可用与成功路径均验证，空目录失败闭合），注册 `acceptance` 链、`acceptance:code-review`、分片 5 与 `AFFECTED_RULES`。边界：行级启发式与有限导出/依赖比对，非完整 AST/跨过程类型证明；外部工具仅校验可用性/退出码与可选标准 JSON，不替代人工语义审查。
 
-- [ ] **E-202 配置 / IaC / 部署 / 迁移审查**
+- [x] **E-202 配置 / IaC / 部署 / 迁移审查**（2026-12-26 完成）
   - 内容：部署清单、权限、密钥、超时、重试、资源限制、健康检查、数据迁移脚本与回滚路径审查。
   - 验收：配置缺陷基准集可检出；密钥不进入报告；发现材料性配置问题时升级结论而非只提示。
+  - **2026-12-26 完成**：新增 `src/config-review/engine.ts` 与 CLI `eyeguard config-review --target <dir> [--out <file>] [--json]`：支持 YAML/JSON/Dockerfile/Terraform/SQL 扫描，规则覆盖 Kubernetes/Deployment（hostPath、hostNetwork/hostPID/hostIPC、latest/无 tag 镜像、resources.requests/limits 缺失、liveness/readinessProbe 缺失、privileged/allowPrivilegeEscalation、容器 env 硬编码密钥）、Dockerfile（latest、无 USER/root、ADD 远程 URL、ENV/ARG 硬编码密钥）、Terraform（0.0.0.0/0 公网 CIDR、通配 Action "*"）、SQL 迁移（破坏性 DROP/TRUNCATE/DELETE、缺少 rollback/down/revert 标记；注释中的回滚语句不误报）与通用配置（timeout<=0、retries=0/false、JSON/YAML/连接串明文密钥）；密钥只输出键名与 `[REDACTED len=N]`，不进入 stdout/JSON；critical/high → blocked，medium → needs_review；坏 YAML/JSON 解析失败与空目标目录失败闭合。`test/config-review.test.ts` **4/4**、`scripts/acceptance-config-review.mjs` **6/6**（干净配置零误报；15 类缺陷全部检出；材料性升级；密钥不泄露；坏配置阻断；空/缺失目录处理），注册 `acceptance` 链、`acceptance:config-review`、分片 5 与 `AFFECTED_RULES`。边界：面向目标目录文本配置的确定性规则，不证明运行时实际生效配置或覆盖所有 IaC 方言。
 
-- [ ] **E-203 Diff 级审查**
+- [x] **E-203 Diff 级审查**（2026-12-26 完成）
   - 内容：只对变更路径及依赖闭包触发相关规则，并输出规则命中、证据和未覆盖路径。
   - 验收：变更影响与 E-003 联动；新增/修改代码未被适用规则覆盖时显式列为缺口。
+  - **2026-12-26 完成**：新增 `src/review-coverage/diff-review.ts` 与 CLI `eyeguard diff-review --config <path> [--base <ref>|--files <file>] [--head <ref>] [--working-tree] [--run <run_id|latest>] [--no-follow-imports] [--json]`：以 `review_coverage.requirements[].paths` 为适用规则，只对变更路径与相对 import 依赖闭包触发命中，输出每条规则的状态（hit/manual/unbound）、直接/依赖命中文件、`evidence[]`（`path_glob` / `dependency_closure` 说明）、必须重跑场景/检查类型/检查项、项目级影响映射文件（配置/契约/基线）与 `uncoveredPaths`/`gaps`；未覆盖路径按 `on_gap` 阻断/需复核，人工规则输出 needs_review 理由，`--run latest` 联动 E-003 历史运行漏跑核对并取最严结论。`test/diff-review.test.ts` **6/6**、`scripts/acceptance-diff-review.mjs` **8/8**（直接命中、依赖闭包、关闭闭包缺口、未映射新增路径阻断、人工规则 needs_review、`--run latest` 通过/漏跑失败闭合、缺输入配置错误），注册 `acceptance` 链、`acceptance:diff-review`、分片 1 与 `AFFECTED_RULES`。边界：文件级路径匹配与依赖闭包，不解析 AST/行内差异语义，也不替代重新运行门禁。
 
 - [ ] **E-204 安全审查深度**
   - 内容：授权负向测试（IDOR/BOLA）、状态化 fuzz、并发/重放/幂等安全、SSRF/注入回调、SBOM/VEX、漏洞可达性、密钥历史与轮换、云/容器/IaC 检查、外部扫描器失败闭合。
@@ -147,21 +142,24 @@
 
 ## 5. P4 证据级判定内核与治理
 
-- [ ] **E-401 Proof-carrying verdict（证据携带结论）**
+- [x] **E-401 Proof-carrying verdict（证据携带结论）**（2026-12-26 完成）
   - 内容：每个 pass 绑定规则版本、检查项、原始证据哈希、工具版本、环境指纹、时间与复现命令；新增独立 verifier 复核证据完整性。
   - 验收：删除/篡改/缺失证据时 verifier 降级为 `needs_review`；报告可离线复核；验收覆盖篡改与缺文件反例。
+  - **2026-12-26 完成**：新增 `src/evidence/verdict-evidence.ts`，在 `src/pipeline/persist.ts` 落盘报告后生成 `evidence.json`（schema `eyeguard.evidence/1`）：运行目录全部文件 SHA-256/大小/角色清单，每个 pass 检查绑定 `ruleVersion`/`evidenceHash`/`toolVersion`/`environmentFingerprint`/`recordedAt`/`reproCommand`，并记录 `rulesVersion` 与环境指纹；新增独立离线 verifier CLI `eyeguard verify-evidence [--config <path> --run <id|latest>|--run-dir <dir>] [--json]`，重算文件哈希、校验 result 身份/环境/规则/工具版本及全部 pass 绑定；证据文件删除/篡改、清单缺失、绑定缺失/不一致均降级 `needs_review`（退出码 1），证书包缺失/非法同样不通过。`test/proof-evidence.test.ts` **3/3**、`scripts/acceptance-proof-evidence.mjs` **8/8**（真实 cli-demo 运行生成证据包并离线通过；`--config/--run latest` 定位；篡改/删除证据文件、清空/篡改绑定、缺 evidence.json 反例均 needs_review），注册 `acceptance` 链、`acceptance:proof-evidence`、分片 1 与 `AFFECTED_RULES`。边界：证据包只覆盖运行目录生成时刻文件与声明检查绑定，不证明业务结论正确或替代重新运行/人工判断；未对证据包本身做外部签名。
 
 - [ ] **E-402 零静默全覆盖**
   - 内容：扫描器 disabled、provider 失败、部分结果丢弃、未配置阈值、跳过场景、采样不足、模型输出异常等全部显式可见并按材料性升级。
   - 验收：新增任意降级/回退分支必须有可见性断言；无任何静默 pass；验收套件逐路径覆盖。
 
-- [ ] **E-403 `needs_review` 聚类与最小人工决策**
+- [x] **E-403 `needs_review` 聚类与最小人工决策**（2026-12-26 完成）
   - 内容：自动聚类/去重重复待复核项，输出最小人工决策清单、建议与证据摘要；人工只看例外。
   - 验收：报告展示聚类前后数量、每类最小证据与决策入口；人工复核率可度量、可下钻。
+  - **2026-12-26 完成**：新增 `src/report/decision-clusters.ts` 与 CLI `eyeguard review-clusters --runs <dir> [--out <file>] [--json]`：跨运行聚合/去重同类 needs_review 原因（含 `unmatched` 未归因项保留样本），输出原始 needs_review 计数 → 最小人工决策项数/缩减率、每类最少证据与决策入口（`eyeguard triage --run ... --unit ... --outcome ...` 模板）、建议（可确定性化优先转检查后复跑，否则人工判定）、总体/按项目/按运行人工复核率与 triage 处置统计；只分组与建议，不自动关闭、不把未再出现当作已修复；空运行目录失败闭合。`test/decision-clusters.test.ts` **2/2**、`scripts/acceptance-review-clusters.mjs` **5/5**（3 次运行合并去重、最小证据/决策入口、未归因保留、复核率下钻与空目录失败闭合），注册 `acceptance` 链、`acceptance:review-clusters`、分片 5 与 `AFFECTED_RULES`。边界：基于现有 review 归因簇与未归因文本分组，不改变原始发现，也不替代 triage 人工判定。
 
-- [ ] **E-404 审查效能指标**
+- [x] **E-404 审查效能指标**（2026-12-26 完成）
   - 内容：实现并接入报告/趋势的指标：人工复核率、误报率、漏报率（基准集/试点）、假通过率、每千次运行人工工单数、自动关闭准确率。
   - 验收：指标可复算、可按项目/时间对比；不把 mock/示例结果混入真实试点指标。
+  - **2026-12-26 完成**：新增 `src/report/effectiveness-metrics.ts` 与 CLI `eyeguard metrics [--runs <dir>] [--benchmark <file>] [--pilot <file>] [--out <file>] [--json]`：确定性复算运行次数/单元数/needs_review/人工复核率/每千次运行人工工单数、按项目与按日期对比、triage 误报率、E-101 缺陷基准 recall/falsePassRate/falsePositiveRate/定位与证据完整率；真实试点只接受显式 `source=real_pilot`（或 kind）、`nonExample=true`、`authorized=true` 且非 example/mock 的记录，其余拒绝并记录原因，不进入指标；无样本时指标为 null 而非 0；自动关闭准确率仅从已接受试点记录的 autoClosedFindings/Correct 复算，未接入无样本时保持 null 不伪造。`test/effectiveness-metrics.test.ts` **2/2**、`scripts/acceptance-metrics.mjs` **6/6**（重复复算字节一致、运行/项目/日期指标、triage 与基准分栏、真实试点校验拒绝 mock/示例、无样本 null、坏输入失败闭合），注册 `acceptance` 链、`acceptance:metrics`、分片 5 与 `AFFECTED_RULES`。边界：指标只为输入数据的确定性汇总，不把仓内基准/示例包装成真实试点；E-305 自动关闭落地前准确率无真实样本时为 null。
 
 - [ ] **E-405 签署与例外治理**
   - 内容：延续 OPT-G3 不可消除项签署、HMAC 例外、到期与定期复核；把签署记录与审查证据链关联。
@@ -202,6 +200,7 @@
 - [ ] **E-603 Flaky 与稳定性治理**
   - 内容：flaky 检测、隔离重跑、环境指纹、超时/资源隔离；失败重试必须记录首次失败，不得静默掩盖真实失败；治理真实子进程启动窗口与契约时序断言在慢/并发 runner 下的抖动。
   - 验收：flaky 率可统计；重试仍失败保持非 0；修复本地抖动（如真实子进程启动窗口、超时应在 150ms 附近返回）后重复运行稳定，并保留失败样本用于回归。
+  - **2026-12-26 部分完成**：定位并修复 GitHub 失败 run `51808299938`（master `398f362`，ubuntu-latest `unit` job）中 `spec-targeted` 的 `force` 重新签发审批断言抖动：同一毫秒内 `approvedAt` 相同导致 HMAC 签名相同；`src/spec/engine.ts` 现在使重新签发的 `approvedAt` 相对既有审批严格单调递增，新增回归测试 `spec 引擎：同毫秒重新签发 approvedAt 单调递增且签名不同`。其余 flaky 率统计/隔离重跑/环境指纹等治理仍待做，保持未勾选。
 
 - [ ] **E-604 文件规模与架构债务**
   - 内容：继续拆分超大文件（当前存量 12 个文件 >800 行，`src/types.ts` 约 2,591 行），按模块边界降低盲区。

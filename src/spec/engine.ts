@@ -12,7 +12,7 @@ import type {
   SpecSnapshot,
   VisionProviderConfig,
 } from '../types.js';
-import { fileExists, isPathInside, nowIso, safeSegment } from '../util.js';
+import { fileExists, isPathInside, safeSegment } from '../util.js';
 import {
   baselineBindingSections,
   collectBaselineBindings,
@@ -469,6 +469,8 @@ export async function approveSpec(config: Config, options: ApproveSpecOptions): 
     : existing?.expiresAt && Date.parse(existing.expiresAt) > Date.now()
       ? existing.expiresAt
       : undefined;
+  const nowMs = Date.now(), lastMs = existing?.approvedAt ? Date.parse(existing.approvedAt) : Number.NaN;
+  const approvedAt = new Date(Number.isFinite(lastMs) && nowMs <= lastMs ? lastMs + 1 : nowMs).toISOString();
   const base: Omit<SpecApproval, 'signature'> = {
     schema: 'eyeguard.spec-approval/1',
     project: config.project,
@@ -476,7 +478,7 @@ export async function approveSpec(config: Config, options: ApproveSpecOptions): 
     sections: comparison.snapshot.sections,
     baselines: comparison.snapshot.baselines,
     approvedBy,
-    approvedAt: nowIso(),
+    approvedAt,
     ...(retainedExpiry ? { expiresAt: retainedExpiry } : {}),
     ...(options.note !== undefined ? { note: options.note } : existing?.note ? { note: existing.note } : {}),
     ...(options.approvalReference !== undefined

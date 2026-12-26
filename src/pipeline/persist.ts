@@ -17,6 +17,7 @@ import { serializeAdapterDiffReport } from '../diff/adapter.js';
 import { renderHtml } from '../report/html.js';
 import { renderMarkdown } from '../report/markdown.js';
 import { nowIso, writeJson } from '../util.js';
+import { writeEvidenceBundle } from '../evidence/verdict-evidence.js';
 
 export interface PersistRunInput {
   runDir: string;
@@ -143,4 +144,5 @@ export async function persistRunArtifacts(input: PersistRunInput): Promise<void>
   }
   await writeFile(path.join(runDir, 'report.md'), renderMarkdown(result), 'utf8');
   await writeFile(path.join(runDir, 'report.html'), renderHtml(result), 'utf8');
+  await writeEvidenceBundle({ runDir, result, config });
 }
