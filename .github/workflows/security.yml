@@ -132,6 +132,8 @@ jobs:
               'package.json' | Out-File -Encoding utf8 $listPath
             }
           }
+          # 不可达基线时 git cat-file 的非零退出码会残留到步骤结束；显式成功退出，避免回退脚本本身失败。
+          exit 0
       - name: Affected acceptance
         run: node scripts/acceptance-runner.mjs --affected .tmp/changed-files.txt
 
