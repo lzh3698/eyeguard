@@ -669,6 +669,16 @@ export async function runExplorer(
     for (const fault of faults.slice(0, 5)) reasons.push(`状态化探索异常（${fault.kind}）：${fault.detail}`);
     if (faults.length > 0 && verdict !== 'blocked') verdict = 'needs_review';
   }
+  const unconfirmedBugs = bugs.filter((bug) => bug.verification === 'unstable' || bug.verification === 'not_reproduced');
+  if (unconfirmedBugs.length > 0) {
+    const unstableCount = unconfirmedBugs.filter((bug) => bug.verification === 'unstable').length;
+    reasons.push(`发现 ${unconfirmedBugs.length} 个未稳定复现的问题（不稳定 ${unstableCount} / 未复现 ${unconfirmedBugs.length - unstableCount}），需人工复核，不冒充确定缺陷`);
+    const deterministicBugs = bugs.filter((bug) => bug.source === 'deterministic' || bug.source === 'invariant');
+    if (verdict === 'blocked' && deterministicBugs.length > 0
+      && deterministicBugs.every((bug) => bug.verification === 'unstable' || bug.verification === 'not_reproduced')) {
+      verdict = 'needs_review';
+    }
+  }
   const coverage = evaluateCoverage(config, [], { states });
   const finishedAt = nowIso();
 

@@ -30,7 +30,7 @@ interface World {
   gotoCalls: string[];
   gotoError?: string;
   gotoStates?: Record<string, string>;
-  pressRules?: Record<string, { count: number; message: string }>;
+  pressRules?: Record<string, { count: number; message: string; gotoCalls?: number[] }>;
 }
 
 type Handler = (...args: unknown[]) => void;
@@ -120,15 +120,15 @@ class FakePage {
     this.executedCount += 1;
     const next = this.world.transitions[selector];
     if (next) this.currentKey = next;
-    if (selector.startsWith('key:')) {
-      const rule = this.world.pressRules?.[selector.slice(4)];
-      if (rule && rule.count === this.executedCount) {
-        this.emit('console', {
-          type: () => 'error',
-          text: () => rule.message,
-          location: () => ({ url: '', lineNumber: 0, columnNumber: 0 }),
-        });
-      }
+    const key = selector.startsWith('key:') ? selector.slice(4) : selector;
+    const rule = this.world.pressRules?.[key];
+    if (rule && rule.count === this.executedCount
+      && (!rule.gotoCalls || rule.gotoCalls.includes(this.world.gotoCalls.length))) {
+      this.emit('console', {
+        type: () => 'error',
+        text: () => rule.message,
+        location: () => ({ url: '', lineNumber: 0, columnNumber: 0 }),
+      });
     }
   }
 
@@ -486,14 +486,25 @@ test('T-D-211b-05 runExplorer 识别死按钮并在 buildBugs 中复现为 BUG �
       assert.equal(result.bugs.length, 1);
       assert.equal(result.bugs[0]!.verification, 'reproduced');
       assert.equal(result.bugs[0]!.reproducible, true);
+      assert.equal(result.bugs[0]!.stability, 'stable');
+      assert.equal(result.bugs[0]!.replayResults?.length, 3);
+      assert.ok(result.bugs[0]!.replayResults?.every((item) => item.result === 'reproduced'));
       assert.deepEqual(result.bugs[0]!.minimizedSteps, ['点击 #dead']);
       assert.equal(result.verdict, 'needs_review', '自主发现必须进入人工复核，不得直接放行');
+      assert.ok(result.bugs[0]!.evidence);
+      assert.deepEqual(result.bugs[0]!.evidence!.trace, 'bugs/BUG-001/trace.json');
+      const trace = JSON.parse(await readFile(path.join(dir, result.bugs[0]!.evidence!.trace), 'utf8')) as Record<string, unknown>;
+      assert.equal(trace.schema_version, 'eyeguard.bug-trace/1');
+      assert.equal((trace.attempts_log as unknown[]).length, result.bugs[0]!.attempts);
 
       const findings = JSON.parse(await readFile(path.join(dir, 'explore', 'findings.json'), 'utf8')) as unknown[];
       assert.equal(findings.length, 1);
       const bug = JSON.parse(await readFile(path.join(dir, 'bugs', 'BUG-001.json'), 'utf8')) as Record<string, unknown>;
       assert.equal(bug.verification, 'reproduced');
+      assert.equal(bug.stability, 'stable');
       assert.deepEqual(bug.minimized_steps, ['点击 #dead']);
+      assert.ok((bug.evidence as Record<string, unknown>).trace === 'bugs/BUG-001/trace.json');
+      assert.ok(((bug.replay_runs as unknown[]).length) === 3);
     } finally {
       restore();
     }
@@ -543,14 +554,177 @@ test('T-D-211b-06 buildBugs 重放预算耗尽后显式标记 budget_exhausted',
     });
     assert.equal(output.bugs.length, 3);
     assert.equal(output.bugs[0]!.verification, 'reproduced');
-    assert.equal(output.bugs[0]!.attempts, 21, '20 个动作逐一删除均无法复现，共 1+20 次');
+    assert.equal(output.bugs[0]!.stability, 'stable');
+    assert.equal(output.bugs[0]!.attempts, 23, '首次 1 + 稳定确认 2 + 20 个动作逐一删除，共 23 次');
     assert.equal(output.bugs[1]!.verification, 'reproduced');
     assert.equal(output.bugs[2]!.verification, 'budget_exhausted');
     assert.equal(output.bugs[2]!.attempts, 1, '预算耗尽仍记一次尝试，但不再打开页面');
     assert.equal(output.bugs[2]!.reproducible, false);
+    assert.equal(output.bugs[2]!.stability, 'inconclusive');
     assert.ok(world.gotoCalls.length > 20);
     const bug = JSON.parse(await readFile(path.join(dir, 'bugs', 'BUG-003.json'), 'utf8')) as Record<string, unknown>;
     assert.equal(bug.verification, 'budget_exhausted');
+    assert.equal(bug.stability, 'inconclusive');
+  });
+});
+
+test('T-D-211b-07 buildBugs 多次重放结果不一致显式标记 unstable 并落盘证据包', async () => {
+  await withTempDir(async (dir) => {
+    const world: World = {
+      states: { home: uiState('home', '首页', [button('#flaky', '偶发按钮')]) },
+      transitions: {},
+      initialKey: 'home',
+      gotoCalls: [],
+      pressRules: { F1: { count: 1, message: 'err-flaky', gotoCalls: [1, 2] } },
+    };
+    const output = await buildBugs({
+      config: exploreConfig(dir),
+      context: new FakeContext(world) as unknown as BrowserContext,
+      runDir: dir,
+      runId: 'run-unstable',
+      steps: [],
+      findings: [
+        {
+          finding: {
+            id: 'F-1',
+            source: 'deterministic',
+            type: 'console_error',
+            severity: 'high',
+            description: '控制台错误 err-flaky',
+            stateId: 'S1',
+          } satisfies ExplorerFinding,
+          trigger: { signal: 'console_error', actionDepth: 0, matchText: 'err-flaky' },
+          sequence: [{ kind: 'press', key: 'F1' }],
+          stateLabel: '首页',
+        },
+        {
+          finding: {
+            id: 'F-2',
+            source: 'autonomous',
+            type: 'visual_issue',
+            severity: 'low',
+            description: '视觉差异',
+            stateId: 'S1',
+          } satisfies ExplorerFinding,
+          trigger: { signal: 'visual', actionDepth: 0 },
+          stateLabel: '首页',
+        },
+      ],
+    });
+    assert.equal(output.bugs.length, 2);
+    const bug = output.bugs[0]!;
+    assert.equal(bug.verification, 'unstable');
+    assert.equal(bug.reproducible, false);
+    assert.equal(bug.stability, 'unstable');
+    assert.equal(bug.attempts, 3);
+    assert.equal(bug.minimizedSteps, undefined);
+    assert.deepEqual(bug.replayResults?.map((item) => item.result), ['reproduced', 'reproduced', 'not_reproduced']);
+    const evidence = bug.evidence!;
+    assert.equal(evidence.trace, 'bugs/BUG-001/trace.json');
+    assert.equal(evidence.console, 'bugs/BUG-001/console.json');
+    assert.equal(evidence.network, 'bugs/BUG-001/network.json');
+    assert.equal(evidence.runLog, 'bugs/BUG-001/run.log');
+    assert.equal(evidence.screenshots.length, 3);
+    const trace = JSON.parse(await readFile(path.join(dir, evidence.trace), 'utf8')) as Record<string, unknown>;
+    assert.equal(trace.stability, 'unstable');
+    assert.equal((trace.attempts_log as unknown[]).length, 3);
+    const consoleJson = JSON.parse(await readFile(path.join(dir, evidence.console), 'utf8')) as { attempts: Array<{ console_errors: Array<{ text: string }> }> };
+    assert.equal(consoleJson.attempts[0]?.console_errors[0]?.text, 'err-flaky');
+    const networkJson = JSON.parse(await readFile(path.join(dir, evidence.network), 'utf8')) as Record<string, unknown>;
+    assert.equal(networkJson.schema_version, 'eyeguard.bug-network/1');
+    const runLog = await readFile(path.join(dir, evidence.runLog), 'utf8');
+    assert.match(runLog, /verification=unstable/);
+    for (const shot of evidence.screenshots) {
+      assert.ok((await readFile(path.join(dir, shot))).length > 0);
+    }
+    const bugJson = JSON.parse(await readFile(path.join(dir, 'bugs', 'BUG-001.json'), 'utf8')) as Record<string, unknown>;
+    assert.equal(bugJson.verification, 'unstable');
+    assert.equal(bugJson.reproducible, false);
+    assert.equal(bugJson.stability, 'unstable');
+    assert.equal((bugJson.replay_runs as unknown[]).length, 3);
+    assert.equal((bugJson.evidence as Record<string, unknown>).trace, 'bugs/BUG-001/trace.json');
+
+    const visualBug = output.bugs[1]!;
+    assert.equal(visualBug.verification, 'visual_only');
+    assert.equal(visualBug.stability, 'unverified');
+    assert.ok(visualBug.evidence);
+    const visualTrace = JSON.parse(await readFile(path.join(dir, visualBug.evidence!.trace), 'utf8')) as Record<string, unknown>;
+    assert.equal((visualTrace.attempts_log as unknown[]).length, 0);
+    assert.match(await readFile(path.join(dir, visualBug.evidence!.runLog), 'utf8'), /verification=visual_only/);
+  });
+});
+
+test('T-D-211b-08 runExplorer 确定性异常不稳定复现时降级需复核并保留证据', async () => {
+  await withTempDir(async (dir) => {
+    const world: World = {
+      states: { home: uiState('home', '首页', [button('#flaky', '偶发按钮')]) },
+      transitions: {},
+      initialKey: 'home',
+      gotoCalls: [],
+      pressRules: { '#flaky': { count: 1, message: 'err-flaky', gotoCalls: [1, 2] } },
+    };
+    const restore = stubChat(planner(
+      JSON.stringify({ thought: '点击偶发按钮', state_label: '首页', action: { type: 'click', selector: '#flaky' }, findings: [] }),
+      JSON.stringify({ thought: '结束', state_label: '首页', action: { type: 'finish' }, findings: [] }),
+    ));
+    try {
+      const result = await runExplorer(
+        exploreConfig(dir),
+        new FakeContext(world) as unknown as BrowserContext,
+        dir,
+        { runId: 'run-unstable-verdict' },
+      );
+      assert.equal(result.findings.length, 1);
+      assert.equal(result.findings[0]!.source, 'deterministic');
+      assert.equal(result.bugs.length, 1);
+      assert.equal(result.bugs[0]!.verification, 'unstable');
+      assert.equal(result.bugs[0]!.stability, 'unstable');
+      assert.equal(result.verdict, 'needs_review', '不稳定复现不得冒充确定缺陷阻断');
+      assert.ok(result.reasons.some((reason) => reason.includes('未稳定复现') && reason.includes('不稳定 1')));
+      assert.ok(result.bugs[0]!.evidence?.trace);
+      assert.ok((await readFile(path.join(dir, result.bugs[0]!.evidence!.trace))).length > 0);
+    } finally {
+      restore();
+    }
+  });
+});
+
+test('T-D-211b-09 buildBugs 连续重放均未复现显式标记 not_reproduced', async () => {
+  await withTempDir(async (dir) => {
+    const world: World = {
+      states: { home: uiState('home', '首页', [button('#never', '瞬时按钮')]) },
+      transitions: {},
+      initialKey: 'home',
+      gotoCalls: [],
+      pressRules: { F1: { count: 1, message: 'err-never', gotoCalls: [] } },
+    };
+    const output = await buildBugs({
+      config: exploreConfig(dir),
+      context: new FakeContext(world) as unknown as BrowserContext,
+      runDir: dir,
+      runId: 'run-never',
+      steps: [],
+      findings: [{
+        finding: {
+          id: 'F-1',
+          source: 'deterministic',
+          type: 'console_error',
+          severity: 'high',
+          description: '控制台错误 err-never',
+          stateId: 'S1',
+        } satisfies ExplorerFinding,
+        trigger: { signal: 'console_error', actionDepth: 0, matchText: 'err-never' },
+        sequence: [{ kind: 'press', key: 'F1' }],
+        stateLabel: '首页',
+      }],
+    });
+    const bug = output.bugs[0]!;
+    assert.equal(bug.verification, 'not_reproduced');
+    assert.equal(bug.stability, 'not_reproduced');
+    assert.equal(bug.reproducible, false);
+    assert.equal(bug.attempts, 3);
+    assert.deepEqual(bug.replayResults?.map((item) => item.result), ['not_reproduced', 'not_reproduced', 'not_reproduced']);
+    assert.ok(bug.evidence);
   });
 });
 
