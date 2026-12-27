@@ -28,6 +28,14 @@ export function visionCacheKey(
   hash.update('\0');
   hash.update(provider.model);
   hash.update('\0');
+  hash.update(provider.modelVersion ?? '');
+  hash.update('\0');
+  hash.update(String(provider.temperature));
+  hash.update('\0');
+  hash.update(String(provider.maxTokens));
+  hash.update('\0');
+  hash.update(provider.local ? 'local' : 'remote');
+  hash.update('\0');
   hash.update(imageHash);
   hash.update('\0');
   hash.update(systemPrompt);

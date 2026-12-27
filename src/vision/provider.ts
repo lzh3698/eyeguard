@@ -14,6 +14,7 @@ export interface CallProviderInput {
   userPrompt: string;
   imageDataUrls: string[];
   expectedIds: string[];
+  retry?: { maxAttempts: number; baseDelayMs: number };
 }
 
 export async function callVisionProvider(input: CallProviderInput): Promise<VisionProviderOutput> {
@@ -36,8 +37,12 @@ export async function callVisionProvider(input: CallProviderInput): Promise<Visi
   while (attempts < 2) {
     attempts += 1;
     try {
-      const raw = await requestChat(provider, messages, provider.timeoutMs);
+      const raw = await requestChat(provider, messages, provider.timeoutMs, '视觉提供方', input.retry);
       requestAttempts += raw.requestAttempts ?? 1;
+      if (provider.modelVersion && raw.model !== provider.modelVersion) {
+        lastError = `模型版本锁定不匹配：期望 ${provider.modelVersion}，实际 ${raw.model ?? '未返回模型版本'}`;
+        break;
+      }
       const checks: VisionCheckOutput[] = parseVisionResponse(raw.content, input.expectedIds);
       return {
         provider: provider.name,

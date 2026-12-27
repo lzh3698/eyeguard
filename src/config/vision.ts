@@ -30,6 +30,12 @@ export function parseVision(value: unknown): VisionConfig {
     throw new ConfigError('vision.enabled=true 时至少需要配置两个 provider（视觉交叉投票）');
   }
   const cache = isObject(obj.cache) ? obj.cache : {};
+  const retry = isObject(obj.retry) ? obj.retry : {};
+  const circuit = isObject(obj.circuit) ? obj.circuit : {};
+  const fallback = obj.fallback === undefined || obj.fallback === null
+    ? undefined
+    : parseOpenAiProvider(obj.fallback, 'vision.fallback');
+  if (fallback && names.has(fallback.name)) throw new ConfigError(`视觉 fallback provider 名称与主 provider 重复：${fallback.name}`);
   return {
     enabled,
     providers,
@@ -42,6 +48,18 @@ export function parseVision(value: unknown): VisionConfig {
         : asInt(cache.max_entries, 'vision.cache.max_entries', 1, 100000),
       dir: optionalString(cache.dir, 'vision.cache.dir') ?? '.eyeguard/cache/vision',
     },
+    healthCheck: obj.health_check === undefined ? false : asBool(obj.health_check, 'vision.health_check'),
+    healthPath: optionalString(obj.health_path, 'vision.health_path') ?? '/models',
+    healthTimeoutMs: obj.health_timeout_ms === undefined ? 2000 : asInt(obj.health_timeout_ms, 'vision.health_timeout_ms', 100, 60000),
+    retry: {
+      maxAttempts: retry.max_attempts === undefined ? 3 : asInt(retry.max_attempts, 'vision.retry.max_attempts', 1, 6),
+      baseDelayMs: retry.base_delay_ms === undefined ? 1000 : asInt(retry.base_delay_ms, 'vision.retry.base_delay_ms', 0, 10000),
+    },
+    circuit: {
+      failureThreshold: circuit.failure_threshold === undefined ? 2 : asInt(circuit.failure_threshold, 'vision.circuit.failure_threshold', 1, 20),
+      cooldownMs: circuit.cooldown_ms === undefined ? 60000 : asInt(circuit.cooldown_ms, 'vision.circuit.cooldown_ms', 100, 300000),
+    },
+    ...(fallback ? { fallback } : {}),
   };
 }
 

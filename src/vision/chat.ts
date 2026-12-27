@@ -10,6 +10,7 @@ export interface RawChatResult {
   content: string;
   usage?: VisionUsage;
   requestAttempts?: number;
+  model?: string;
 }
 
 export class ChatError extends Error {
@@ -96,6 +97,7 @@ export async function requestChat(
   messages: ChatMessage[],
   timeoutMs: number,
   roleLabel = '视觉提供方',
+  retryOptions: { maxAttempts: number; baseDelayMs: number } = { maxAttempts: 3, baseDelayMs: 1000 },
 ): Promise<RawChatResult> {
   const headers: Record<string, string> = { 'content-type': 'application/json' };
   if (provider.apiKeyEnv) {
@@ -106,7 +108,7 @@ export async function requestChat(
     headers.authorization = `Bearer ${key}`;
   }
 
-  const maxAttempts = 3;
+  const maxAttempts = Math.max(1, retryOptions.maxAttempts);
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     let response: Response;
     try {
@@ -131,8 +133,8 @@ export async function requestChat(
     if (!response.ok) {
       const body = await response.text().catch(() => '');
       const retryAfter = response.status === 429 ? retryAfterMs(response.headers.get('retry-after')) : undefined;
-      if (response.status === 429 && attempt < maxAttempts) {
-        await wait(retryAfter ?? Math.min(1000 * 2 ** (attempt - 1), 5000));
+      if ((response.status === 429 || response.status === 503 || response.status === 504) && attempt < maxAttempts) {
+        await wait(retryAfter ?? Math.min(retryOptions.baseDelayMs * 2 ** (attempt - 1), 5000));
         continue;
       }
       throw new ChatError(`HTTP ${response.status}：${truncate(body, 300)}`, {
@@ -149,8 +151,14 @@ export async function requestChat(
       throw new ChatError('响应不是合法 JSON', { requestAttempts: attempt });
     }
     const usage = parseUsage((payload as Record<string, unknown>)?.usage);
+    const responseModel = (payload as Record<string, unknown>)?.model;
     try {
-      return { content: extractContent(payload), usage, requestAttempts: attempt };
+      return {
+        content: extractContent(payload),
+        usage,
+        requestAttempts: attempt,
+        ...(typeof responseModel === 'string' && responseModel ? { model: responseModel } : {}),
+      };
     } catch (error) {
       if (error instanceof ChatError) {
         throw new ChatError(error.message, { requestAttempts: attempt });

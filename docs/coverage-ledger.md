@@ -523,6 +523,11 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
 - E-305 新增 `scripts/acceptance-auto-close.mjs` 并注册为第 61 个非 security 验收套件（分片 3，加入已知环境抖动重试清单）；`docs/coverage-baseline.merged.json` 仍为 2026-12-26T04:48:03.294Z 的 54 套件基线（209 个 src 文件），未伪造 61 套件覆盖数据，下次全量合并覆盖率刷新时纳入。
 - E-305 新增 `src/history/auto-closure.ts`、`src/cli/auto-close-command.ts`、`test/auto-closure.test.ts`，扩展 `src/cli/index.ts`；独立 `npm test` 复跑实测：1026/1026 测试，行 70.18% / 分支 83.10% / 函数 79.15%（232 个 src 文件，ratchet 通过）；单文件基线仍为 `docs/coverage-baseline.json`（ratchet 下限 50.29% / 68.85% / 60.71%）。
 
+## 7.11 2026-12-27 E-501 模型路由与本地/离线兜底（新增 vision-routing 套件）
+
+- E-501 新增 `scripts/acceptance-vision-routing.mjs` 并注册为第 62 个非 security 验收套件（分片 5，加入已知环境抖动重试清单）；`docs/coverage-baseline.merged.json` 仍为 2026-12-26T04:48:03.294Z 的 54 套件基线（209 个 src 文件），未伪造 62 套件覆盖数据，下次全量合并覆盖率刷新时纳入。
+- E-501 新增 `src/vision/routing.ts`、`src/vision/routing-types.ts`、`test/vision-routing.test.ts`，扩展 `src/types.ts`、`src/config/vision.ts`、`src/config/vision-provider.ts`、`src/vision/{chat,provider,cache,judge,prompt}.ts`、`src/spec/engine.ts`、`test/config-submodules.test.ts`；独立 `npm test` 复跑实测：1032/1032 测试，行 70.30% / 分支 83.15% / 函数 79.29%（234 个 src 文件，ratchet 通过）；单文件基线仍为 `docs/coverage-baseline.json`（ratchet 下限 50.29% / 68.85% / 60.71%）。
+
 ## 8. 能力成熟度分级（2026-12-12，D-008）
 
 深度评分只对声明为 `stable` 的能力计分；`beta` / `experimental` 不计入分母，但必须在

@@ -13,6 +13,7 @@ import type {
   VisionProviderConfig,
 } from '../types.js';
 import { fileExists, isPathInside, safeSegment } from '../util.js';
+import { VISION_PROMPT_VERSION as visionPromptVersion, visionPromptHash } from '../vision/prompt.js';
 import {
   baselineBindingSections,
   collectBaselineBindings,
@@ -39,13 +40,9 @@ function sha256(value: unknown): string {
 
 function providers(list: VisionProviderConfig[]): Array<Record<string, unknown>> {
   return list.map((provider) => ({
-    name: provider.name,
-    kind: provider.kind,
-    model: provider.model,
-    baseUrl: provider.baseUrl,
-    timeoutMs: provider.timeoutMs,
-    maxTokens: provider.maxTokens,
-    temperature: provider.temperature,
+    name: provider.name, kind: provider.kind, model: provider.model, baseUrl: provider.baseUrl,
+    timeoutMs: provider.timeoutMs, maxTokens: provider.maxTokens, temperature: provider.temperature,
+    modelVersion: provider.modelVersion ?? null, local: provider.local ?? false,
   }));
 }
 
@@ -170,10 +167,13 @@ export async function buildSpecSections(
     }],
     ['desktop', config.desktop],
     ['vision', {
-      enabled: config.vision.enabled,
-      onlyOnDiff: config.vision.onlyOnDiff,
-      requireAgreement: config.vision.requireAgreement,
+      enabled: config.vision.enabled, onlyOnDiff: config.vision.onlyOnDiff, requireAgreement: config.vision.requireAgreement,
       providers: providers(config.vision.providers),
+      fallback: config.vision.fallback ? providers([config.vision.fallback])[0] : null,
+      promptVersion: visionPromptVersion, promptHash: visionPromptHash(),
+      healthCheck: config.vision.healthCheck ?? false, healthPath: config.vision.healthPath ?? '/models', healthTimeoutMs: config.vision.healthTimeoutMs ?? 2000,
+      retry: config.vision.retry ?? { maxAttempts: 3, baseDelayMs: 1000 },
+      circuit: config.vision.circuit ?? { failureThreshold: 2, cooldownMs: 60000 },
     }],
     ['critic', {
       enabled: config.critic.enabled,

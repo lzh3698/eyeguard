@@ -15,8 +15,9 @@ import type {
 } from '../types.js';
 import { safeSegment, sha256File, truncate, writeJson } from '../util.js';
 import { readVisionCache, visionCacheKey, writeVisionCache } from './cache.js';
-import { callVisionProvider } from './provider.js';
-import { buildVisionUserPrompt, VISION_SYSTEM_PROMPT } from './prompt.js';
+import { callVisionProviderRouted } from './routing.js';
+import { buildVisionUserPrompt, VISION_PROMPT_VERSION, VISION_SYSTEM_PROMPT, visionPromptHash } from './prompt.js';
+import type { VisionRuntimeReport } from './routing-types.js';
 
 export interface VisionJudgeInput {
   config: Config;
@@ -172,7 +173,8 @@ function voteForCheck(
   }
 
   const failedCount = outputs.filter((output) => output.status === 'error').length;
-  if (failedCount > 0 && requireAgreement) {
+  const fallbackRestored = outputs.some((output) => output.status === 'ok' && output.routing?.role === 'fallback');
+  if (failedCount > 0 && requireAgreement && !fallbackRestored) {
     return {
       checkId: check.id,
       description: check.description,
@@ -282,34 +284,50 @@ export async function judgeSceneVision(input: VisionJudgeInput): Promise<VisionJ
   }
   const userPrompt = buildVisionUserPrompt(input.sceneName, checkInputs, evidencePrompt);
   const expectedIds = checkInputs.map((check) => check.id);
-
-  const outputs = await Promise.all(config.vision.providers.map(async (provider) => {
+  const promptHash = visionPromptHash();
+  const routeProvider = async (
+    provider: Config['vision']['providers'][number],
+    role: 'primary' | 'fallback',
+  ): Promise<VisionProviderOutput> => {
     const key = visionCacheKey(provider, imageHash, VISION_SYSTEM_PROMPT, userPrompt, extraImageHashes);
     const cached = await readVisionCache(config, key);
     if (cached) {
       return {
         provider: provider.name,
         model: provider.model,
-        status: 'ok' as const,
+        ...(provider.modelVersion ? { modelVersion: provider.modelVersion } : {}),
+        promptHash,
+        status: 'ok',
         cached: true,
         attempts: 0,
         durationMs: 0,
         costUsd: 0,
         checks: cached,
-      } satisfies VisionProviderOutput;
+        routing: { role, health: 'skipped', circuit: 'closed' },
+      };
     }
-    const output = await callVisionProvider({
+    const output = await callVisionProviderRouted({
       provider,
+      config,
       systemPrompt: VISION_SYSTEM_PROMPT,
       userPrompt,
       imageDataUrls,
       expectedIds,
+      role,
+      promptHash,
     });
     if (output.status === 'ok' && output.checks) {
       await writeVisionCache(config, key, provider, output.checks);
     }
     return output;
-  }));
+  };
+
+  const outputs = await Promise.all(config.vision.providers.map((provider) => routeProvider(provider, 'primary')));
+  const okPrimary = outputs.filter((output) => output.status === 'ok').length;
+  if (okPrimary < 2 && config.vision.fallback) {
+    const fallbackOutput = await routeProvider(config.vision.fallback, 'fallback');
+    outputs.push(fallbackOutput);
+  }
 
   for (const output of outputs) {
     await writeJson(path.join(sceneDir, `vision-${safeSegment(output.provider)}.json`), output);
@@ -318,6 +336,24 @@ export async function judgeSceneVision(input: VisionJudgeInput): Promise<VisionJ
   const votes = checks.map((check) => voteForCheck(check, outputs, config.vision.requireAgreement));
   const results = checks.map((check, index) => checkResultFromVote(votes[index]!, check));
   const allFailed = outputs.length > 0 && outputs.every((output) => output.status === 'error');
+  const routing: VisionRuntimeReport = {
+    promptVersion: VISION_PROMPT_VERSION,
+    promptHash,
+    healthCheck: Boolean(config.vision.healthCheck),
+    fallbackConfigured: Boolean(config.vision.fallback),
+    providers: outputs.map((output) => ({
+      provider: output.provider,
+      model: output.model,
+      ...(output.modelVersion ? { modelVersion: output.modelVersion } : {}),
+      role: output.routing?.role ?? 'primary',
+      health: output.routing?.health ?? 'skipped',
+      circuit: output.routing?.circuit ?? 'closed',
+      status: output.status,
+      cached: output.cached,
+      attempts: output.attempts,
+      ...(output.error ? { error: output.error } : {}),
+    })),
+  };
   const vision: SceneVisionResult = {
     status: allFailed ? 'all_failed' : 'evaluated',
     reason: allFailed
@@ -325,7 +361,9 @@ export async function judgeSceneVision(input: VisionJudgeInput): Promise<VisionJ
       : undefined,
     outputs,
     votes,
+    routing,
   };
+  await writeJson(path.join(sceneDir, 'vision-routing.json'), routing);
   await writeJson(path.join(sceneDir, 'vision.json'), vision);
   return { results, vision };
 }
