@@ -34,8 +34,9 @@ test('D-404 变异门禁：按模块依赖闭包选择受影响模块', async ()
   const all = Object.keys(gate.MODULES).sort();
   assert.deepEqual(all, ['baseline', 'config', 'diff-adapter', 'diff-compare', 'evaluate', 'matrices', 'report', 'run', 'spec', 'verdict-engine']);
 
-  // combination.test.ts 同时导入 verdict/engine 与报告渲染，因此 engine 变更会保守地带出 matrices、run。
-  assert.deepEqual(gate.selectModules(['src/verdict/engine.ts']).modules, ['verdict-engine', 'matrices', 'run']);
+  // combination.test.ts 同时导入 verdict/engine 与报告渲染；报告门禁区块经 visibility/zero-silence 依赖 verdict/engine，
+  // 因此 engine 变更会保守地带出 matrices、report、run。
+  assert.deepEqual(gate.selectModules(['src/verdict/engine.ts']).modules, ['verdict-engine', 'matrices', 'report', 'run']);
   assert.deepEqual(gate.selectModules(['test/adapter-evaluate-branches.test.ts']).modules, ['evaluate']);
   assert.deepEqual(gate.selectModules(['src/diff/adapter.ts']).modules, ['diff-adapter', 'report', 'run']);
   assert.deepEqual(gate.selectModules(['test/diff-adapter-redaction.test.ts']).modules, ['diff-adapter']);

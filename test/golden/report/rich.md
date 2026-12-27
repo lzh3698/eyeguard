@@ -115,6 +115,19 @@
 - 风险预算：未配置上限（仅统计）
   - 确定性失败 0 / unknown 1 / 视觉冲突 0
 
+## 零静默覆盖
+
+- 条目：信息 5 · 需复核 3 · 阻断 0 · 材料性影响：needs_review · 静默通过风险：否
+  - [info] security.scanners[sast]（scanner_disabled）：未安装 semgrep
+  - [info] scenes[s0-flicker].visualTimeline.sampling（sampling_insufficient）：采样覆盖 1~23.1Hz，声明上限 50Hz（完整覆盖需 ≥125fps）
+  - [info] scenes[s6-保存流程].checks[c6]（manual_check）：主观项，仅列入人工复核，不参与自动结论
+  - [needs_review] scenes[s12-home].critic（scene_skipped）：本场景没有截图，界面评审无法执行
+  - [needs_review] summary.unknown（unknown_result）：汇总存在 1 个未知结果
+  - [needs_review] consensus.status（gate_degraded）：多检测器共识证据不完整「catalog-health（健康检查双检测器）」：check@catalog:catalog#c1=pass，check@catalog:catalog#c99=absent
+  - [info] coverage.requirements（threshold_missing）：未配置覆盖率门禁必需场景/检查类型/状态（仅记录，不检查覆盖门禁）
+  - [info] risk.limits（threshold_missing）：未配置风险预算上限（仅统计，不执行熔断）
+- 边界：零静默视图只汇总运行结果与产物中已记录或可推导的降级、跳过、失败、部分丢弃、采样不足、未配置阈值与模型输出异常；材料性降级（needs_review/blocked）会把原本的 pass 显式升级并写入原因，不静默通过；信息级条目仅说明可选能力未启用或显式配置跳过，不改变三态。未记录在运行结果中的异常无法被事后推导，本视图不证明不存在未观测故障。
+
 ## 自主探索
 
 - 适配器：桌面应用（UI Automation）

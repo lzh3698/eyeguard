@@ -2843,6 +2843,7 @@ export interface RunResult {
   runId: string;
   project: string;
   type: ProjectType;
+  sceneFilter?: string;
   adapter: AdapterDeclaration;
   createdAt: string;
   finishedAt?: string;
