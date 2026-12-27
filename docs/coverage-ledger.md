@@ -508,6 +508,11 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
 - E-302 新增 `scripts/acceptance-repro-evidence.mjs` 并注册为第 58 个非 security 验收套件（分片 3，加入已知环境抖动重试清单）；`docs/coverage-baseline.merged.json` 仍为 2026-12-26T04:48:03.294Z 的 54 套件基线（209 个 src 文件），未伪造 58 套件覆盖数据，下次全量合并覆盖率刷新时纳入。
 - E-302 新增 `src/explore/repro-types.ts`、`src/explore/repro-replay.ts`、`src/explore/repro-evidence.ts` 并重构 `src/explore/repro.ts`（346 非空行，低于 560 基线），扩展 `src/explore/loop.ts`、`src/report/partials/{markdown,html}/explore.ts`、`src/types.ts`（压缩既有行保持 2591 基线）；独立 `npm test` 复跑实测：1012/1012 测试，行 69.83% / 分支 83.40% / 函数 78.91%（226 个 src 文件，ratchet 通过）；单文件基线仍为 `docs/coverage-baseline.json`（ratchet 下限 50.29% / 68.85% / 60.71%）。
 
+## 7.8 2026-12-27 E-303 修复验证闭环（新增 fix-verification 套件）
+
+- E-303 新增 `scripts/acceptance-fix-verification.mjs` 并注册为第 59 个非 security 验收套件（分片 3，加入已知环境抖动重试清单）；`docs/coverage-baseline.merged.json` 仍为 2026-12-26T04:48:03.294Z 的 54 套件基线（209 个 src 文件），未伪造 59 套件覆盖数据，下次全量合并覆盖率刷新时纳入。
+- E-303 新增 `src/history/fix-verification.ts`、`src/cli/verify-fix-command.ts`、`test/fix-verification.test.ts`，扩展 `src/cli/index.ts`；独立 `npm test` 复跑实测：1018/1018 测试，行 69.90% / 分支 83.29% / 函数 78.97%（228 个 src 文件，ratchet 通过）；单文件基线仍为 `docs/coverage-baseline.json`（ratchet 下限 50.29% / 68.85% / 60.71%）。
+
 ## 8. 能力成熟度分级（2026-12-12，D-008）
 
 深度评分只对声明为 `stable` 的能力计分；`beta` / `experimental` 不计入分母，但必须在
