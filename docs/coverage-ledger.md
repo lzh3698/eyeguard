@@ -513,6 +513,11 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
 - E-303 新增 `scripts/acceptance-fix-verification.mjs` 并注册为第 59 个非 security 验收套件（分片 3，加入已知环境抖动重试清单）；`docs/coverage-baseline.merged.json` 仍为 2026-12-26T04:48:03.294Z 的 54 套件基线（209 个 src 文件），未伪造 59 套件覆盖数据，下次全量合并覆盖率刷新时纳入。
 - E-303 新增 `src/history/fix-verification.ts`、`src/cli/verify-fix-command.ts`、`test/fix-verification.test.ts`，扩展 `src/cli/index.ts`；独立 `npm test` 复跑实测：1018/1018 测试，行 69.90% / 分支 83.29% / 函数 78.97%（228 个 src 文件，ratchet 通过）；单文件基线仍为 `docs/coverage-baseline.json`（ratchet 下限 50.29% / 68.85% / 60.71%）。
 
+## 7.9 2026-12-27 E-304 根因与归因（新增 root-cause 套件）
+
+- E-304 新增 `scripts/acceptance-root-cause.mjs` 并注册为第 60 个非 security 验收套件（分片 3，加入已知环境抖动重试清单）；`docs/coverage-baseline.merged.json` 仍为 2026-12-26T04:48:03.294Z 的 54 套件基线（209 个 src 文件），未伪造 60 套件覆盖数据，下次全量合并覆盖率刷新时纳入。
+- E-304 新增 `src/history/root-cause.ts`、`src/cli/root-cause-command.ts`、`test/root-cause.test.ts`，扩展 `src/cli/index.ts`、`src/benchmark/{types,manifest,engine}.ts`、`test/effectiveness-metrics.test.ts`；独立 `npm test` 复跑实测：1022/1022 测试，行 70.05% / 分支 83.15% / 函数 79.00%（230 个 src 文件，ratchet 通过）；单文件基线仍为 `docs/coverage-baseline.json`（ratchet 下限 50.29% / 68.85% / 60.71%）。
+
 ## 8. 能力成熟度分级（2026-12-12，D-008）
 
 深度评分只对声明为 `stable` 的能力计分；`beta` / `experimental` 不计入分母，但必须在

@@ -39,6 +39,7 @@ export interface BenchmarkVariant {
   expectedVerdict: Verdict;
   expectedScene?: string;
   expectedCheck?: string;
+  expectedRootCause?: string;
   source?: string;
   inject?: BenchmarkInjection[];
   filePatches?: BenchmarkFilePatch[];
@@ -91,6 +92,7 @@ export interface BenchmarkObservation {
   reason?: string;
   scenes?: BenchmarkObservedScene[];
   evidence?: BenchmarkEvidenceObservation;
+  rootCauseCandidates?: string[];
 }
 
 export interface BenchmarkVariantResult {
@@ -108,8 +110,10 @@ export interface BenchmarkVariantResult {
   falsePass: boolean;
   falsePositive: boolean;
   localized: boolean;
+  rootCauseLocalized?: boolean;
   evidenceComplete: boolean;
   expectedVerdict: Verdict;
+  expectedRootCause?: string;
   actualVerdict?: Verdict;
   matchedScene?: string;
   matchedCheck?: string;
@@ -141,6 +145,8 @@ export interface BenchmarkMetrics {
   falsePassRate: number;
   falsePositiveRate: number;
   localizationAccuracy: number;
+  rootCauseExpected: number;
+  rootCauseAccuracy: number;
   evidenceCompleteness: number;
 }
 

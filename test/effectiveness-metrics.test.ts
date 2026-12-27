@@ -27,6 +27,8 @@ function benchmarkReport(overrides: Partial<BenchmarkReport> = {}): BenchmarkRep
       falsePassRate: 0,
       falsePositiveRate: 0,
       localizationAccuracy: 90.91,
+      rootCauseExpected: 0,
+      rootCauseAccuracy: 0,
       evidenceCompleteness: 100,
     },
     categories: [],
