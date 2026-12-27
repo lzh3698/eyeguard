@@ -78,6 +78,7 @@ export const SUITES = {
   'repro-evidence': 'acceptance-repro-evidence.mjs',
   'fix-verification': 'acceptance-fix-verification.mjs',
   'root-cause': 'acceptance-root-cause.mjs',
+  'auto-close': 'acceptance-auto-close.mjs',
   matrix: 'acceptance-matrix.mjs',
 };
 
@@ -86,7 +87,7 @@ export const SUITES = {
 export const SHARDS = {
   '1': ['p0', 'p1', 'adapters', 'consensus', 'spec', 'exceptions', 'review-coverage', 'checker-self', 'diff-review', 'proof-evidence', 'mutation-exemptions', 'flaky-governance', 'zero-silence', 'matrix'],
   '2': ['p2a', 'p2b', 'p2c', 'p2d', 'p2e', 'desktop-game3d', 'desktop-notepad', 'domain-oracles'],
-  '3': ['p2f', 'p2g', 'p2h', 'p2i', 'p3a', 'p3b', 'p3c', 'stateful-explore', 'repro-evidence', 'fix-verification', 'root-cause'],
+  '3': ['p2f', 'p2g', 'p2h', 'p2i', 'p3a', 'p3b', 'p3c', 'stateful-explore', 'repro-evidence', 'fix-verification', 'root-cause', 'auto-close'],
   '4': ['p3d', 'p3e', 'p3f', 'p3g', 'p3h', 'p3i', 'p3j', 'p3k'],
   '5': ['p3l', 'p3m', 'game-visual', 'screencast', 'calibration', 'probe-series', 'monitor', 'governance', 'formal', 'video-evidence', 'replay-evidence', 'benchmark', 'ui-oracles', 'oracles', 'review-determinization', 'review-clusters', 'metrics', 'config-review', 'code-review'],
 };
@@ -95,7 +96,7 @@ export const SHARDS = {
 // step summary 写明“首次失败”；重试仍失败时整体退出码保持非 0，绝不掩盖真实失败。
 const RETRYABLE = new Set([
   'p2a', 'p2b', 'p2d', 'p2h', 'p2i', 'p3f', 'p3j', 'desktop-game3d', 'desktop-notepad',
-  'game-visual', 'screencast', 'calibration', 'repro-evidence', 'fix-verification', 'root-cause',
+  'game-visual', 'screencast', 'calibration', 'repro-evidence', 'fix-verification', 'root-cause', 'auto-close',
 ]);
 
 const CORE = ['p0', 'p1', 'adapters'];
@@ -128,8 +129,8 @@ const AFFECTED_RULES = [
     suites: ['spec', 'exceptions', 'p3d'],
   },
   {
-    pattern: /^(?:src\/report\/|src\/history\/|src\/triage\/|src\/trend\/|src\/diff\/|src\/monitor\/|src\/soak\/|scripts\/acceptance-(?:p3b|p3c|p3d|p3e|p3l|p3m|monitor|review-clusters|metrics|fix-verification|root-cause)\.mjs$)/,
-    suites: ['p3b', 'p3c', 'p3d', 'p3e', 'p3l', 'p3m', 'monitor', 'review-clusters', 'metrics', 'fix-verification', 'root-cause'],
+    pattern: /^(?:src\/report\/|src\/history\/|src\/triage\/|src\/trend\/|src\/diff\/|src\/monitor\/|src\/soak\/|scripts\/acceptance-(?:p3b|p3c|p3d|p3e|p3l|p3m|monitor|review-clusters|metrics|fix-verification|root-cause|auto-close)\.mjs$)/,
+    suites: ['p3b', 'p3c', 'p3d', 'p3e', 'p3l', 'p3m', 'monitor', 'review-clusters', 'metrics', 'fix-verification', 'root-cause', 'auto-close'],
   },
   {
     pattern: /^(?:src\/evidence\/|src\/pipeline\/persist\.ts$|scripts\/acceptance-proof-evidence\.mjs$)/,
