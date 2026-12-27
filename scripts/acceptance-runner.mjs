@@ -73,13 +73,14 @@ export const SUITES = {
   'code-review': 'acceptance-code-review.mjs',
   'mutation-exemptions': 'acceptance-mutation-exemptions.mjs',
   'flaky-governance': 'acceptance-flaky-governance.mjs',
+  'zero-silence': 'acceptance-zero-silence.mjs',
   matrix: 'acceptance-matrix.mjs',
 };
 
 // 分片只放兼容 Windows runner 的套件；security 由 security-smoke 执行。
 // 每个分片内部严格串行（固定端口、桌面 UIA 与浏览器冷启动不能并发）。
 export const SHARDS = {
-  '1': ['p0', 'p1', 'adapters', 'consensus', 'spec', 'exceptions', 'review-coverage', 'checker-self', 'diff-review', 'proof-evidence', 'mutation-exemptions', 'flaky-governance', 'matrix'],
+  '1': ['p0', 'p1', 'adapters', 'consensus', 'spec', 'exceptions', 'review-coverage', 'checker-self', 'diff-review', 'proof-evidence', 'mutation-exemptions', 'flaky-governance', 'zero-silence', 'matrix'],
   '2': ['p2a', 'p2b', 'p2c', 'p2d', 'p2e', 'desktop-game3d', 'desktop-notepad', 'domain-oracles'],
   '3': ['p2f', 'p2g', 'p2h', 'p2i', 'p3a', 'p3b', 'p3c'],
   '4': ['p3d', 'p3e', 'p3f', 'p3g', 'p3h', 'p3i', 'p3j', 'p3k'],
@@ -157,6 +158,10 @@ const AFFECTED_RULES = [
   {
     pattern: /^(?:src\/governance\/|scripts\/acceptance-governance\.mjs$)/,
     suites: ['governance'],
+  },
+  {
+    pattern: /^(?:src\/visibility\/|src\/cli\/zero-silence-command\.ts$|scripts\/acceptance-zero-silence\.mjs$|test\/zero-silence\.test\.ts$)/,
+    suites: ['zero-silence'],
   },
   {
     pattern: /^(?:src\/report\/determinization\.ts$|src\/verdict\/|scripts\/(?:review-determinization|acceptance-review-determinization)\.mjs$|test\/checker-self\.test\.ts$|scripts\/acceptance-checker-self\.mjs$)/,

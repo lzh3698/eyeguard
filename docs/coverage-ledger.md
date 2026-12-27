@@ -493,6 +493,11 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
 - E-405 扩展既有 `acceptance-governance`（24/24），未新增非 security 验收套件，当前仍为 55 套件；`docs/coverage-baseline.merged.json` 仍为 2026-12-26T04:48:03.294Z 的 54 套件基线（209 个 src 文件），未伪造覆盖数据，待下次全量合并刷新纳入。
 - E-405 拆分/新增 `src/governance/{canonical,schema,evidence,review}.ts`、`src/cli/governance-review-command.ts`、`src/review-exceptions/review-inspection.ts` 并扩展 `src/security/model.ts`、`src/governance/ledger.ts`、`src/governance/report.ts`；独立 `npm test` 复跑实测：995/995 测试，行 69.33% / 分支 83.70% / 78.56%（215 个 src 文件，ratchet 通过）；单文件基线仍为 `docs/coverage-baseline.json`（ratchet 下限 50.29% / 68.85% / 60.71%）。
 
+## 7.5 2026-12-26 E-402 零静默全覆盖（新增 zero-silence 套件）
+
+- E-402 新增 `scripts/acceptance-zero-silence.mjs` 并注册为第 56 个非 security 验收套件（分片 1）；`docs/coverage-baseline.merged.json` 仍为 2026-12-26T04:48:03.294Z 的 54 套件基线（209 个 src 文件），未伪造 56 套件覆盖数据，下次全量合并覆盖率刷新时纳入。
+- E-402 新增 `src/visibility/zero-silence.ts`、`src/cli/zero-silence-command.ts`、`test/zero-silence.test.ts`，并扩展 `src/pipeline/persist.ts`、`src/report/partials/{markdown,html}/run.ts`、`src/run.ts`（记录显式 `--scene` 过滤 `sceneFilter`）、`src/types.ts`；独立 `npm test` 复跑实测：1001/1001 测试，行 69.58% / 分支 83.58% / 78.64%（217 个 src 文件，ratchet 通过）；单文件基线仍为 `docs/coverage-baseline.json`（ratchet 下限 50.29% / 68.85% / 60.71%）。
+
 ## 8. 能力成熟度分级（2026-12-12，D-008）
 
 深度评分只对声明为 `stable` 的能力计分；`beta` / `experimental` 不计入分母，但必须在

@@ -7,6 +7,7 @@ import path from 'node:path';
 import { formatPercent } from '../../../util.js';
 import { adapterDiffKindLabel, adapterDiffStatusLabel } from '../../../diff/adapter.js';
 import { markdownCell } from './common.js';
+import { analyzeZeroSilence } from '../../../visibility/zero-silence.js';
 
 export function renderSecurity(result: RunResult): string {
   const security = result.security;
@@ -218,6 +219,16 @@ export function renderGates(result: RunResult): string {  const lines: string[] 
     lines.push(`  - 自主发现高严重度 ${result.risk.usage.autonomousHighIssues} / 混沌发现高严重度 ${result.risk.usage.chaosHighIssues}`);
   }
   for (const reason of result.risk.reasons) lines.push(`  - 熔断原因：${reason}`);
+  const zeroSilence = analyzeZeroSilence(result);
+  lines.push('');
+  lines.push('## 零静默覆盖');
+  lines.push('');
+  lines.push(`- 条目：信息 ${zeroSilence.counts.info} · 需复核 ${zeroSilence.counts.needs_review} · 阻断 ${zeroSilence.counts.blocked} · 材料性影响：${zeroSilence.verdictImpact} · 静默通过风险：${zeroSilence.silentPass ? '是' : '否'}`);
+  for (const entry of zeroSilence.entries.slice(0, 40)) {
+    lines.push(`  - [${entry.materiality}] ${markdownCell(entry.path)}（${entry.category}）：${markdownCell(entry.detail)}`);
+  }
+  if (zeroSilence.entries.length === 0) lines.push('  - 未发现已记录的降级/跳过/失败/采样不足/模型异常项。');
+  lines.push(`- 边界：${markdownCell(zeroSilence.boundary)}`);
   lines.push('');
   return lines.join('\n');
 }

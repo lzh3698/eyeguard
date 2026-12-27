@@ -666,6 +666,7 @@ export async function runProject(
     runId,
     project: config.project,
     type: config.type,
+    ...(options.sceneName ? { sceneFilter: options.sceneName } : {}),
     adapter: adapterDeclaration(config.type),
     createdAt,
     finishedAt: nowIso(),
