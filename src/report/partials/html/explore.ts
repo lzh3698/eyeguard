@@ -53,6 +53,14 @@ export const EXPLORE_STATUS_LABEL: Record<string, string> = {
   disabled: '未启用',
 };
 
+export const STABILITY_LABEL: Record<string, string> = {
+  stable: '稳定复现',
+  unstable: '不稳定（需复核）',
+  not_reproduced: '连续未复现',
+  inconclusive: '预算未确认',
+  unverified: '未验证',
+};
+
 export function renderExploreChange(change: ExplorerStepChange): string {
   const parts: string[] = [];
   if (change.urlChanged) parts.push('URL');
@@ -96,13 +104,13 @@ export function renderExplore(result: RunResult): string {
         </header>
         <p class="bug-desc">${escapeHtml(bug.description)}</p>
         <div class="bug-meta">
-          <span>复现：${bug.reproducible ? '<b class="ok-text">是</b>' : '否'}（${escapeHtml(bug.verification)}，${bug.attempts} 次重放）</span>
+          <span>复现：${bug.reproducible ? '<b class="ok-text">是</b>' : bug.verification === 'unstable' ? '<b>不稳定（需复核）</b>' : '否'}（${escapeHtml(bug.verification)}，${bug.attempts} 次重放）</span>${bug.stability ? `<span>稳定性：${escapeHtml(STABILITY_LABEL[bug.stability] ?? bug.stability)}</span>` : ''}${bug.replayResults && bug.replayResults.length > 0 ? `<span>重复运行：${bug.replayResults.map((run) => `#${run.run} ${escapeHtml(run.result)}`).join(' / ')}</span>` : ''}
           <span>状态：${escapeHtml(bug.stateLabel)}</span>
           <span>历史：${bug.historyStatus === 'recurring'
             ? `复发（首见 ${escapeHtml(bug.historyFirstSeenRun ?? '-')}，第 ${bug.historyOccurrences ?? '-'} 次）`
             : bug.historyStatus === 'new' ? '新增' : '未记录'}</span>
           <span>指纹：<span class="mono">${escapeHtml(bug.fingerprint)}</span></span>
-          <span>证据：<a href="${escapeHtml(bug.artifact)}">${escapeHtml(bug.artifact)}</a></span>
+          <span>证据：<a href="${escapeHtml(bug.artifact)}">${escapeHtml(bug.artifact)}</a></span>${bug.evidence ? `<span>Trace：<a href="${escapeHtml(bug.evidence.trace)}">${escapeHtml(bug.evidence.trace)}</a></span><span>控制台：<a href="${escapeHtml(bug.evidence.console)}">${escapeHtml(bug.evidence.console)}</a></span><span>网络：<a href="${escapeHtml(bug.evidence.network)}">${escapeHtml(bug.evidence.network)}</a></span><span>运行日志：<a href="${escapeHtml(bug.evidence.runLog)}">${escapeHtml(bug.evidence.runLog)}</a></span>${bug.evidence.screenshots.length > 0 ? `<span>重放截图：${bug.evidence.screenshots.map((shot) => `<a href="${escapeHtml(shot)}">${escapeHtml(path.basename(shot))}</a>`).join(' · ')}</span>` : ''}` : ''}
           ${bug.videoClip
             ? `<span>视频片段：<a href="${escapeHtml(bug.videoClip)}">${escapeHtml(bug.videoClip)}</a>${bug.videoTimeMs !== undefined ? `（@${(bug.videoTimeMs / 1000).toFixed(2)}s）` : ''}</span>`
             : ''}

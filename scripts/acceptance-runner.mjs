@@ -75,6 +75,7 @@ export const SUITES = {
   'flaky-governance': 'acceptance-flaky-governance.mjs',
   'zero-silence': 'acceptance-zero-silence.mjs',
   'stateful-explore': 'acceptance-stateful-explore.mjs',
+  'repro-evidence': 'acceptance-repro-evidence.mjs',
   matrix: 'acceptance-matrix.mjs',
 };
 
@@ -83,7 +84,7 @@ export const SUITES = {
 export const SHARDS = {
   '1': ['p0', 'p1', 'adapters', 'consensus', 'spec', 'exceptions', 'review-coverage', 'checker-self', 'diff-review', 'proof-evidence', 'mutation-exemptions', 'flaky-governance', 'zero-silence', 'matrix'],
   '2': ['p2a', 'p2b', 'p2c', 'p2d', 'p2e', 'desktop-game3d', 'desktop-notepad', 'domain-oracles'],
-  '3': ['p2f', 'p2g', 'p2h', 'p2i', 'p3a', 'p3b', 'p3c', 'stateful-explore'],
+  '3': ['p2f', 'p2g', 'p2h', 'p2i', 'p3a', 'p3b', 'p3c', 'stateful-explore', 'repro-evidence'],
   '4': ['p3d', 'p3e', 'p3f', 'p3g', 'p3h', 'p3i', 'p3j', 'p3k'],
   '5': ['p3l', 'p3m', 'game-visual', 'screencast', 'calibration', 'probe-series', 'monitor', 'governance', 'formal', 'video-evidence', 'replay-evidence', 'benchmark', 'ui-oracles', 'oracles', 'review-determinization', 'review-clusters', 'metrics', 'config-review', 'code-review'],
 };
@@ -92,7 +93,7 @@ export const SHARDS = {
 // step summary 写明“首次失败”；重试仍失败时整体退出码保持非 0，绝不掩盖真实失败。
 const RETRYABLE = new Set([
   'p2a', 'p2b', 'p2d', 'p2h', 'p2i', 'p3f', 'p3j', 'desktop-game3d', 'desktop-notepad',
-  'game-visual', 'screencast', 'calibration',
+  'game-visual', 'screencast', 'calibration', 'repro-evidence',
 ]);
 
 const CORE = ['p0', 'p1', 'adapters'];
@@ -193,8 +194,8 @@ const AFFECTED_RULES = [
     suites: ['formal'],
   },
   {
-    pattern: /^(?:src\/config\/explorer-stateful\.ts$|src\/explore\/|src\/desktop\/|src\/game\/|src\/mcp\/|src\/cli\/|examples\/(?:desktop-demo|explorer-site|embedded-demo|perf-demo|library-demo)\/|scripts\/acceptance-(?:desktop-game3d|p2g|p2h|p2i|p3i|p3k|p3a|stateful-explore)\.mjs$)/,
-    suites: ['desktop-game3d', 'desktop-notepad', 'p2g', 'p2h', 'p2i', 'p3i', 'p3k', 'p3a', 'stateful-explore', 'diff-review', 'proof-evidence', 'review-clusters', 'metrics', 'config-review', 'code-review'],
+    pattern: /^(?:src\/config\/explorer-stateful\.ts$|src\/explore\/|src\/desktop\/|src\/game\/|src\/mcp\/|src\/cli\/|examples\/(?:desktop-demo|explorer-site|embedded-demo|perf-demo|library-demo)\/|scripts\/acceptance-(?:desktop-game3d|p2g|p2h|p2i|p3i|p3k|p3a|stateful-explore|repro-evidence)\.mjs$)/,
+    suites: ['desktop-game3d', 'desktop-notepad', 'p2g', 'p2h', 'p2i', 'p3i', 'p3k', 'p3a', 'stateful-explore', 'repro-evidence', 'diff-review', 'proof-evidence', 'review-clusters', 'metrics', 'config-review', 'code-review'],
   },
   {
     pattern: /^(?:bridges\/|src\/adapter\/|examples\/(?:cocos-real|godot-real|unity-real|unreal-real)\/)/,

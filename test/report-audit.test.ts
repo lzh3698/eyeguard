@@ -1162,7 +1162,7 @@ test('探索与因果 partial：标签映射、完整输出与空分支', () => 
     explored: '已完成', budget_exhausted: '预算耗尽', failed: '失败', disabled: '未启用',
   });
   assert.deepEqual(VERIFICATION_LABEL, {
-    reproduced: '重放通过', not_reproduced: '重放未复现', visual_only: '仅视觉证据',
+    reproduced: '重放通过', unstable: '不稳定（需复核）', not_reproduced: '重放未复现', visual_only: '仅视觉证据',
     disabled: '未开启验证', no_trigger: '无可重放路径', path_truncated: '路径过长未验证',
     verification_capped: '超出验证上限', budget_exhausted: '重放预算耗尽',
   });
@@ -1179,14 +1179,32 @@ test('探索与因果 partial：标签映射、完整输出与空分支', () => 
 
   const bug = {
     id: 'b1', title: 'bug', severity: 'high', description: 'desc', reproducible: true,
-    verification: 'reproduced', attempts: 2, stateLabel: 'state', historyStatus: 'recurring',
+    verification: 'reproduced', stability: 'stable', attempts: 2, stateLabel: 'state', historyStatus: 'recurring',
     historyFirstSeenRun: 'r0', historyOccurrences: 2, fingerprint: 'fp', artifact: 'bug.json',
     videoClip: 'clip.mp4', videoTimeMs: 1500, minimizedSteps: ['s1', 's2'], screenshot: 'bug.png',
+    replayResults: [
+      { run: 1, phase: 'initial', result: 'reproduced', steps: 2, durationMs: 5 },
+      { run: 2, phase: 'confirm', result: 'reproduced', steps: 2, durationMs: 4 },
+    ],
+    evidence: {
+      dir: 'bugs/b1', trace: 'bugs/b1/trace.json', console: 'bugs/b1/console.json',
+      network: 'bugs/b1/network.json', runLog: 'bugs/b1/run.log',
+      screenshots: ['bugs/b1/screenshots/replay-1.png'],
+    },
   };
   const bug2 = {
     id: 'b2', title: 'bug2', severity: 'low', description: 'desc2', reproducible: false,
     verification: 'visual_only', attempts: 0, stateLabel: 'state2', historyStatus: 'new',
     fingerprint: 'fp2', artifact: 'bug2.json',
+  };
+  const bug3 = {
+    id: 'b3', title: 'bug3', severity: 'medium', description: 'desc3', reproducible: false,
+    verification: 'unstable', stability: 'unstable', attempts: 3, stateLabel: 'state3',
+    fingerprint: 'fp3', artifact: 'bug3.json',
+    replayResults: [
+      { run: 1, phase: 'initial', result: 'reproduced', steps: 1, durationMs: 2 },
+      { run: 2, phase: 'confirm', result: 'not_reproduced', steps: 1, durationMs: 2 },
+    ],
   };
   const explore: any = {
     adapter: 'web', goal: '目标', status: 'explored', reason: '探索原因', verdict: 'needs_review', reasons: ['探索原因'],
@@ -1211,7 +1229,7 @@ test('探索与因果 partial：标签映射、完整输出与空分支', () => 
       { id: 'f3', source: 'invariant', type: 't3', severity: 'high', description: 'd3' },
       { id: 'f4', source: 'chaos', type: 't4', severity: 'unknown', description: 'd4' },
     ],
-    bugs: [bug, bug2],
+    bugs: [bug, bug2, bug3],
     chaos: {
       status: 'ran', reason: '混沌原因', findings: 2, composer: true,
       usage: { steps: 1, minutes: 2, tokens: 3 }, budget: { maxSteps: 10, maxMinutes: 20, maxTokens: 30 },
@@ -1251,7 +1269,8 @@ test('探索与因果 partial：标签映射、完整输出与空分支', () => 
     for (const expected of [
       '探索原因', '目标', '状态', 'st1', 's2', '失败动作', '错误', '建议', 'b1', 'bug', '复发', '新增',
       'clip.mp4', '混沌', '实验', '策略迁移', '提示1', '警告', 'video.webm',
-      '历史', '旧 bug', 'fp3',
+      '历史', '旧 bug', 'fp3', 'bugs/b1/trace.json', 'bugs/b1/console.json', 'bugs/b1/network.json',
+      'bugs/b1/run.log', 'replay-1.png', '不稳定（需复核）', 'bug3',
     ]) {
       assert.ok(text.includes(expected), `${label} 缺少 ${expected}`);
     }
@@ -1264,6 +1283,9 @@ test('探索与因果 partial：标签映射、完整输出与空分支', () => 
   assert.ok(mdExplore.includes('重放通过'));
   assert.ok(mdExplore.includes('仅视觉证据'));
   assert.ok(mdExplore.includes('截图证据'));
+  assert.ok(mdExplore.includes('bug 单 3 个（可复现 1，不稳定 1）'));
+  assert.ok(htmlExplore.includes('重复运行：#1 reproduced / #2 not_reproduced'));
+  assert.ok(htmlExplore.includes('稳定性：稳定复现'));
 
   // 空/反向分支
   const emptyExplore: any = {

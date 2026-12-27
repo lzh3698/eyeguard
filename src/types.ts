@@ -1398,11 +1398,12 @@ export interface ExploreBug {
   artifact: string;
   createdAt: string;
   fingerprint: string;
-  videoTimeMs?: number;
-  videoClip?: string;
+  videoTimeMs?: number; videoClip?: string;
   historyStatus?: 'new' | 'recurring';
-  historyFirstSeenRun?: string;
-  historyOccurrences?: number;
+  historyFirstSeenRun?: string; historyOccurrences?: number;
+  stability?: 'stable' | 'unstable' | 'not_reproduced' | 'inconclusive' | 'unverified';
+  replayResults?: Array<{ run: number; phase: 'initial' | 'confirm'; result: 'reproduced' | 'not_reproduced' | 'budget'; steps: number; durationMs: number; url?: string; screenshot?: string }>;
+  evidence?: { dir: string; trace: string; console: string; network: string; runLog: string; screenshots: string[]; video?: string };
 }
 
 export interface BugHistorySeen {

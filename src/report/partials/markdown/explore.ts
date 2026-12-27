@@ -46,6 +46,7 @@ export const STRATEGY_HINT_LABEL: Record<string, string> = {
 
 export const VERIFICATION_LABEL: Record<string, string> = {
   reproduced: '重放通过',
+  unstable: '不稳定（需复核）',
   not_reproduced: '重放未复现',
   visual_only: '仅视觉证据',
   disabled: '未开启验证',
@@ -53,6 +54,14 @@ export const VERIFICATION_LABEL: Record<string, string> = {
   path_truncated: '路径过长未验证',
   verification_capped: '超出验证上限',
   budget_exhausted: '重放预算耗尽',
+};
+
+export const STABILITY_LABEL: Record<string, string> = {
+  stable: '稳定复现',
+  unstable: '不稳定（需复核）',
+  not_reproduced: '连续未复现',
+  inconclusive: '预算未确认',
+  unverified: '未验证',
 };
 
 export function renderExplore(result: RunResult): string {
@@ -89,7 +98,8 @@ export function renderExplore(result: RunResult): string {
   const invariant = explore.findings.filter((finding) => finding.source === 'invariant').length;
   const chaosFindings = explore.findings.filter((finding) => finding.source === 'chaos').length;
   const reproducible = explore.bugs.filter((bug) => bug.reproducible).length;
-  lines.push(`- 发现：${explore.findings.length} 个（自主 ${autonomous} / 确定性 ${deterministic} / 不变式 ${invariant} / 混沌 ${chaosFindings}）· bug 单 ${explore.bugs.length} 个（可复现 ${reproducible}）`);
+  const unstableBugs = explore.bugs.filter((bug) => bug.verification === 'unstable').length;
+  lines.push(`- 发现：${explore.findings.length} 个（自主 ${autonomous} / 确定性 ${deterministic} / 不变式 ${invariant} / 混沌 ${chaosFindings}）· bug 单 ${explore.bugs.length} 个（可复现 ${reproducible}${unstableBugs > 0 ? `，不稳定 ${unstableBugs}` : ''}）`);
   lines.push(`- 产物：\`explore/state-graph.json\` · \`explore/action-traces.json\` · \`explore/findings.json\`${explore.chaos ? ' · `explore/chaos-traces.json`' : ''}${explore.strategy ? ' · `explore/strategy.json`' : ''} · \`bugs/\``);
   if (explore.strategy) {
     const strategy = explore.strategy;
@@ -231,11 +241,16 @@ export function renderExplore(result: RunResult): string {
         : bug.historyStatus === 'new'
           ? '新增'
           : '-';
-      const evidence = bug.videoClip
-        ? `\`${bug.artifact}\` · [片段](${bug.videoClip})`
-        : `\`${bug.artifact}\``;
+      const links = [`\`${bug.artifact}\``];
+      if (bug.evidence) {
+        links.push(`[trace](${bug.evidence.trace})`, `[console](${bug.evidence.console})`, `[network](${bug.evidence.network})`, `[log](${bug.evidence.runLog})`);
+        links.push(...bug.evidence.screenshots.map((shot, index) => `[截图 ${index + 1}](${shot})`));
+      }
+      if (bug.videoClip) links.push(`[片段](${bug.videoClip})`);
+      const evidence = links.join(' · ');
+      const stability = bug.stability ? `，稳定性 ${STABILITY_LABEL[bug.stability] ?? bug.stability}` : '';
       lines.push(
-        `| ${bug.id} | ${markdownCell(bug.title)} | ${bug.severity} | ${bug.reproducible ? '是' : '否'}（${VERIFICATION_LABEL[bug.verification] ?? bug.verification}，${bug.attempts} 次） | ${markdownCell(history)} | ${minimized} | ${evidence} |`,
+        `| ${bug.id} | ${markdownCell(bug.title)} | ${bug.severity} | ${bug.reproducible ? '是' : '否'}（${VERIFICATION_LABEL[bug.verification] ?? bug.verification}，${bug.attempts} 次${stability}） | ${markdownCell(history)} | ${minimized} | ${evidence} |`,
       );
     }
   }
