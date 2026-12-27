@@ -35,6 +35,8 @@ export function parseOpenAiProvider(value: unknown, label: string): VisionProvid
     model: asString(obj.model, `${label}.model`),
     baseUrl,
     apiKeyEnv: optionalString(obj.api_key_env, `${label}.api_key_env`),
+    ...(optionalString(obj.model_version, `${label}.model_version`) ? { modelVersion: optionalString(obj.model_version, `${label}.model_version`) } : {}),
+    ...(obj.local === undefined ? {} : { local: obj.local === true }),
     timeoutMs: obj.timeout_ms === undefined ? 60000 : asInt(obj.timeout_ms, `${label}.timeout_ms`, 1000, 300000),
     maxTokens: obj.max_tokens === undefined ? 1200 : asInt(obj.max_tokens, `${label}.max_tokens`, 1, 64000),
     temperature,

@@ -79,6 +79,7 @@ export const SUITES = {
   'fix-verification': 'acceptance-fix-verification.mjs',
   'root-cause': 'acceptance-root-cause.mjs',
   'auto-close': 'acceptance-auto-close.mjs',
+  'vision-routing': 'acceptance-vision-routing.mjs',
   matrix: 'acceptance-matrix.mjs',
 };
 
@@ -89,14 +90,14 @@ export const SHARDS = {
   '2': ['p2a', 'p2b', 'p2c', 'p2d', 'p2e', 'desktop-game3d', 'desktop-notepad', 'domain-oracles'],
   '3': ['p2f', 'p2g', 'p2h', 'p2i', 'p3a', 'p3b', 'p3c', 'stateful-explore', 'repro-evidence', 'fix-verification', 'root-cause', 'auto-close'],
   '4': ['p3d', 'p3e', 'p3f', 'p3g', 'p3h', 'p3i', 'p3j', 'p3k'],
-  '5': ['p3l', 'p3m', 'game-visual', 'screencast', 'calibration', 'probe-series', 'monitor', 'governance', 'formal', 'video-evidence', 'replay-evidence', 'benchmark', 'ui-oracles', 'oracles', 'review-determinization', 'review-clusters', 'metrics', 'config-review', 'code-review'],
+  '5': ['p3l', 'p3m', 'game-visual', 'screencast', 'calibration', 'probe-series', 'monitor', 'governance', 'formal', 'video-evidence', 'replay-evidence', 'benchmark', 'ui-oracles', 'oracles', 'review-determinization', 'review-clusters', 'metrics', 'config-review', 'code-review', 'vision-routing'],
 };
 
 // 已知受桌面 UIA / 浏览器冷启动 / 资源压力影响的套件：仅重试一次，且必须在日志与
 // step summary 写明“首次失败”；重试仍失败时整体退出码保持非 0，绝不掩盖真实失败。
 const RETRYABLE = new Set([
   'p2a', 'p2b', 'p2d', 'p2h', 'p2i', 'p3f', 'p3j', 'desktop-game3d', 'desktop-notepad',
-  'game-visual', 'screencast', 'calibration', 'repro-evidence', 'fix-verification', 'root-cause', 'auto-close',
+  'game-visual', 'screencast', 'calibration', 'repro-evidence', 'fix-verification', 'root-cause', 'auto-close', 'vision-routing',
 ]);
 
 const CORE = ['p0', 'p1', 'adapters'];
@@ -153,8 +154,8 @@ const AFFECTED_RULES = [
     suites: ['flaky-governance', 'p0', 'p1', 'adapters'],
   },
   {
-    pattern: /^(?:src\/critic\/|src\/vision\/|scripts\/(?:mock-vision-server|acceptance-p[12]c)\.mjs$)/,
-    suites: ['p1', 'p2c'],
+    pattern: /^(?:src\/critic\/|src\/vision\/|scripts\/(?:mock-vision-server|acceptance-p[12]c|acceptance-vision-routing)\.mjs$)/,
+    suites: ['p1', 'p2c', 'vision-routing'],
   },
   {
     pattern: /^(?:src\/adapters\/|scripts\/acceptance-(?:adapters|p2f|p3a)\.mjs$)/,

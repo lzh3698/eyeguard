@@ -1041,14 +1041,9 @@ export interface VisionProviderPricing {
 }
 
 export interface VisionProviderConfig {
-  name: string;
-  kind: 'openai-compatible';
-  model: string;
-  baseUrl: string;
-  apiKeyEnv?: string;
-  timeoutMs: number;
-  maxTokens: number;
-  temperature: number;
+  name: string; kind: 'openai-compatible'; model: string; baseUrl: string;
+  apiKeyEnv?: string; modelVersion?: string; local?: boolean;
+  timeoutMs: number; maxTokens: number; temperature: number;
   pricing?: VisionProviderPricing;
 }
 
@@ -1059,11 +1054,13 @@ export interface VisionCacheConfig {
 }
 
 export interface VisionConfig {
-  enabled: boolean;
-  providers: VisionProviderConfig[];
-  onlyOnDiff: boolean;
-  requireAgreement: boolean;
+  enabled: boolean; providers: VisionProviderConfig[];
+  onlyOnDiff: boolean; requireAgreement: boolean;
   cache: VisionCacheConfig;
+  healthCheck: boolean; healthPath: string; healthTimeoutMs: number;
+  retry: { maxAttempts: number; baseDelayMs: number };
+  circuit: { failureThreshold: number; cooldownMs: number };
+  fallback?: VisionProviderConfig;
 }
 
 export interface CriticDesignRulesConfig {
@@ -2474,16 +2471,11 @@ export interface VisionCheckOutput {
 }
 
 export interface VisionProviderOutput {
-  provider: string;
-  model: string;
-  status: 'ok' | 'error';
-  error?: string;
-  cached: boolean;
-  attempts: number;
-  durationMs: number;
-  usage?: VisionUsage;
-  costUsd?: number;
-  checks?: VisionCheckOutput[];
+  provider: string; model: string; status: 'ok' | 'error';
+  error?: string; cached: boolean; attempts: number; durationMs: number;
+  usage?: VisionUsage; costUsd?: number; checks?: VisionCheckOutput[];
+  modelVersion?: string; promptHash?: string;
+  routing?: { role: 'primary' | 'fallback'; health: 'ok' | 'failed' | 'skipped'; circuit: 'closed' | 'open' | 'half_open' };
 }
 
 export interface VisionProviderVerdict {
@@ -2507,9 +2499,8 @@ export interface VisionCheckVote {
 
 export interface SceneVisionResult {
   status: 'evaluated' | 'skipped' | 'disabled' | 'no_screenshot' | 'all_failed';
-  reason?: string;
-  outputs: VisionProviderOutput[];
-  votes: VisionCheckVote[];
+  reason?: string; outputs: VisionProviderOutput[]; votes: VisionCheckVote[];
+  routing?: { promptVersion: string; promptHash: string; healthCheck: boolean; fallbackConfigured: boolean; providers: Array<{ provider: string; model: string; modelVersion?: string; role: 'primary' | 'fallback'; health: 'ok' | 'failed' | 'skipped'; circuit: 'closed' | 'open' | 'half_open'; status: 'ok' | 'error'; cached: boolean; attempts: number; error?: string }> };
 }
 
 export interface VisionRunSummary {

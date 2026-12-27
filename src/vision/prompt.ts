@@ -1,3 +1,11 @@
+import { createHash } from 'node:crypto';
+
+export const VISION_PROMPT_VERSION = 'eyeguard.vision-prompt/1';
+
+export function visionPromptHash(): string {
+  return createHash('sha256').update(VISION_PROMPT_VERSION).update('\0').update(VISION_SYSTEM_PROMPT).digest('hex').slice(0, 16);
+}
+
 export interface VisionCheckInput {
   id: string;
   text: string;

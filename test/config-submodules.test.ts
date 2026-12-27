@@ -516,6 +516,11 @@ test('配置子模块 vision：providers 缺省/自定义/重复/数量约束', 
     onlyOnDiff: true,
     requireAgreement: true,
     cache: { enabled: true, maxEntries: 1000, dir: '.eyeguard/cache/vision' },
+    healthCheck: false,
+    healthPath: '/models',
+    healthTimeoutMs: 2000,
+    retry: { maxAttempts: 3, baseDelayMs: 1000 },
+    circuit: { failureThreshold: 2, cooldownMs: 60000 },
   });
   const full = parseVision({
     enabled: true,
