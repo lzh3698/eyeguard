@@ -310,6 +310,49 @@ test('零静默：采样不足、部分丢弃、例外/规格/共识失效可见
   assert.ok(text.includes('边界：'));
 });
 
+test('零静默：签名例外自动关闭的单元条目降为信息可见且不重新升级 pass', () => {
+  const result = baseResult({
+    reviewExceptions: {
+      enabled: true,
+      autoClose: true,
+      status: 'applied',
+      applied: [{
+        id: 'exc-1',
+        unit: 'home',
+        code: 'check-unknown',
+        approvedBy: 'tester',
+        expiresAt: '2027-01-31T00:00:00.000Z',
+      }],
+      ignored: [],
+    },
+    scenes: [{
+      name: 'home',
+      verdict: 'pass',
+      reasons: ['存在 1 个 unknown 检查项（已按签名例外关闭）'],
+      checks: [{ id: 'check-unknown', status: 'unknown', type: 'deterministic', source: 'check', description: '未知检查' }],
+      actions: [],
+      capture: {},
+      diff: { status: 'no_baseline', threshold: 0.01 },
+      baseline: { status: 'candidate' },
+      screenshots: [],
+    }],
+  });
+  const report = analyzeZeroSilence(result, baseConfig());
+  assert.equal(report.verdictImpact, 'none');
+  assert.equal(report.silentPass, false);
+  const entry = report.entries.find((item) => item.path === 'scenes[home].checks[check-unknown]');
+  assert.equal(entry?.materiality, 'info');
+  assert.match(entry?.detail ?? '', /已由签名例外 exc-1 覆盖并自动关闭/);
+  assert.match(entry?.detail ?? '', /仍需到期复核/);
+
+  const noAutoClose = analyzeZeroSilence({
+    ...result,
+    reviewExceptions: { ...result.reviewExceptions, autoClose: false },
+  } as RunResult, baseConfig());
+  assert.equal(noAutoClose.verdictImpact, 'needs_review');
+  assert.equal(noAutoClose.silentPass, true);
+});
+
 test('零静默：健康结果仅信息级条目时无静默通过且渲染零条目说明', () => {
   const result = baseResult({
     coverage: {

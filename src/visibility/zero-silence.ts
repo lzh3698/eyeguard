@@ -484,6 +484,27 @@ export function analyzeZeroSilence(
     }
   }
 
+  const reviewExceptions = result.reviewExceptions;
+  if (
+    reviewExceptions?.enabled
+    && reviewExceptions.autoClose
+    && reviewExceptions.status === 'applied'
+    && (reviewExceptions.applied?.length ?? 0) > 0
+  ) {
+    for (const entry of entries) {
+      if (entry.materiality === 'info') continue;
+      const covered = (reviewExceptions.applied ?? []).find((applied) => {
+        if (entry.path.startsWith(`scenes[${applied.unit}]`)) return true;
+        if (applied.unit === '探索' && entry.path.startsWith('explore')) return true;
+        if (applied.unit.startsWith('联合:') && entry.path.startsWith('joint')) return true;
+        return false;
+      });
+      if (!covered) continue;
+      entry.materiality = 'info';
+      entry.detail = `${entry.detail}（已由签名例外 ${covered.id} 覆盖并自动关闭；例外不是缺陷修复，仍需到期复核）`;
+    }
+  }
+
   const counts = { info: 0, needs_review: 0, blocked: 0 };
   for (const entry of entries) counts[entry.materiality] += 1;
   const verdictImpact: ZeroSilenceReport['verdictImpact'] = counts.blocked > 0
