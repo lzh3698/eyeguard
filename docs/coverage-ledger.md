@@ -498,6 +498,11 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
 - E-402 新增 `scripts/acceptance-zero-silence.mjs` 并注册为第 56 个非 security 验收套件（分片 1）；`docs/coverage-baseline.merged.json` 仍为 2026-12-26T04:48:03.294Z 的 54 套件基线（209 个 src 文件），未伪造 56 套件覆盖数据，下次全量合并覆盖率刷新时纳入。
 - E-402 新增 `src/visibility/zero-silence.ts`、`src/cli/zero-silence-command.ts`、`test/zero-silence.test.ts`，并扩展 `src/pipeline/persist.ts`、`src/report/partials/{markdown,html}/run.ts`、`src/run.ts`（记录显式 `--scene` 过滤 `sceneFilter`）、`src/types.ts`；独立 `npm test` 复跑实测：1001/1001 测试，行 69.58% / 分支 83.58% / 78.64%（217 个 src 文件，ratchet 通过）；单文件基线仍为 `docs/coverage-baseline.json`（ratchet 下限 50.29% / 68.85% / 60.71%）。
 
+## 7.6 2026-12-27 E-301 状态化自主探索（新增 stateful-explore 套件）
+
+- E-301 新增 `scripts/acceptance-stateful-explore.mjs` 并注册为第 57 个非 security 验收套件（分片 3）；`docs/coverage-baseline.merged.json` 仍为 2026-12-26T04:48:03.294Z 的 54 套件基线（209 个 src 文件），未伪造 57 套件覆盖数据，下次全量合并覆盖率刷新时纳入。
+- E-301 新增 `src/config/explorer-stateful.ts`、`src/explore/stateful-types.ts`、`src/explore/stateful.ts`、`src/explore/capture-findings.ts`、`src/explore/finalize.ts`、`src/explore/artifacts.ts` 并扩展 `src/config/vision.ts`、`src/explore/loop.ts`、`src/report/partials/{markdown,html}/explore.ts`、`src/types.ts`；独立 `npm test` 复跑实测：1009/1009 测试，行 69.69% / 分支 83.34% / 函数 78.81%（223 个 src 文件，ratchet 通过）；单文件基线仍为 `docs/coverage-baseline.json`（ratchet 下限 50.29% / 68.85% / 60.71%）。
+
 ## 8. 能力成熟度分级（2026-12-12，D-008）
 
 深度评分只对声明为 `stable` 的能力计分；`beta` / `experimental` 不计入分母，但必须在

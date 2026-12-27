@@ -1,6 +1,6 @@
 # 审查能力极致化待办（2026-12-24 提出，未开工）
 
-> 本文件仅记录规划待办。**2026-12-26 进度：E-001～E-004、E-101～E-106、E-201、E-202、E-203、E-205、E-401、E-402、E-403、E-404、E-405、E-603 已完成（其中 E-203 为 Diff 级审查，E-201 为代码审查适配器，E-202 为配置/IaC/部署/迁移审查，E-205 为权限/发布门禁 TLA+ 模型扩展，E-401 为证据携带结论与独立 verifier，E-403 为 needs_review 聚类与最小人工决策，E-404 为审查效能指标，E-405 为签署证据链绑定、例外巡检与定期复核，E-402 为零静默全覆盖与材料性升级）；E-602 部分完成（机器清单/独立门禁与验收落地，接入 CI 前暴露 report/run/config 共 317 条历史后新增未登记存活/无覆盖需逐批补测或审计，暂未接入 mutation-gate 阻断）；E-603 已完成（flaky 治理库/运行器持久化/失败样本/隔离重跑/超时/统计报告与验收，以及 spec 同毫秒审批抖动修复）；其余条目未开工。2026-12-26 已完成 54 套件全量合并覆盖率刷新（W-002：83.24% / 86.11% / 91.32%，209 个 src 文件，详见 `docs/coverage-ledger.md`）；当前注册 56 个非 security 验收套件（新增 `flaky-governance`、`zero-silence`），合并基线待下次全量刷新纳入。** 在负责人明确指定开工范围前，不修改产品代码、不调整门禁口径、不把规划项写入已完成声明或发布声明。
+> 本文件仅记录规划待办。**2026-12-27 进度：E-001～E-004、E-101～E-106、E-201、E-202、E-203、E-205、E-301、E-401、E-402、E-403、E-404、E-405、E-603 已完成（其中 E-203 为 Diff 级审查，E-201 为代码审查适配器，E-202 为配置/IaC/部署/迁移审查，E-205 为权限/发布门禁 TLA+ 模型扩展，E-401 为证据携带结论与独立 verifier，E-403 为 needs_review 聚类与最小人工决策，E-404 为审查效能指标，E-405 为签署证据链绑定、例外巡检与定期复核，E-402 为零静默全覆盖与材料性升级，E-301 为状态化自主探索（确定性爬取+模型引导/会话/多角色/流程/数据库/覆盖与不可达原因））；E-602 部分完成（机器清单/独立门禁与验收落地，接入 CI 前暴露 report/run/config 共 317 条历史后新增未登记存活/无覆盖需逐批补测或审计，暂未接入 mutation-gate 阻断）；E-603 已完成（flaky 治理库/运行器持久化/失败样本/隔离重跑/超时/统计报告与验收，以及 spec 同毫秒审批抖动修复）；其余条目未开工。2026-12-26 已完成 54 套件全量合并覆盖率刷新（W-002：83.24% / 86.11% / 91.32%，209 个 src 文件，详见 `docs/coverage-ledger.md`）；当前注册 57 个非 security 验收套件（新增 `flaky-governance`、`zero-silence`、`stateful-explore`），合并基线待下次全量刷新纳入。** 在负责人明确指定开工范围前，不修改产品代码、不调整门禁口径、不把规划项写入已完成声明或发布声明。
 >
 > 目标口径：**在明确声明的审查范围内，对可验证项做到零常规人工审查、零静默通过、可复现可审计；范围外或证据不足一律自动 `needs_review` / `blocked` 并给出最小人工清单。**
 >
@@ -121,9 +121,10 @@
 
 ## 4. P3 自主探索、复现与根因定位
 
-- [ ] **E-301 状态化自主探索**
+- [x] **E-301 状态化自主探索**（2026-12-27 完成）
   - 内容：支持登录态/Cookie/数据库/多角色/多步骤流程；确定性爬取 + 模型引导；覆盖状态与转移，不只页面节点。
   - 验收：探索报告包含可达状态/转移覆盖率、预算消耗与不可达原因；无效模型目标不移动、不伪造结论；预算耗尽不标记旧 Bug 为未再出现。
+  - **2026-12-27 完成**：新增 `src/config/explorer-stateful.ts`、`src/explore/stateful-types.ts`、`src/explore/stateful.ts`、`src/explore/capture-findings.ts`、`src/explore/finalize.ts`、`src/explore/artifacts.ts`，扩展 `ExplorerConfig.stateful`（`crawl_mode: model|deterministic|hybrid`、`start_path`、`fill_values`、`session{storage_state,cookies,local_storage}`、`roles[]`、`database{sqlite_path,init_sql}`、`flows[]`；桌面探索显式拒绝 stateful，deterministic 模式无需 provider，model/hybrid 缺 provider 仍失败闭合）；`src/explore/loop.ts` 多角色循环依次应用 Cookie/storageState/localStorage、执行多步骤流程（每步 `source=flow`）、确定性控件遍历（无需模型调用，支持填表/点击/回源入口）、hybrid 模型引导及无效模型目标规划层拒绝（不执行动作、不移动页面、不把模型 findings 当作已证实问题）；新增 `eyguard.explore-coverage/1` 状态/转移覆盖率报告（`explore/state-coverage.json`、`explore/state-graph.json#state_coverage`、`result.json#explore.stateCoverage`，含可达状态数、转移覆盖比、确定性/模型步数、按角色覆盖、SQLite 初始化结果与显式不可达原因：预算耗尽/模型结束/未尝试元素/无效模型目标/会话/流程/数据库错误），Markdown/HTML 报告新增状态/转移覆盖、角色覆盖、数据库、不可达原因与边界；预算耗尽仍不把旧 Bug 标为未再出现（沿用 `status==='explored'` 才更新 not_seen，验收实测旧 Bug 保持 open/missedRuns=0）。`test/explore-stateful.test.ts` **4/4**、`test/explore-browser-integration.test.ts` 新增 3 个状态化用例（共 9/9）、`scripts/acceptance-stateful-explore.mjs` **8/8**（真实 Edge：Cookie/storageState/localStorage/主题状态、SQLite 建表插入并由站点读取、多角色 admin/guest、多步骤登录流程、确定性爬取无模型调用、预算耗尽不可达原因与旧 Bug 保留、无效模型目标显式失败/0 findings/页面未移动、报告与产物检查）；注册 `acceptance` 链、`acceptance:stateful-explore`、分片 3（当前 5 分片/57 非 security 套件）与 `AFFECTED_RULES`；全量单测 **1009/1009** 通过（223 个 src 文件，行 69.69% / 分支 83.34% / 函数 78.81%，ratchet 通过）；`acceptance-runner --check`、`check-file-size.mjs`、`claims:check` 通过。边界：状态化探索仅支持 Web；确定性爬取/回源以 URL 与快照为准，SPA 内存态恢复与真正全状态穷举仍不在保证内；覆盖率只统计本次授权会话与预算内到达状态，不可达原因显式列出但不能证明未观测状态不存在；SQLite 初始化仅执行配置的 SQL，不替代业务事务测试。
 
 - [ ] **E-302 自动复现与最小化**
   - 内容：失败自动多次重放、步骤最小化、保存 trace/截图/网络/控制台/视频/运行日志，区分真实缺陷与环境 flaky。
