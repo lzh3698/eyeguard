@@ -29,6 +29,7 @@ interface World {
   initialKey: string;
   gotoCalls: string[];
   gotoError?: string;
+  gotoStates?: Record<string, string>;
   pressRules?: Record<string, { count: number; message: string }>;
 }
 
@@ -68,7 +69,7 @@ class FakePage {
   async goto(url: string): Promise<void> {
     this.world.gotoCalls.push(url);
     if (this.world.gotoError) throw new Error(this.world.gotoError);
-    this.currentKey = this.world.initialKey;
+    this.currentKey = this.world.gotoStates?.[url] ?? this.world.initialKey;
     this.executedCount = 0;
   }
 
@@ -174,6 +175,9 @@ class FakePage {
 
 class FakeContext {
   pagesList: FakePage[] = [];
+  cookies: unknown[] = [];
+  clearCookieCalls = 0;
+  localStorageWrites: Array<Record<string, string>> = [];
 
   constructor(private world: World) {}
 
@@ -185,6 +189,15 @@ class FakeContext {
     const page = new FakePage(this.world);
     this.pagesList.push(page);
     return page;
+  }
+
+  async clearCookies(): Promise<void> {
+    this.clearCookieCalls += 1;
+    this.cookies = [];
+  }
+
+  async addCookies(items: unknown[]): Promise<void> {
+    this.cookies.push(...items);
   }
 }
 
@@ -538,5 +551,141 @@ test('T-D-211b-06 buildBugs 重放预算耗尽后显式标记 budget_exhausted',
     assert.ok(world.gotoCalls.length > 20);
     const bug = JSON.parse(await readFile(path.join(dir, 'bugs', 'BUG-003.json'), 'utf8')) as Record<string, unknown>;
     assert.equal(bug.verification, 'budget_exhausted');
+  });
+});
+
+test('E-301 确定性爬取：无需模型、多步填表/点击并输出状态转移覆盖与不可达原因', async () => {
+  await withTempDir(async (dir) => {
+    const login = uiState('login', '登录页', [
+      { index: 1, tag: 'input', role: 'textbox', name: '用户名', selector: '#user', disabled: false },
+      { index: 2, tag: 'input', role: 'textbox', name: '密码', selector: '#pass', disabled: false },
+      button('#submit', '登录'),
+    ]);
+    const dashboard = uiState('dashboard', '控制台', []);
+    const world: World = {
+      states: { login, dashboard },
+      transitions: { '#user': 'login', '#pass': 'login', '#submit': 'dashboard' },
+      initialKey: 'login',
+      gotoCalls: [],
+      gotoStates: {
+        'http://example.test/': 'login',
+        'http://example.test/dashboard': 'dashboard',
+      },
+    };
+    const config = exploreConfig(dir);
+    config.explorer.provider = undefined;
+    config.explorer.budget = { maxSteps: 8, maxMinutes: 5, maxTokens: 1000 };
+    config.explorer.stateful = {
+      crawlMode: 'deterministic',
+      fillValues: { '#user': 'alice', '#pass': 'secret' },
+    };
+    const context = new FakeContext(world);
+    const result = await runExplorer(config, context as unknown as BrowserContext, dir, { runId: 'run-stateful-det' });
+    assert.equal(result.status, 'explored');
+    assert.equal(result.plannerCalls, 0);
+    assert.equal(result.states.length, 2);
+    assert.ok(result.edges.some((edge) => edge.action.includes('点击 #submit')));
+    assert.ok(result.steps.some((step) => step.source === 'deterministic' && step.action.includes('填写 #user')));
+    assert.equal(result.stateCoverage?.crawlMode, 'deterministic');
+    assert.equal(result.stateCoverage?.modelSteps, 0);
+    assert.equal(result.stateCoverage?.deterministicSteps, result.steps.length);
+    assert.equal(result.stateCoverage?.statesReached, 2);
+    assert.ok((result.stateCoverage?.transitionCoverage ?? 0) > 0);
+    assert.equal(result.stateCoverage?.roleCoverage[0]?.role, 'default');
+    assert.ok(result.stateCoverage?.boundary.includes('状态/转移覆盖率'));
+    const artifact = JSON.parse(await readFile(path.join(dir, 'explore', 'state-coverage.json'), 'utf8')) as { schema: string };
+    assert.equal(artifact.schema, 'eyguard.explore-coverage/1');
+    const graph = JSON.parse(await readFile(path.join(dir, 'explore', 'state-graph.json'), 'utf8')) as { state_coverage?: { schema: string } };
+    assert.equal(graph.state_coverage?.schema, 'eyguard.explore-coverage/1');
+  });
+});
+
+test('E-301 多角色 Cookie 会话与多步骤流程：角色覆盖逐项统计', async () => {
+  await withTempDir(async (dir) => {
+    const roleState = (key: string, title: string): UiState => uiState(key, title, [
+      { index: 1, tag: 'input', role: 'textbox', name: '账号', selector: '#user', disabled: false },
+      { index: 2, tag: 'input', role: 'textbox', name: '密码', selector: '#pass', disabled: false },
+      button('#submit', '登录'),
+    ]);
+    const world: World = {
+      states: {
+        admin: roleState('admin', '管理员页'),
+        guest: roleState('guest', '访客页'),
+        dashboard: uiState('dashboard', '控制台', []),
+      },
+      transitions: { '#user': 'admin', '#pass': 'admin', '#submit': 'dashboard' },
+      initialKey: 'guest',
+      gotoCalls: [],
+      gotoStates: {
+        'http://example.test/admin': 'admin',
+        'http://example.test/guest': 'guest',
+        'http://example.test/dashboard': 'dashboard',
+      },
+    };
+    const config = exploreConfig(dir);
+    config.explorer.provider = undefined;
+    config.explorer.budget = { maxSteps: 30, maxMinutes: 5, maxTokens: 1000 };
+    config.explorer.stateful = {
+      crawlMode: 'deterministic',
+      flows: [{
+        name: '登录流程',
+        steps: [
+          { kind: 'fill', selector: '#user', value: 'u' },
+          { kind: 'fill', selector: '#pass', value: 'p' },
+          { kind: 'click', selector: '#submit' },
+        ],
+      }],
+      roles: [
+        { name: 'admin', startPath: '/admin', cookies: [{ name: 'role', value: 'admin', url: 'http://example.test/' }] },
+        { name: 'guest', startPath: '/guest', cookies: [{ name: 'role', value: 'guest', url: 'http://example.test/' }] },
+      ],
+    };
+    const context = new FakeContext(world);
+    const result = await runExplorer(config, context as unknown as BrowserContext, dir, { runId: 'run-stateful-roles' });
+    assert.equal(result.status, 'explored');
+    assert.equal(result.plannerCalls, 0);
+    assert.equal(result.stateCoverage?.crawlMode, 'deterministic');
+    assert.deepEqual(result.stateCoverage?.roleCoverage.map((role) => role.role), ['admin', 'guest']);
+    assert.ok((result.stateCoverage?.roleCoverage[0]?.steps ?? 0) >= 4);
+    assert.ok((result.stateCoverage?.roleCoverage[1]?.steps ?? 0) >= 4);
+    assert.ok(result.steps.some((step) => step.role === 'admin' && step.source === 'flow' && step.thought.includes('登录流程')));
+    assert.ok(result.steps.some((step) => step.role === 'guest' && step.source === 'flow'));
+    assert.ok(result.states.some((state) => state.role === 'admin'));
+    assert.ok(result.states.some((state) => state.role === 'guest'));
+    assert.equal(context.clearCookieCalls, 2);
+    assert.deepEqual(context.cookies.map((cookie) => (cookie as { value: string }).value), ['guest']);
+  });
+});
+
+test('E-301 无效模型目标：不执行动作、不移动页面、不伪造问题且显式失败可见', async () => {
+  await withTempDir(async (dir) => {
+    const world = explorationWorld();
+    const context = new FakeContext(world);
+    const restore = stubChat(planner(
+      JSON.stringify({
+        thought: '点击不存在的目标',
+        state_label: '首页',
+        action: { type: 'click', selector: '#missing' },
+        findings: [{ type: 'fake', severity: 'high', description: '模型编造的问题' }],
+      }),
+    ));
+    try {
+      const config = exploreConfig(dir);
+      config.explorer.stateful = { crawlMode: 'model' };
+      const result = await runExplorer(config, context as unknown as BrowserContext, dir, { runId: 'run-invalid-target' });
+      assert.equal(result.status, 'failed');
+      assert.match(result.reason ?? '', /无效目标|不在当前元素快照中/);
+      assert.equal(result.plannerCalls, 1);
+      assert.equal(result.plannerErrors, 1);
+      assert.equal(result.states.length, 1);
+      assert.equal(result.edges.length, 0);
+      assert.equal(result.findings.length, 0, '无效模型目标不得把模型 findings 当作已证实问题');
+      assert.equal(result.steps.length, 0, '无效模型目标在规划层被拒绝，不生成动作轨迹');
+      assert.equal(result.verdict, 'needs_review');
+      assert.ok(result.stateCoverage?.unreachableReasons.some((item) => item.kind === 'invalid_model_target'));
+      assert.equal(context.pagesList[0]?.executedCount, 0, '无效模型目标不能触发页面动作');
+    } finally {
+      restore();
+    }
   });
 });

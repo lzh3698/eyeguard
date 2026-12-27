@@ -13,6 +13,7 @@ import type {
 } from '../types.js';
 import { ConfigError, isObject, asObject, asString, optionalString, asNumber, asInt, asBool, asStringArray } from './primitives.js';
 import { parseOpenAiProvider } from './vision-provider.js';
+import { parseExplorerStateful } from './explorer-stateful.js';
 
 export function parseVision(value: unknown): VisionConfig {
   const obj = isObject(value) ? value : {};
@@ -174,8 +175,12 @@ export function parseExplorer(value: unknown, type: ProjectType): ExplorerConfig
   const provider = obj.provider === undefined || obj.provider === null
     ? undefined
     : parseOpenAiProvider(obj.provider, 'explorer.provider');
-  if (enabled && !provider) {
-    throw new ConfigError('explorer.enabled=true 时必须配置 explorer.provider（决策模型）');
+  const stateful = parseExplorerStateful(obj.stateful);
+  if (type === 'desktop' && stateful) {
+    throw new ConfigError('桌面探索暂不支持 explorer.stateful（仅 Web 探索）');
+  }
+  if (enabled && !provider && stateful?.crawlMode !== 'deterministic') {
+    throw new ConfigError('explorer.enabled=true 时必须配置 explorer.provider（决策模型；deterministic 确定性爬取除外）');
   }
   const strategy = optionalString(obj.strategy, 'explorer.strategy') ?? 'state-machine';
   if (strategy !== 'state-machine') {
@@ -243,6 +248,7 @@ export function parseExplorer(value: unknown, type: ProjectType): ExplorerConfig
     verifyRepro: obj.verify_repro === undefined ? true : asBool(obj.verify_repro, 'explorer.verify_repro'),
     chaos,
     strategyMigration: parseStrategyMigration(obj.strategy_migration),
+    ...(stateful ? { stateful } : {}),
   };
 }
 

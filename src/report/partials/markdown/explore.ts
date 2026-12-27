@@ -68,6 +68,22 @@ export function renderExplore(result: RunResult): string {
   lines.push(`- 预算用量：${explore.usage.steps} / ${explore.budget.maxSteps} 步 · ${explore.usage.minutes} / ${explore.budget.maxMinutes} 分钟 · ${explore.usage.tokens} / ${explore.budget.maxTokens} tokens`);
   lines.push(`- 决策模型：${explore.plannerCalls} 次调用（失败 ${explore.plannerErrors}）· ${explore.plannerTokens} tokens · 成本 ${formatCost(explore.plannerCostUsd)}`);
   lines.push(`- 状态图：${explore.states.length} 个节点 / ${explore.edges.length} 条迁移 · 动作轨迹 ${explore.steps.length} 步`);
+  if (explore.stateCoverage) {
+    const coverage = explore.stateCoverage;
+    lines.push(`- 状态/转移覆盖：可达状态 ${coverage.statesReached} · 转移覆盖 ${(coverage.transitionCoverage * 100).toFixed(1)}%（已尝试动作 ${coverage.attemptedActions}/${coverage.availableActions}，发现迁移 ${coverage.transitionsDiscovered}）· 爬取模式 ${coverage.crawlMode}（确定性 ${coverage.deterministicSteps} 步 / 模型 ${coverage.modelSteps} 步）`);
+    if (coverage.roleCoverage.length > 0) {
+      lines.push(`- 角色覆盖：${coverage.roleCoverage.map((role) => `${role.role}（状态 ${role.states} / 步骤 ${role.steps} / 迁移 ${role.transitions} / 不可达 ${role.unreachable}）`).join('；')}`);
+    }
+    if (coverage.database) {
+      lines.push(`- 数据库初始化：${coverage.database.path} · ${coverage.database.initialized ? `已执行 ${coverage.database.statements} 条语句` : `失败：${coverage.database.error ?? '未知原因'}`}`);
+    }
+    lines.push(`- 不可达原因（${coverage.unreachableReasons.length} 项）：${coverage.unreachableReasons.length === 0 ? '无' : ''}`);
+    for (const item of coverage.unreachableReasons.slice(0, 20)) {
+      lines.push(`  - [${item.kind}]${item.stateId ? ` ${item.stateId}` : ''}：${item.detail}`);
+    }
+    lines.push(`- 覆盖边界：${coverage.boundary}`);
+    lines.push('- 覆盖产物：`explore/state-coverage.json`');
+  }
   const autonomous = explore.findings.filter((finding) => finding.source === 'autonomous').length;
   const deterministic = explore.findings.filter((finding) => finding.source === 'deterministic').length;
   const invariant = explore.findings.filter((finding) => finding.source === 'invariant').length;

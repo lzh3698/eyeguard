@@ -65,6 +65,22 @@ export function renderExploreChange(change: ExplorerStepChange): string {
   return parts.length > 0 ? parts.join(' / ') : '无变化';
 }
 
+function renderStateCoverageFacts(coverage: NonNullable<RunResult['explore']>['stateCoverage']): string {
+  if (!coverage) return '';
+  const reasons = coverage.unreachableReasons.length === 0
+    ? '无'
+    : coverage.unreachableReasons.slice(0, 10).map((item) => `[${item.kind}]${item.stateId ? ` ${item.stateId}` : ''}：${item.detail}`).join('；');
+  const roles = coverage.roleCoverage.map((role) => `${role.role}（状态 ${role.states} / 步骤 ${role.steps} / 迁移 ${role.transitions} / 不可达 ${role.unreachable}）`).join('；');
+  const database = coverage.database
+    ? `<div><span class="label">数据库初始化</span><span>${escapeHtml(coverage.database.path)} · ${coverage.database.initialized ? `已执行 ${coverage.database.statements} 条语句` : `失败：${escapeHtml(coverage.database.error ?? '未知原因')}`}</span></div>`
+    : '';
+  return `<div><span class="label">状态/转移覆盖</span><span>可达状态 ${coverage.statesReached} · 转移覆盖 ${(coverage.transitionCoverage * 100).toFixed(1)}%（已尝试动作 ${coverage.attemptedActions}/${coverage.availableActions}，发现迁移 ${coverage.transitionsDiscovered}）· 爬取模式 ${escapeHtml(coverage.crawlMode)}（确定性 ${coverage.deterministicSteps} / 模型 ${coverage.modelSteps}）</span></div>
+      <div><span class="label">角色覆盖</span><span>${escapeHtml(roles)}</span></div>
+      ${database}
+      <div><span class="label">不可达原因</span><span>${escapeHtml(reasons)}</span></div>
+      <div><span class="label">覆盖边界</span><span>${escapeHtml(coverage.boundary)}</span></div>`;
+}
+
 export function renderExplore(result: RunResult): string {
   const explore = result.explore;
   if (!explore) return '';
@@ -280,7 +296,7 @@ export function renderExplore(result: RunResult): string {
     <div class="explore-facts">
       <div><span class="label">适配器</span><span>${explore.adapter === 'desktop' ? '桌面应用（UI Automation）' : 'Web 页面'}</span></div>
       <div><span class="label">预算</span><span>${explore.usage.steps} / ${explore.budget.maxSteps} 步 · ${explore.usage.minutes} / ${explore.budget.maxMinutes} 分钟 · ${explore.usage.tokens} / ${explore.budget.maxTokens} tokens</span></div>
-      <div><span class="label">状态图</span><span>${explore.states.length} 节点 · ${explore.edges.length} 迁移 · ${explore.steps.length} 步动作</span></div>
+      <div><span class="label">状态图</span><span>${explore.states.length} 节点 · ${explore.edges.length} 迁移 · ${explore.steps.length} 步动作</span></div>${explore.stateCoverage ? renderStateCoverageFacts(explore.stateCoverage) : ''}
       <div><span class="label">决策</span><span>${explore.plannerCalls} 次调用（失败 ${explore.plannerErrors}） · ${formatCost(explore.plannerCostUsd)}</span></div>
       <div><span class="label">发现</span><span>${explore.findings.length} 项问题 · ${explore.bugs.length} 个 bug 单（可复现 ${reproducible}）</span></div>
       ${explore.chaos ? `<div><span class="label">混沌</span><span>${explore.chaos.experiments.length} 个实验 · ${explore.chaos.findings} 个发现 · 假设 ${explore.chaos.hypotheses}（失败 ${explore.chaos.hypothesisErrors}）</span></div>` : ''}

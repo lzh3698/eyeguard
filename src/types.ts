@@ -1166,6 +1166,7 @@ export interface ExplorerConfig {
   verifyRepro: boolean;
   chaos: ChaosConfig;
   strategyMigration: StrategyMigrationConfig;
+  stateful?: import('./explore/stateful-types.js').ExplorerStatefulConfig;
 }
 
 export interface CausalConfig {
@@ -1344,7 +1345,7 @@ export interface ExplorerStep {
   change: ExplorerStepChange;
   newState: boolean;
   error?: string;
-  planner: PlannerCallInfo;
+  planner: PlannerCallInfo; role?: string; source?: 'model' | 'deterministic' | 'flow';
 }
 
 export interface ExplorerStateNode {
@@ -1356,7 +1357,7 @@ export interface ExplorerStateNode {
   firstStep: number;
   visits: number;
   screenshot?: string;
-  elements: number;
+  elements: number; role?: string;
 }
 
 export interface ExplorerStateEdge {
@@ -1629,7 +1630,7 @@ export interface ExploreResult {
   recording?: RecordingResult;
   videoEvidence?: ExploreEvidenceResult;
   strategy?: StrategyMigration;
-  coverage: CoverageReport;
+  coverage: CoverageReport; stateCoverage?: import('./explore/stateful-types.js').ExplorerStateCoverageReport;
   verdict: Verdict;
   reasons: string[];
 }
