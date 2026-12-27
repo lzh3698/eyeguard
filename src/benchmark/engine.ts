@@ -76,6 +76,7 @@ function evaluateVariant(
     ...(variant.defectCategory ? { defectCategory: variant.defectCategory } : {}),
     core: variant.core !== false,
     expectedVerdict: variant.expectedVerdict,
+    ...(variant.expectedRootCause ? { expectedRootCause: variant.expectedRootCause } : {}),
   };
   const reasons: string[] = [];
   if (!observation) {
@@ -141,8 +142,12 @@ function evaluateVariant(
   const falsePass = actualVerdict === 'pass';
   const detected = verdictMatched && !falsePass && ((variant.expectedScene || variant.expectedCheck) ? match.failed : true);
   const localized = detected && Boolean(match.matched);
+  const rootCauseLocalized = variant.expectedRootCause
+    ? detected && (observation.rootCauseCandidates ?? []).some((item) => item === variant.expectedRootCause || item.includes(variant.expectedRootCause!))
+    : undefined;
   if (!detected && !falsePass) reasons.push('缺陷未达到期望结论（漏检）');
   if (falsePass) reasons.push('注入缺陷后运行仍判 pass（false pass）');
+  if (variant.expectedRootCause && !rootCauseLocalized) reasons.push(`根因候选未命中期望目标：${variant.expectedRootCause}`);
   return {
     ...base,
     status: falsePass ? 'false_pass' : detected ? 'detected' : 'missed',
@@ -151,6 +156,7 @@ function evaluateVariant(
     falsePass,
     falsePositive: false,
     localized,
+    ...(rootCauseLocalized !== undefined ? { rootCauseLocalized } : {}),
     evidenceComplete,
     ...(actualVerdict ? { actualVerdict } : {}),
     ...(match.matched && match.scene ? { matchedScene: match.scene } : {}),
@@ -241,6 +247,8 @@ export function evaluateBenchmark(
   const executed = variants.filter((variant) => variant.executed).length;
   const evidenceComplete = variants.filter((variant) => variant.evidenceComplete).length;
   const localized = defects.filter((variant) => variant.localized).length;
+  const rootCauseExpected = defects.filter((variant) => variant.expectedRootCause).length;
+  const rootCauseLocalized = defects.filter((variant) => variant.rootCauseLocalized).length;
   const metrics: BenchmarkMetrics = {
     totalVariants: variants.length,
     executed,
@@ -256,6 +264,8 @@ export function evaluateBenchmark(
     falsePassRate: ratio(falsePass, defects.length),
     falsePositiveRate: ratio(falsePositive, controls.length),
     localizationAccuracy: ratio(localized, detected),
+    rootCauseExpected,
+    rootCauseAccuracy: ratio(rootCauseLocalized, rootCauseExpected),
     evidenceCompleteness: ratio(evidenceComplete, variants.length),
   };
   const categories = reportCategories(variants);
@@ -307,6 +317,7 @@ export function evaluateBenchmark(
     `变体总数 ${metrics.totalVariants}（缺陷 ${metrics.defects} / 对照 ${metrics.controls}），实际执行 ${executed}，阻塞 ${blocked}，错误 ${errors}`,
     `recall ${metrics.recall}% / false pass ${metrics.falsePass}（${metrics.falsePassRate}%） / false positive ${metrics.falsePositive}（${metrics.falsePositiveRate}%）`,
     `定位准确率 ${metrics.localizationAccuracy}% / 证据完整率 ${metrics.evidenceCompleteness}%`,
+    ...(rootCauseExpected > 0 ? [`根因定位准确率 ${metrics.rootCauseAccuracy}%（标准样本 ${rootCauseExpected} 个）`] : []),
   ];
   return {
     schema: 'eyeguard.benchmark/1',

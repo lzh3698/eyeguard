@@ -65,6 +65,12 @@ function parseVariant(value: unknown, label: string): BenchmarkVariant {
   };
   const expectedScene = readSelector('expected_scene', 'expectedScene');
   const expectedCheck = readSelector('expected_check', 'expectedCheck');
+  const rootCauseRaw = value.expected_root_cause ?? value.expectedRootCause;
+  let expectedRootCause: string | undefined;
+  if (rootCauseRaw !== undefined) {
+    if (typeof rootCauseRaw !== 'string' || !rootCauseRaw.trim()) fail(`${label}.expected_root_cause 必须是非空字符串`);
+    expectedRootCause = rootCauseRaw.trim();
+  }
   const sourceRaw = value.source;
   let source: string | undefined;
   if (sourceRaw !== undefined) {
@@ -119,6 +125,7 @@ function parseVariant(value: unknown, label: string): BenchmarkVariant {
     expectedVerdict: expectedVerdict as BenchmarkVariant['expectedVerdict'],
     ...(expectedScene ? { expectedScene } : {}),
     ...(expectedCheck ? { expectedCheck } : {}),
+    ...(expectedRootCause ? { expectedRootCause } : {}),
     ...(source ? { source } : {}),
     ...(inject.length > 0 ? { inject } : {}),
     ...(filePatches.length > 0 ? { filePatches } : {}),
