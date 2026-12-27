@@ -16,7 +16,7 @@ export async function writeExploreArtifacts(input: {
   stateCoverage?: ExplorerStateCoverageReport;
 }): Promise<void> {
   await writeJson(path.join(input.exploreDir, 'state-graph.json'), {
-    schema_version: 'eyguard.explore-graph/1',
+    schema_version: 'eyeguard.explore-graph/1',
     adapter: 'web',
     run_id: input.runId,
     goal: input.goal,
@@ -27,7 +27,7 @@ export async function writeExploreArtifacts(input: {
     ...(input.stateCoverage ? { state_coverage: input.stateCoverage } : {}),
   });
   await writeJson(path.join(input.exploreDir, 'action-traces.json'), {
-    schema_version: 'eyguard.explore-traces/1',
+    schema_version: 'eyeguard.explore-traces/1',
     run_id: input.runId,
     steps: input.steps,
   });

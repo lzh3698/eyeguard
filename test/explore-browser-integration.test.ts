@@ -595,8 +595,11 @@ test('E-301 确定性爬取：无需模型、多步填表/点击并输出状态�
     assert.ok(result.stateCoverage?.boundary.includes('状态/转移覆盖率'));
     const artifact = JSON.parse(await readFile(path.join(dir, 'explore', 'state-coverage.json'), 'utf8')) as { schema: string };
     assert.equal(artifact.schema, 'eyguard.explore-coverage/1');
-    const graph = JSON.parse(await readFile(path.join(dir, 'explore', 'state-graph.json'), 'utf8')) as { state_coverage?: { schema: string } };
+    const graph = JSON.parse(await readFile(path.join(dir, 'explore', 'state-graph.json'), 'utf8')) as { schema_version?: string; state_coverage?: { schema: string } };
+    assert.equal(graph.schema_version, 'eyeguard.explore-graph/1');
     assert.equal(graph.state_coverage?.schema, 'eyguard.explore-coverage/1');
+    const traces = JSON.parse(await readFile(path.join(dir, 'explore', 'action-traces.json'), 'utf8')) as { schema_version?: string };
+    assert.equal(traces.schema_version, 'eyeguard.explore-traces/1');
   });
 });
 
