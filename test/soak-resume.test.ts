@@ -101,7 +101,7 @@ test('D-501：duration 预算跨段累计而非每段重置', async () => {
   await withApiConfig('soak-resume-duration', async ({ configPath }) => {
     const config = await loadConfig(configPath);
     // 首轮在慢 CI runner 上可能接近或超过 1s；duration 预算需留足余量，确保验证的是
-    // “跨段累计”而不是被首轮执行耗时偶然耗尽。
+    // “跨段累计”而不是被首轮执行耗时偶然耗尽；2500ms 只增加测试时长，不改变产品逻辑。
     const durationMs = 2500;
     const first = await runSoak(config, { durationMs, intervalMs: 500, segmentMs: 1 });
     assert.equal(first.status, 'paused');
