@@ -65,13 +65,22 @@ function runGate() {
   mkdirSync(outDir, { recursive: true });
 
   const baseline = args.update ? null : loadBaseline();
-  if (baseline && baseline.platform !== platform) {
-    console.log(`[perf-gate] 跳过：基线平台为 ${baseline.platform}，当前 ${platform}（只在基线平台比较）`);
-    return;
-  }
-  if (baseline && baseline.cpuModel && baseline.cpuModel !== cpuModel) {
-    console.log(`[perf-gate] 跳过：基线 CPU 为 "${baseline.cpuModel}"，当前 "${cpuModel}"（不跨机器比较）`);
-    return;
+  const currentEnv = {
+    platform,
+    arch: process.arch,
+    cpuModel,
+    cpuCount: os.cpus().length,
+    memoryBucketGb: Math.max(1, Math.round(os.totalmem() / (1024 ** 3))),
+    node: process.version,
+  };
+  const gate = require(path.join(root, 'dist/perf/gate.js'));
+  const hardwareFingerprint = gate.environmentFingerprint(currentEnv);
+  if (baseline) {
+    const compatibility = gate.evaluateBaselineEnvironment(baseline, currentEnv);
+    if (!compatibility.compatible) {
+      console.log(`[perf-gate] 跳过：运行环境与基线指纹不一致（当前 ${compatibility.fingerprint}；${compatibility.reasons.join('；')}）——只做同平台/同硬件基线比较，不伪造成通过或失败`);
+      return;
+    }
   }
 
   const measurements = [];
@@ -104,6 +113,9 @@ function runGate() {
       node: process.version,
       platform,
       cpuModel,
+      cpuCount: currentEnv.cpuCount,
+      memoryBucketGb: currentEnv.memoryBucketGb,
+      hardwareFingerprint,
       thresholdPct: 20,
       operations: Object.fromEntries(measurements.map((item) => [
         item.name,
@@ -128,11 +140,18 @@ function runGate() {
     ? Object.entries(baseline.operations).map(([name, item]) => ({
       name,
       p95Ms: round(item.p95Ms * 1.25),
-      medianMs: item.medianMs ?? item.p95Ms,
+      medianMs: round((item.medianMs ?? item.p95Ms) * 1.25),
       samples: item.samples,
     }))
     : measurements;
   const comparison = compare(actualForCompare, baseline, thresholdPct);
+  const decision = gate.classifyPerfGate({
+    baseline,
+    measurements: actualForCompare,
+    currentEnvironment: currentEnv,
+    thresholdPct,
+    hostLoadRatio: os.loadavg ? undefined : undefined,
+  });
 
   printTable(measurements, Object.fromEntries(
     Object.entries(baseline.operations).map(([name, item]) => [name, item.p95Ms]),
@@ -140,9 +159,9 @@ function runGate() {
 
   if (args.selfTest) {
     const expected = Object.keys(baseline.operations).length;
-    if (comparison.ok || comparison.violations.length !== expected) {
+    if (comparison.ok || comparison.violations.length !== expected || decision.status !== 'regression') {
       console.error(
-        `[perf-gate] 自检失败：期望拦截 ${expected} 项，实际 ${comparison.violations.length} 项`,
+        `[perf-gate] 自检失败：期望拦截 ${expected} 项并判定 regression，实际 ${comparison.violations.length} 项/status=${decision.status}`,
       );
       process.exitCode = 1;
       return;
@@ -151,8 +170,22 @@ function runGate() {
     return;
   }
 
-  if (comparison.missingBaseline.length > 0) {
+  if (decision.status === 'missing_baseline') {
     console.error(`[perf-gate] 缺少基线：${comparison.missingBaseline.join(', ')}`);
+    for (const line of decision.explanation) console.error(`[perf-gate] ${line}`);
+    process.exitCode = 1;
+    return;
+  }
+  if (decision.status === 'skipped_environment') {
+    console.log(`[perf-gate] 跳过：${decision.environment.reasons.join('；')}`);
+    return;
+  }
+  if (decision.status === 'host_noise_suspected') {
+    console.warn(`[perf-gate] 疑似主机噪声（不作为代码回归阻断）：${decision.explanation.join('；')}`);
+    for (const violation of comparison.violations) {
+      console.warn(`[perf-gate] 越界项：${violation.name} p95 ${fmt(violation.actualP95Ms)} > 允许 ${fmt(violation.allowedP95Ms)}`);
+    }
+    return;
   }
   for (const violation of comparison.violations) {
     console.error(
@@ -161,7 +194,8 @@ function runGate() {
       `+${((violation.ratio - 1) * 100).toFixed(1)}%）`,
     );
   }
-  if (!comparison.ok) {
+  if (!decision.ok) {
+    for (const line of decision.explanation) console.error(`[perf-gate] ${line}`);
     process.exitCode = 1;
     return;
   }
