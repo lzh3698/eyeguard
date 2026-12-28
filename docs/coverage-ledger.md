@@ -533,6 +533,11 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
 - E-503 新增 `scripts/acceptance-perf-capacity.mjs` 并注册为第 63 个非 security 验收套件（分片 5，加入已知环境抖动重试清单）；`docs/coverage-baseline.merged.json` 仍为 2026-12-26T04:48:03.294Z 的 54 套件基线（209 个 src 文件），未伪造 63 套件覆盖数据，下次全量合并覆盖率刷新时纳入。
 - E-503 新增 `src/perf/capacity.ts`、`src/cli/capacity-command.ts`、`test/capacity.test.ts`，扩展 `src/perf/gate.ts`、`src/cli/index.ts`、`scripts/perf-gate.mjs`；独立 `npm test` 复跑实测：1036/1036 测试，行 70.35% / 分支 83.16% / 函数 79.31%（236 个 src 文件，ratchet 通过）；单文件基线仍为 `docs/coverage-baseline.json`（ratchet 下限 50.29% / 68.85% / 60.71%）。
 
+## 7.13 2026-12-28 E-604 文件规模与架构债务（导航网格拆分）
+
+- E-604 拆分 `src/game/navmesh.ts`（原 1,106 非空行）为 `src/game/navmesh-core.ts`（313 非空行）与 `src/game/navmesh.ts`（798 非空行），对外 API 通过 re-export 保持；存量 >800 行文件债务 12 → 11。
+- 独立 `npm test` 复跑实测：1036/1036 测试，行 70.34% / 分支 83.13% / 函数 79.31%（237 个 src 文件，ratchet 通过）；单文件基线仍为 `docs/coverage-baseline.json`（ratchet 下限 50.29% / 68.85% / 60.71%）；未新增验收套件（仍 63 个非 security 套件）。
+
 ## 8. 能力成熟度分级（2026-12-12，D-008）
 
 深度评分只对声明为 `stable` 的能力计分；`beta` / `experimental` 不计入分母，但必须在
