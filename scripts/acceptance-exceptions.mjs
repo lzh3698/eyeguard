@@ -215,12 +215,14 @@ const mainPath = await writeConfig('main.yaml', baseYaml('exc-main', true, '.eye
 // ---------- 过期例外 ----------
 {
   const file = await writeConfig('expired.yaml', baseYaml('exc-expired', true, '.eyeguard/exc-expired.json'));
-  const expires = new Date(Date.now() + 1500).toISOString();
+  // 预留充足窗口：慢 runner/高负载下 `exception-add` 子进程可能耗时 >1.5s，
+  // 原 1500ms 窗口会在断言“过期前仍有效”前就过期，导致与代码无关的抖动失败。
+  const expires = new Date(Date.now() + 5000).toISOString();
   addException(file, ['--unit', 'metamorphic-unknown', '--code', 'check-unknown', '--by', 'tester',
     '--expires', expires, '--reason', '短时例外']);
   const loaded = await loadConfig(file);
   record('过期前例外有效', (await validateExceptions(loaded)).entries.length === 1);
-  await new Promise((resolve) => setTimeout(resolve, 1800));
+  await new Promise((resolve) => setTimeout(resolve, 5200));
   const validation = await validateExceptions(loaded);
   record('过期后例外被忽略', validation.entries.length === 0
     && validation.ignored.some((item) => item.reason.includes('已过期')),
