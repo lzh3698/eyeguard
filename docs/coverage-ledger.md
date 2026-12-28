@@ -545,6 +545,7 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
 - 抖动用例加固：`scripts/acceptance-exceptions.mjs` 短时例外夹具在慢 runner/高负载下原本 1500ms 有效窗口会在 `exception-add` 子进程完成前过期，导致“过期前例外有效”失败并中断 63 套件刷新；已将有效窗口调整为 5000ms、过期等待调整为 5200ms（仅夹具时序，不改三态/门禁口径），单跑 `acceptance-exceptions` 27/27 通过。
 - 最终合并刷新：`EYEGUARD_COVERAGE_HEAP_MB=10240 node scripts/coverage-merged.mjs --suites=<全部 63 个非 security 验收套件> --update --keep`（日志 `.tmp/coverage-merged-63-20261228-c.log`，全部 63 套件通过，脚本已写入基线；PowerShell 仅把 Node DEP0190 警告作为 stderr 处理），刷新 `docs/coverage-baseline.merged.json`：`measuredAt=2026-12-28T12:33:03.017Z`、suites=63、files=237；单测列 70.61% / 84.43% / 79.53%，验收单独行 77.31% / 72.38% / 87.74%，**合并 84.02% / 86.69% / 91.74%**（合并分支 22,982 覆盖 19,923）。
 - 对比：较前次 63 套件基线行 +0.18pp、分支 +1.01pp、函数 +0.06pp；较 54 套件基线行 +0.78pp、分支 +0.58pp、函数 +0.42pp；合并覆盖率不低于当前基线且只升不降，E-605 勾选完成，W-002 同步更新为最新 63 套件基线。
+- CI 证据（2026-12-28）：PR #70（head `be720d7`，base `e8f42202`）PR run `52299975408` 全部 success（unit ubuntu/windows、pr-acceptance、mutation），push run `52299914122` 全部 success（mutation 12:59:03Z–13:40:59Z）；REST squash 合并为 `0a6b6f38f4b54339b4d1350902559d7f42645346`；合并后 master push run `52307376772` conclusion=success（14:00:37Z 完成，unit 双平台、security-smoke、acceptance-shard 1–5、mutation 全部 success）。
 
 ## 8. 能力成熟度分级（2026-12-12，D-008）
 
