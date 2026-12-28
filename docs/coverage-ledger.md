@@ -528,6 +528,11 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
 - E-501 新增 `scripts/acceptance-vision-routing.mjs` 并注册为第 62 个非 security 验收套件（分片 5，加入已知环境抖动重试清单）；`docs/coverage-baseline.merged.json` 仍为 2026-12-26T04:48:03.294Z 的 54 套件基线（209 个 src 文件），未伪造 62 套件覆盖数据，下次全量合并覆盖率刷新时纳入。
 - E-501 新增 `src/vision/routing.ts`、`src/vision/routing-types.ts`、`test/vision-routing.test.ts`，扩展 `src/types.ts`、`src/config/vision.ts`、`src/config/vision-provider.ts`、`src/vision/{chat,provider,cache,judge,prompt}.ts`、`src/spec/engine.ts`、`test/config-submodules.test.ts`；独立 `npm test` 复跑实测：1032/1032 测试，行 70.30% / 分支 83.15% / 函数 79.29%（234 个 src 文件，ratchet 通过）；单文件基线仍为 `docs/coverage-baseline.json`（ratchet 下限 50.29% / 68.85% / 60.71%）。
 
+## 7.12 2026-12-27 E-503 性能与容量基线（新增 perf-capacity 套件）
+
+- E-503 新增 `scripts/acceptance-perf-capacity.mjs` 并注册为第 63 个非 security 验收套件（分片 5，加入已知环境抖动重试清单）；`docs/coverage-baseline.merged.json` 仍为 2026-12-26T04:48:03.294Z 的 54 套件基线（209 个 src 文件），未伪造 63 套件覆盖数据，下次全量合并覆盖率刷新时纳入。
+- E-503 新增 `src/perf/capacity.ts`、`src/cli/capacity-command.ts`、`test/capacity.test.ts`，扩展 `src/perf/gate.ts`、`src/cli/index.ts`、`scripts/perf-gate.mjs`；独立 `npm test` 复跑实测：1036/1036 测试，行 70.35% / 分支 83.16% / 函数 79.31%（236 个 src 文件，ratchet 通过）；单文件基线仍为 `docs/coverage-baseline.json`（ratchet 下限 50.29% / 68.85% / 60.71%）。
+
 ## 8. 能力成熟度分级（2026-12-12，D-008）
 
 深度评分只对声明为 `stable` 的能力计分；`beta` / `experimental` 不计入分母，但必须在
