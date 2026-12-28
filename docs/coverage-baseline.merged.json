@@ -1,6 +1,6 @@
 {
   "schema": "eyeguard.coverage-merged/1",
-  "measuredAt": "2026-12-26T04:48:03.294Z",
+  "measuredAt": "2026-12-28T07:24:01.130Z",
   "node": "v24.22.3",
   "suites": [
     "p0",
@@ -56,32 +56,41 @@
     "config-review",
     "code-review",
     "mutation-exemptions",
+    "flaky-governance",
+    "zero-silence",
+    "stateful-explore",
+    "repro-evidence",
+    "fix-verification",
+    "root-cause",
+    "auto-close",
+    "vision-routing",
+    "perf-capacity",
     "matrix"
   ],
   "unit": {
-    "line": 68.78,
-    "branch": 83.69,
-    "function": 77.64,
-    "statements": 68.78
+    "line": 70.36,
+    "branch": 83.16,
+    "function": 79.31,
+    "statements": 70.36
   },
   "acceptance": {
-    "line": 76.71,
-    "branch": 72.72,
-    "function": 87.12,
-    "statements": 76.71
+    "line": 77.31,
+    "branch": 72.38,
+    "function": 87.74,
+    "statements": 77.31
   },
   "merged": {
-    "line": 83.24,
-    "branch": 86.11,
-    "function": 91.32,
-    "statements": 83.24
+    "line": 83.84,
+    "branch": 85.68,
+    "function": 91.68,
+    "statements": 83.84
   },
   "files": {
     "src/adapters/api.ts": {
-      "line": 80.78,
-      "branch": 84.9,
+      "line": 80.95,
+      "branch": 85.71,
       "function": 100,
-      "statements": 80.78
+      "statements": 80.95
     },
     "src/adapters/cli.ts": {
       "line": 84.33,
@@ -234,16 +243,16 @@
       "statements": 100
     },
     "src/benchmark/engine.ts": {
-      "line": 98.75,
-      "branch": 88.46,
+      "line": 98.79,
+      "branch": 90.5,
       "function": 100,
-      "statements": 98.75
+      "statements": 98.79
     },
     "src/benchmark/manifest.ts": {
-      "line": 93.28,
-      "branch": 79.11,
+      "line": 93.44,
+      "branch": 79.82,
       "function": 100,
-      "statements": 93.28
+      "statements": 93.44
     },
     "src/benchmark/types.ts": {
       "line": 100,
@@ -281,6 +290,18 @@
       "function": 100,
       "statements": 92.05
     },
+    "src/cli/auto-close-command.ts": {
+      "line": 93.1,
+      "branch": 77.27,
+      "function": 100,
+      "statements": 93.1
+    },
+    "src/cli/capacity-command.ts": {
+      "line": 91.45,
+      "branch": 100,
+      "function": 100,
+      "statements": 91.45
+    },
     "src/cli/code-review-command.ts": {
       "line": 83.78,
       "branch": 100,
@@ -305,6 +326,12 @@
       "function": 100,
       "statements": 65.88
     },
+    "src/cli/governance-review-command.ts": {
+      "line": 97.91,
+      "branch": 73.33,
+      "function": 100,
+      "statements": 97.91
+    },
     "src/cli/impact-command.ts": {
       "line": 69.38,
       "branch": 88,
@@ -312,10 +339,10 @@
       "statements": 69.38
     },
     "src/cli/index.ts": {
-      "line": 84.63,
-      "branch": 94.26,
+      "line": 84.85,
+      "branch": 94.28,
       "function": 92.3,
-      "statements": 84.63
+      "statements": 84.85
     },
     "src/cli/metrics-command.ts": {
       "line": 84.25,
@@ -329,6 +356,12 @@
       "function": 100,
       "statements": 83.51
     },
+    "src/cli/root-cause-command.ts": {
+      "line": 86.84,
+      "branch": 90.32,
+      "function": 100,
+      "statements": 86.84
+    },
     "src/cli/soak-commands.ts": {
       "line": 97.67,
       "branch": 100,
@@ -340,6 +373,18 @@
       "branch": 100,
       "function": 100,
       "statements": 78.18
+    },
+    "src/cli/verify-fix-command.ts": {
+      "line": 100,
+      "branch": 71.87,
+      "function": 100,
+      "statements": 100
+    },
+    "src/cli/zero-silence-command.ts": {
+      "line": 92.64,
+      "branch": 70,
+      "function": 100,
+      "statements": 92.64
     },
     "src/code-review/engine.ts": {
       "line": 89.51,
@@ -364,6 +409,12 @@
       "branch": 99.52,
       "function": 100,
       "statements": 99.61
+    },
+    "src/config/explorer-stateful.ts": {
+      "line": 85.02,
+      "branch": 72.93,
+      "function": 100,
+      "statements": 85.02
     },
     "src/config/joint.ts": {
       "line": 100,
@@ -415,7 +466,7 @@
     },
     "src/config/vision.ts": {
       "line": 100,
-      "branch": 100,
+      "branch": 99.57,
       "function": 100,
       "statements": 100
     },
@@ -517,7 +568,7 @@
     },
     "src/evidence/verdict-evidence.ts": {
       "line": 94.45,
-      "branch": 87.6,
+      "branch": 88.37,
       "function": 100,
       "statements": 94.45
     },
@@ -528,16 +579,28 @@
       "statements": 89.65
     },
     "src/explore/activity.ts": {
-      "line": 96.62,
+      "line": 97.75,
       "branch": 100,
-      "function": 75,
-      "statements": 96.62
+      "function": 87.5,
+      "statements": 97.75
+    },
+    "src/explore/artifacts.ts": {
+      "line": 100,
+      "branch": 80,
+      "function": 100,
+      "statements": 100
     },
     "src/explore/budget.ts": {
       "line": 100,
       "branch": 100,
       "function": 100,
       "statements": 100
+    },
+    "src/explore/capture-findings.ts": {
+      "line": 63.63,
+      "branch": 44.44,
+      "function": 100,
+      "statements": 63.63
     },
     "src/explore/chaos.ts": {
       "line": 79.19,
@@ -551,6 +614,12 @@
       "function": 92.3,
       "statements": 79.22
     },
+    "src/explore/finalize.ts": {
+      "line": 80.52,
+      "branch": 77.77,
+      "function": 100,
+      "statements": 80.52
+    },
     "src/explore/invariants.ts": {
       "line": 95.77,
       "branch": 78.57,
@@ -558,10 +627,10 @@
       "statements": 95.77
     },
     "src/explore/loop.ts": {
-      "line": 84.68,
-      "branch": 74.78,
+      "line": 88.06,
+      "branch": 83.79,
       "function": 100,
-      "statements": 84.68
+      "statements": 88.06
     },
     "src/explore/page.ts": {
       "line": 69.56,
@@ -570,16 +639,34 @@
       "statements": 69.56
     },
     "src/explore/planner.ts": {
-      "line": 90.31,
-      "branch": 71.57,
+      "line": 90.79,
+      "branch": 72.91,
       "function": 100,
-      "statements": 90.31
+      "statements": 90.79
+    },
+    "src/explore/repro-evidence.ts": {
+      "line": 100,
+      "branch": 80,
+      "function": 100,
+      "statements": 100
+    },
+    "src/explore/repro-replay.ts": {
+      "line": 85.17,
+      "branch": 65.71,
+      "function": 100,
+      "statements": 85.17
+    },
+    "src/explore/repro-types.ts": {
+      "line": 0,
+      "branch": 0,
+      "function": 0,
+      "statements": 0
     },
     "src/explore/repro.ts": {
-      "line": 87.18,
-      "branch": 70.51,
-      "function": 85.71,
-      "statements": 87.18
+      "line": 94.24,
+      "branch": 88.54,
+      "function": 88.88,
+      "statements": 94.24
     },
     "src/explore/safety.ts": {
       "line": 90,
@@ -592,6 +679,18 @@
       "branch": 100,
       "function": 100,
       "statements": 27.21
+    },
+    "src/explore/stateful-types.ts": {
+      "line": 0,
+      "branch": 0,
+      "function": 0,
+      "statements": 0
+    },
+    "src/explore/stateful.ts": {
+      "line": 91.38,
+      "branch": 67.05,
+      "function": 93.75,
+      "statements": 91.38
     },
     "src/explore/verdict.ts": {
       "line": 100,
@@ -647,11 +746,17 @@
       "function": 0,
       "statements": 90.09
     },
-    "src/game/navmesh.ts": {
-      "line": 89.91,
-      "branch": 78.08,
+    "src/game/navmesh-core.ts": {
+      "line": 89.44,
+      "branch": 68.57,
       "function": 100,
-      "statements": 89.91
+      "statements": 89.44
+    },
+    "src/game/navmesh.ts": {
+      "line": 91.02,
+      "branch": 84.1,
+      "function": 100,
+      "statements": 91.02
     },
     "src/game/traverse.ts": {
       "line": 89.92,
@@ -659,23 +764,65 @@
       "function": 100,
       "statements": 89.92
     },
-    "src/governance/ledger.ts": {
-      "line": 93.64,
-      "branch": 72.95,
-      "function": 100,
-      "statements": 93.64
-    },
-    "src/governance/report.ts": {
+    "src/governance/canonical.ts": {
       "line": 100,
-      "branch": 83.33,
+      "branch": 88.88,
       "function": 100,
       "statements": 100
     },
+    "src/governance/evidence.ts": {
+      "line": 97.18,
+      "branch": 90.62,
+      "function": 100,
+      "statements": 97.18
+    },
+    "src/governance/ledger.ts": {
+      "line": 97.69,
+      "branch": 83.07,
+      "function": 100,
+      "statements": 97.69
+    },
+    "src/governance/report.ts": {
+      "line": 100,
+      "branch": 100,
+      "function": 100,
+      "statements": 100
+    },
+    "src/governance/review.ts": {
+      "line": 95.97,
+      "branch": 72.54,
+      "function": 100,
+      "statements": 95.97
+    },
+    "src/governance/schema.ts": {
+      "line": 85.32,
+      "branch": 57.14,
+      "function": 100,
+      "statements": 85.32
+    },
+    "src/history/auto-closure.ts": {
+      "line": 98.5,
+      "branch": 78.31,
+      "function": 100,
+      "statements": 98.5
+    },
     "src/history/bugs.ts": {
       "line": 94.24,
-      "branch": 77.35,
+      "branch": 76.47,
       "function": 100,
       "statements": 94.24
+    },
+    "src/history/fix-verification.ts": {
+      "line": 91.73,
+      "branch": 73.38,
+      "function": 100,
+      "statements": 91.73
+    },
+    "src/history/root-cause.ts": {
+      "line": 98.18,
+      "branch": 65.21,
+      "function": 100,
+      "statements": 98.18
     },
     "src/joint/run.ts": {
       "line": 79.02,
@@ -737,11 +884,17 @@
       "function": 100,
       "statements": 100
     },
-    "src/perf/gate.ts": {
-      "line": 100,
-      "branch": 100,
+    "src/perf/capacity.ts": {
+      "line": 98.96,
+      "branch": 86.53,
       "function": 100,
-      "statements": 100
+      "statements": 98.96
+    },
+    "src/perf/gate.ts": {
+      "line": 95.04,
+      "branch": 81.66,
+      "function": 100,
+      "statements": 95.04
     },
     "src/pipeline/aggregate.ts": {
       "line": 100,
@@ -858,10 +1011,10 @@
       "statements": 91.74
     },
     "src/record/video.ts": {
-      "line": 69.56,
-      "branch": 33.33,
+      "line": 77.17,
+      "branch": 46.66,
       "function": 66.66,
-      "statements": 69.56
+      "statements": 77.17
     },
     "src/report/decision-clusters.ts": {
       "line": 99.39,
@@ -913,13 +1066,13 @@
     },
     "src/report/partials/html/explore.ts": {
       "line": 100,
-      "branch": 96.98,
+      "branch": 95.73,
       "function": 100,
       "statements": 100
     },
     "src/report/partials/html/run.ts": {
       "line": 100,
-      "branch": 95.53,
+      "branch": 95.73,
       "function": 100,
       "statements": 100
     },
@@ -943,13 +1096,13 @@
     },
     "src/report/partials/markdown/explore.ts": {
       "line": 100,
-      "branch": 96.42,
+      "branch": 95.3,
       "function": 100,
       "statements": 100
     },
     "src/report/partials/markdown/run.ts": {
       "line": 100,
-      "branch": 96.12,
+      "branch": 95.76,
       "function": 100,
       "statements": 100
     },
@@ -1039,13 +1192,19 @@
     },
     "src/review-exceptions/engine.ts": {
       "line": 86.7,
-      "branch": 75.51,
+      "branch": 77.5,
       "function": 90.9,
       "statements": 86.7
     },
     "src/review-exceptions/file-shape.ts": {
       "line": 100,
       "branch": 83.33,
+      "function": 100,
+      "statements": 100
+    },
+    "src/review-exceptions/review-inspection.ts": {
+      "line": 100,
+      "branch": 92.3,
       "function": 100,
       "statements": 100
     },
@@ -1057,7 +1216,7 @@
     },
     "src/run.ts": {
       "line": 100,
-      "branch": 95.6,
+      "branch": 95.63,
       "function": 100,
       "statements": 100
     },
@@ -1104,10 +1263,10 @@
       "statements": 16.83
     },
     "src/security/model.ts": {
-      "line": 99.02,
-      "branch": 90.08,
+      "line": 99.32,
+      "branch": 91.12,
       "function": 100,
-      "statements": 99.02
+      "statements": 99.32
     },
     "src/security/redact.ts": {
       "line": 92.66,
@@ -1146,20 +1305,20 @@
       "statements": 59.69
     },
     "src/soak/engine.ts": {
-      "line": 92.59,
-      "branch": 86.45,
+      "line": 93.26,
+      "branch": 87.62,
       "function": 100,
-      "statements": 92.59
+      "statements": 93.26
     },
     "src/soak/report.ts": {
       "line": 97.74,
-      "branch": 70,
+      "branch": 72.13,
       "function": 100,
       "statements": 97.74
     },
     "src/soak/run.ts": {
       "line": 90.6,
-      "branch": 87.27,
+      "branch": 87.19,
       "function": 100,
       "statements": 90.6
     },
@@ -1177,13 +1336,13 @@
     },
     "src/spec/engine.ts": {
       "line": 100,
-      "branch": 99.1,
+      "branch": 97.42,
       "function": 100,
       "statements": 100
     },
     "src/strategy/strategy.ts": {
       "line": 92.57,
-      "branch": 73.75,
+      "branch": 74.01,
       "function": 97.36,
       "statements": 92.57
     },
@@ -1243,7 +1402,7 @@
     },
     "src/temporal/screencast.ts": {
       "line": 87.81,
-      "branch": 77.41,
+      "branch": 77.04,
       "function": 100,
       "statements": 87.81
     },
@@ -1255,7 +1414,7 @@
     },
     "src/temporal/timeline.ts": {
       "line": 44.76,
-      "branch": 94.11,
+      "branch": 94.44,
       "function": 75,
       "statements": 44.76
     },
@@ -1279,7 +1438,7 @@
     },
     "src/util.ts": {
       "line": 93.06,
-      "branch": 78.16,
+      "branch": 78.4,
       "function": 100,
       "statements": 93.06
     },
@@ -1295,23 +1454,29 @@
       "function": 100,
       "statements": 100
     },
-    "src/vision/cache.ts": {
-      "line": 93.54,
-      "branch": 79.31,
+    "src/visibility/zero-silence.ts": {
+      "line": 97.68,
+      "branch": 77.55,
       "function": 100,
-      "statements": 93.54
+      "statements": 97.68
+    },
+    "src/vision/cache.ts": {
+      "line": 93.93,
+      "branch": 83.33,
+      "function": 100,
+      "statements": 93.93
     },
     "src/vision/chat.ts": {
-      "line": 77.58,
-      "branch": 63.04,
+      "line": 81.31,
+      "branch": 79.68,
       "function": 100,
-      "statements": 77.58
+      "statements": 81.31
     },
     "src/vision/judge.ts": {
-      "line": 92.74,
-      "branch": 91.48,
+      "line": 93.49,
+      "branch": 91.37,
       "function": 100,
-      "statements": 92.74
+      "statements": 93.49
     },
     "src/vision/prompt.ts": {
       "line": 100,
@@ -1321,9 +1486,21 @@
     },
     "src/vision/provider.ts": {
       "line": 100,
-      "branch": 84.61,
+      "branch": 83.33,
       "function": 100,
       "statements": 100
+    },
+    "src/vision/routing-types.ts": {
+      "line": 0,
+      "branch": 0,
+      "function": 0,
+      "statements": 0
+    },
+    "src/vision/routing.ts": {
+      "line": 95,
+      "branch": 81.96,
+      "function": 100,
+      "statements": 95
     },
     "src/vision/schema.ts": {
       "line": 94.48,
