@@ -538,6 +538,12 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
 - E-604 拆分 `src/game/navmesh.ts`（原 1,106 非空行）为 `src/game/navmesh-core.ts`（313 非空行）与 `src/game/navmesh.ts`（798 非空行），对外 API 通过 re-export 保持；存量 >800 行文件债务 12 → 11。
 - 独立 `npm test` 复跑实测：1036/1036 测试，行 70.34% / 分支 83.13% / 函数 79.31%（237 个 src 文件，ratchet 通过）；单文件基线仍为 `docs/coverage-baseline.json`（ratchet 下限 50.29% / 68.85% / 60.71%）；未新增验收套件（仍 63 个非 security 套件）。
 
+## 7.14 2026-12-28 E-605 63 套件合并覆盖率刷新（部分完成，分支覆盖待补）
+
+- 命令：`EYEGUARD_COVERAGE_HEAP_MB=10240 node scripts/coverage-merged.mjs --suites=<全部 63 个非 security 验收套件> --update --keep`（日志 `.tmp/coverage-merged-63-20261228.log`），全部套件通过并刷新 `docs/coverage-baseline.merged.json`（`measuredAt=2026-12-28T07:24:01.130Z`、suites=63、files=237）。
+- 结果：单测列 70.36% / 83.16% / 79.31%，验收单独行 77.31% / 72.38% / 87.74%，**合并 83.84% / 85.68% / 91.68%**；对比 54 套件基线（83.24% / 86.11% / 91.32%，209 文件）：行 +0.60pp、函数 +0.36pp、分支 -0.43pp。当前 22,708 分支覆盖 19,457，距旧分支基线 86.11% 差约 97 个分支。
+- 未勾选原因：E-605 要求覆盖率只升不降，branch 指标因 63 套件/237 文件新增模块（如 `repro-replay.ts` 65.71%、`root-cause.ts` 65.21%、`stateful.ts` 67.05%）尚未补齐而小幅下降；W-002（合并覆盖率覆盖全部验收套件）已因 63 套件真实全量刷新完成，E-605 的“覆盖率继续 ratchet、分支不降”待补测后再收口。
+
 ## 8. 能力成熟度分级（2026-12-12，D-008）
 
 深度评分只对声明为 `stable` 的能力计分；`beta` / `experimental` 不计入分母，但必须在
