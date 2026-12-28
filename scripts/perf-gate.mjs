@@ -75,7 +75,7 @@ function runGate() {
   };
   const gate = require(path.join(root, 'dist/perf/gate.js'));
   const hardwareFingerprint = gate.environmentFingerprint(currentEnv);
-  if (baseline) {
+  if (baseline && !args.selfTest) {
     const compatibility = gate.evaluateBaselineEnvironment(baseline, currentEnv);
     if (!compatibility.compatible) {
       console.log(`[perf-gate] 跳过：运行环境与基线指纹不一致（当前 ${compatibility.fingerprint}；${compatibility.reasons.join('；')}）——只做同平台/同硬件基线比较，不伪造成通过或失败`);
@@ -148,9 +148,8 @@ function runGate() {
   const decision = gate.classifyPerfGate({
     baseline,
     measurements: actualForCompare,
-    currentEnvironment: currentEnv,
+    ...(args.selfTest ? {} : { currentEnvironment: currentEnv }),
     thresholdPct,
-    hostLoadRatio: os.loadavg ? undefined : undefined,
   });
 
   printTable(measurements, Object.fromEntries(
