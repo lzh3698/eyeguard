@@ -538,11 +538,13 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
 - E-604 拆分 `src/game/navmesh.ts`（原 1,106 非空行）为 `src/game/navmesh-core.ts`（313 非空行）与 `src/game/navmesh.ts`（798 非空行），对外 API 通过 re-export 保持；存量 >800 行文件债务 12 → 11。
 - 独立 `npm test` 复跑实测：1036/1036 测试，行 70.34% / 分支 83.13% / 函数 79.31%（237 个 src 文件，ratchet 通过）；单文件基线仍为 `docs/coverage-baseline.json`（ratchet 下限 50.29% / 68.85% / 60.71%）；未新增验收套件（仍 63 个非 security 套件）。
 
-## 7.14 2026-12-28 E-605 63 套件合并覆盖率刷新（部分完成，分支覆盖待补）
+## 7.14 2026-12-28 E-605 63 套件合并覆盖率刷新与分支补测（完成）
 
-- 命令：`EYEGUARD_COVERAGE_HEAP_MB=10240 node scripts/coverage-merged.mjs --suites=<全部 63 个非 security 验收套件> --update --keep`（日志 `.tmp/coverage-merged-63-20261228.log`），全部套件通过并刷新 `docs/coverage-baseline.merged.json`（`measuredAt=2026-12-28T07:24:01.130Z`、suites=63、files=237）。
-- 结果：单测列 70.36% / 83.16% / 79.31%，验收单独行 77.31% / 72.38% / 87.74%，**合并 83.84% / 85.68% / 91.68%**；对比 54 套件基线（83.24% / 86.11% / 91.32%，209 文件）：行 +0.60pp、函数 +0.36pp、分支 -0.43pp。当前 22,708 分支覆盖 19,457，距旧分支基线 86.11% 差约 97 个分支。
-- 未勾选原因：E-605 要求覆盖率只升不降，branch 指标因 63 套件/237 文件新增模块（如 `repro-replay.ts` 65.71%、`root-cause.ts` 65.21%、`stateful.ts` 67.05%）尚未补齐而小幅下降；W-002（合并覆盖率覆盖全部验收套件）已因 63 套件真实全量刷新完成，E-605 的“覆盖率继续 ratchet、分支不降”待补测后再收口。
+- 首次刷新（部分完成记录）：`EYEGUARD_COVERAGE_HEAP_MB=10240 node scripts/coverage-merged.mjs --suites=<全部 63 个非 security 验收套件> --update --keep`（日志 `.tmp/coverage-merged-63-20261228.log`，全部套件通过），刷新 `docs/coverage-baseline.merged.json`（`measuredAt=2026-12-28T07:24:01.130Z`、suites=63、files=237）：单测列 70.36% / 83.16% / 79.31%，验收单独行 77.31% / 72.38% / 87.74%，合并 83.84% / 85.68% / 91.68%；对比 54 套件基线（83.24% / 86.11% / 91.32%，209 文件）行 +0.60pp、函数 +0.36pp、分支 -0.43pp，当时分支缺口约 97 个，E-605 保持未勾选并登记待补测。
+- 分支补测：新增 `test/config-explorer-stateful-branches.test.ts`、`test/root-cause-branches.test.ts`、`test/fix-verification-branches.test.ts`、`test/auto-closure-branches.test.ts`、`test/vision-branches.test.ts`、`test/explore-stateful-branches.test.ts`，扩展 `test/capacity.test.ts`，共新增 **22 个用例**，覆盖 stateful 配置解析/会话应用/状态覆盖统计、根因归因、修复验证、自动关闭台账、视觉请求与路由健康检查、容量采样等低分支模块的错误与边界路径；全量单测 **1058/1058** 通过（237 个 src 文件），单测覆盖率行 70.61% / 分支 84.43% / 79.53%（前次 70.36% / 83.16% / 79.31%，ratchet 通过）。
+- 抖动用例加固：`scripts/acceptance-exceptions.mjs` 短时例外夹具在慢 runner/高负载下原本 1500ms 有效窗口会在 `exception-add` 子进程完成前过期，导致“过期前例外有效”失败并中断 63 套件刷新；已将有效窗口调整为 5000ms、过期等待调整为 5200ms（仅夹具时序，不改三态/门禁口径），单跑 `acceptance-exceptions` 27/27 通过。
+- 最终合并刷新：`EYEGUARD_COVERAGE_HEAP_MB=10240 node scripts/coverage-merged.mjs --suites=<全部 63 个非 security 验收套件> --update --keep`（日志 `.tmp/coverage-merged-63-20261228-c.log`，全部 63 套件通过，脚本已写入基线；PowerShell 仅把 Node DEP0190 警告作为 stderr 处理），刷新 `docs/coverage-baseline.merged.json`：`measuredAt=2026-12-28T12:33:03.017Z`、suites=63、files=237；单测列 70.61% / 84.43% / 79.53%，验收单独行 77.31% / 72.38% / 87.74%，**合并 84.02% / 86.69% / 91.74%**（合并分支 22,982 覆盖 19,923）。
+- 对比：较前次 63 套件基线行 +0.18pp、分支 +1.01pp、函数 +0.06pp；较 54 套件基线行 +0.78pp、分支 +0.58pp、函数 +0.42pp；合并覆盖率不低于当前基线且只升不降，E-605 勾选完成，W-002 同步更新为最新 63 套件基线。
 
 ## 8. 能力成熟度分级（2026-12-12，D-008）
 

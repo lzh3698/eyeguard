@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import os from 'node:os';
+import path from 'node:path';
 import {
   classifyPerfGate,
   comparePerf,
@@ -15,6 +17,7 @@ import {
   collectResourceSeries,
   evaluateSlo,
   hostEnvironment,
+  sampleResources,
   type ResourceSample,
 } from '../src/perf/capacity.js';
 
@@ -183,4 +186,38 @@ test('E-503 SLO 回归评估：满足/违反/缺失指标失败闭合', () => {
   assert.equal(missing.passed, false);
   assert.ok(missing.items.find((item) => item.name === 'err')?.detail.includes('缺少指标'));
   assert.equal(evaluateSlo({}, []).passed, true);
+});
+
+test('E-503 资源采样与 SLO 分支：缺省/不存在临时目录、无采样钩子进程、零时间跨度与大于比较器', () => {
+  const noDir = sampleResources(0);
+  assert.equal(noDir.tempEntries, 0);
+  const missingDir = sampleResources(0, path.join(os.tmpdir(), 'eyeguard-capacity-missing-dir-xyz'));
+  assert.equal(missingDir.tempEntries, 0);
+  const proc = process as unknown as { _getActiveHandles?: unknown; _getActiveRequests?: unknown };
+  const originalHandles = proc._getActiveHandles;
+  const originalRequests = proc._getActiveRequests;
+  try {
+    proc._getActiveHandles = undefined;
+    proc._getActiveRequests = undefined;
+    const noHooks = sampleResources(0);
+    assert.equal(noHooks.activeHandles, 0);
+    assert.equal(noHooks.activeRequests, 0);
+  } finally {
+    proc._getActiveHandles = originalHandles;
+    proc._getActiveRequests = originalRequests;
+  }
+  const zeroSpan = analyzeResourceLeaks([
+    { tMs: 10, rssBytes: 1000, heapUsedBytes: 500, externalBytes: 10, activeHandles: 1, activeRequests: 0, tempEntries: 0 },
+    { tMs: 10, rssBytes: 2000, heapUsedBytes: 900, externalBytes: 10, activeHandles: 1, activeRequests: 0, tempEntries: 0 },
+  ]);
+  assert.equal(zeroSpan.slopes.rssBytesPerSec, 0);
+  assert.equal(zeroSpan.slopes.heapUsedBytesPerSec, 0);
+  const greater = evaluateSlo({ throughput: 120 }, [
+    { name: 'throughput', metric: 'throughput', comparator: '>', target: 100 },
+  ]);
+  assert.equal(greater.passed, true);
+  const greaterViolated = evaluateSlo({ throughput: 100 }, [
+    { name: 'throughput', metric: 'throughput', comparator: '>', target: 100 },
+  ]);
+  assert.equal(greaterViolated.passed, false);
 });
