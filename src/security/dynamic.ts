@@ -413,12 +413,12 @@ export async function scanDast(config: Config, target: string, budget: SecurityR
     const other = identities.get(object.otherIdentity);
     if (!owner || !other) throw new Error(`对象 ${object.name} 的身份配置缺失`);
     const ownerPath = replaceObjectId(object.path, object.ownerId);
-    const otherPath = replaceObjectId(object.path, object.otherId);
     const ownerResponse = await client(ownerPath, identityOptions(owner));
     if (ownerResponse.status < 200 || ownerResponse.status >= 300) {
       throw new Error(`对象 ${object.name} 的所有者基线返回 ${ownerResponse.status}，无法执行 IDOR 对照`);
     }
-    const otherResponse = await client(otherPath, identityOptions(other));
+    // 负向测试：另一身份访问同一 owner 对象路径（而不是自己的 otherId 对象），2xx 才是越权。
+    const otherResponse = await client(ownerPath, identityOptions(other));
     if (otherResponse.status >= 200 && otherResponse.status < 300) {
       findings.push(finding({
         scanner: 'dast', ruleId: 'dast.authz.idor-read', title: `跨用户对象读取疑似越权：${object.name}`,
