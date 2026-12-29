@@ -547,6 +547,13 @@ D-208 verdict 分支 + D-209 MCP + D-210 CLI + D-211a 探索纯决策层 + D-212
 - 对比：较前次 63 套件基线行 +0.18pp、分支 +1.01pp、函数 +0.06pp；较 54 套件基线行 +0.78pp、分支 +0.58pp、函数 +0.42pp；合并覆盖率不低于当前基线且只升不降，E-605 勾选完成，W-002 同步更新为最新 63 套件基线。
 - CI 证据（2026-12-28）：PR #70（head `be720d7`，base `e8f42202`）PR run `52299975408` 全部 success（unit ubuntu/windows、pr-acceptance、mutation），push run `52299914122` 全部 success（mutation 12:59:03Z–13:40:59Z）；REST squash 合并为 `0a6b6f38f4b54339b4d1350902559d7f42645346`；合并后 master push run `52307376772` conclusion=success（14:00:37Z 完成，unit 双平台、security-smoke、acceptance-shard 1–5、mutation 全部 success）。
 
+## 7.15 2026-12-29 E-204 新增模块后 63 套件合并覆盖率刷新
+
+- 背景：E-204 安全审查深度新增 `src/security/depth.ts`、`src/security/depth-dynamic.ts`、`src/cli/security-depth-command.ts` 共 3 个 src 文件，src 文件数 237 → 240；为避免新模块进入分母后合并覆盖率失真，对全部 63 个非 security 验收套件再次执行 `EYEGUARD_COVERAGE_HEAP_MB=10240 node scripts/coverage-merged.mjs --suites=<全部 63 个非 security 验收套件> --update --keep`（日志 `.tmp/coverage-merged-63-20261229.log`，全部套件通过；PowerShell 仅将 Node DEP0190 警告记为 stderr，脚本完成并写入基线）。
+- 刷新结果：`docs/coverage-baseline.merged.json`：`measuredAt=2026-12-29T05:11:22.102Z`、suites=63、files=240；单测列 71.41% / 84.52% / 80.70%（全量单测 1070/1070），验收单独行 76.39% / 72.38% / 86.12%，**合并 84.59% / 86.73% / 92.61%**（合并分支 20,542 / 23,686）。
+- 对比：较 2026-12-28 前次 63 套件基线 84.02% / 86.69% / 91.74%（237 文件）行 +0.57pp、分支 +0.04pp、函数 +0.87pp；较 54 套件基线 83.24% / 86.11% / 91.32% 行 +1.35pp、分支 +0.62pp、函数 +1.29pp；覆盖率只升不降，W-002 同步更新为最新 63 套件/240 文件基线。
+- 新增模块单测覆盖：`src/security/depth.ts` 行 100% / 分支 90.71% / 函数 100%，`src/security/depth-dynamic.ts` 行 100% / 分支 94.11% / 函数 100%，`src/cli/security-depth-command.ts` 行 100% / 分支 90.90% / 函数 100%。
+
 ## 8. 能力成熟度分级（2026-12-12，D-008）
 
 深度评分只对声明为 `stable` 的能力计分；`beta` / `experimental` 不计入分母，但必须在
