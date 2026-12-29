@@ -1,0 +1,1075 @@
+{
+  "schema": "eyguard.report-explore-sections/1",
+  "cases": [
+    {
+      "name": "full",
+      "ops": [
+        {
+          "op": "set",
+          "path": "explore",
+          "value": {
+            "enabled": true,
+            "adapter": "desktop",
+            "status": "explored",
+            "reason": "决策模型主动结束探索",
+            "startedAt": "2026-12-10T13:42:50.714Z",
+            "finishedAt": "2026-12-10T13:43:15.188Z",
+            "durationMs": 24476,
+            "goal": "探索桌面应用主要功能，发现死控件、交互异常与界面缺陷",
+            "budget": {
+              "maxSteps": 8,
+              "maxMinutes": 5,
+              "maxTokens": 60000
+            },
+            "usage": {
+              "steps": 4,
+              "minutes": 0.41,
+              "tokens": 3680
+            },
+            "states": [
+              {
+                "id": "S1",
+                "label": "主界面",
+                "fingerprint": "c871d6e2a44b1448",
+                "url": "火眼桌面探索演示",
+                "title": "火眼桌面探索演示",
+                "firstStep": 1,
+                "visits": 1,
+                "screenshot": "explore/steps/step-001-before.png",
+                "elements": 7
+              },
+              {
+                "id": "S2",
+                "label": "主界面",
+                "fingerprint": "2e99a940c19fc1ee",
+                "url": "火眼桌面探索演示",
+                "title": "火眼桌面探索演示",
+                "firstStep": 2,
+                "visits": 1,
+                "screenshot": "explore/steps/step-001-after.png",
+                "elements": 7
+              },
+              {
+                "id": "S3",
+                "label": "保存成功",
+                "fingerprint": "2aefe96f8c2796cf",
+                "url": "火眼桌面探索演示",
+                "title": "火眼桌面探索演示",
+                "firstStep": 3,
+                "visits": 2,
+                "screenshot": "explore/steps/step-002-after.png",
+                "elements": 7
+              }
+            ],
+            "edges": [
+              {
+                "from": "S1",
+                "to": "S2",
+                "action": "填写 nameBox = \"火眼\"",
+                "stepIndex": 1
+              },
+              {
+                "from": "S2",
+                "to": "S3",
+                "action": "点击 saveButton",
+                "stepIndex": 2
+              }
+            ],
+            "steps": [
+              {
+                "index": 1,
+                "stateId": "S1",
+                "stateLabel": "主界面",
+                "action": "填写 nameBox = \"火眼\"",
+                "actionJson": {
+                  "kind": "fill",
+                  "selector": "nameBox",
+                  "value": "火眼"
+                },
+                "thought": "mock desktop：火眼桌面探索演示",
+                "expectation": "页面按预期响应",
+                "ok": true,
+                "durationMs": 12514,
+                "url": "火眼桌面探索演示",
+                "screenshot": "explore/steps/step-001-after.png",
+                "beforeScreenshot": "explore/steps/step-001-before.png",
+                "domFingerprint": "2e99a940c19fc1ee",
+                "change": {
+                  "urlChanged": false,
+                  "domChanged": true,
+                  "visualChanged": true,
+                  "networkDelta": 0,
+                  "consoleDelta": 0,
+                  "newPage": false
+                },
+                "newState": true,
+                "planner": {
+                  "model": "mock-desktop-explorer",
+                  "durationMs": 22,
+                  "attempts": 1,
+                  "usage": {
+                    "inputTokens": 800,
+                    "outputTokens": 120,
+                    "totalTokens": 920
+                  }
+                },
+                "target": {
+                  "tag": "edit",
+                  "role": "Edit",
+                  "name": "nameBox"
+                }
+              },
+              {
+                "index": 2,
+                "stateId": "S2",
+                "stateLabel": "主界面",
+                "action": "点击 saveButton",
+                "actionJson": {
+                  "kind": "click",
+                  "selector": "saveButton"
+                },
+                "thought": "mock desktop：火眼桌面探索演示",
+                "expectation": "页面按预期响应",
+                "ok": true,
+                "durationMs": 3369,
+                "url": "火眼桌面探索演示",
+                "screenshot": "explore/steps/step-002-after.png",
+                "beforeScreenshot": "explore/steps/step-002-before.png",
+                "domFingerprint": "2aefe96f8c2796cf",
+                "change": {
+                  "urlChanged": false,
+                  "domChanged": true,
+                  "visualChanged": true,
+                  "networkDelta": 0,
+                  "consoleDelta": 0,
+                  "newPage": false
+                },
+                "newState": true,
+                "planner": {
+                  "model": "mock-desktop-explorer",
+                  "durationMs": 5,
+                  "attempts": 1,
+                  "usage": {
+                    "inputTokens": 800,
+                    "outputTokens": 120,
+                    "totalTokens": 920
+                  }
+                },
+                "target": {
+                  "tag": "button",
+                  "role": "Button",
+                  "name": "saveButton"
+                }
+              },
+              {
+                "index": 3,
+                "stateId": "S3",
+                "stateLabel": "保存成功",
+                "action": "点击 deadButton",
+                "actionJson": {
+                  "kind": "click",
+                  "selector": "deadButton"
+                },
+                "thought": "mock desktop：火眼桌面探索演示",
+                "expectation": "页面按预期响应",
+                "ok": true,
+                "durationMs": 3203,
+                "url": "火眼桌面探索演示",
+                "screenshot": "explore/steps/step-003-after.png",
+                "beforeScreenshot": "explore/steps/step-003-before.png",
+                "domFingerprint": "2aefe96f8c2796cf",
+                "change": {
+                  "urlChanged": false,
+                  "domChanged": false,
+                  "visualChanged": true,
+                  "networkDelta": 0,
+                  "consoleDelta": 0,
+                  "newPage": false
+                },
+                "newState": false,
+                "planner": {
+                  "model": "mock-desktop-explorer",
+                  "durationMs": 4,
+                  "attempts": 1,
+                  "usage": {
+                    "inputTokens": 800,
+                    "outputTokens": 120,
+                    "totalTokens": 920
+                  }
+                },
+                "target": {
+                  "tag": "button",
+                  "role": "Button",
+                  "name": "deadButton"
+                }
+              },
+              {
+                "index": 4,
+                "stateId": "S3",
+                "stateLabel": "保存成功",
+                "action": "结束探索",
+                "actionJson": {
+                  "kind": "finish"
+                },
+                "thought": "mock desktop：火眼桌面探索演示",
+                "expectation": "页面按预期响应",
+                "ok": true,
+                "durationMs": 3,
+                "url": "火眼桌面探索演示",
+                "screenshot": "explore/steps/step-003-after.png",
+                "beforeScreenshot": "explore/steps/step-003-after.png",
+                "domFingerprint": "2aefe96f8c2796cf",
+                "change": {
+                  "urlChanged": false,
+                  "domChanged": false,
+                  "visualChanged": false,
+                  "networkDelta": 0,
+                  "consoleDelta": 0,
+                  "newPage": false
+                },
+                "newState": false,
+                "planner": {
+                  "model": "mock-desktop-explorer",
+                  "durationMs": 3,
+                  "attempts": 1,
+                  "usage": {
+                    "inputTokens": 800,
+                    "outputTokens": 120,
+                    "totalTokens": 920
+                  }
+                }
+              }
+            ],
+            "findings": [
+              {
+                "id": "F-1",
+                "source": "autonomous",
+                "type": "visual_issue",
+                "severity": "high",
+                "description": "发现一 <f>",
+                "suggestion": "建议一"
+              },
+              {
+                "id": "F-2",
+                "source": "deterministic",
+                "type": "console_error",
+                "severity": "medium",
+                "description": "发现二"
+              },
+              {
+                "id": "F-3",
+                "source": "invariant",
+                "type": "invariant_violation",
+                "severity": "low",
+                "description": "发现三"
+              },
+              {
+                "id": "F-4",
+                "source": "chaos",
+                "type": "console_error",
+                "severity": "medium",
+                "description": "发现四"
+              }
+            ],
+            "bugs": [
+              {
+                "id": "BUG-001",
+                "title": "标题一 <x>",
+                "severity": "high",
+                "source": "deterministic",
+                "type": "console_error",
+                "description": "描述一 <&>",
+                "stateLabel": "首页",
+                "originalSteps": [
+                  "点击 #a"
+                ],
+                "minimizedSteps": [
+                  "点击 #a"
+                ],
+                "reproducible": true,
+                "verification": "reproduced",
+                "stability": "stable",
+                "attempts": 3,
+                "artifact": "bugs/BUG-001.json",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "fingerprint": "fp1",
+                "historyStatus": "recurring",
+                "historyFirstSeenRun": "run-old",
+                "historyOccurrences": 3,
+                "replayResults": [
+                  {
+                    "run": 1,
+                    "phase": "initial",
+                    "result": "reproduced",
+                    "steps": 1,
+                    "durationMs": 1
+                  }
+                ],
+                "evidence": {
+                  "dir": "bugs/BUG-001",
+                  "trace": "bugs/BUG-001/trace.json",
+                  "console": "bugs/BUG-001/console.json",
+                  "network": "bugs/BUG-001/network.json",
+                  "runLog": "bugs/BUG-001/run.log",
+                  "screenshots": [
+                    "bugs/BUG-001/screenshots/replay-1.png"
+                  ]
+                },
+                "videoClip": "explore/clip-1.mp4",
+                "videoTimeMs": 1500,
+                "screenshot": "bugs/BUG-001/shot.png"
+              },
+              {
+                "id": "BUG-002",
+                "title": "标题二",
+                "severity": "low",
+                "source": "autonomous",
+                "type": "visual_issue",
+                "description": "描述二",
+                "stateLabel": "详情",
+                "originalSteps": [
+                  "点击 #b"
+                ],
+                "minimizedSteps": [],
+                "reproducible": false,
+                "verification": "unstable",
+                "stability": "unstable",
+                "attempts": 1,
+                "artifact": "bugs/BUG-002.json",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "fingerprint": "fp2",
+                "historyStatus": "new"
+              },
+              {
+                "id": "BUG-003",
+                "title": "标题三",
+                "severity": "medium",
+                "source": "chaos",
+                "type": "console_error",
+                "description": "描述三",
+                "stateLabel": "支付",
+                "originalSteps": [
+                  "点击 #c"
+                ],
+                "minimizedSteps": [
+                  "点击 #c"
+                ],
+                "reproducible": false,
+                "verification": "not_reproduced",
+                "stability": "not_reproduced",
+                "attempts": 3,
+                "artifact": "bugs/BUG-003.json",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "fingerprint": "fp3"
+              }
+            ],
+            "plannerCalls": 4,
+            "plannerErrors": 0,
+            "plannerTokens": 3680,
+            "coverage": {
+              "passed": true,
+              "requiredScenes": [],
+              "missingScenes": [],
+              "requiredCheckTypes": [],
+              "missingCheckTypes": [],
+              "requiredStates": [],
+              "missingStates": [],
+              "notes": [
+                "覆盖率门禁未配置 required_scenes / required_check_types / required_states，本次不检查覆盖门槛"
+              ],
+              "coveredScenes": [],
+              "coveredCheckTypes": [],
+              "coveredStates": [
+                "主界面",
+                "保存成功"
+              ]
+            },
+            "verdict": "needs_review",
+            "reasons": [
+              "reason-one",
+              "reason-two"
+            ],
+            "strategy": {
+              "enabled": true,
+              "status": "applied",
+              "reason": "策略原因",
+              "sources": [
+                {
+                  "project": "p2h-happy",
+                  "type": "web",
+                  "adapter": "web",
+                  "sameAdapter": true,
+                  "relevance": 5,
+                  "steps": 3,
+                  "updatedAt": "2026-01-01T00:00:00.000Z"
+                },
+                {
+                  "project": "p2h-other",
+                  "type": "desktop",
+                  "adapter": "desktop",
+                  "sameAdapter": false,
+                  "relevance": 2,
+                  "steps": 1,
+                  "updatedAt": "2026-01-02T00:00:00.000Z"
+                }
+              ],
+              "hints": [
+                {
+                  "id": "H-1",
+                  "kind": "dead",
+                  "confidence": "high",
+                  "text": "提示一",
+                  "sourceProjects": [
+                    "p2h-happy",
+                    "other"
+                  ]
+                },
+                {
+                  "id": "H-2",
+                  "kind": "failure",
+                  "confidence": "0.5",
+                  "text": "提示二 <h>",
+                  "sourceProjects": []
+                }
+              ],
+              "warnings": [
+                "warn-one"
+              ],
+              "profileUpdate": {
+                "status": "written",
+                "path": ".eyeguard/strategies/p2h-happy.json",
+                "runs": 1,
+                "steps": 3
+              }
+            },
+            "recording": {
+              "status": "recorded",
+              "video": "explore/video.webm",
+              "keyframes": [
+                "explore/k1.png",
+                "explore/k2.png"
+              ]
+            },
+            "stateCoverage": {
+              "statesReached": 3,
+              "transitionCoverage": 0.5,
+              "attemptedActions": 2,
+              "availableActions": 4,
+              "transitionsDiscovered": 2,
+              "crawlMode": "hybrid",
+              "deterministicSteps": 2,
+              "modelSteps": 1,
+              "roleCoverage": [
+                {
+                  "role": "admin",
+                  "states": 2,
+                  "steps": 2,
+                  "transitions": 1,
+                  "unreachable": 1
+                },
+                {
+                  "role": "guest",
+                  "states": 1,
+                  "steps": 1,
+                  "transitions": 0,
+                  "unreachable": 0
+                }
+              ],
+              "database": {
+                "path": ".data/app.sqlite",
+                "initialized": true,
+                "statements": 2
+              },
+              "unreachableReasons": [
+                {
+                  "kind": "budget_minutes",
+                  "stateId": "S1",
+                  "detail": "超时"
+                },
+                {
+                  "kind": "invalid_model_target",
+                  "detail": "无状态"
+                }
+              ],
+              "boundary": "覆盖边界 <cov>"
+            },
+            "chaos": {
+              "status": "ran",
+              "reason": "混沌原因",
+              "budget": {
+                "maxSteps": 10,
+                "maxMinutes": 5,
+                "maxTokens": 1000
+              },
+              "usage": {
+                "steps": 4,
+                "minutes": 1,
+                "tokens": 20
+              },
+              "strategies": [
+                "composer",
+                "mutation",
+                "seam_probe",
+                "unknown_strategy"
+              ],
+              "composer": true,
+              "hypotheses": 3,
+              "hypothesisErrors": 1,
+              "tokens": 32,
+              "costUsd": 0.01,
+              "experiments": [
+                {
+                  "id": "E-1",
+                  "strategy": "composer",
+                  "title": "实验一 <e>",
+                  "ok": true,
+                  "stateLabel": "首页",
+                  "actions": [
+                    "点击 #a"
+                  ],
+                  "findingCount": 1,
+                  "screenshot": "explore/e1.png"
+                },
+                {
+                  "id": "E-2",
+                  "strategy": "mutation",
+                  "title": "实验二",
+                  "ok": false,
+                  "error": "失败原因",
+                  "actions": [],
+                  "findingCount": 0
+                }
+              ]
+            }
+          }
+        },
+        {
+          "op": "set",
+          "path": "bugHistory",
+          "value": {
+            "status": "updated",
+            "path": ".eyeguard/bug-history.json",
+            "tracked": 2,
+            "open": 1,
+            "newBugs": 1,
+            "recurringBugs": 1,
+            "notSeenBugs": 1,
+            "runBugs": 2,
+            "warning": "历史提示",
+            "notSeen": [
+              {
+                "fingerprint": "fp-old",
+                "title": "旧问题",
+                "severity": "high",
+                "lastSeenRun": "run-old",
+                "missedRuns": 2
+              }
+            ]
+          }
+        }
+      ],
+      "expected": {
+        "mdExplore": "## 自主探索\n\n- 适配器：桌面应用（UI Automation）\n- 目标：探索桌面应用主要功能，发现死控件、交互异常与界面缺陷\n- 状态：已完成（决策模型主动结束探索）\n- 预算用量：4 / 8 步 · 0.41 / 5 分钟 · 3680 / 60000 tokens\n- 决策模型：4 次调用（失败 0）· 3680 tokens · 成本 未配置单价\n- 状态图：3 个节点 / 2 条迁移 · 动作轨迹 4 步\n- 状态/转移覆盖：可达状态 3 · 转移覆盖 50.0%（已尝试动作 2/4，发现迁移 2）· 爬取模式 hybrid（确定性 2 步 / 模型 1 步）\n- 角色覆盖：admin（状态 2 / 步骤 2 / 迁移 1 / 不可达 1）；guest（状态 1 / 步骤 1 / 迁移 0 / 不可达 0）\n- 数据库初始化：.data/app.sqlite · 已执行 2 条语句\n- 不可达原因（2 项）：\n  - [budget_minutes] S1：超时\n  - [invalid_model_target]：无状态\n- 覆盖边界：覆盖边界 <cov>\n- 覆盖产物：`explore/state-coverage.json`\n- 发现：4 个（自主 1 / 确定性 1 / 不变式 1 / 混沌 1）· bug 单 3 个（可复现 1，不稳定 1）\n- 产物：`explore/state-graph.json` · `explore/action-traces.json` · `explore/findings.json` · `explore/chaos-traces.json` · `explore/strategy.json` · `bugs/`\n- 策略迁移：已应用 · 来源 2 个项目 · 提示 2 条 · 档案已更新（1 次运行 / 3 步）（`.eyeguard/strategies/p2h-happy.json`）\n- Bug 历史：追踪 2 个（开放 1）· 本次新增 1 / 复发 1 / 未再出现 1\n- Bug 历史提示：历史提示\n- 探索录屏：`explore/video.webm` · 关键帧 2 张\n- 探索结论原因：\n  - reason-one\n  - reason-two\n\n### 状态图\n\n| ID | 标签 | URL | 首次步 | 访问 | 元素 | 截图 |\n| --- | --- | --- | --- | --- | --- | --- |\n| S1 | 主界面 | 火眼桌面探索演示 | 1 | 1 | 7 | [截图](explore/steps/step-001-before.png) |\n| S2 | 主界面 | 火眼桌面探索演示 | 2 | 1 | 7 | [截图](explore/steps/step-001-after.png) |\n| S3 | 保存成功 | 火眼桌面探索演示 | 3 | 2 | 7 | [截图](explore/steps/step-002-after.png) |\n\n- S1 → S2：填写 nameBox = &quot;火眼&quot;（第 1 步）\n- S2 → S3：点击 saveButton（第 2 步）\n\n### 动作轨迹\n\n| 步 | 状态 | 动作 | 结果 | 变化 | 思考 |\n| --- | --- | --- | --- | --- | --- |\n| 1 | S1 主界面 | 填写 nameBox = &quot;火眼&quot; | 成功 | 控件树 / 视觉 | mock desktop：火眼桌面探索演示 |\n| 2 | S2 主界面 | 点击 saveButton | 成功 | 控件树 / 视觉 | mock desktop：火眼桌面探索演示 |\n| 3 | S3 保存成功 | 点击 deadButton | 成功 | 视觉 | mock desktop：火眼桌面探索演示 |\n| 4 | S3 保存成功 | 结束探索 | 成功 | 无变化 | mock desktop：火眼桌面探索演示 |\n\n截图证据：[第 1 步](explore/steps/step-001-after.png) · [第 2 步](explore/steps/step-002-after.png) · [第 3 步](explore/steps/step-003-after.png) · [第 4 步](explore/steps/step-003-after.png)\n\n### 混沌探索\n\n- 状态：已完成（混沌原因）\n- 预算用量：4 / 10 个动作 · 1 / 5 分钟 · 20 / 1000 tokens\n- 策略：组合动作、输入变异、接缝探测、unknown_strategy · 组合动作已开启\n- LLM 假设：3 条（生成失败 1）· 32 tokens · 成本 $0.010000\n- 结论上限：混沌发现只进入需复核，不直接阻断\n\n| ID | 策略 | 实验 | 状态 | 动作 | 新发现 | 截图 |\n| --- | --- | --- | --- | --- | --- | --- |\n| E-1 | 组合动作 | 实验一 &lt;e&gt; | 首页 | 点击 #a | 1 | [截图](explore/e1.png) |\n| E-2 | 输入变异 | 实验二 | 失败：失败原因 | - | 0 | - |\n\n### 探索发现\n\n| ID | 来源 | 类型 | 严重度 | 描述 | 建议 |\n| --- | --- | --- | --- | --- | --- |\n| F-1 | 自主发现 | visual_issue | high | 发现一 &lt;f&gt; | 建议一 |\n| F-2 | 确定性 | console_error | medium | 发现二 | - |\n| F-3 | 不变式 | invariant_violation | low | 发现三 | - |\n| F-4 | 混沌发现 | console_error | medium | 发现四 | - |\n\n### Bug 单\n\n| ID | 标题 | 严重度 | 复现 | 历史 | 最小步骤 | 证据 |\n| --- | --- | --- | --- | --- | --- | --- |\n| BUG-001 | 标题一 &lt;x&gt; | high | 是（重放通过，3 次，稳定性 稳定复现） | 复发（首见 run-old，第 3 次） | 点击 #a | `bugs/BUG-001.json` · [trace](bugs/BUG-001/trace.json) · [console](bugs/BUG-001/console.json) · [network](bugs/BUG-001/network.json) · [log](bugs/BUG-001/run.log) · [截图 1](bugs/BUG-001/screenshots/replay-1.png) · [片段](explore/clip-1.mp4) |\n| BUG-002 | 标题二 | low | 否（不稳定（需复核），1 次，稳定性 不稳定（需复核）） | 新增 | - | `bugs/BUG-002.json` |\n| BUG-003 | 标题三 | medium | 否（重放未复现，3 次，稳定性 连续未复现） | - | 点击 #c | `bugs/BUG-003.json` |\n\n### Bug 历史追踪\n\n- 索引文件：`.eyeguard/bug-history.json`\n- 追踪：2 个 · 开放 1 个 · 本次新增 1 / 复发 1 / 未再出现 1\n- 口径：未再出现只表示本次探索已完成且未复现，不等同于已修复；状态保留至再次观察或人工复核\n- 提示：历史提示\n\n| 指纹 | 标题 | 严重度 | 上次出现运行 | 连续未出现 |\n| --- | --- | --- | --- | --- |\n| `fp-old` | 旧问题 | high | run-old | 2 |\n\n### 跨项目策略迁移\n\n- 状态：已应用（策略原因）\n- 本地档案：已写入（1 次运行 / 3 步） · `.eyeguard/strategies/p2h-happy.json`\n\n| 来源项目 | 类型 | 适配器 | 相关度 | 步数 | 更新时间 |\n| --- | --- | --- | --- | --- | --- |\n| p2h-happy | web | web | 5 | 3 | 2026-01-01T00:00:00.000Z |\n| p2h-other | desktop | desktop（跨适配器） | 2 | 1 | 2026-01-02T00:00:00.000Z |\n\n| ID | 类型 | 置信度 | 提示 | 来源项目 |\n| --- | --- | --- | --- | --- |\n| H-1 | 死控件提醒 | high | 提示一 | p2h-happy、other |\n| H-2 | 失败提醒 | 0.5 | 提示二 &lt;h&gt; |  |\n\n- 警告：warn-one\n\n- 隐私：档案只含聚合计数与固定语义关键词，不保存 selector、URL、截图、输入值或原始控件文本\n- 口径：迁移提示只是启发式参考，selector 仍必须来自当前页面快照；不改变可发布/需复核/阻断结论\n\n",
+        "htmlExplore": "\n  <section class=\"explore\">\n    <header class=\"explore-head\">\n      <div>\n        <h2>自主探索 <span class=\"chip ok\">已完成</span></h2>\n        <p class=\"muted\">探索桌面应用主要功能，发现死控件、交互异常与界面缺陷 · 决策模型主动结束探索</p>\n      </div>\n      <span class=\"badge review\">需复核</span>\n    </header>\n    <div class=\"explore-facts\">\n      <div><span class=\"label\">适配器</span><span>桌面应用（UI Automation）</span></div>\n      <div><span class=\"label\">预算</span><span>4 / 8 步 · 0.41 / 5 分钟 · 3680 / 60000 tokens</span></div>\n      <div><span class=\"label\">状态图</span><span>3 节点 · 2 迁移 · 4 步动作</span></div><div><span class=\"label\">状态/转移覆盖</span><span>可达状态 3 · 转移覆盖 50.0%（已尝试动作 2/4，发现迁移 2）· 爬取模式 hybrid（确定性 2 / 模型 1）</span></div>\n      <div><span class=\"label\">角色覆盖</span><span>admin（状态 2 / 步骤 2 / 迁移 1 / 不可达 1）；guest（状态 1 / 步骤 1 / 迁移 0 / 不可达 0）</span></div>\n      <div><span class=\"label\">数据库初始化</span><span>.data/app.sqlite · 已执行 2 条语句</span></div>\n      <div><span class=\"label\">不可达原因</span><span>[budget_minutes] S1：超时；[invalid_model_target]：无状态</span></div>\n      <div><span class=\"label\">覆盖边界</span><span>覆盖边界 &lt;cov&gt;</span></div>\n      <div><span class=\"label\">决策</span><span>4 次调用（失败 0） · 未配置单价</span></div>\n      <div><span class=\"label\">发现</span><span>4 项问题 · 3 个 bug 单（可复现 1）</span></div>\n      <div><span class=\"label\">混沌</span><span>2 个实验 · undefined 个发现 · 假设 3（失败 1）</span></div>\n      <div><span class=\"label\">策略迁移</span><span>已应用 · 来源 2 · 提示 2 · 档案已更新 1 次</span></div>\n      <div><span class=\"label\">探索录屏</span><span><a href=\"explore/video.webm\">video.webm</a> · 关键帧 2 张</span></div>\n      <div><span class=\"label\">产物</span><span><code>explore/state-graph.json</code> · <code>explore/action-traces.json</code> · <code>explore/chaos-traces.json</code> · <code>explore/strategy.json</code> · <code>bugs/</code></span></div>\n    </div>\n    <video class=\"recording-video\" controls preload=\"metadata\" src=\"explore/video.webm\"></video>\n    <ul class=\"reasons\"><li>reason-one</li><li>reason-two</li></ul>\n    <h3>Bug 单</h3>\n    <div class=\"bugs\">\n      <article class=\"bug bad\">\n        <header class=\"bug-head\">\n          <div><span class=\"mono\">BUG-001</span> <b>标题一 &lt;x&gt;</b></div>\n          <span class=\"chip bad\">高</span>\n        </header>\n        <p class=\"bug-desc\">描述一 &lt;&amp;&gt;</p>\n        <div class=\"bug-meta\">\n          <span>复现：<b class=\"ok-text\">是</b>（reproduced，3 次重放）</span><span>稳定性：稳定复现</span><span>重复运行：#1 reproduced</span>\n          <span>状态：首页</span>\n          <span>历史：复发（首见 run-old，第 3 次）</span>\n          <span>指纹：<span class=\"mono\">fp1</span></span>\n          <span>证据：<a href=\"bugs/BUG-001.json\">bugs/BUG-001.json</a></span><span>Trace：<a href=\"bugs/BUG-001/trace.json\">bugs/BUG-001/trace.json</a></span><span>控制台：<a href=\"bugs/BUG-001/console.json\">bugs/BUG-001/console.json</a></span><span>网络：<a href=\"bugs/BUG-001/network.json\">bugs/BUG-001/network.json</a></span><span>运行日志：<a href=\"bugs/BUG-001/run.log\">bugs/BUG-001/run.log</a></span><span>重放截图：<a href=\"bugs/BUG-001/screenshots/replay-1.png\">replay-1.png</a></span>\n          <span>视频片段：<a href=\"explore/clip-1.mp4\">explore/clip-1.mp4</a>（@1.50s）</span>\n        </div>\n        <details class=\"actions-wrap\"><summary>最小复现步骤（1 步）</summary><ol class=\"actions\"><li>点击 #a</li></ol></details>\n        <a class=\"bug-shot\" href=\"bugs/BUG-001/shot.png\" target=\"_blank\"><img src=\"bugs/BUG-001/shot.png\" alt=\"BUG-001 截图\"></a>\n      </article>\n      <article class=\"bug note\">\n        <header class=\"bug-head\">\n          <div><span class=\"mono\">BUG-002</span> <b>标题二</b></div>\n          <span class=\"chip note\">低</span>\n        </header>\n        <p class=\"bug-desc\">描述二</p>\n        <div class=\"bug-meta\">\n          <span>复现：<b>不稳定（需复核）</b>（unstable，1 次重放）</span><span>稳定性：不稳定（需复核）</span>\n          <span>状态：详情</span>\n          <span>历史：新增</span>\n          <span>指纹：<span class=\"mono\">fp2</span></span>\n          <span>证据：<a href=\"bugs/BUG-002.json\">bugs/BUG-002.json</a></span>\n          \n        </div>\n        \n        \n      </article>\n      <article class=\"bug warn\">\n        <header class=\"bug-head\">\n          <div><span class=\"mono\">BUG-003</span> <b>标题三</b></div>\n          <span class=\"chip warn\">中</span>\n        </header>\n        <p class=\"bug-desc\">描述三</p>\n        <div class=\"bug-meta\">\n          <span>复现：否（not_reproduced，3 次重放）</span><span>稳定性：连续未复现</span>\n          <span>状态：支付</span>\n          <span>历史：未记录</span>\n          <span>指纹：<span class=\"mono\">fp3</span></span>\n          <span>证据：<a href=\"bugs/BUG-003.json\">bugs/BUG-003.json</a></span>\n          \n        </div>\n        <details class=\"actions-wrap\"><summary>最小复现步骤（1 步）</summary><ol class=\"actions\"><li>点击 #c</li></ol></details>\n        \n      </article></div>\n    <h3>Bug 历史追踪</h3><div class=\"explore-facts\">\n      <div><span class=\"label\">索引文件</span><span><code>.eyeguard/bug-history.json</code></span></div>\n      <div><span class=\"label\">追踪</span><span>2 个 · 开放 1 个 · 本次新增 1 / 复发 1 / 未再出现 1</span></div>\n      <div><span class=\"label\">口径</span><span>未再出现只表示本次探索已完成且未复现，不等同于已修复；状态保留至再次观察或人工复核</span></div>\n    </div>\n    <p class=\"muted\">历史提示</p>\n    <table class=\"checks\">\n      <thead><tr><th>指纹</th><th>标题</th><th>严重度</th><th>上次出现运行</th><th>连续未出现</th></tr></thead>\n      <tbody>\n        <tr>\n          <td class=\"mono\">fp-old</td>\n          <td>旧问题</td>\n          <td><span class=\"chip bad\">高</span></td>\n          <td class=\"mono\">run-old</td>\n          <td>2</td>\n        </tr>\n      </tbody>\n    </table>\n    \n    <h3>跨项目策略迁移 <span class=\"chip ok\">已应用</span></h3>\n    <p class=\"muted\">策略原因</p>\n    <div class=\"explore-facts\">\n      <div><span class=\"label\">本地档案</span><span>已写入（1 次运行 / 3 步） · <code>.eyeguard/strategies/p2h-happy.json</code></span></div>\n      <div><span class=\"label\">参考来源</span><span>2 个项目 · 2 条提示</span></div>\n      <div><span class=\"label\">隐私</span><span>只含聚合计数与固定语义关键词，不保存 selector、URL、截图、输入值或原始控件文本</span></div>\n      <div><span class=\"label\">口径</span><span>迁移提示只是启发式参考，selector 仍必须来自当前页面快照；不改变可发布/需复核/阻断结论</span></div>\n    </div>\n    <ul class=\"reasons\"><li>warn-one</li></ul>\n    <table class=\"checks\">\n      <thead><tr><th>来源项目</th><th>类型</th><th>适配器</th><th>相关度</th><th>步数</th><th>更新时间</th></tr></thead>\n      <tbody>\n          <tr>\n            <td>p2h-happy</td>\n            <td>web</td>\n            <td>web</td>\n            <td>5</td>\n            <td>3</td>\n            <td class=\"mono\">2026-01-01T00:00:00.000Z</td>\n          </tr>\n          <tr>\n            <td>p2h-other</td>\n            <td>desktop</td>\n            <td>desktop（跨适配器）</td>\n            <td>2</td>\n            <td>1</td>\n            <td class=\"mono\">2026-01-02T00:00:00.000Z</td>\n          </tr></tbody>\n    </table>\n    <table class=\"checks\">\n      <thead><tr><th>ID</th><th>类型</th><th>置信度</th><th>提示</th><th>来源项目</th></tr></thead>\n      <tbody>\n          <tr>\n            <td class=\"mono\">H-1</td>\n            <td>死控件提醒</td>\n            <td>high</td>\n            <td>提示一</td>\n            <td>p2h-happy、other</td>\n          </tr>\n          <tr>\n            <td class=\"mono\">H-2</td>\n            <td>失败提醒</td>\n            <td>0.5</td>\n            <td>提示二 &lt;h&gt;</td>\n            <td></td>\n          </tr></tbody>\n    </table>\n    <h3>探索发现</h3>\n    <table class=\"checks\">\n      <thead><tr><th>ID</th><th>来源</th><th>类型</th><th>严重度</th><th>描述</th></tr></thead>\n      <tbody>\n      <tr>\n        <td class=\"mono\">F-1</td>\n        <td>自主发现</td>\n        <td>visual_issue</td>\n        <td><span class=\"chip bad\">高</span></td>\n        <td>发现一 &lt;f&gt;<div class=\"detail\">建议：建议一</div></td>\n      </tr>\n      <tr>\n        <td class=\"mono\">F-2</td>\n        <td>确定性</td>\n        <td>console_error</td>\n        <td><span class=\"chip warn\">中</span></td>\n        <td>发现二</td>\n      </tr>\n      <tr>\n        <td class=\"mono\">F-3</td>\n        <td>不变式</td>\n        <td>invariant_violation</td>\n        <td><span class=\"chip note\">低</span></td>\n        <td>发现三</td>\n      </tr>\n      <tr>\n        <td class=\"mono\">F-4</td>\n        <td>混沌发现</td>\n        <td>console_error</td>\n        <td><span class=\"chip warn\">中</span></td>\n        <td>发现四</td>\n      </tr></tbody>\n    </table>\n    <h3>状态图</h3>\n    <table class=\"checks\">\n      <thead><tr><th>ID</th><th>标签</th><th>窗口</th><th>首次步</th><th>访问</th><th>元素</th><th>截图</th></tr></thead>\n      <tbody>\n      <tr>\n        <td class=\"mono\">S1</td>\n        <td>主界面</td>\n        <td class=\"mono\">火眼桌面探索演示</td>\n        <td>1</td>\n        <td>1</td>\n        <td>7</td>\n        <td><a href=\"explore/steps/step-001-before.png\" target=\"_blank\">查看</a></td>\n      </tr>\n      <tr>\n        <td class=\"mono\">S2</td>\n        <td>主界面</td>\n        <td class=\"mono\">火眼桌面探索演示</td>\n        <td>2</td>\n        <td>1</td>\n        <td>7</td>\n        <td><a href=\"explore/steps/step-001-after.png\" target=\"_blank\">查看</a></td>\n      </tr>\n      <tr>\n        <td class=\"mono\">S3</td>\n        <td>保存成功</td>\n        <td class=\"mono\">火眼桌面探索演示</td>\n        <td>3</td>\n        <td>2</td>\n        <td>7</td>\n        <td><a href=\"explore/steps/step-002-after.png\" target=\"_blank\">查看</a></td>\n      </tr></tbody>\n    </table>\n    <ul class=\"issues\"><li><span class=\"mono\">S1 → S2</span> 填写 nameBox = &quot;火眼&quot; <span class=\"muted\">第 1 步</span></li><li><span class=\"mono\">S2 → S3</span> 点击 saveButton <span class=\"muted\">第 2 步</span></li></ul>\n    <details class=\"actions-wrap\">\n      <summary>动作轨迹（4 步）</summary>\n      <table class=\"checks\">\n        <thead><tr><th>步</th><th>状态</th><th>标签</th><th>动作</th><th>结果</th><th>变化</th><th>思考</th><th>证据</th></tr></thead>\n        <tbody>\n      <tr class=\"\">\n        <td>1</td>\n        <td class=\"mono\">S1</td>\n        <td>主界面</td>\n        <td>填写 nameBox = &quot;火眼&quot;</td>\n        <td><span class=\"chip ok\">成功</span></td>\n        <td>DOM / 视觉</td>\n        <td>mock desktop：火眼桌面探索演示</td>\n        <td><a href=\"explore/steps/step-001-after.png\" target=\"_blank\">截图</a></td>\n      </tr>\n      <tr class=\"\">\n        <td>2</td>\n        <td class=\"mono\">S2</td>\n        <td>主界面</td>\n        <td>点击 saveButton</td>\n        <td><span class=\"chip ok\">成功</span></td>\n        <td>DOM / 视觉</td>\n        <td>mock desktop：火眼桌面探索演示</td>\n        <td><a href=\"explore/steps/step-002-after.png\" target=\"_blank\">截图</a></td>\n      </tr>\n      <tr class=\"\">\n        <td>3</td>\n        <td class=\"mono\">S3</td>\n        <td>保存成功</td>\n        <td>点击 deadButton</td>\n        <td><span class=\"chip ok\">成功</span></td>\n        <td>视觉</td>\n        <td>mock desktop：火眼桌面探索演示</td>\n        <td><a href=\"explore/steps/step-003-after.png\" target=\"_blank\">截图</a></td>\n      </tr>\n      <tr class=\"\">\n        <td>4</td>\n        <td class=\"mono\">S3</td>\n        <td>保存成功</td>\n        <td>结束探索</td>\n        <td><span class=\"chip ok\">成功</span></td>\n        <td>无变化</td>\n        <td>mock desktop：火眼桌面探索演示</td>\n        <td><a href=\"explore/steps/step-003-after.png\" target=\"_blank\">截图</a></td>\n      </tr></tbody>\n      </table>\n      <p class=\"muted\">截图：<a href=\"explore/steps/step-001-after.png\" target=\"_blank\">第 1 步</a> · <a href=\"explore/steps/step-002-after.png\" target=\"_blank\">第 2 步</a> · <a href=\"explore/steps/step-003-after.png\" target=\"_blank\">第 3 步</a> · <a href=\"explore/steps/step-003-after.png\" target=\"_blank\">第 4 步</a></p>\n    </details>\n    \n    <h3>混沌探索 <span class=\"chip ok\">已完成</span></h3>\n    <p class=\"muted\">混沌原因</p>\n    <div class=\"explore-facts\">\n      <div><span class=\"label\">预算</span><span>4 / 10 个动作 · 1 / 5 分钟 · 20 / 1000 tokens</span></div>\n      <div><span class=\"label\">策略</span><span>组合动作、输入变异、接缝探测、unknown_strategy · 组合动作</span></div>\n      <div><span class=\"label\">假设</span><span>3 条（失败 1） · 32 tokens · $0.010000</span></div>\n      <div><span class=\"label\">结论</span><span>混沌发现 undefined 项，最高只进入需复核</span></div>\n    </div>\n    <table class=\"checks\">\n      <thead><tr><th>ID</th><th>策略</th><th>实验</th><th>状态</th><th>动作</th><th>新发现</th><th>证据</th></tr></thead>\n      <tbody>\n          <tr class=\"\">\n            <td class=\"mono\">E-1</td>\n            <td>组合动作</td>\n            <td>实验一 &lt;e&gt;</td>\n            <td>首页</td>\n            <td>点击 #a</td>\n            <td>1</td>\n            <td><a href=\"explore/e1.png\" target=\"_blank\">截图</a></td>\n          </tr>\n          <tr class=\"failed\">\n            <td class=\"mono\">E-2</td>\n            <td>输入变异</td>\n            <td>实验二</td>\n            <td>失败：失败原因</td>\n            <td>-</td>\n            <td>0</td>\n            <td>-</td>\n          </tr></tbody>\n    </table>\n  </section>"
+      }
+    },
+    {
+      "name": "minimal",
+      "ops": [
+        {
+          "op": "set",
+          "path": "explore",
+          "value": {
+            "enabled": true,
+            "adapter": "desktop",
+            "status": "failed",
+            "reason": "探索失败原因",
+            "startedAt": "2026-12-10T13:42:50.714Z",
+            "finishedAt": "2026-12-10T13:43:15.188Z",
+            "durationMs": 24476,
+            "goal": "探索桌面应用主要功能，发现死控件、交互异常与界面缺陷",
+            "budget": {
+              "maxSteps": 8,
+              "maxMinutes": 5,
+              "maxTokens": 60000
+            },
+            "usage": {
+              "steps": 4,
+              "minutes": 0.41,
+              "tokens": 3680
+            },
+            "states": [],
+            "edges": [],
+            "steps": [],
+            "findings": [],
+            "bugs": [],
+            "plannerCalls": 4,
+            "plannerErrors": 0,
+            "plannerTokens": 3680,
+            "coverage": {
+              "passed": true,
+              "requiredScenes": [],
+              "missingScenes": [],
+              "requiredCheckTypes": [],
+              "missingCheckTypes": [],
+              "requiredStates": [],
+              "missingStates": [],
+              "notes": [
+                "覆盖率门禁未配置 required_scenes / required_check_types / required_states，本次不检查覆盖门槛"
+              ],
+              "coveredScenes": [],
+              "coveredCheckTypes": [],
+              "coveredStates": [
+                "主界面",
+                "保存成功"
+              ]
+            },
+            "verdict": "needs_review",
+            "reasons": [],
+            "strategy": {
+              "enabled": true,
+              "status": "disabled",
+              "reason": "",
+              "sources": [],
+              "hints": [],
+              "warnings": [],
+              "profileUpdate": {
+                "status": "error",
+                "reason": "",
+                "path": ""
+              }
+            },
+            "recording": {
+              "status": "failed",
+              "reason": ""
+            },
+            "stateCoverage": {
+              "statesReached": 0,
+              "transitionCoverage": 0,
+              "attemptedActions": 0,
+              "availableActions": 0,
+              "transitionsDiscovered": 0,
+              "crawlMode": "deterministic",
+              "deterministicSteps": 0,
+              "modelSteps": 0,
+              "roleCoverage": [],
+              "database": {
+                "path": ".data/bad.sqlite",
+                "initialized": false,
+                "statements": 0
+              },
+              "unreachableReasons": [],
+              "boundary": "空边界"
+            },
+            "chaos": {
+              "status": "budget_exhausted",
+              "reason": "",
+              "budget": {
+                "maxSteps": 0,
+                "maxMinutes": 0,
+                "maxTokens": 0
+              },
+              "usage": {
+                "steps": 0,
+                "minutes": 0,
+                "tokens": 0
+              },
+              "strategies": [],
+              "composer": false,
+              "hypotheses": 0,
+              "hypothesisErrors": 0,
+              "tokens": 0,
+              "costUsd": 0,
+              "experiments": []
+            }
+          }
+        },
+        {
+          "op": "set",
+          "path": "bugHistory",
+          "value": {
+            "status": "error",
+            "reason": "写入失败原因"
+          }
+        }
+      ],
+      "expected": {
+        "mdExplore": "## 自主探索\n\n- 适配器：桌面应用（UI Automation）\n- 目标：探索桌面应用主要功能，发现死控件、交互异常与界面缺陷\n- 状态：失败（探索失败原因）\n- 预算用量：4 / 8 步 · 0.41 / 5 分钟 · 3680 / 60000 tokens\n- 决策模型：4 次调用（失败 0）· 3680 tokens · 成本 未配置单价\n- 状态图：0 个节点 / 0 条迁移 · 动作轨迹 0 步\n- 状态/转移覆盖：可达状态 0 · 转移覆盖 0.0%（已尝试动作 0/0，发现迁移 0）· 爬取模式 deterministic（确定性 0 步 / 模型 0 步）\n- 数据库初始化：.data/bad.sqlite · 失败：未知原因\n- 不可达原因（0 项）：无\n- 覆盖边界：空边界\n- 覆盖产物：`explore/state-coverage.json`\n- 发现：0 个（自主 0 / 确定性 0 / 不变式 0 / 混沌 0）· bug 单 0 个（可复现 0）\n- 产物：`explore/state-graph.json` · `explore/action-traces.json` · `explore/findings.json` · `explore/chaos-traces.json` · `explore/strategy.json` · `bugs/`\n- 策略迁移：未启用 · 来源 0 个项目 · 提示 0 条 · 档案更新失败（）\n- Bug 历史：写入失败（写入失败原因）\n- 探索录屏失败：\n\n### 状态图\n\n（没有记录到状态节点）\n\n### 动作轨迹\n\n（没有执行任何动作）\n\n### 混沌探索\n\n- 状态：预算耗尽\n- 预算用量：0 / 0 个动作 · 0 / 0 分钟 · 0 / 0 tokens\n- 策略：无\n- LLM 假设：0 条（生成失败 0）· 0 tokens · 成本 $0.000000\n- 结论上限：混沌发现只进入需复核，不直接阻断\n\n（没有执行混沌实验）\n\n### 探索发现\n\n（没有发现问题）\n\n### Bug 单\n\n（桌面探索暂不生成自动复现 bug 单，发现见上表）\n\n### Bug 历史追踪\n\n历史索引写入失败：写入失败原因（本次结论已阻断）\n\n### 跨项目策略迁移\n\n- 状态：未启用\n- 本地档案：失败（）\n\n（没有生成迁移提示）\n\n- 隐私：档案只含聚合计数与固定语义关键词，不保存 selector、URL、截图、输入值或原始控件文本\n- 口径：迁移提示只是启发式参考，selector 仍必须来自当前页面快照；不改变可发布/需复核/阻断结论\n\n",
+        "htmlExplore": "\n  <section class=\"explore\">\n    <header class=\"explore-head\">\n      <div>\n        <h2>自主探索 <span class=\"chip bad\">失败</span></h2>\n        <p class=\"muted\">探索桌面应用主要功能，发现死控件、交互异常与界面缺陷 · 探索失败原因</p>\n      </div>\n      <span class=\"badge review\">需复核</span>\n    </header>\n    <div class=\"explore-facts\">\n      <div><span class=\"label\">适配器</span><span>桌面应用（UI Automation）</span></div>\n      <div><span class=\"label\">预算</span><span>4 / 8 步 · 0.41 / 5 分钟 · 3680 / 60000 tokens</span></div>\n      <div><span class=\"label\">状态图</span><span>0 节点 · 0 迁移 · 0 步动作</span></div><div><span class=\"label\">状态/转移覆盖</span><span>可达状态 0 · 转移覆盖 0.0%（已尝试动作 0/0，发现迁移 0）· 爬取模式 deterministic（确定性 0 / 模型 0）</span></div>\n      <div><span class=\"label\">角色覆盖</span><span></span></div>\n      <div><span class=\"label\">数据库初始化</span><span>.data/bad.sqlite · 失败：未知原因</span></div>\n      <div><span class=\"label\">不可达原因</span><span>无</span></div>\n      <div><span class=\"label\">覆盖边界</span><span>空边界</span></div>\n      <div><span class=\"label\">决策</span><span>4 次调用（失败 0） · 未配置单价</span></div>\n      <div><span class=\"label\">发现</span><span>0 项问题 · 0 个 bug 单（可复现 0）</span></div>\n      <div><span class=\"label\">混沌</span><span>0 个实验 · undefined 个发现 · 假设 0（失败 0）</span></div>\n      <div><span class=\"label\">策略迁移</span><span>未启用 · 来源 0 · 提示 0 · 档案更新失败</span></div>\n      <div><span class=\"label\">探索录屏</span><span>失败：</span></div>\n      <div><span class=\"label\">产物</span><span><code>explore/state-graph.json</code> · <code>explore/action-traces.json</code> · <code>explore/chaos-traces.json</code> · <code>explore/strategy.json</code> · <code>bugs/</code></span></div>\n    </div>\n    \n    \n    <h3>Bug 单</h3>\n    <p class=\"muted\">（桌面探索暂不生成自动复现 bug 单，发现见下表）</p>\n    <h3>Bug 历史追踪</h3><p class=\"muted\">历史索引写入失败：写入失败原因（本次结论已阻断）</p>\n    \n    <h3>跨项目策略迁移 <span class=\"chip warn\">未启用</span></h3>\n    \n    <div class=\"explore-facts\">\n      <div><span class=\"label\">本地档案</span><span>失败（）</span></div>\n      <div><span class=\"label\">参考来源</span><span>0 个项目 · 0 条提示</span></div>\n      <div><span class=\"label\">隐私</span><span>只含聚合计数与固定语义关键词，不保存 selector、URL、截图、输入值或原始控件文本</span></div>\n      <div><span class=\"label\">口径</span><span>迁移提示只是启发式参考，selector 仍必须来自当前页面快照；不改变可发布/需复核/阻断结论</span></div>\n    </div>\n    \n    <table class=\"checks\">\n      <thead><tr><th>来源项目</th><th>类型</th><th>适配器</th><th>相关度</th><th>步数</th><th>更新时间</th></tr></thead>\n      <tbody><tr><td colspan=\"6\" class=\"muted\">没有参考其它项目档案。</td></tr></tbody>\n    </table>\n    <table class=\"checks\">\n      <thead><tr><th>ID</th><th>类型</th><th>置信度</th><th>提示</th><th>来源项目</th></tr></thead>\n      <tbody><tr><td colspan=\"5\" class=\"muted\">没有生成迁移提示。</td></tr></tbody>\n    </table>\n    <h3>探索发现</h3>\n    <table class=\"checks\">\n      <thead><tr><th>ID</th><th>来源</th><th>类型</th><th>严重度</th><th>描述</th></tr></thead>\n      <tbody><tr><td colspan=\"5\" class=\"muted\">没有发现问题。</td></tr></tbody>\n    </table>\n    <h3>状态图</h3>\n    <table class=\"checks\">\n      <thead><tr><th>ID</th><th>标签</th><th>窗口</th><th>首次步</th><th>访问</th><th>元素</th><th>截图</th></tr></thead>\n      <tbody><tr><td colspan=\"7\" class=\"muted\">没有记录到状态节点。</td></tr></tbody>\n    </table>\n    <p class=\"muted\">没有状态迁移。</p>\n    <details class=\"actions-wrap\">\n      <summary>动作轨迹（0 步）</summary>\n      <table class=\"checks\">\n        <thead><tr><th>步</th><th>状态</th><th>标签</th><th>动作</th><th>结果</th><th>变化</th><th>思考</th><th>证据</th></tr></thead>\n        <tbody><tr><td colspan=\"8\" class=\"muted\">没有执行任何动作。</td></tr></tbody>\n      </table>\n      \n    </details>\n    \n    <h3>混沌探索 <span class=\"chip warn\">预算耗尽</span></h3>\n    \n    <div class=\"explore-facts\">\n      <div><span class=\"label\">预算</span><span>0 / 0 个动作 · 0 / 0 分钟 · 0 / 0 tokens</span></div>\n      <div><span class=\"label\">策略</span><span>无</span></div>\n      <div><span class=\"label\">假设</span><span>0 条（失败 0） · 0 tokens · $0.000000</span></div>\n      <div><span class=\"label\">结论</span><span>混沌发现 undefined 项，最高只进入需复核</span></div>\n    </div>\n    <table class=\"checks\">\n      <thead><tr><th>ID</th><th>策略</th><th>实验</th><th>状态</th><th>动作</th><th>新发现</th><th>证据</th></tr></thead>\n      <tbody><tr><td colspan=\"7\" class=\"muted\">没有执行混沌实验。</td></tr></tbody>\n    </table>\n  </section>"
+      }
+    },
+    {
+      "name": "recorded-failed",
+      "ops": [
+        {
+          "op": "set",
+          "path": "explore",
+          "value": {
+            "enabled": true,
+            "adapter": "desktop",
+            "status": "explored",
+            "reason": "探索失败原因",
+            "startedAt": "2026-12-10T13:42:50.714Z",
+            "finishedAt": "2026-12-10T13:43:15.188Z",
+            "durationMs": 24476,
+            "goal": "探索桌面应用主要功能，发现死控件、交互异常与界面缺陷",
+            "budget": {
+              "maxSteps": 8,
+              "maxMinutes": 5,
+              "maxTokens": 60000
+            },
+            "usage": {
+              "steps": 4,
+              "minutes": 0.41,
+              "tokens": 3680
+            },
+            "states": [],
+            "edges": [],
+            "steps": [],
+            "findings": [],
+            "bugs": [],
+            "plannerCalls": 4,
+            "plannerErrors": 0,
+            "plannerTokens": 3680,
+            "coverage": {
+              "passed": true,
+              "requiredScenes": [],
+              "missingScenes": [],
+              "requiredCheckTypes": [],
+              "missingCheckTypes": [],
+              "requiredStates": [],
+              "missingStates": [],
+              "notes": [
+                "覆盖率门禁未配置 required_scenes / required_check_types / required_states，本次不检查覆盖门槛"
+              ],
+              "coveredScenes": [],
+              "coveredCheckTypes": [],
+              "coveredStates": [
+                "主界面",
+                "保存成功"
+              ]
+            },
+            "verdict": "needs_review",
+            "reasons": [],
+            "strategy": {
+              "enabled": true,
+              "status": "disabled",
+              "reason": "",
+              "sources": [],
+              "hints": [],
+              "warnings": [],
+              "profileUpdate": {
+                "status": "skipped"
+              }
+            },
+            "recording": {
+              "status": "failed",
+              "reason": "录屏失败原因"
+            },
+            "stateCoverage": {
+              "statesReached": 0,
+              "transitionCoverage": 0,
+              "attemptedActions": 0,
+              "availableActions": 0,
+              "transitionsDiscovered": 0,
+              "crawlMode": "deterministic",
+              "deterministicSteps": 0,
+              "modelSteps": 0,
+              "roleCoverage": [],
+              "database": {
+                "path": ".data/bad.sqlite",
+                "initialized": false,
+                "statements": 0
+              },
+              "unreachableReasons": [],
+              "boundary": "空边界"
+            },
+            "chaos": {
+              "status": "error",
+              "reason": "",
+              "budget": {
+                "maxSteps": 0,
+                "maxMinutes": 0,
+                "maxTokens": 0
+              },
+              "usage": {
+                "steps": 0,
+                "minutes": 0,
+                "tokens": 0
+              },
+              "strategies": [],
+              "composer": false,
+              "hypotheses": 0,
+              "hypothesisErrors": 0,
+              "tokens": 0,
+              "costUsd": 0,
+              "experiments": [
+                {
+                  "id": "E-1",
+                  "strategy": "unknown",
+                  "title": "未知策略",
+                  "ok": false,
+                  "error": "",
+                  "actions": [],
+                  "findingCount": 0
+                }
+              ]
+            }
+          }
+        },
+        {
+          "op": "set",
+          "path": "bugHistory",
+          "value": {
+            "status": "skipped"
+          }
+        }
+      ],
+      "expected": {
+        "mdExplore": "## 自主探索\n\n- 适配器：桌面应用（UI Automation）\n- 目标：探索桌面应用主要功能，发现死控件、交互异常与界面缺陷\n- 状态：已完成（探索失败原因）\n- 预算用量：4 / 8 步 · 0.41 / 5 分钟 · 3680 / 60000 tokens\n- 决策模型：4 次调用（失败 0）· 3680 tokens · 成本 未配置单价\n- 状态图：0 个节点 / 0 条迁移 · 动作轨迹 0 步\n- 状态/转移覆盖：可达状态 0 · 转移覆盖 0.0%（已尝试动作 0/0，发现迁移 0）· 爬取模式 deterministic（确定性 0 步 / 模型 0 步）\n- 数据库初始化：.data/bad.sqlite · 失败：未知原因\n- 不可达原因（0 项）：无\n- 覆盖边界：空边界\n- 覆盖产物：`explore/state-coverage.json`\n- 发现：0 个（自主 0 / 确定性 0 / 不变式 0 / 混沌 0）· bug 单 0 个（可复现 0）\n- 产物：`explore/state-graph.json` · `explore/action-traces.json` · `explore/findings.json` · `explore/chaos-traces.json` · `explore/strategy.json` · `bugs/`\n- 策略迁移：未启用 · 来源 0 个项目 · 提示 0 条 · 档案未更新\n- 探索录屏失败：录屏失败原因\n\n### 状态图\n\n（没有记录到状态节点）\n\n### 动作轨迹\n\n（没有执行任何动作）\n\n### 混沌探索\n\n- 状态：执行异常\n- 预算用量：0 / 0 个动作 · 0 / 0 分钟 · 0 / 0 tokens\n- 策略：无\n- LLM 假设：0 条（生成失败 0）· 0 tokens · 成本 $0.000000\n- 结论上限：混沌发现只进入需复核，不直接阻断\n\n| ID | 策略 | 实验 | 状态 | 动作 | 新发现 | 截图 |\n| --- | --- | --- | --- | --- | --- | --- |\n| E-1 | unknown | 未知策略 | 失败： | - | 0 | - |\n\n### 探索发现\n\n（没有发现问题）\n\n### Bug 单\n\n（桌面探索暂不生成自动复现 bug 单，发现见上表）\n\n### 跨项目策略迁移\n\n- 状态：未启用\n- 本地档案：跳过\n\n（没有生成迁移提示）\n\n- 隐私：档案只含聚合计数与固定语义关键词，不保存 selector、URL、截图、输入值或原始控件文本\n- 口径：迁移提示只是启发式参考，selector 仍必须来自当前页面快照；不改变可发布/需复核/阻断结论\n\n",
+        "htmlExplore": "\n  <section class=\"explore\">\n    <header class=\"explore-head\">\n      <div>\n        <h2>自主探索 <span class=\"chip ok\">已完成</span></h2>\n        <p class=\"muted\">探索桌面应用主要功能，发现死控件、交互异常与界面缺陷 · 探索失败原因</p>\n      </div>\n      <span class=\"badge review\">需复核</span>\n    </header>\n    <div class=\"explore-facts\">\n      <div><span class=\"label\">适配器</span><span>桌面应用（UI Automation）</span></div>\n      <div><span class=\"label\">预算</span><span>4 / 8 步 · 0.41 / 5 分钟 · 3680 / 60000 tokens</span></div>\n      <div><span class=\"label\">状态图</span><span>0 节点 · 0 迁移 · 0 步动作</span></div><div><span class=\"label\">状态/转移覆盖</span><span>可达状态 0 · 转移覆盖 0.0%（已尝试动作 0/0，发现迁移 0）· 爬取模式 deterministic（确定性 0 / 模型 0）</span></div>\n      <div><span class=\"label\">角色覆盖</span><span></span></div>\n      <div><span class=\"label\">数据库初始化</span><span>.data/bad.sqlite · 失败：未知原因</span></div>\n      <div><span class=\"label\">不可达原因</span><span>无</span></div>\n      <div><span class=\"label\">覆盖边界</span><span>空边界</span></div>\n      <div><span class=\"label\">决策</span><span>4 次调用（失败 0） · 未配置单价</span></div>\n      <div><span class=\"label\">发现</span><span>0 项问题 · 0 个 bug 单（可复现 0）</span></div>\n      <div><span class=\"label\">混沌</span><span>1 个实验 · undefined 个发现 · 假设 0（失败 0）</span></div>\n      <div><span class=\"label\">策略迁移</span><span>未启用 · 来源 0 · 提示 0 · 档案未更新</span></div>\n      <div><span class=\"label\">探索录屏</span><span>失败：录屏失败原因</span></div>\n      <div><span class=\"label\">产物</span><span><code>explore/state-graph.json</code> · <code>explore/action-traces.json</code> · <code>explore/chaos-traces.json</code> · <code>explore/strategy.json</code> · <code>bugs/</code></span></div>\n    </div>\n    \n    \n    <h3>Bug 单</h3>\n    <p class=\"muted\">（桌面探索暂不生成自动复现 bug 单，发现见下表）</p>\n    \n    \n    <h3>跨项目策略迁移 <span class=\"chip warn\">未启用</span></h3>\n    \n    <div class=\"explore-facts\">\n      <div><span class=\"label\">本地档案</span><span>跳过</span></div>\n      <div><span class=\"label\">参考来源</span><span>0 个项目 · 0 条提示</span></div>\n      <div><span class=\"label\">隐私</span><span>只含聚合计数与固定语义关键词，不保存 selector、URL、截图、输入值或原始控件文本</span></div>\n      <div><span class=\"label\">口径</span><span>迁移提示只是启发式参考，selector 仍必须来自当前页面快照；不改变可发布/需复核/阻断结论</span></div>\n    </div>\n    \n    <table class=\"checks\">\n      <thead><tr><th>来源项目</th><th>类型</th><th>适配器</th><th>相关度</th><th>步数</th><th>更新时间</th></tr></thead>\n      <tbody><tr><td colspan=\"6\" class=\"muted\">没有参考其它项目档案。</td></tr></tbody>\n    </table>\n    <table class=\"checks\">\n      <thead><tr><th>ID</th><th>类型</th><th>置信度</th><th>提示</th><th>来源项目</th></tr></thead>\n      <tbody><tr><td colspan=\"5\" class=\"muted\">没有生成迁移提示。</td></tr></tbody>\n    </table>\n    <h3>探索发现</h3>\n    <table class=\"checks\">\n      <thead><tr><th>ID</th><th>来源</th><th>类型</th><th>严重度</th><th>描述</th></tr></thead>\n      <tbody><tr><td colspan=\"5\" class=\"muted\">没有发现问题。</td></tr></tbody>\n    </table>\n    <h3>状态图</h3>\n    <table class=\"checks\">\n      <thead><tr><th>ID</th><th>标签</th><th>窗口</th><th>首次步</th><th>访问</th><th>元素</th><th>截图</th></tr></thead>\n      <tbody><tr><td colspan=\"7\" class=\"muted\">没有记录到状态节点。</td></tr></tbody>\n    </table>\n    <p class=\"muted\">没有状态迁移。</p>\n    <details class=\"actions-wrap\">\n      <summary>动作轨迹（0 步）</summary>\n      <table class=\"checks\">\n        <thead><tr><th>步</th><th>状态</th><th>标签</th><th>动作</th><th>结果</th><th>变化</th><th>思考</th><th>证据</th></tr></thead>\n        <tbody><tr><td colspan=\"8\" class=\"muted\">没有执行任何动作。</td></tr></tbody>\n      </table>\n      \n    </details>\n    \n    <h3>混沌探索 <span class=\"chip bad\">执行异常</span></h3>\n    \n    <div class=\"explore-facts\">\n      <div><span class=\"label\">预算</span><span>0 / 0 个动作 · 0 / 0 分钟 · 0 / 0 tokens</span></div>\n      <div><span class=\"label\">策略</span><span>无</span></div>\n      <div><span class=\"label\">假设</span><span>0 条（失败 0） · 0 tokens · $0.000000</span></div>\n      <div><span class=\"label\">结论</span><span>混沌发现 undefined 项，最高只进入需复核</span></div>\n    </div>\n    <table class=\"checks\">\n      <thead><tr><th>ID</th><th>策略</th><th>实验</th><th>状态</th><th>动作</th><th>新发现</th><th>证据</th></tr></thead>\n      <tbody>\n          <tr class=\"failed\">\n            <td class=\"mono\">E-1</td>\n            <td>unknown</td>\n            <td>未知策略</td>\n            <td>失败：</td>\n            <td>-</td>\n            <td>0</td>\n            <td>-</td>\n          </tr></tbody>\n    </table>\n  </section>"
+      }
+    },
+    {
+      "name": "update-error",
+      "ops": [
+        {
+          "op": "set",
+          "path": "explore",
+          "value": {
+            "enabled": true,
+            "adapter": "desktop",
+            "status": "explored",
+            "reason": "决策模型主动结束探索",
+            "startedAt": "2026-12-10T13:42:50.714Z",
+            "finishedAt": "2026-12-10T13:43:15.188Z",
+            "durationMs": 24476,
+            "goal": "探索桌面应用主要功能，发现死控件、交互异常与界面缺陷",
+            "budget": {
+              "maxSteps": 8,
+              "maxMinutes": 5,
+              "maxTokens": 60000
+            },
+            "usage": {
+              "steps": 4,
+              "minutes": 0.41,
+              "tokens": 3680
+            },
+            "states": [],
+            "edges": [
+              {
+                "from": "S1",
+                "to": "S2",
+                "action": "填写 nameBox = \"火眼\"",
+                "stepIndex": 1
+              },
+              {
+                "from": "S2",
+                "to": "S3",
+                "action": "点击 saveButton",
+                "stepIndex": 2
+              }
+            ],
+            "steps": [],
+            "findings": [],
+            "bugs": [],
+            "plannerCalls": 4,
+            "plannerErrors": 0,
+            "plannerTokens": 3680,
+            "coverage": {
+              "passed": true,
+              "requiredScenes": [],
+              "missingScenes": [],
+              "requiredCheckTypes": [],
+              "missingCheckTypes": [],
+              "requiredStates": [],
+              "missingStates": [],
+              "notes": [
+                "覆盖率门禁未配置 required_scenes / required_check_types / required_states，本次不检查覆盖门槛"
+              ],
+              "coveredScenes": [],
+              "coveredCheckTypes": [],
+              "coveredStates": [
+                "主界面",
+                "保存成功"
+              ]
+            },
+            "verdict": "needs_review",
+            "reasons": [
+              "reason-one",
+              "reason-two"
+            ],
+            "strategy": {
+              "enabled": true,
+              "status": "no_sources",
+              "reason": "策略原因",
+              "sources": [
+                {
+                  "project": "p2h-happy",
+                  "type": "web",
+                  "adapter": "web",
+                  "sameAdapter": true,
+                  "relevance": 5,
+                  "steps": 3,
+                  "updatedAt": "2026-01-01T00:00:00.000Z"
+                },
+                {
+                  "project": "p2h-other",
+                  "type": "desktop",
+                  "adapter": "desktop",
+                  "sameAdapter": false,
+                  "relevance": 2,
+                  "steps": 1,
+                  "updatedAt": "2026-01-02T00:00:00.000Z"
+                }
+              ],
+              "hints": [
+                {
+                  "id": "H-1",
+                  "kind": "dead",
+                  "confidence": "high",
+                  "text": "提示一",
+                  "sourceProjects": [
+                    "p2h-happy",
+                    "other"
+                  ]
+                },
+                {
+                  "id": "H-2",
+                  "kind": "failure",
+                  "confidence": "0.5",
+                  "text": "提示二 <h>",
+                  "sourceProjects": []
+                }
+              ],
+              "warnings": [
+                "warn-one"
+              ],
+              "profileUpdate": {
+                "status": "error",
+                "reason": "档案失败原因",
+                "path": ""
+              }
+            },
+            "recording": {
+              "status": "recorded",
+              "video": "v.webm",
+              "keyframes": []
+            },
+            "stateCoverage": {
+              "statesReached": 3,
+              "transitionCoverage": 0.5,
+              "attemptedActions": 2,
+              "availableActions": 4,
+              "transitionsDiscovered": 2,
+              "crawlMode": "hybrid",
+              "deterministicSteps": 2,
+              "modelSteps": 1,
+              "roleCoverage": [
+                {
+                  "role": "admin",
+                  "states": 2,
+                  "steps": 2,
+                  "transitions": 1,
+                  "unreachable": 1
+                },
+                {
+                  "role": "guest",
+                  "states": 1,
+                  "steps": 1,
+                  "transitions": 0,
+                  "unreachable": 0
+                }
+              ],
+              "database": {
+                "path": ".data/app.sqlite",
+                "initialized": true,
+                "statements": 0
+              },
+              "unreachableReasons": [
+                {
+                  "kind": "budget_minutes",
+                  "stateId": "S1",
+                  "detail": "超时"
+                },
+                {
+                  "kind": "invalid_model_target",
+                  "detail": "无状态"
+                }
+              ],
+              "boundary": "覆盖边界 <cov>"
+            },
+            "chaos": {
+              "status": "skipped",
+              "reason": "",
+              "budget": {
+                "maxSteps": 10,
+                "maxMinutes": 5,
+                "maxTokens": 1000
+              },
+              "usage": {
+                "steps": 4,
+                "minutes": 1,
+                "tokens": 20
+              },
+              "strategies": [
+                "composer",
+                "mutation",
+                "seam_probe",
+                "unknown_strategy"
+              ],
+              "composer": true,
+              "hypotheses": 3,
+              "hypothesisErrors": 1,
+              "tokens": 32,
+              "costUsd": 0.01,
+              "experiments": [
+                {
+                  "id": "E-1",
+                  "strategy": "composer",
+                  "title": "实验一 <e>",
+                  "ok": true,
+                  "stateLabel": "首页",
+                  "actions": [
+                    "点击 #a"
+                  ],
+                  "findingCount": 1,
+                  "screenshot": "explore/e1.png"
+                },
+                {
+                  "id": "E-2",
+                  "strategy": "mutation",
+                  "title": "实验二",
+                  "ok": false,
+                  "error": "失败原因",
+                  "actions": [],
+                  "findingCount": 0
+                }
+              ]
+            }
+          }
+        },
+        {
+          "op": "set",
+          "path": "bugHistory",
+          "value": {
+            "status": "updated",
+            "path": ".eyeguard/bug-history.json",
+            "tracked": 2,
+            "open": 1,
+            "newBugs": 1,
+            "recurringBugs": 1,
+            "notSeenBugs": 0,
+            "runBugs": 2,
+            "warning": "",
+            "notSeen": []
+          }
+        }
+      ],
+      "expected": {
+        "mdExplore": "## 自主探索\n\n- 适配器：桌面应用（UI Automation）\n- 目标：探索桌面应用主要功能，发现死控件、交互异常与界面缺陷\n- 状态：已完成（决策模型主动结束探索）\n- 预算用量：4 / 8 步 · 0.41 / 5 分钟 · 3680 / 60000 tokens\n- 决策模型：4 次调用（失败 0）· 3680 tokens · 成本 未配置单价\n- 状态图：0 个节点 / 2 条迁移 · 动作轨迹 0 步\n- 状态/转移覆盖：可达状态 3 · 转移覆盖 50.0%（已尝试动作 2/4，发现迁移 2）· 爬取模式 hybrid（确定性 2 步 / 模型 1 步）\n- 角色覆盖：admin（状态 2 / 步骤 2 / 迁移 1 / 不可达 1）；guest（状态 1 / 步骤 1 / 迁移 0 / 不可达 0）\n- 数据库初始化：.data/app.sqlite · 已执行 0 条语句\n- 不可达原因（2 项）：\n  - [budget_minutes] S1：超时\n  - [invalid_model_target]：无状态\n- 覆盖边界：覆盖边界 <cov>\n- 覆盖产物：`explore/state-coverage.json`\n- 发现：0 个（自主 0 / 确定性 0 / 不变式 0 / 混沌 0）· bug 单 0 个（可复现 0）\n- 产物：`explore/state-graph.json` · `explore/action-traces.json` · `explore/findings.json` · `explore/chaos-traces.json` · `explore/strategy.json` · `bugs/`\n- 策略迁移：无其它项目档案 · 来源 2 个项目 · 提示 2 条 · 档案更新失败（档案失败原因）\n- Bug 历史：追踪 2 个（开放 1）· 本次新增 1 / 复发 1 / 未再出现 0\n- 探索录屏：`v.webm` · 关键帧 0 张\n- 探索结论原因：\n  - reason-one\n  - reason-two\n\n### 状态图\n\n（没有记录到状态节点）\n\n### 动作轨迹\n\n（没有执行任何动作）\n\n### 混沌探索\n\n- 状态：跳过\n- 预算用量：4 / 10 个动作 · 1 / 5 分钟 · 20 / 1000 tokens\n- 策略：组合动作、输入变异、接缝探测、unknown_strategy · 组合动作已开启\n- LLM 假设：3 条（生成失败 1）· 32 tokens · 成本 $0.010000\n- 结论上限：混沌发现只进入需复核，不直接阻断\n\n| ID | 策略 | 实验 | 状态 | 动作 | 新发现 | 截图 |\n| --- | --- | --- | --- | --- | --- | --- |\n| E-1 | 组合动作 | 实验一 &lt;e&gt; | 首页 | 点击 #a | 1 | [截图](explore/e1.png) |\n| E-2 | 输入变异 | 实验二 | 失败：失败原因 | - | 0 | - |\n\n### 探索发现\n\n（没有发现问题）\n\n### Bug 单\n\n（桌面探索暂不生成自动复现 bug 单，发现见上表）\n\n### Bug 历史追踪\n\n- 索引文件：`.eyeguard/bug-history.json`\n- 追踪：2 个 · 开放 1 个 · 本次新增 1 / 复发 1 / 未再出现 0\n- 口径：未再出现只表示本次探索已完成且未复现，不等同于已修复；状态保留至再次观察或人工复核\n\n### 跨项目策略迁移\n\n- 状态：无其它项目档案（策略原因）\n- 本地档案：失败（档案失败原因）\n\n| 来源项目 | 类型 | 适配器 | 相关度 | 步数 | 更新时间 |\n| --- | --- | --- | --- | --- | --- |\n| p2h-happy | web | web | 5 | 3 | 2026-01-01T00:00:00.000Z |\n| p2h-other | desktop | desktop（跨适配器） | 2 | 1 | 2026-01-02T00:00:00.000Z |\n\n| ID | 类型 | 置信度 | 提示 | 来源项目 |\n| --- | --- | --- | --- | --- |\n| H-1 | 死控件提醒 | high | 提示一 | p2h-happy、other |\n| H-2 | 失败提醒 | 0.5 | 提示二 &lt;h&gt; |  |\n\n- 警告：warn-one\n\n- 隐私：档案只含聚合计数与固定语义关键词，不保存 selector、URL、截图、输入值或原始控件文本\n- 口径：迁移提示只是启发式参考，selector 仍必须来自当前页面快照；不改变可发布/需复核/阻断结论\n\n",
+        "htmlExplore": "\n  <section class=\"explore\">\n    <header class=\"explore-head\">\n      <div>\n        <h2>自主探索 <span class=\"chip ok\">已完成</span></h2>\n        <p class=\"muted\">探索桌面应用主要功能，发现死控件、交互异常与界面缺陷 · 决策模型主动结束探索</p>\n      </div>\n      <span class=\"badge review\">需复核</span>\n    </header>\n    <div class=\"explore-facts\">\n      <div><span class=\"label\">适配器</span><span>桌面应用（UI Automation）</span></div>\n      <div><span class=\"label\">预算</span><span>4 / 8 步 · 0.41 / 5 分钟 · 3680 / 60000 tokens</span></div>\n      <div><span class=\"label\">状态图</span><span>0 节点 · 2 迁移 · 0 步动作</span></div><div><span class=\"label\">状态/转移覆盖</span><span>可达状态 3 · 转移覆盖 50.0%（已尝试动作 2/4，发现迁移 2）· 爬取模式 hybrid（确定性 2 / 模型 1）</span></div>\n      <div><span class=\"label\">角色覆盖</span><span>admin（状态 2 / 步骤 2 / 迁移 1 / 不可达 1）；guest（状态 1 / 步骤 1 / 迁移 0 / 不可达 0）</span></div>\n      <div><span class=\"label\">数据库初始化</span><span>.data/app.sqlite · 已执行 0 条语句</span></div>\n      <div><span class=\"label\">不可达原因</span><span>[budget_minutes] S1：超时；[invalid_model_target]：无状态</span></div>\n      <div><span class=\"label\">覆盖边界</span><span>覆盖边界 &lt;cov&gt;</span></div>\n      <div><span class=\"label\">决策</span><span>4 次调用（失败 0） · 未配置单价</span></div>\n      <div><span class=\"label\">发现</span><span>0 项问题 · 0 个 bug 单（可复现 0）</span></div>\n      <div><span class=\"label\">混沌</span><span>2 个实验 · undefined 个发现 · 假设 3（失败 1）</span></div>\n      <div><span class=\"label\">策略迁移</span><span>无其它项目档案 · 来源 2 · 提示 2 · 档案更新失败</span></div>\n      <div><span class=\"label\">探索录屏</span><span><a href=\"v.webm\">video.webm</a> · 关键帧 0 张</span></div>\n      <div><span class=\"label\">产物</span><span><code>explore/state-graph.json</code> · <code>explore/action-traces.json</code> · <code>explore/chaos-traces.json</code> · <code>explore/strategy.json</code> · <code>bugs/</code></span></div>\n    </div>\n    <video class=\"recording-video\" controls preload=\"metadata\" src=\"v.webm\"></video>\n    <ul class=\"reasons\"><li>reason-one</li><li>reason-two</li></ul>\n    <h3>Bug 单</h3>\n    <p class=\"muted\">（桌面探索暂不生成自动复现 bug 单，发现见下表）</p>\n    <h3>Bug 历史追踪</h3><div class=\"explore-facts\">\n      <div><span class=\"label\">索引文件</span><span><code>.eyeguard/bug-history.json</code></span></div>\n      <div><span class=\"label\">追踪</span><span>2 个 · 开放 1 个 · 本次新增 1 / 复发 1 / 未再出现 0</span></div>\n      <div><span class=\"label\">口径</span><span>未再出现只表示本次探索已完成且未复现，不等同于已修复；状态保留至再次观察或人工复核</span></div>\n    </div>\n    \n    \n    \n    <h3>跨项目策略迁移 <span class=\"chip warn\">无其它项目档案</span></h3>\n    <p class=\"muted\">策略原因</p>\n    <div class=\"explore-facts\">\n      <div><span class=\"label\">本地档案</span><span>失败（档案失败原因）</span></div>\n      <div><span class=\"label\">参考来源</span><span>2 个项目 · 2 条提示</span></div>\n      <div><span class=\"label\">隐私</span><span>只含聚合计数与固定语义关键词，不保存 selector、URL、截图、输入值或原始控件文本</span></div>\n      <div><span class=\"label\">口径</span><span>迁移提示只是启发式参考，selector 仍必须来自当前页面快照；不改变可发布/需复核/阻断结论</span></div>\n    </div>\n    <ul class=\"reasons\"><li>warn-one</li></ul>\n    <table class=\"checks\">\n      <thead><tr><th>来源项目</th><th>类型</th><th>适配器</th><th>相关度</th><th>步数</th><th>更新时间</th></tr></thead>\n      <tbody>\n          <tr>\n            <td>p2h-happy</td>\n            <td>web</td>\n            <td>web</td>\n            <td>5</td>\n            <td>3</td>\n            <td class=\"mono\">2026-01-01T00:00:00.000Z</td>\n          </tr>\n          <tr>\n            <td>p2h-other</td>\n            <td>desktop</td>\n            <td>desktop（跨适配器）</td>\n            <td>2</td>\n            <td>1</td>\n            <td class=\"mono\">2026-01-02T00:00:00.000Z</td>\n          </tr></tbody>\n    </table>\n    <table class=\"checks\">\n      <thead><tr><th>ID</th><th>类型</th><th>置信度</th><th>提示</th><th>来源项目</th></tr></thead>\n      <tbody>\n          <tr>\n            <td class=\"mono\">H-1</td>\n            <td>死控件提醒</td>\n            <td>high</td>\n            <td>提示一</td>\n            <td>p2h-happy、other</td>\n          </tr>\n          <tr>\n            <td class=\"mono\">H-2</td>\n            <td>失败提醒</td>\n            <td>0.5</td>\n            <td>提示二 &lt;h&gt;</td>\n            <td></td>\n          </tr></tbody>\n    </table>\n    <h3>探索发现</h3>\n    <table class=\"checks\">\n      <thead><tr><th>ID</th><th>来源</th><th>类型</th><th>严重度</th><th>描述</th></tr></thead>\n      <tbody><tr><td colspan=\"5\" class=\"muted\">没有发现问题。</td></tr></tbody>\n    </table>\n    <h3>状态图</h3>\n    <table class=\"checks\">\n      <thead><tr><th>ID</th><th>标签</th><th>窗口</th><th>首次步</th><th>访问</th><th>元素</th><th>截图</th></tr></thead>\n      <tbody><tr><td colspan=\"7\" class=\"muted\">没有记录到状态节点。</td></tr></tbody>\n    </table>\n    <ul class=\"issues\"><li><span class=\"mono\">S1 → S2</span> 填写 nameBox = &quot;火眼&quot; <span class=\"muted\">第 1 步</span></li><li><span class=\"mono\">S2 → S3</span> 点击 saveButton <span class=\"muted\">第 2 步</span></li></ul>\n    <details class=\"actions-wrap\">\n      <summary>动作轨迹（0 步）</summary>\n      <table class=\"checks\">\n        <thead><tr><th>步</th><th>状态</th><th>标签</th><th>动作</th><th>结果</th><th>变化</th><th>思考</th><th>证据</th></tr></thead>\n        <tbody><tr><td colspan=\"8\" class=\"muted\">没有执行任何动作。</td></tr></tbody>\n      </table>\n      \n    </details>\n    \n    <h3>混沌探索 <span class=\"chip warn\">跳过</span></h3>\n    \n    <div class=\"explore-facts\">\n      <div><span class=\"label\">预算</span><span>4 / 10 个动作 · 1 / 5 分钟 · 20 / 1000 tokens</span></div>\n      <div><span class=\"label\">策略</span><span>组合动作、输入变异、接缝探测、unknown_strategy · 组合动作</span></div>\n      <div><span class=\"label\">假设</span><span>3 条（失败 1） · 32 tokens · $0.010000</span></div>\n      <div><span class=\"label\">结论</span><span>混沌发现 undefined 项，最高只进入需复核</span></div>\n    </div>\n    <table class=\"checks\">\n      <thead><tr><th>ID</th><th>策略</th><th>实验</th><th>状态</th><th>动作</th><th>新发现</th><th>证据</th></tr></thead>\n      <tbody>\n          <tr class=\"\">\n            <td class=\"mono\">E-1</td>\n            <td>组合动作</td>\n            <td>实验一 &lt;e&gt;</td>\n            <td>首页</td>\n            <td>点击 #a</td>\n            <td>1</td>\n            <td><a href=\"explore/e1.png\" target=\"_blank\">截图</a></td>\n          </tr>\n          <tr class=\"failed\">\n            <td class=\"mono\">E-2</td>\n            <td>输入变异</td>\n            <td>实验二</td>\n            <td>失败：失败原因</td>\n            <td>-</td>\n            <td>0</td>\n            <td>-</td>\n          </tr></tbody>\n    </table>\n  </section>"
+      }
+    }
+  ]
+}
