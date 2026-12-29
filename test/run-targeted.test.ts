@@ -2017,3 +2017,86 @@ joint:
     assert.equal(result.joint?.scenarios[0]?.verdict, 'pass');
   });
 });
+
+function reviewCoverageYaml(input: { check: string; onGap: 'blocked' | 'needs_review'; requireApproval?: boolean }): string {
+  return `project: run-targeted-review-coverage
+type: web
+base_url: http://127.0.0.1:1
+${WEB_GATE}review_coverage:
+  enabled: true
+  template: false
+  on_gap: ${input.onGap}
+${input.requireApproval ? '  require_spec_approval: true\n' : ''}  requirements:
+    - id: REQ-ONE
+      description: 审查项一
+      category: functional
+      scenes: [home]
+      check_types: [protocol]
+      checks: ["${input.check}"]
+scenes:
+  - name: home
+    actions: []
+`;
+}
+
+test('runProject：审查覆盖与完备性门禁通过/未通过、规格审批未通过原因与进度可见', async () => {
+  const runWithChecks = async (
+    yaml: string,
+    checks: CheckResult[],
+  ): Promise<{ result: RunResult; progress: string[] }> => {
+    let captured: { result: RunResult; progress: string[] } | undefined;
+    await withConfig(yaml, async (file) => {
+      const config = await loadConfig(file);
+      const progress: string[] = [];
+      const { result } = await runProject(config, {
+        onProgress: (message) => progress.push(message),
+        runtime: {
+          launchBrowser: async () => browserWith(async () => fakeContext()),
+          runScene: async (_config, _context, scene) => ({
+            result: { ...fakeScene(scene.name, 'pass'), checks },
+            currentAbs: null,
+          }),
+        },
+      });
+      captured = { result, progress };
+    });
+    assert.ok(captured);
+    return captured!;
+  };
+
+  const coveredCheck = { ...checkResult('c1', 'pass', 'protocol'), expr: 'true', evaluated: true, detail: 'evaluated' } as CheckResult;
+  const covered = await runWithChecks(reviewCoverageYaml({ check: 'c1', onGap: 'blocked' }), [coveredCheck]);
+  assert.equal(covered.result.verdict, 'pass');
+  assert.equal(covered.result.reviewCoverage?.passed, true);
+  assert.equal(covered.result.reviewCompleteness?.passed, true);
+  assert.ok(covered.progress.some((line) => line.includes('审查覆盖矩阵：覆盖 1/1')));
+  assert.ok(!covered.result.reasons.some((line) => line.includes('审查覆盖矩阵未通过')));
+
+  const gap = await runWithChecks(reviewCoverageYaml({ check: 'missing-check', onGap: 'needs_review' }), [coveredCheck]);
+  assert.equal(gap.result.verdict, 'needs_review');
+  assert.equal(gap.result.reviewCoverage?.passed, false);
+  assert.equal(gap.result.reviewCompleteness?.passed, false);
+  assert.ok(gap.progress.some((line) => line.includes('审查覆盖矩阵：覆盖 0/1') && line.includes('缺口') && line.includes('REQ-ONE')));
+  assert.ok(gap.progress.some((line) => line.includes('审查完备性门禁：未通过')));
+  assert.ok(gap.result.reasons.some((line) => line.includes('审查覆盖矩阵未通过') && line.includes('REQ-ONE')));
+  assert.ok(gap.result.reasons.some((line) => line.includes('审查完备性门禁未通过')));
+
+  const approval = await runWithChecks(`project: run-targeted-review-coverage
+type: web
+base_url: http://127.0.0.1:1
+${WEB_GATE}review_coverage:
+  enabled: true
+  template: false
+  on_gap: needs_review
+  require_spec_approval: true
+  requirements: []
+scenes:
+  - name: home
+    actions: []
+`, [coveredCheck]);
+  assert.equal(approval.result.verdict, 'needs_review');
+  assert.equal(approval.result.reviewCoverage?.passed, false);
+  assert.equal(approval.result.reviewCoverage?.missing.length, 0);
+  assert.equal(approval.result.reviewCoverage?.approval?.passed, false);
+  assert.ok(approval.result.reasons.some((line) => line.includes('审查覆盖矩阵未通过') && line.includes('未声明任何审查项') && line.includes('规格未审批（missing）')));
+});

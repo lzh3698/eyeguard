@@ -7,6 +7,16 @@ import path from 'node:path';
 
 import { renderHtml } from '../src/report/html.js';
 import { renderMarkdown } from '../src/report/markdown.js';
+import {
+  renderReviewCompleteness as renderMarkdownReviewCompleteness,
+  renderReviewCoverage as renderMarkdownReviewCoverage,
+  renderSecurity as renderMarkdownSecurity,
+} from '../src/report/partials/markdown/run.js';
+import {
+  renderReviewCompleteness as renderHtmlReviewCompleteness,
+  renderReviewCoverage as renderHtmlReviewCoverage,
+  renderSecurity as renderHtmlSecurity,
+} from '../src/report/partials/html/run.js';
 import { renderConsoleSummary } from '../src/report/summary.js';
 import { buildReviewReport } from '../src/report/review.js';
 import type { RunResult } from '../src/types.js';
@@ -100,5 +110,35 @@ test('结果分支样例：摘要包含项目名且变体名唯一', () => {
     const result = applyOps(base, variant.ops);
     const summary = renderConsoleSummary(result, '<workspace>/.eyeguard/runs/rich');
     assert.ok(summary.includes('火眼 EyeGuard'), `${variant.name} 的摘要缺少标题`);
+  }
+});
+
+interface ReviewSectionSnapshotCase {
+  name: string;
+  ops: Op[];
+  expected: {
+    mdSecurity: string;
+    mdCoverage: string;
+    mdCompleteness: string;
+    htmlSecurity: string;
+    htmlCoverage: string;
+    htmlCompleteness: string;
+  };
+}
+
+test('E-602 报告部分片段：审查覆盖/完备性/安全发现全部字段与默认/禁用分支快照', () => {
+  const snapshotFile = path.join(fixtureDir, 'review-sections-snapshots.json');
+  const { cases } = JSON.parse(readFileSync(snapshotFile, 'utf8')) as { cases: ReviewSectionSnapshotCase[] };
+  assert.ok(cases.length >= 4);
+  for (const entry of cases) {
+    const result = applyOps(base, entry.ops);
+    assert.deepEqual({
+      mdSecurity: renderMarkdownSecurity(result),
+      mdCoverage: renderMarkdownReviewCoverage(result),
+      mdCompleteness: renderMarkdownReviewCompleteness(result),
+      htmlSecurity: renderHtmlSecurity(result),
+      htmlCoverage: renderHtmlReviewCoverage(result),
+      htmlCompleteness: renderHtmlReviewCompleteness(result),
+    }, entry.expected, `${entry.name} 的审查覆盖/完备性/安全片段输出漂移`);
   }
 });
