@@ -1,0 +1,698 @@
+{
+  "schema": "eyeguard.report-review-sections/1",
+  "cases": [
+    {
+      "name": "full",
+      "ops": [
+        {
+          "op": "set",
+          "path": "reviewCoverage",
+          "value": {
+            "schema": "eyeguard.review-coverage/1",
+            "enabled": true,
+            "passed": false,
+            "onGap": "blocked",
+            "verdictImpact": "blocked",
+            "total": 2,
+            "covered": 1,
+            "notApplicable": 0,
+            "uncovered": 1,
+            "coverageRate": 50,
+            "missing": [
+              "R2"
+            ],
+            "notes": [
+              "note <one>"
+            ],
+            "boundary": "boundary <cov> & more",
+            "approval": {
+              "required": true,
+              "passed": false,
+              "status": "changed",
+              "reason": "reason <no> &",
+              "changedSections": []
+            },
+            "candidates": {
+              "schema": "eyguard.review-candidates/1",
+              "total": 2,
+              "acceptedCount": 1,
+              "rejectedCount": 1,
+              "accepted": [],
+              "notes": [],
+              "boundary": "b",
+              "rejected": [
+                {
+                  "index": 2,
+                  "input": "raw",
+                  "id": "C2",
+                  "reasons": [
+                    "bad <one>",
+                    "second"
+                  ]
+                },
+                {
+                  "index": 3,
+                  "input": "raw2",
+                  "reasons": [
+                    "no id reason"
+                  ]
+                }
+              ]
+            },
+            "items": [
+              {
+                "id": "R1",
+                "description": "desc <1> &",
+                "category": "cat",
+                "source": "source",
+                "origin": "template",
+                "status": "covered",
+                "scenes": [
+                  "home",
+                  "pay"
+                ],
+                "checkTypes": [
+                  "deterministic",
+                  "vision"
+                ],
+                "checks": [
+                  "c1"
+                ],
+                "matchedScenes": [],
+                "matchedCheckIds": [],
+                "evidence": [
+                  {
+                    "scene": "home",
+                    "id": "c1",
+                    "type": "deterministic",
+                    "description": "d",
+                    "status": "pass"
+                  }
+                ],
+                "reason": "reason1"
+              },
+              {
+                "id": "R2",
+                "description": "desc2",
+                "category": "cat2",
+                "status": "uncovered",
+                "scenes": [],
+                "checkTypes": [],
+                "checks": [],
+                "matchedScenes": [],
+                "matchedCheckIds": [],
+                "evidence": [
+                  {
+                    "scene": "s",
+                    "id": "c1",
+                    "type": "deterministic",
+                    "description": "d",
+                    "status": "pass"
+                  },
+                  {
+                    "scene": "s",
+                    "id": "c2",
+                    "type": "deterministic",
+                    "description": "d",
+                    "status": "pass"
+                  },
+                  {
+                    "scene": "s",
+                    "id": "c3",
+                    "type": "deterministic",
+                    "description": "d",
+                    "status": "pass"
+                  },
+                  {
+                    "scene": "s",
+                    "id": "c4",
+                    "type": "deterministic",
+                    "description": "d",
+                    "status": "pass"
+                  },
+                  {
+                    "scene": "s",
+                    "id": "c5",
+                    "type": "deterministic",
+                    "description": "d",
+                    "status": "pass"
+                  },
+                  {
+                    "scene": "s",
+                    "id": "c6",
+                    "type": "deterministic",
+                    "description": "d",
+                    "status": "pass"
+                  }
+                ]
+              },
+              {
+                "id": "R3",
+                "description": "desc3",
+                "category": "cat3",
+                "status": "not_applicable",
+                "scenes": [],
+                "checkTypes": [],
+                "checks": [],
+                "matchedScenes": [],
+                "matchedCheckIds": [],
+                "evidence": []
+              }
+            ]
+          }
+        },
+        {
+          "op": "set",
+          "path": "reviewCompleteness",
+          "value": {
+            "schema": "eyeguard.review-completeness/1",
+            "enabled": true,
+            "passed": false,
+            "onGap": "needs_review",
+            "verdictImpact": "needs_review",
+            "totalRequirements": 2,
+            "covered": 1,
+            "notApplicable": 0,
+            "gaps": [
+              {
+                "kind": "requirement_without_checks",
+                "requirementId": "R2",
+                "detail": "detail <one> &",
+                "refs": [
+                  "ref1",
+                  "ref2"
+                ]
+              },
+              {
+                "kind": "check_uncompiled",
+                "detail": "no req",
+                "refs": []
+              }
+            ],
+            "gapKinds": [
+              "requirement_without_checks",
+              "check_uncompiled"
+            ],
+            "missing": [
+              "R2"
+            ],
+            "notes": [
+              "note <c>"
+            ],
+            "boundary": "boundary <comp>"
+          }
+        },
+        {
+          "op": "set",
+          "path": "security",
+          "value": {
+            "schemaVersion": "eyeguard.security/1",
+            "status": "checked",
+            "mode": "enforce",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "finishedAt": "2026-01-01T00:00:01.000Z",
+            "durationMs": 1,
+            "target": "http://127.0.0.1:1/?a=<x>",
+            "sandbox": {
+              "mode": "docker",
+              "available": true
+            },
+            "scanners": [
+              {
+                "id": "dast",
+                "status": "findings",
+                "required": true,
+                "findingCount": 2,
+                "durationMs": 5,
+                "reason": "扫描说明 <r>",
+                "toolVersion": "1.0"
+              },
+              {
+                "id": "sast",
+                "status": "pass",
+                "required": false,
+                "findingCount": 0,
+                "durationMs": 2
+              }
+            ],
+            "findings": [
+              {
+                "id": "SEC-1",
+                "scanner": "secrets",
+                "ruleId": "secret.rule",
+                "title": "标题 <x>",
+                "description": "描述 <&>",
+                "severity": "high",
+                "confidence": 0.9,
+                "status": "open",
+                "fingerprint": "fp1",
+                "file": "src/a.ts",
+                "line": 10,
+                "evidence": "ev <&>",
+                "remediation": "修复 <&>"
+              },
+              {
+                "id": "SEC-2",
+                "scanner": "dast",
+                "ruleId": "dast.rule",
+                "title": "标题2",
+                "description": "描述2",
+                "severity": "medium",
+                "confidence": 0.6,
+                "status": "accepted",
+                "fingerprint": "fp2",
+                "url": "http://127.0.0.1/a",
+                "method": "POST"
+              },
+              {
+                "id": "SEC-3",
+                "scanner": "sast",
+                "ruleId": "sast.rule",
+                "title": "标题3",
+                "description": "描述3",
+                "severity": "low",
+                "confidence": 0.5,
+                "status": "false_positive",
+                "fingerprint": "fp3"
+              },
+              {
+                "id": "SEC-4",
+                "scanner": "sast",
+                "ruleId": "sast.rule2",
+                "title": "标题4",
+                "description": "描述4",
+                "severity": "info",
+                "confidence": 0.4,
+                "status": "fixed",
+                "fingerprint": "fp4",
+                "file": "src/b.ts"
+              }
+            ],
+            "summary": {
+              "critical": 1,
+              "high": 2,
+              "medium": 3,
+              "low": 4,
+              "info": 5,
+              "open": 1,
+              "accepted": 1,
+              "falsePositive": 1,
+              "scannerErrors": 0,
+              "requiredMissing": 0
+            },
+            "verdictImpact": "blocked",
+            "reasons": [
+              "r1 <&>",
+              "r2"
+            ],
+            "artifacts": {
+              "json": "security.json",
+              "sarif": "security.sarif",
+              "sbom": "sbom.json"
+            }
+          }
+        },
+        {
+          "op": "set",
+          "path": "artifacts.securityJson",
+          "value": "security-json-override"
+        },
+        {
+          "op": "set",
+          "path": "artifacts.sbomJson",
+          "value": "sbom-override.json"
+        }
+      ],
+      "expected": {
+        "mdSecurity": "## 项目安全审查\n\n- 状态：checked · 模式：enforce · 门禁影响：blocked\n- 目标：`http://127.0.0.1:1/?a=&lt;x&gt;`\n- 沙箱：docker · 可用\n- 发现：开放 1 / 已接受 1 / 误报 1 · critical 1 / high 2 / medium 3 / low 4 / info 5\n- 执行健康：扫描错误 0 · 必需扫描缺失 0\n- 能力边界：扫描通过不代表项目没有漏洞，也不能保证发现未知漏洞；内置依赖基线不是实时完整漏洞库，SAST 与有限 DAST 不替代人工渗透测试；SSRF 回调必须人工核对服务端日志。\n- 门禁原因：r1 &lt;&amp;&gt;\n- 门禁原因：r2\n\n| 扫描器 | 状态 | 必需 | 发现数 | 耗时 ms | 说明 |\n| --- | --- | --- | ---: | ---: | --- |\n| dast | findings | 是 | 2 | 5 | 扫描说明 &lt;r&gt; |\n| sast | pass | 否 | 0 | 2 | - |\n\n| 严重度 | 状态 | 扫描器 / 规则 | 位置 | 发现 | 修复建议 |\n| --- | --- | --- | --- | --- | --- |\n| high | open | secrets / secret.rule | src/a.ts:10 | 标题 &lt;x&gt;：描述 &lt;&amp;&gt; | 修复 &lt;&amp;&gt; |\n| medium | accepted | dast / dast.rule | POST http://127.0.0.1/a | 标题2：描述2 | - |\n| low | false_positive | sast / sast.rule | - | 标题3：描述3 | - |\n| info | fixed | sast / sast.rule2 | src/b.ts | 标题4：描述4 | - |\n\n- JSON：`security-json-override`\n- SARIF：`security.sarif`\n- SBOM：`sbom-override.json`\n",
+        "mdCoverage": "## 审查覆盖矩阵\n\n- 状态：未通过 · 覆盖率 50% · 审查项 2（已覆盖 1 / 不适用 0 / 未覆盖 1）\n- 缺口策略：blocked · 门禁影响：blocked\n- 规格审批：未通过（require_spec_approval=true · changed · reason &lt;no&gt; &amp;）；未审批的自动生成项不得生效\n- 候选校验：通过 1 / 拒绝 1（总数 2）；被拒候选不生效但保留理由\n  - 候选 #2（C2） 拒绝：bad &lt;one&gt;；second\n  - 候选 #3 拒绝：no id reason\n- 说明：note &lt;one&gt;\n- 能力边界：boundary &lt;cov&gt; &amp; more\n\n| 审查项 | 分类 / 来源 | 状态 | 绑定场景 | 检查类型 | 匹配证据（场景/检查/状态） | 说明 |\n| --- | --- | --- | --- | --- | --- | --- |\n| R1 / desc &lt;1&gt; &amp; | cat / source [template] | 已覆盖 | home、pay | deterministic、vision | home/c1(pass) | reason1 |\n| R2 / desc2 | cat2 | 未覆盖 | - | - | s/c1(pass)、s/c2(pass)、s/c3(pass)、s/c4(pass)、s/c5(pass) 等 6 项 | - |\n| R3 / desc3 | cat3 | 不适用 | - | - | - | - |\n\n- JSON：`review-coverage.json`\n",
+        "mdCompleteness": "## 审查完备性门禁\n\n- 状态：未通过 · 审查项 2（已覆盖 1 / 不适用 0）· 缺口 2 项（requirement_without_checks、check_uncompiled）\n- 缺口策略：needs_review · 门禁影响：needs_review\n- 说明：note &lt;c&gt;\n- 能力边界：boundary &lt;comp&gt;\n\n| 缺口类别 | 审查项 | 说明 | 引用 |\n| --- | --- | --- | --- |\n| 需求无检查项 | R2 | detail &lt;one&gt; &amp; | ref1、ref2 |\n| 检查未编译 | - | no req | - |\n\n- JSON：`review-completeness.json`\n",
+        "htmlSecurity": "<section class=\"scene security\">\n    <div class=\"scene-head\"><div><h2>项目安全审查</h2><p>有限安全扫描与有授权动态测试，不构成零漏洞保证。</p></div><span class=\"chip bad\">门禁 blocked</span></div>\n    <div class=\"facts\">\n      <div><span class=\"label\">状态</span><span>checked · enforce</span></div>\n      <div><span class=\"label\">目标</span><span class=\"mono\">http://127.0.0.1:1/?a=&lt;x&gt;</span></div>\n      <div><span class=\"label\">沙箱</span><span>docker · 可用</span></div>\n      <div><span class=\"label\">发现</span><span>开放 1 / 已接受 1 / 误报 1</span></div>\n      <div><span class=\"label\">严重度</span><span>critical 1 / high 2 / medium 3 / low 4 / info 5</span></div>\n      <div><span class=\"label\">执行健康</span><span>扫描错误 0 / 必需缺失 0</span></div>\n    </div>\n    <p class=\"muted\">能力边界：扫描通过不代表项目没有漏洞，也不能保证发现未知漏洞；内置依赖基线不是实时完整漏洞库，SAST 与有限 DAST 不替代人工渗透测试；SSRF 回调必须人工核对服务端日志。</p>\n    <ul class=\"reasons\"><li>r1 &lt;&amp;&gt;</li><li>r2</li></ul>\n    <h3>扫描器</h3>\n    <table class=\"checks\"><thead><tr><th>扫描器</th><th>状态</th><th>必需</th><th>发现数</th><th>耗时</th><th>说明</th></tr></thead><tbody><tr>\n    <td class=\"mono\">dast</td>\n    <td><span class=\"chip warn\">findings</span></td>\n    <td>是</td>\n    <td>2</td>\n    <td>5ms</td>\n    <td>扫描说明 &lt;r&gt;</td>\n  </tr><tr>\n    <td class=\"mono\">sast</td>\n    <td><span class=\"chip ok\">pass</span></td>\n    <td>否</td>\n    <td>0</td>\n    <td>2ms</td>\n    <td>-</td>\n  </tr></tbody></table>\n    <h3>安全发现</h3><table class=\"checks\"><thead><tr><th>严重度</th><th>状态</th><th>扫描器 / 规则</th><th>位置</th><th>发现</th><th>修复建议</th></tr></thead><tbody><tr>\n      <td><span class=\"chip bad\">high</span></td>\n      <td>open</td>\n      <td class=\"mono\">secrets / secret.rule</td>\n      <td class=\"mono\">src/a.ts:10</td>\n      <td>标题 &lt;x&gt;<div class=\"detail\">描述 &lt;&amp;&gt;</div><div class=\"detail\">证据：ev &lt;&amp;&gt;</div></td>\n      <td>修复 &lt;&amp;&gt;</td>\n    </tr><tr>\n      <td><span class=\"chip warn\">medium</span></td>\n      <td>accepted</td>\n      <td class=\"mono\">dast / dast.rule</td>\n      <td class=\"mono\">POST http://127.0.0.1/a</td>\n      <td>标题2<div class=\"detail\">描述2</div></td>\n      <td>-</td>\n    </tr><tr>\n      <td><span class=\"chip muted\">low</span></td>\n      <td>false_positive</td>\n      <td class=\"mono\">sast / sast.rule</td>\n      <td class=\"mono\">-</td>\n      <td>标题3<div class=\"detail\">描述3</div></td>\n      <td>-</td>\n    </tr><tr>\n      <td><span class=\"chip muted\">info</span></td>\n      <td>fixed</td>\n      <td class=\"mono\">sast / sast.rule2</td>\n      <td class=\"mono\">src/b.ts</td>\n      <td>标题4<div class=\"detail\">描述4</div></td>\n      <td>-</td>\n    </tr></tbody></table>\n    <p class=\"muted\">产物：<a href=\"security-json-override\">security.json</a> · <a href=\"security.sarif\">security.sarif</a> · <a href=\"sbom-override.json\">sbom.json</a></p>\n  </section>",
+        "htmlCoverage": "<section class=\"scene\">\n    <div class=\"scene-head\"><div><h2>审查覆盖矩阵</h2><p>boundary &lt;cov&gt; &amp; more</p></div><span class=\"chip bad\">未通过</span></div>\n    <div class=\"facts\">\n      <div><span class=\"label\">覆盖率</span><span>50%</span></div>\n      <div><span class=\"label\">审查项</span><span>2（已覆盖 1 / 不适用 0 / 未覆盖 1）</span></div>\n      <div><span class=\"label\">缺口策略</span><span>blocked · blocked</span></div>\n    </div>\n    <p class=\"muted\">规格审批：<span class=\"chip bad\">未通过</span> require_spec_approval=true · changed · reason &lt;no&gt; &amp;；未审批的自动生成项不得生效</p><p class=\"muted\">候选校验：通过 1 / 拒绝 1（总数 2）；被拒候选不生效但保留理由</p><ul class=\"reasons\"><li>候选 #2（C2） 拒绝：bad &lt;one&gt;；second</li><li>候选 #3 拒绝：no id reason</li></ul><ul class=\"reasons\"><li>note &lt;one&gt;</li></ul>\n    <table class=\"checks\"><thead><tr><th>审查项</th><th>分类</th><th>状态</th><th>绑定场景</th><th>检查类型</th><th>匹配证据</th><th>说明</th></tr></thead><tbody><tr>\n      <td><code>R1</code> desc &lt;1&gt; &amp;</td>\n      <td>cat / source [template]</td>\n      <td><span class=\"chip ok\">已覆盖</span></td>\n      <td>home、pay</td>\n      <td>deterministic、vision</td>\n      <td>home/c1(pass)</td>\n      <td>reason1</td>\n    </tr><tr>\n      <td><code>R2</code> desc2</td>\n      <td>cat2</td>\n      <td><span class=\"chip bad\">未覆盖</span></td>\n      <td>-</td>\n      <td>-</td>\n      <td>s/c1(pass)、s/c2(pass)、s/c3(pass)、s/c4(pass)、s/c5(pass) 等 6 项</td>\n      <td>-</td>\n    </tr><tr>\n      <td><code>R3</code> desc3</td>\n      <td>cat3</td>\n      <td><span class=\"chip note\">不适用</span></td>\n      <td>-</td>\n      <td>-</td>\n      <td>-</td>\n      <td>-</td>\n    </tr></tbody></table>\n    <p class=\"muted\">产物：<a href=\"review-coverage.json\">review-coverage.json</a></p>\n  </section>",
+        "htmlCompleteness": "<section class=\"scene\">\n    <div class=\"scene-head\"><div><h2>审查完备性门禁</h2><p>boundary &lt;comp&gt;</p></div><span class=\"chip bad\">未通过</span></div>\n    <div class=\"facts\">\n      <div><span class=\"label\">缺口</span><span>2（requirement_without_checks、check_uncompiled）</span></div>\n      <div><span class=\"label\">审查项</span><span>2（已覆盖 1 / 不适用 0）</span></div>\n      <div><span class=\"label\">缺口策略</span><span>needs_review · needs_review</span></div>\n    </div>\n    <ul class=\"reasons\"><li>note &lt;c&gt;</li></ul>\n    <table class=\"checks\"><thead><tr><th>缺口类别</th><th>审查项</th><th>说明</th><th>引用</th></tr></thead><tbody><tr>\n      <td><code>requirement_without_checks</code></td>\n      <td>R2</td>\n      <td>detail &lt;one&gt; &amp;</td>\n      <td>ref1、ref2</td>\n    </tr><tr>\n      <td><code>check_uncompiled</code></td>\n      <td>-</td>\n      <td>no req</td>\n      <td>-</td>\n    </tr></tbody></table>\n    <p class=\"muted\">产物：<a href=\"review-completeness.json\">review-completeness.json</a></p>\n  </section>"
+      }
+    },
+    {
+      "name": "minimal",
+      "ops": [
+        {
+          "op": "set",
+          "path": "reviewCoverage",
+          "value": {
+            "schema": "eyeguard.review-coverage/1",
+            "enabled": true,
+            "passed": true,
+            "onGap": "needs_review",
+            "verdictImpact": "none",
+            "total": 1,
+            "covered": 0,
+            "notApplicable": 1,
+            "uncovered": 0,
+            "coverageRate": 100,
+            "missing": [],
+            "notes": [],
+            "boundary": "cov-b",
+            "items": [
+              {
+                "id": "R",
+                "description": "d",
+                "category": "c",
+                "status": "weird",
+                "scenes": [],
+                "checkTypes": [],
+                "checks": [],
+                "matchedScenes": [],
+                "matchedCheckIds": [],
+                "evidence": []
+              }
+            ]
+          }
+        },
+        {
+          "op": "set",
+          "path": "reviewCompleteness",
+          "value": {
+            "schema": "eyeguard.review-completeness/1",
+            "enabled": true,
+            "passed": true,
+            "onGap": "blocked",
+            "verdictImpact": "none",
+            "totalRequirements": 1,
+            "covered": 1,
+            "notApplicable": 0,
+            "gaps": [
+              {
+                "kind": "weird-kind",
+                "detail": "d",
+                "refs": []
+              }
+            ],
+            "gapKinds": [],
+            "missing": [],
+            "notes": [],
+            "boundary": "comp-b"
+          }
+        },
+        {
+          "op": "set",
+          "path": "security",
+          "value": {
+            "schemaVersion": "eyeguard.security/1",
+            "status": "error",
+            "mode": "audit",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "finishedAt": "2026-01-01T00:00:01.000Z",
+            "durationMs": 1,
+            "sandbox": {
+              "mode": "host",
+              "available": false
+            },
+            "scanners": [
+              {
+                "id": "err",
+                "status": "error",
+                "required": false,
+                "findingCount": 0,
+                "durationMs": 1,
+                "toolVersion": "v2"
+              },
+              {
+                "id": "skip",
+                "status": "skipped",
+                "required": true,
+                "findingCount": 0,
+                "durationMs": 0,
+                "reason": ""
+              }
+            ],
+            "findings": [],
+            "summary": {
+              "critical": 0,
+              "high": 0,
+              "medium": 0,
+              "low": 0,
+              "info": 0,
+              "open": 0,
+              "accepted": 0,
+              "falsePositive": 0,
+              "scannerErrors": 1,
+              "requiredMissing": 0
+            },
+            "verdictImpact": "needs_review",
+            "reasons": [],
+            "artifacts": {
+              "json": "s.json",
+              "sarif": "s.sarif"
+            }
+          }
+        },
+        {
+          "op": "del",
+          "path": "artifacts.securityJson"
+        },
+        {
+          "op": "del",
+          "path": "artifacts.sbomJson"
+        }
+      ],
+      "expected": {
+        "mdSecurity": "## 项目安全审查\n\n- 状态：error · 模式：audit · 门禁影响：needs_review\n- 目标：未指定动态目标\n- 沙箱：host · 不可用\n- 发现：开放 0 / 已接受 0 / 误报 0 · critical 0 / high 0 / medium 0 / low 0 / info 0\n- 执行健康：扫描错误 1 · 必需扫描缺失 0\n- 能力边界：扫描通过不代表项目没有漏洞，也不能保证发现未知漏洞；内置依赖基线不是实时完整漏洞库，SAST 与有限 DAST 不替代人工渗透测试；SSRF 回调必须人工核对服务端日志。\n\n| 扫描器 | 状态 | 必需 | 发现数 | 耗时 ms | 说明 |\n| --- | --- | --- | ---: | ---: | --- |\n| err | error | 否 | 0 | 1 | v2 |\n| skip | skipped | 是 | 0 | 0 |  |\n\n- JSON：`s.json`\n- SARIF：`s.sarif`\n",
+        "mdCoverage": "## 审查覆盖矩阵\n\n- 状态：通过 · 覆盖率 100% · 审查项 1（已覆盖 0 / 不适用 1 / 未覆盖 0）\n- 缺口策略：needs_review · 门禁影响：none\n- 能力边界：cov-b\n\n| 审查项 | 分类 / 来源 | 状态 | 绑定场景 | 检查类型 | 匹配证据（场景/检查/状态） | 说明 |\n| --- | --- | --- | --- | --- | --- | --- |\n| R / d | c | weird | - | - | - | - |\n\n- JSON：`review-coverage.json`\n",
+        "mdCompleteness": "## 审查完备性门禁\n\n- 状态：通过 · 审查项 1（已覆盖 1 / 不适用 0）· 缺口 1 项（无）\n- 缺口策略：blocked · 门禁影响：none\n- 能力边界：comp-b\n\n| 缺口类别 | 审查项 | 说明 | 引用 |\n| --- | --- | --- | --- |\n| weird-kind | - | d | - |\n\n- JSON：`review-completeness.json`\n",
+        "htmlSecurity": "<section class=\"scene security\">\n    <div class=\"scene-head\"><div><h2>项目安全审查</h2><p>有限安全扫描与有授权动态测试，不构成零漏洞保证。</p></div><span class=\"chip warn\">门禁 needs_review</span></div>\n    <div class=\"facts\">\n      <div><span class=\"label\">状态</span><span>error · audit</span></div>\n      <div><span class=\"label\">目标</span><span class=\"mono\">未指定动态目标</span></div>\n      <div><span class=\"label\">沙箱</span><span>host · 不可用</span></div>\n      <div><span class=\"label\">发现</span><span>开放 0 / 已接受 0 / 误报 0</span></div>\n      <div><span class=\"label\">严重度</span><span>critical 0 / high 0 / medium 0 / low 0 / info 0</span></div>\n      <div><span class=\"label\">执行健康</span><span>扫描错误 1 / 必需缺失 0</span></div>\n    </div>\n    <p class=\"muted\">能力边界：扫描通过不代表项目没有漏洞，也不能保证发现未知漏洞；内置依赖基线不是实时完整漏洞库，SAST 与有限 DAST 不替代人工渗透测试；SSRF 回调必须人工核对服务端日志。</p>\n    \n    <h3>扫描器</h3>\n    <table class=\"checks\"><thead><tr><th>扫描器</th><th>状态</th><th>必需</th><th>发现数</th><th>耗时</th><th>说明</th></tr></thead><tbody><tr>\n    <td class=\"mono\">err</td>\n    <td><span class=\"chip bad\">error</span></td>\n    <td>否</td>\n    <td>0</td>\n    <td>1ms</td>\n    <td>v2</td>\n  </tr><tr>\n    <td class=\"mono\">skip</td>\n    <td><span class=\"chip muted\">skipped</span></td>\n    <td>是</td>\n    <td>0</td>\n    <td>0ms</td>\n    <td></td>\n  </tr></tbody></table>\n    \n    <p class=\"muted\">产物：<a href=\"s.json\">security.json</a> · <a href=\"s.sarif\">security.sarif</a></p>\n  </section>",
+        "htmlCoverage": "<section class=\"scene\">\n    <div class=\"scene-head\"><div><h2>审查覆盖矩阵</h2><p>cov-b</p></div><span class=\"chip ok\">通过</span></div>\n    <div class=\"facts\">\n      <div><span class=\"label\">覆盖率</span><span>100%</span></div>\n      <div><span class=\"label\">审查项</span><span>1（已覆盖 0 / 不适用 1 / 未覆盖 0）</span></div>\n      <div><span class=\"label\">缺口策略</span><span>needs_review · none</span></div>\n    </div>\n    \n    <table class=\"checks\"><thead><tr><th>审查项</th><th>分类</th><th>状态</th><th>绑定场景</th><th>检查类型</th><th>匹配证据</th><th>说明</th></tr></thead><tbody><tr>\n      <td><code>R</code> d</td>\n      <td>c</td>\n      <td><span class=\"chip note\">weird</span></td>\n      <td>-</td>\n      <td>-</td>\n      <td>-</td>\n      <td>-</td>\n    </tr></tbody></table>\n    <p class=\"muted\">产物：<a href=\"review-coverage.json\">review-coverage.json</a></p>\n  </section>",
+        "htmlCompleteness": "<section class=\"scene\">\n    <div class=\"scene-head\"><div><h2>审查完备性门禁</h2><p>comp-b</p></div><span class=\"chip ok\">通过</span></div>\n    <div class=\"facts\">\n      <div><span class=\"label\">缺口</span><span>1（无）</span></div>\n      <div><span class=\"label\">审查项</span><span>1（已覆盖 1 / 不适用 0）</span></div>\n      <div><span class=\"label\">缺口策略</span><span>blocked · none</span></div>\n    </div>\n    \n    <table class=\"checks\"><thead><tr><th>缺口类别</th><th>审查项</th><th>说明</th><th>引用</th></tr></thead><tbody><tr>\n      <td><code>weird-kind</code></td>\n      <td>-</td>\n      <td>d</td>\n      <td>-</td>\n    </tr></tbody></table>\n    <p class=\"muted\">产物：<a href=\"review-completeness.json\">review-completeness.json</a></p>\n  </section>"
+      }
+    },
+    {
+      "name": "none",
+      "ops": [
+        {
+          "op": "set",
+          "path": "reviewCoverage",
+          "value": {
+            "schema": "eyeguard.review-coverage/1",
+            "enabled": true,
+            "passed": true,
+            "onGap": "needs_review",
+            "verdictImpact": "none",
+            "total": 1,
+            "covered": 0,
+            "notApplicable": 1,
+            "uncovered": 0,
+            "coverageRate": 100,
+            "missing": [],
+            "notes": [],
+            "boundary": "cov-b",
+            "items": [
+              {
+                "id": "R",
+                "description": "d",
+                "category": "c",
+                "status": "weird",
+                "scenes": [],
+                "checkTypes": [],
+                "checks": [],
+                "matchedScenes": [],
+                "matchedCheckIds": [],
+                "evidence": []
+              }
+            ],
+            "approval": {
+              "required": true,
+              "passed": true,
+              "changedSections": []
+            },
+            "candidates": {
+              "schema": "eyguard.review-candidates/1",
+              "total": 0,
+              "acceptedCount": 0,
+              "rejectedCount": 0,
+              "accepted": [],
+              "rejected": [],
+              "notes": [],
+              "boundary": "b"
+            }
+          }
+        },
+        {
+          "op": "set",
+          "path": "reviewCompleteness",
+          "value": {
+            "schema": "eyeguard.review-completeness/1",
+            "enabled": true,
+            "passed": true,
+            "onGap": "blocked",
+            "verdictImpact": "none",
+            "totalRequirements": 1,
+            "covered": 1,
+            "notApplicable": 0,
+            "gaps": [
+              {
+                "kind": "weird-kind",
+                "detail": "d",
+                "refs": []
+              }
+            ],
+            "gapKinds": [],
+            "missing": [],
+            "notes": [],
+            "boundary": "comp-b"
+          }
+        },
+        {
+          "op": "set",
+          "path": "security",
+          "value": {
+            "schemaVersion": "eyeguard.security/1",
+            "status": "error",
+            "mode": "audit",
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "finishedAt": "2026-01-01T00:00:01.000Z",
+            "durationMs": 1,
+            "sandbox": {
+              "mode": "host",
+              "available": false
+            },
+            "scanners": [
+              {
+                "id": "err",
+                "status": "error",
+                "required": false,
+                "findingCount": 0,
+                "durationMs": 1,
+                "toolVersion": "v2"
+              },
+              {
+                "id": "skip",
+                "status": "skipped",
+                "required": true,
+                "findingCount": 0,
+                "durationMs": 0,
+                "reason": ""
+              }
+            ],
+            "findings": [],
+            "summary": {
+              "critical": 0,
+              "high": 0,
+              "medium": 0,
+              "low": 0,
+              "info": 0,
+              "open": 0,
+              "accepted": 0,
+              "falsePositive": 0,
+              "scannerErrors": 1,
+              "requiredMissing": 0
+            },
+            "verdictImpact": "none",
+            "reasons": [],
+            "artifacts": {
+              "json": "s.json",
+              "sarif": "s.sarif"
+            }
+          }
+        },
+        {
+          "op": "del",
+          "path": "artifacts.securityJson"
+        },
+        {
+          "op": "del",
+          "path": "artifacts.sbomJson"
+        }
+      ],
+      "expected": {
+        "mdSecurity": "## 项目安全审查\n\n- 状态：error · 模式：audit · 门禁影响：none\n- 目标：未指定动态目标\n- 沙箱：host · 不可用\n- 发现：开放 0 / 已接受 0 / 误报 0 · critical 0 / high 0 / medium 0 / low 0 / info 0\n- 执行健康：扫描错误 1 · 必需扫描缺失 0\n- 能力边界：扫描通过不代表项目没有漏洞，也不能保证发现未知漏洞；内置依赖基线不是实时完整漏洞库，SAST 与有限 DAST 不替代人工渗透测试；SSRF 回调必须人工核对服务端日志。\n\n| 扫描器 | 状态 | 必需 | 发现数 | 耗时 ms | 说明 |\n| --- | --- | --- | ---: | ---: | --- |\n| err | error | 否 | 0 | 1 | v2 |\n| skip | skipped | 是 | 0 | 0 |  |\n\n- JSON：`s.json`\n- SARIF：`s.sarif`\n",
+        "mdCoverage": "## 审查覆盖矩阵\n\n- 状态：通过 · 覆盖率 100% · 审查项 1（已覆盖 0 / 不适用 1 / 未覆盖 0）\n- 缺口策略：needs_review · 门禁影响：none\n- 规格审批：已通过（require_spec_approval=true）；未审批的自动生成项不得生效\n- 候选校验：通过 0 / 拒绝 0（总数 0）；被拒候选不生效但保留理由\n- 能力边界：cov-b\n\n| 审查项 | 分类 / 来源 | 状态 | 绑定场景 | 检查类型 | 匹配证据（场景/检查/状态） | 说明 |\n| --- | --- | --- | --- | --- | --- | --- |\n| R / d | c | weird | - | - | - | - |\n\n- JSON：`review-coverage.json`\n",
+        "mdCompleteness": "## 审查完备性门禁\n\n- 状态：通过 · 审查项 1（已覆盖 1 / 不适用 0）· 缺口 1 项（无）\n- 缺口策略：blocked · 门禁影响：none\n- 能力边界：comp-b\n\n| 缺口类别 | 审查项 | 说明 | 引用 |\n| --- | --- | --- | --- |\n| weird-kind | - | d | - |\n\n- JSON：`review-completeness.json`\n",
+        "htmlSecurity": "<section class=\"scene security\">\n    <div class=\"scene-head\"><div><h2>项目安全审查</h2><p>有限安全扫描与有授权动态测试，不构成零漏洞保证。</p></div><span class=\"chip ok\">门禁 none</span></div>\n    <div class=\"facts\">\n      <div><span class=\"label\">状态</span><span>error · audit</span></div>\n      <div><span class=\"label\">目标</span><span class=\"mono\">未指定动态目标</span></div>\n      <div><span class=\"label\">沙箱</span><span>host · 不可用</span></div>\n      <div><span class=\"label\">发现</span><span>开放 0 / 已接受 0 / 误报 0</span></div>\n      <div><span class=\"label\">严重度</span><span>critical 0 / high 0 / medium 0 / low 0 / info 0</span></div>\n      <div><span class=\"label\">执行健康</span><span>扫描错误 1 / 必需缺失 0</span></div>\n    </div>\n    <p class=\"muted\">能力边界：扫描通过不代表项目没有漏洞，也不能保证发现未知漏洞；内置依赖基线不是实时完整漏洞库，SAST 与有限 DAST 不替代人工渗透测试；SSRF 回调必须人工核对服务端日志。</p>\n    \n    <h3>扫描器</h3>\n    <table class=\"checks\"><thead><tr><th>扫描器</th><th>状态</th><th>必需</th><th>发现数</th><th>耗时</th><th>说明</th></tr></thead><tbody><tr>\n    <td class=\"mono\">err</td>\n    <td><span class=\"chip bad\">error</span></td>\n    <td>否</td>\n    <td>0</td>\n    <td>1ms</td>\n    <td>v2</td>\n  </tr><tr>\n    <td class=\"mono\">skip</td>\n    <td><span class=\"chip muted\">skipped</span></td>\n    <td>是</td>\n    <td>0</td>\n    <td>0ms</td>\n    <td></td>\n  </tr></tbody></table>\n    \n    <p class=\"muted\">产物：<a href=\"s.json\">security.json</a> · <a href=\"s.sarif\">security.sarif</a></p>\n  </section>",
+        "htmlCoverage": "<section class=\"scene\">\n    <div class=\"scene-head\"><div><h2>审查覆盖矩阵</h2><p>cov-b</p></div><span class=\"chip ok\">通过</span></div>\n    <div class=\"facts\">\n      <div><span class=\"label\">覆盖率</span><span>100%</span></div>\n      <div><span class=\"label\">审查项</span><span>1（已覆盖 0 / 不适用 1 / 未覆盖 0）</span></div>\n      <div><span class=\"label\">缺口策略</span><span>needs_review · none</span></div>\n    </div>\n    <p class=\"muted\">规格审批：<span class=\"chip ok\">已通过</span> require_spec_approval=true；未审批的自动生成项不得生效</p><p class=\"muted\">候选校验：通过 0 / 拒绝 0（总数 0）；被拒候选不生效但保留理由</p>\n    <table class=\"checks\"><thead><tr><th>审查项</th><th>分类</th><th>状态</th><th>绑定场景</th><th>检查类型</th><th>匹配证据</th><th>说明</th></tr></thead><tbody><tr>\n      <td><code>R</code> d</td>\n      <td>c</td>\n      <td><span class=\"chip note\">weird</span></td>\n      <td>-</td>\n      <td>-</td>\n      <td>-</td>\n      <td>-</td>\n    </tr></tbody></table>\n    <p class=\"muted\">产物：<a href=\"review-coverage.json\">review-coverage.json</a></p>\n  </section>",
+        "htmlCompleteness": "<section class=\"scene\">\n    <div class=\"scene-head\"><div><h2>审查完备性门禁</h2><p>comp-b</p></div><span class=\"chip ok\">通过</span></div>\n    <div class=\"facts\">\n      <div><span class=\"label\">缺口</span><span>1（无）</span></div>\n      <div><span class=\"label\">审查项</span><span>1（已覆盖 1 / 不适用 0）</span></div>\n      <div><span class=\"label\">缺口策略</span><span>blocked · none</span></div>\n    </div>\n    \n    <table class=\"checks\"><thead><tr><th>缺口类别</th><th>审查项</th><th>说明</th><th>引用</th></tr></thead><tbody><tr>\n      <td><code>weird-kind</code></td>\n      <td>-</td>\n      <td>d</td>\n      <td>-</td>\n    </tr></tbody></table>\n    <p class=\"muted\">产物：<a href=\"review-completeness.json\">review-completeness.json</a></p>\n  </section>"
+      }
+    },
+    {
+      "name": "disabled",
+      "ops": [
+        {
+          "op": "set",
+          "path": "reviewCoverage",
+          "value": {
+            "schema": "eyeguard.review-coverage/1",
+            "enabled": false,
+            "passed": true,
+            "onGap": "needs_review",
+            "verdictImpact": "none",
+            "total": 1,
+            "covered": 0,
+            "notApplicable": 1,
+            "uncovered": 0,
+            "coverageRate": 100,
+            "missing": [],
+            "notes": [],
+            "boundary": "cov-b",
+            "items": [
+              {
+                "id": "R",
+                "description": "d",
+                "category": "c",
+                "status": "weird",
+                "scenes": [],
+                "checkTypes": [],
+                "checks": [],
+                "matchedScenes": [],
+                "matchedCheckIds": [],
+                "evidence": []
+              }
+            ]
+          }
+        },
+        {
+          "op": "set",
+          "path": "reviewCompleteness",
+          "value": {
+            "schema": "eyeguard.review-completeness/1",
+            "enabled": false,
+            "passed": true,
+            "onGap": "blocked",
+            "verdictImpact": "none",
+            "totalRequirements": 1,
+            "covered": 1,
+            "notApplicable": 0,
+            "gaps": [
+              {
+                "kind": "weird-kind",
+                "detail": "d",
+                "refs": []
+              }
+            ],
+            "gapKinds": [],
+            "missing": [],
+            "notes": [],
+            "boundary": "comp-b"
+          }
+        },
+        {
+          "op": "del",
+          "path": "security"
+        },
+        {
+          "op": "del",
+          "path": "artifacts.securityJson"
+        },
+        {
+          "op": "del",
+          "path": "artifacts.sbomJson"
+        }
+      ],
+      "expected": {
+        "mdSecurity": "",
+        "mdCoverage": "",
+        "mdCompleteness": "",
+        "htmlSecurity": "",
+        "htmlCoverage": "",
+        "htmlCompleteness": ""
+      }
+    }
+  ]
+}
