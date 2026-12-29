@@ -12,12 +12,16 @@ import {
   scanSecretHistoryAndRotation,
   type SecretHistoryInput,
 } from '../security/depth.js';
+import { DEPTH_DYNAMIC_BOUNDARY, runSecurityDepthDynamic } from '../security/depth-dynamic.js';
 
 interface SecurityDepthOptions {
   target: string;
   findings?: string;
   vex?: string;
   history?: string;
+  dynamic?: string;
+  authorize?: string;
+  allowProduction?: boolean;
   maxRotationDays?: string;
   out?: string;
   json?: boolean;
@@ -39,6 +43,9 @@ export function registerSecurityDepthCommand(program: Command): void {
     .option('--findings <file>', '依赖安全 finding JSON 数组（应用 VEX 并分析可达性）')
     .option('--vex <file>', 'CycloneDX VEX 或 OpenVEX JSON 文档')
     .option('--history <file>', '密钥历史快照 JSON（{revisions,currentFiles?,maxRotationDays?,now?}）')
+    .option('--dynamic <file>', '显式授权的动态深度 spec JSON（BOLA/状态化 fuzz/并发重放幂等/回调确认）')
+    .option('--authorize <reference>', '动态深度测试授权依据（非空；未提供时拒绝执行 --dynamic）')
+    .option('--allow-production', '允许动态深度目标为非本机地址（默认仅允许 localhost/127.0.0.1/::1）')
     .option('--max-rotation-days <n>', '密钥轮换期限天数（覆盖 history 文件中的设置）')
     .option('--out <file>', '输出 JSON 报告')
     .option('--json', '输出 JSON 报告')
@@ -80,12 +87,30 @@ export function registerSecurityDepthCommand(program: Command): void {
           }
           secretHistory = scanSecretHistoryAndRotation(input);
         }
+        let dynamicReport: Awaited<ReturnType<typeof runSecurityDepthDynamic>> | undefined;
+        if (options.dynamic) {
+          if (!options.authorize || !options.authorize.trim()) throw new Error('--dynamic 必须同时提供非空 --authorize 授权依据');
+          const rawDynamic = await readJsonFile(options.dynamic, '--dynamic');
+          if (rawDynamic && typeof rawDynamic === 'object' && !Array.isArray(rawDynamic)) {
+            const baseUrl = (rawDynamic as { baseUrl?: unknown }).baseUrl;
+            if (typeof baseUrl === 'string') {
+              let host = '';
+              try { host = new URL(baseUrl).hostname.toLowerCase(); } catch { host = ''; }
+              const local = ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(host);
+              if (!local && !options.allowProduction) throw new Error('动态深度目标不是本机地址；需显式 --allow-production 才允许');
+            }
+          }
+          dynamicReport = await runSecurityDepthDynamic(rawDynamic);
+        }
         const depthFindings = secretHistory?.findings ?? [];
+        const dynamicFindings = dynamicReport?.findings ?? [];
         const materialFindings = [
           ...findings.filter((item) => item.severity === 'critical' || item.severity === 'high'),
           ...depthFindings.filter((item) => item.severity === 'critical' || item.severity === 'high' || item.severity === 'medium'),
+          ...dynamicFindings.filter((item) => item.severity === 'critical' || item.severity === 'high' || item.severity === 'medium'),
         ];
-        const incomplete = inventory.errors.length > 0 || inventory.truncated || (vex?.ignored.length ?? 0) > 0;
+        const dynamicIncomplete = (dynamicReport?.incomplete.length ?? 0) > 0;
+        const incomplete = inventory.errors.length > 0 || inventory.truncated || (vex?.ignored.length ?? 0) > 0 || dynamicIncomplete;
         const verdict = materialFindings.length > 0 ? 'needs_review' : incomplete ? 'incomplete' : 'ok';
         const report = {
           schema: 'eyguard.security-depth-report/1',
@@ -95,9 +120,13 @@ export function registerSecurityDepthCommand(program: Command): void {
           vex: vex ? { statements: vex.statements.length, ignored: vex.ignored, application: vexApplication } : null,
           reachability,
           secretHistory: secretHistory ?? null,
+          dynamic: dynamicReport
+            ? { ...dynamicReport, authorization: options.authorize, boundary: DEPTH_DYNAMIC_BOUNDARY }
+            : null,
           summary: {
             activeFindings: findings.length,
             depthFindings: depthFindings.length,
+            dynamicFindings: dynamicFindings.length,
             materialFindings: materialFindings.length,
             verdict,
           },
@@ -114,6 +143,10 @@ export function registerSecurityDepthCommand(program: Command): void {
           }
           if (secretHistory) {
             console.log(`密钥历史：未轮换 ${secretHistory.activeUnrotated}，已轮换/移除 ${secretHistory.rotated}，finding ${secretHistory.findings.length}`);
+          }
+          if (dynamicReport) {
+            console.log(`动态深度：请求 ${dynamicReport.requests} 个，检查 ${dynamicReport.checks.length} 项，finding ${dynamicReport.findings.length}${dynamicReport.incomplete.length > 0 ? `，不完整 ${dynamicReport.incomplete.length} 项` : ''}`);
+            for (const line of dynamicReport.incomplete.slice(0, 5)) console.log(`- 不完整：${line}`);
           }
           if (inventory.errors.length > 0) console.log(`扫描不完整：${inventory.errors.slice(0, 3).join('；')}`);
           if (inventory.truncated) console.log('扫描不完整：达到文件/字节预算上限');
