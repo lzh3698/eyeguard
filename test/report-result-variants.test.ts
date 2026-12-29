@@ -12,6 +12,8 @@ import {
   renderReviewCoverage as renderMarkdownReviewCoverage,
   renderSecurity as renderMarkdownSecurity,
 } from '../src/report/partials/markdown/run.js';
+import { renderExplore as renderMarkdownExplore } from '../src/report/partials/markdown/explore.js';
+import { renderExplore as renderHtmlExplore } from '../src/report/partials/html/explore.js';
 import {
   renderReviewCompleteness as renderHtmlReviewCompleteness,
   renderReviewCoverage as renderHtmlReviewCoverage,
@@ -140,5 +142,20 @@ test('E-602 报告部分片段：审查覆盖/完备性/安全发现全部字段
       htmlCoverage: renderHtmlReviewCoverage(result),
       htmlCompleteness: renderHtmlReviewCompleteness(result),
     }, entry.expected, `${entry.name} 的审查覆盖/完备性/安全片段输出漂移`);
+  }
+});
+
+test('E-602 报告部分片段：探索状态覆盖/混沌/Bug/历史/策略与录屏分支快照', () => {
+  const snapshotFile = path.join(fixtureDir, 'explore-sections-snapshots.json');
+  const { cases } = JSON.parse(readFileSync(snapshotFile, 'utf8')) as {
+    cases: Array<{ name: string; ops: Op[]; expected: { mdExplore: string; htmlExplore: string } }>;
+  };
+  assert.ok(cases.length >= 4);
+  for (const entry of cases) {
+    const result = applyOps(base, entry.ops);
+    assert.deepEqual({
+      mdExplore: renderMarkdownExplore(result),
+      htmlExplore: renderHtmlExplore(result),
+    }, entry.expected, `${entry.name} 的探索片段输出漂移`);
   }
 });
