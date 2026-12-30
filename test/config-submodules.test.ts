@@ -1225,3 +1225,63 @@ test('配置子模块 scenes：非浏览器检查项要求 expr', () => {
     }
   }
 });
+
+test('配置子模块 vision/explorer：fallback、provider 可选字段、健康/重试/熔断与 stateful 分支', () => {
+  const defaults = parseOpenAiProvider({ name: 'a', model: 'm' }, 'p');
+  assert.equal(defaults.baseUrl, 'https://openrouter.ai/api/v1');
+  assert.equal(defaults.temperature, 0);
+  assert.equal(defaults.modelVersion, undefined);
+  assert.equal(defaults.local, undefined);
+  assert.equal(defaults.apiKeyEnv, undefined);
+  assert.equal(defaults.pricing, undefined);
+  const full = parseOpenAiProvider({
+    name: 'local',
+    kind: 'openai-compatible',
+    model: 'm',
+    base_url: 'http://127.0.0.1:11434/v1',
+    api_key_env: 'LOCAL_KEY',
+    model_version: 'v1',
+    local: true,
+    timeout_ms: 1000,
+    max_tokens: 64,
+    temperature: 0.5,
+    pricing: { input_per_million: 1, output_per_million: 2 },
+  }, 'p');
+  assert.equal(full.modelVersion, 'v1');
+  assert.equal(full.local, true);
+  assert.equal(full.apiKeyEnv, 'LOCAL_KEY');
+  assert.deepEqual(full.pricing, { inputPerMillion: 1, outputPerMillion: 2 });
+  const nonLocal = parseOpenAiProvider({ name: 'n', model: 'm', local: false }, 'p');
+  assert.equal(nonLocal.local, false);
+  assert.equal(nonLocal.modelVersion, undefined);
+  expectConfigError(() => parseOpenAiProvider({ name: 'n', model: 'm', model_version: '' }, 'p'), /model_version/);
+  expectConfigError(() => parseOpenAiProvider({ name: 'a', model: 'm', kind: 'other' }, 'p'), /kind 目前只支持 openai-compatible/);
+  expectConfigError(() => parseOpenAiProvider({ name: 'a', model: 'm', base_url: 'ftp://x' }, 'p'), /base_url 必须是合法/);
+  expectConfigError(() => parseOpenAiProvider({ name: 'a', model: 'm', temperature: 3 }, 'p'), /temperature 必须在 0~2/);
+
+  const withFallback = parseVision({
+    providers: [{ name: 'a', model: 'm' }, { name: 'b', model: 'm' }],
+    fallback: { name: 'local-vlm', model: 'local', local: true, model_version: 'local-v1' },
+    health_check: true,
+    health_path: '/health',
+    health_timeout_ms: 500,
+    retry: { max_attempts: 2, base_delay_ms: 10 },
+    circuit: { failure_threshold: 1, cooldown_ms: 100 },
+  });
+  assert.equal(withFallback.fallback?.name, 'local-vlm');
+  assert.equal(withFallback.fallback?.local, true);
+  assert.equal(withFallback.fallback?.modelVersion, 'local-v1');
+  assert.equal(withFallback.healthCheck, true);
+  assert.equal(withFallback.healthPath, '/health');
+  assert.equal(withFallback.healthTimeoutMs, 500);
+  assert.deepEqual(withFallback.retry, { maxAttempts: 2, baseDelayMs: 10 });
+  assert.deepEqual(withFallback.circuit, { failureThreshold: 1, cooldownMs: 100 });
+  assert.equal(parseVision({ providers: [], fallback: null }).fallback, undefined);
+  expectConfigError(() => parseVision({ providers: [{ name: 'a', model: 'm' }], fallback: { name: 'a', model: 'm' } }), /fallback provider 名称与主 provider 重复/);
+  expectConfigError(() => parseVision({ providers: [], fallback: 'bad' as never }), /必须是对象/);
+
+  const deterministic = parseExplorer({ enabled: true, stateful: { crawl_mode: 'deterministic' } }, 'web');
+  assert.equal(deterministic.stateful?.crawlMode, 'deterministic');
+  expectConfigError(() => parseExplorer({ stateful: { crawl_mode: 'deterministic' } }, 'desktop'), /桌面探索暂不支持 explorer.stateful/);
+  expectConfigError(() => parseExplorer({ enabled: true }, 'web'), /必须配置 explorer.provider/);
+});
