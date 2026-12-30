@@ -8,6 +8,7 @@ import path from 'node:path';
 import { renderHtml } from '../src/report/html.js';
 import { renderMarkdown } from '../src/report/markdown.js';
 import {
+  renderGates as renderMarkdownGates,
   renderReviewCompleteness as renderMarkdownReviewCompleteness,
   renderReviewCoverage as renderMarkdownReviewCoverage,
   renderSecurity as renderMarkdownSecurity,
@@ -15,6 +16,7 @@ import {
 import { renderExplore as renderMarkdownExplore } from '../src/report/partials/markdown/explore.js';
 import { renderExplore as renderHtmlExplore } from '../src/report/partials/html/explore.js';
 import {
+  renderGates as renderHtmlGates,
   renderReviewCompleteness as renderHtmlReviewCompleteness,
   renderReviewCoverage as renderHtmlReviewCoverage,
   renderSecurity as renderHtmlSecurity,
@@ -122,9 +124,11 @@ interface ReviewSectionSnapshotCase {
     mdSecurity: string;
     mdCoverage: string;
     mdCompleteness: string;
+    mdGates: string;
     htmlSecurity: string;
     htmlCoverage: string;
     htmlCompleteness: string;
+    htmlGates: string;
   };
 }
 
@@ -138,11 +142,22 @@ test('E-602 报告部分片段：审查覆盖/完备性/安全发现全部字段
       mdSecurity: renderMarkdownSecurity(result),
       mdCoverage: renderMarkdownReviewCoverage(result),
       mdCompleteness: renderMarkdownReviewCompleteness(result),
+      mdGates: renderMarkdownGates(result),
       htmlSecurity: renderHtmlSecurity(result),
       htmlCoverage: renderHtmlReviewCoverage(result),
       htmlCompleteness: renderHtmlReviewCompleteness(result),
+      htmlGates: renderHtmlGates(result),
     }, entry.expected, `${entry.name} 的审查覆盖/完备性/安全片段输出漂移`);
   }
+  const fullResult = applyOps(base, cases.find((item) => item.name === 'full')!.ops);
+  const fullMarkdown = renderMarkdown(fullResult);
+  const fullHtml = renderHtml(fullResult);
+  assert.ok(fullMarkdown.includes('## 审查覆盖矩阵') && fullMarkdown.includes('## 审查完备性门禁'));
+  assert.ok(fullHtml.includes('审查覆盖矩阵') && fullHtml.includes('审查完备性门禁'));
+  const disabledResult = applyOps(base, cases.find((item) => item.name === 'disabled')!.ops);
+  assert.ok(!renderMarkdown(disabledResult).includes('## 审查覆盖矩阵'));
+  assert.ok(!renderMarkdown(disabledResult).includes('## 审查完备性门禁'));
+  assert.ok(!renderHtml(disabledResult).includes('审查完备性门禁'));
 });
 
 test('E-602 报告部分片段：探索状态覆盖/混沌/Bug/历史/策略与录屏分支快照', () => {

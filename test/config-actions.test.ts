@@ -707,3 +707,20 @@ test('配置模板：返回类型覆盖 state_machine idempotent 等 union', () 
   ];
   assert.equal(templates.length, 3);
 });
+
+test('配置蜕变：oracle 关系保留 description 与 reset 可选字段', () => {
+  const withDescription = parseMetamorphicRelation({
+    type: 'permission_escalation',
+    description: '低权限不可读管理页',
+    reset: { url: '/reset' },
+    oracle: { control: { url: '/api/admin' }, attempt: { url: '/api/admin', headers: { Authorization: 'Bearer user' } } },
+  }, 'r');
+  assert.equal(withDescription.description, '低权限不可读管理页');
+  assert.deepEqual(withDescription.reset, { url: '/reset' });
+  const withoutDescription = parseMetamorphicRelation({
+    type: 'permission_escalation',
+    oracle: { control: { url: '/api/admin' }, attempt: { url: '/api/admin' } },
+  }, 'r');
+  assert.equal(withoutDescription.description, undefined);
+  assert.equal(withoutDescription.reset, undefined);
+});
